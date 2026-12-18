@@ -145,7 +145,10 @@ Deno.test("разбор упоминаний", () => {
 Deno.test("новичок: приветствие, выбор класса, профиль", async () => {
   const t = await makeBot();
   await t.msg(U, "Начать");
-  assertMatch(t.vk.last().message, /Выберите путь героя/);
+  const hello = t.vk.last();
+  assertMatch(hello.message, /Выберите путь героя/);
+  assert(hello.template, "приветствие — каруселью");
+  assert(!/Чем больше ран/.test(hello.message), "над каруселью нет списка классов — он в карточках");
   await t.press(U, { a: "cls", c: "mage" });
   const created = t.vk.last();
   assertMatch(created.message, /Игрок1001, маг/);

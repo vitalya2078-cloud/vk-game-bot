@@ -19,6 +19,8 @@ export interface View {
   text: string;
   kb?: Keyboard;
   tpl?: unknown;
+  /** короткий текст над каруселью; полный text — для запасного варианта с кнопками */
+  tplText?: string;
   /** текст снекбара при нажатии кнопки */
   snack?: string;
   /** отправить новым сообщением, а не править старое */
@@ -312,16 +314,16 @@ export class Bot {
   }
 
   private welcome(u: number, o?: number): View {
+    const intro = [
+      `📜 ${GAME_NAME}`,
+      "",
+      "Королевство Эльтар пало сто лет назад. Из Бездны ползёт Тьма, а в тавернах шепчутся о героях, что ещё могут её остановить.",
+      "",
+      "Я — Летописец. Запишу вашу историю, если решитесь. Выберите путь героя:",
+    ];
     return {
-      text: [
-        `📜 ${GAME_NAME}`,
-        "",
-        "Королевство Эльтар пало сто лет назад. Из Бездны ползёт Тьма, а в тавернах шепчутся о героях, что ещё могут её остановить.",
-        "",
-        "Я — Летописец. Запишу вашу историю, если решитесь. Выберите путь героя:",
-        "",
-        ...Object.values(CLASSES).map((c) => `${c.emoji} ${c.name} — ${c.about}`),
-      ].join("\n"),
+      text: [...intro, "", ...Object.values(CLASSES).map((c) => `${c.emoji} ${c.name} — ${c.about}`)].join("\n"),
+      tplText: [...intro, "", `Листайте карточки ➡ — всего ${Object.keys(CLASSES).length} классов.`].join("\n"),
       tpl: carousel(Object.values(CLASSES).map((c) => ({
         title: `${c.emoji} ${c.name}`,
         description: `${c.about} Умение: ${c.skill.name}.`,
@@ -462,7 +464,13 @@ export class Bot {
     ].join("\n");
     const kbRows = LOCATIONS.filter((l) => p.level >= l.minLevel).map((l) => [btn.cb(`${l.emoji} ${l.name}`, this.pl({ a: "go", l: l.id }, o), "primary")]);
     kbRows.push([btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]);
-    return { text, tpl: carousel(els), kb: inline(kbRows) };
+    const tplText = [
+      "🗺 Карта Эльтара",
+      `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax} — вылазка стоит ${BALANCE.fightEnergy}.`,
+      "",
+      "Листайте карточки ➡ и выберите, куда идти.",
+    ].join("\n");
+    return { text, tplText, tpl: carousel(els), kb: inline(kbRows) };
   }
 
   private async fight(u: number, locId: number, o?: number): Promise<View> {
@@ -1056,7 +1064,7 @@ export class Bot {
     if (v.tpl) {
       try {
         // Карусель: сначала текст, затем карточки. Если клиент/ВК не примут шаблон — запасной вариант с кнопками.
-        await this.vk.call("messages.send", { ...base, template: v.tpl });
+        await this.vk.call("messages.send", { ...base, message: (v.tplText ?? v.text).slice(0, 4000), template: v.tpl });
         return;
       } catch (e) {
         console.error("carousel failed, fallback", e);
