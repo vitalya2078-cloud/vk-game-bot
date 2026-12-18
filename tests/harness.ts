@@ -8,10 +8,22 @@ import type { VkApi } from "../supabase/functions/game/vk.ts";
 export class FakeVk implements VkApi {
   calls: { method: string; params: Record<string, any> }[] = [];
   failTemplate = false;
+  /** администраторы бесед (для messages.getConversationMembers) */
+  chatAdmins: number[] = [];
+  botIsAdmin = true;
+  groupId = 777;
 
   call<T = any>(method: string, params: Record<string, unknown>): Promise<T> {
     this.calls.push({ method, params: params as Record<string, any> });
-    if (method === "users.get") return Promise.resolve([{ first_name: `Игрок${params.user_ids}` }] as T);
+    if (method === "users.get") {
+      return Promise.resolve(String(params.user_ids).split(",").map((id) => ({ id: Number(id), first_name: `Игрок${id}` })) as T);
+    }
+    if (method === "messages.getConversationMembers") {
+      if (!this.botIsAdmin) return Promise.reject(new Error("VK 917: You don't have access to this chat"));
+      return Promise.resolve({
+        items: [...this.chatAdmins.map((id) => ({ member_id: id, is_admin: true })), { member_id: -this.groupId, is_admin: true }],
+      } as T);
+    }
     if (method === "messages.send" && params.template && this.failTemplate) {
       return Promise.reject(new Error("VK 911: Keyboard format is invalid"));
     }
@@ -35,8 +47,10 @@ export class FakeVk implements VkApi {
 
 export async function makeDb() {
   const db = new PGlite();
-  const sql = await Deno.readTextFile(new URL("../supabase/migrations/20261218000000_init.sql", import.meta.url));
-  await db.exec(sql);
+  const dir = new URL("../supabase/migrations/", import.meta.url);
+  for (const f of [...Deno.readDirSync(dir)].map((e) => e.name).filter((n) => n.endsWith(".sql")).sort()) {
+    await db.exec(await Deno.readTextFile(new URL(f, dir)));
+  }
   const rpc = async (fn: string, args: Record<string, unknown>) => {
     const keys = Object.keys(args);
     const params = keys.map((k) => {
@@ -69,7 +83,10 @@ export async function makeBot(opts: { seed?: number; admins?: number[] } = {}) {
   const { db, store } = await makeDb();
   const vk = new FakeVk();
   let clock = Date.UTC(2026, 11, 18, 12, 0, 0);
-  const bot = new Bot({ store, vk, rng: seeded(opts.seed ?? 42), now: () => clock, adminIds: opts.admins ?? [] });
+  const bot = new Bot({
+    store, vk, rng: seeded(opts.seed ?? 42), now: () => clock, adminIds: opts.admins ?? [],
+    groupId: () => Promise.resolve(vk.groupId),
+  });
   return {
     db, store, vk, bot,
     advance(ms: number) { clock += ms; },

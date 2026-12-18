@@ -12,6 +12,7 @@ import {
   startGather, stats, tick, TurnResult, upMult, xpToNext,
 } from "./engine.ts";
 import { DbError, Store } from "./store.ts";
+import { CHAT_PEER, ChatModule } from "./chat.ts";
 import { bar, btn, Button, carousel, fmt, inline, Keyboard, mention, Payload, persistent, VkApi } from "./vk.ts";
 
 export interface View {
@@ -30,7 +31,8 @@ export interface BotDeps {
   rng?: Rng;
   now?: () => number;
   adminIds?: number[];
-  groupId?: number;
+  /** id сообщества бота (нужен модерации, чтобы узнать себя в списке участников беседы) */
+  groupId?: () => Promise<number>;
 }
 
 export interface IncomingMessage {
@@ -40,6 +42,8 @@ export interface IncomingMessage {
   payload?: string;
   reply_message?: { from_id: number };
   fwd_messages?: { from_id: number }[];
+  conversation_message_id?: number;
+  action?: { type: string; member_id?: number };
 }
 
 export interface IncomingEvent {
@@ -50,7 +54,6 @@ export interface IncomingEvent {
   conversation_message_id?: number;
 }
 
-const CHAT_PEER = 2_000_000_000;
 const NAME_RE = /^[\p{L}\p{N} _\-]{3,20}$/u;
 const GUILD_RE = /^[\p{L}\p{N} _\-]{3,24}$/u;
 const BAG_PAGE = 6;
@@ -73,6 +76,11 @@ const ERRORS: Record<string, string> = {
   BAD_AMOUNT: "Неверная сумма.",
   SELF: "Себя не выгнать — можно только покинуть гильдию.",
   BANNED: "Ваш герой заблокирован.",
+  COOLDOWN: "Слишком часто — попробуйте позже.",
+  MARRIED_SELF: "Вы уже в браке в этой беседе. Сначала «развод».",
+  MARRIED_TARGET: "Этот участник уже в браке.",
+  NOT_MARRIED: "Вы не в браке.",
+  NO_PROPOSAL: "Предложение не найдено.",
 };
 
 export class Bot {
@@ -81,6 +89,7 @@ export class Bot {
   private rng: Rng;
   private now: () => number;
   private admins: Set<number>;
+  readonly chat: ChatModule;
 
   constructor(deps: BotDeps) {
     this.store = deps.store;
@@ -88,14 +97,28 @@ export class Bot {
     this.rng = deps.rng ?? Math.random;
     this.now = deps.now ?? Date.now;
     this.admins = new Set(deps.adminIds ?? []);
+    this.chat = new ChatModule(this.store, this.vk, this.rng, deps.groupId ?? (() => Promise.resolve(0)));
   }
 
   // ================= входящие =================
 
   async onMessage(m: IncomingMessage): Promise<void> {
-    if (!m.from_id || m.from_id < 0) return; // сообщения от сообществ не обрабатываем
+    if (!m.from_id) return;
     const inChat = m.peer_id >= CHAT_PEER;
     const raw = (m.text ?? "").trim();
+    if (inChat && m.action) {
+      const v = await this.chat.onAction(m).catch((e) => ({ text: this.errorText(e) }));
+      if (v?.text) await this.send(m.peer_id, v);
+      return;
+    }
+    if (m.from_id < 0) return; // сообщения от сообществ не обрабатываем
+    if (inChat) {
+      try {
+        if (await this.chat.guard(m, raw)) return; // мут, бан, антиссылки
+      } catch (e) {
+        console.error("guard", e);
+      }
+    }
     let payload: Payload | null = null;
     if (m.payload) {
       try {
@@ -107,7 +130,6 @@ export class Bot {
     let text = raw.replace(/^\[(club|public)\d+\|[^\]]*\]\s*[,:]?\s*/i, "");
     const addressed = text !== raw || /^[\/!]/.test(text);
     text = text.replace(/^[\/!]\s*/, "").trim();
-    if (inChat && !addressed && !payload) return;
 
     let view: View;
     try {
@@ -116,7 +138,7 @@ export class Bot {
       } else if (payload && typeof payload.a === "string") {
         view = await this.route(m.from_id, m.peer_id, payload);
       } else {
-        view = await this.command(m, text);
+        view = (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
       }
     } catch (e) {
       view = { text: this.errorText(e) };
@@ -159,7 +181,7 @@ export class Bot {
 
   // ================= текстовые команды =================
 
-  private async command(m: IncomingMessage, text: string): Promise<View> {
+  private async command(m: IncomingMessage, text: string, addressed = true): Promise<View> {
     const lower = text.toLowerCase().replace(/ё/g, "е");
     const [word, ...rest] = lower.split(/\s+/);
     const restRaw = text.split(/\s+/).slice(1).join(" ").trim();
@@ -169,7 +191,7 @@ export class Bot {
     // кнопки главного меню (их подписи) и синонимы
     const map: Record<string, string> = {
       "начать": "start", "старт": "start", "start": "start", "меню": "start", "привет": "start",
-      "герой": "hero", "профиль": "hero", "проф": "hero", "я": "hero",
+      "герой": "hero", "профиль": "hero", "проф": "hero",
       "поход": "map", "бой": "map", "охота": "map", "карта": "map",
       "сумка": "bag", "инвентарь": "bag", "инв": "bag",
       "лавка": "shop", "магазин": "shop",
@@ -182,6 +204,13 @@ export class Bot {
     };
     const clean = word?.replace(/^[^\p{L}\p{N}]+/u, "") ?? "";
 
+    // В беседе без «/» откликаемся только на точные игровые команды, чтобы не мешать разговору.
+    const inChat = peer >= CHAT_PEER;
+    if (inChat && !addressed) {
+      const short = rest.length === 0 && clean in map;
+      const withArgs = ["кости", "дуэль", "гильдия", "ник"].includes(clean) && rest.length > 0 && rest.length <= 4;
+      if (!short && !withArgs) return { text: "" };
+    }
     if (this.admins.has(u) && clean.startsWith("adm")) return this.admin(lower);
 
     if (clean === "кости" || clean === "dice") {
@@ -211,6 +240,7 @@ export class Bot {
     if (a === "about") return { text: this.aboutText(), fresh: false, kb: inline(this.classButtons(o)) };
     if (a === "help") return this.help(o);
     if (a === "duelA" || a === "duelD") return this.duelAnswer(u, Number(p.d), a === "duelA");
+    if (a === "mA" || a === "mD") return this.chat.answerProposal(u, Number(p.p), a === "mA");
     if (a === "top") return this.top(String(p.t ?? "level"), o);
 
     const player = await this.store.getPlayer(u);
@@ -286,21 +316,23 @@ export class Bot {
         "",
         "Королевство Эльтар пало сто лет назад. Из Бездны ползёт Тьма, а в тавернах шепчутся о героях, что ещё могут её остановить.",
         "",
-        "Я — Летописец. Запишу вашу историю, если решитесь.",
-        "Выберите путь героя:",
+        "Я — Летописец. Запишу вашу историю, если решитесь. Выберите путь героя:",
         "",
-        ...Object.values(CLASSES).map((c) => `${c.emoji} ${c.name} — ${c.about} Умение: «${c.skill.name}» (${c.skill.about}).`),
+        ...Object.values(CLASSES).map((c) => `${c.emoji} ${c.name} — ${c.about}`),
       ].join("\n"),
+      tpl: carousel(Object.values(CLASSES).map((c) => ({
+        title: `${c.emoji} ${c.name}`,
+        description: `${c.about} Умение: ${c.skill.name}.`,
+        buttons: [btn.cb("Выбрать", this.pl({ a: "cls", c: c.id }, o), "primary")],
+      }))),
       kb: inline(this.classButtons(o)),
       fresh: true,
     };
   }
 
   private classButtons(o?: number): Button[][] {
-    return [
-      Object.values(CLASSES).map((c) => btn.cb(`${c.emoji} ${c.name}`, this.pl({ a: "cls", c: c.id }, o), "primary")),
-      [btn.cb("📜 Что это за игра?", this.pl({ a: "about" }, o))],
-    ];
+    const cls = Object.values(CLASSES).map((c) => btn.cb(`${c.emoji} ${c.name}`, this.pl({ a: "cls", c: c.id }, o), "primary"));
+    return [cls.slice(0, 3), cls.slice(3, 6), cls.slice(6, 9), [btn.cb("📜 Что это за игра?", this.pl({ a: "about" }, o))]];
   }
 
   private aboutText(): string {
@@ -310,8 +342,10 @@ export class Bot {
       "⚔ Походы по пяти землям: от Шепчущего леса до Чертога Бездны, пошаговые бои и боссы.",
       "🎒 Добыча пяти редкостей, заточка в кузнице до +10.",
       "⛏ Промыслы: руда и травы, пока вы заняты своими делами.",
+      `🛡 ${Object.keys(CLASSES).length} классов героев со своими умениями.`,
       "🏰 Гильдии с общей казной и бонусами.",
       "🤺 Дуэли с друзьями в беседах, 🍺 кости в таверне, 🏆 рейтинги.",
+      "🏛 В беседах: репутация, браки, модерация.",
       "",
       "Выберите класс, чтобы начать:",
     ].join("\n");
@@ -973,7 +1007,8 @@ export class Bot {
         `✏ «ник Новое имя» — сменить имя (первый раз бесплатно, потом ${BALANCE.renameCost} 🪙)`,
         "⚡ «энергия» — восполнить за 💎",
         "",
-        "В беседе пишите команды через «/» или «!» — например, /герой. Добавьте бота в беседу с друзьями — и устраивайте дуэли!",
+        "В беседе: /герой, /поход и т. д. Добавьте бота в беседу — дуэли, репутация, браки, модерация.",
+        "Команды для бесед: «команды беседы».",
       ].join("\n"),
       kb: inline([[btn.cb("⚔ В поход", this.pl({ a: "map" }, o), "primary"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]]),
     };

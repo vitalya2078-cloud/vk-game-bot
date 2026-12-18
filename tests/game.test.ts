@@ -3,14 +3,15 @@ import { kbPayloads, makeBot, makeDb, seeded } from "./harness.ts";
 import {
   battleTurn, claimDaily, Player, newPlayerData, startBattle, stats, tick, xpToNext, addXp, forge, makeItem, dice,
 } from "../supabase/functions/game/engine.ts";
-import { BALANCE, LOCATIONS } from "../supabase/functions/game/content.ts";
+import { BALANCE, CLASSES, ClassId, LOCATIONS } from "../supabase/functions/game/content.ts";
+const ALL = Object.keys(CLASSES) as ClassId[];
 import { inline, btn } from "../supabase/functions/game/vk.ts";
 import { parseMention } from "../supabase/functions/game/bot.ts";
 
 const U = 1001, V = 1002;
 const MIN = 60_000;
 
-function fakePlayer(cls: "warrior" | "mage" | "ranger", level = 1): Player {
+function fakePlayer(cls: ClassId, level = 1): Player {
   const p: Player = { id: 1, name: "Тест", cls, level, xp: 0, gold: 1000, gems: 0, pvp: 0, guild_id: null, banned: false, version: 1, data: newPlayerData(0) };
   tick(p, 0);
   return p;
@@ -19,7 +20,7 @@ function fakePlayer(cls: "warrior" | "mage" | "ranger", level = 1): Player {
 // ---------------- правила ----------------
 
 Deno.test("баланс: свежий герой любого класса уверенно бьёт лес", () => {
-  for (const cls of ["warrior", "mage", "ranger"] as const) {
+  for (const cls of ALL) {
     let wins = 0;
     const rng = seeded(7);
     for (let i = 0; i < 200; i++) {
@@ -36,7 +37,7 @@ Deno.test("баланс: свежий герой любого класса ув�
 
 Deno.test("баланс: каждая земля проходима на своём минимальном уровне с обычным снаряжением", () => {
   for (const loc of LOCATIONS) {
-    for (const cls of ["warrior", "mage", "ranger"] as const) {
+    for (const cls of ALL) {
       const rng = seeded(loc.id * 13);
       let wins = 0;
       for (let i = 0; i < 150; i++) {
@@ -286,10 +287,11 @@ Deno.test("дуэль в беседе: только вызванный може�
   const CHAT = 2_000_000_005;
   await t.press(U, { a: "cls", c: "warrior" });
   await t.press(V, { a: "cls", c: "mage" });
-  // без обращения в беседе бот молчит
+  // обычный разговор в беседе бот не перебивает
   t.vk.reset();
-  await t.msg(U, "дуэль 100", { peer_id: CHAT, reply_message: { from_id: V } });
-  assertEquals(t.vk.calls.length, 0);
+  await t.msg(U, "привет всем, кто идёт в лес?", { peer_id: CHAT });
+  await t.msg(U, "топ игра вообще", { peer_id: CHAT });
+  assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, 0);
   await t.msg(U, "/дуэль 100", { peer_id: CHAT, reply_message: { from_id: V } });
   const call = t.vk.last();
   assertMatch(call.message, /бросает перчатку/);

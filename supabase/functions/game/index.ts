@@ -25,8 +25,6 @@ const store = new Store(async (fn, args) => {
   return data;
 });
 const vk = new VkClient(VK_TOKEN);
-const bot = new Bot({ store, vk, adminIds: ADMIN_IDS });
-
 let groupId = 0;
 let confirmation = "";
 
@@ -38,6 +36,8 @@ async function myGroupId(): Promise<number> {
   }
   return groupId;
 }
+
+const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, groupId: () => myGroupId().catch(() => 0) });
 
 function safeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;

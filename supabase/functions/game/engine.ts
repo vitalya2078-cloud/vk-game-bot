@@ -40,6 +40,7 @@ export interface Battle {
   turn: number;
   cd: number; // ходов до готовности умения
   stun: boolean;
+  weak?: boolean; // враг ослаблен (Друид): следующий удар вдвое слабее
   log: string[];
 }
 
@@ -332,6 +333,57 @@ function hitDamage(atk: number, def: number, rng: Rng, mult = 1, pierce = false)
   return Math.max(1, Math.round(raw - armor));
 }
 
+export interface SkillOut { dmg: number; heal: number; stun?: boolean; weak?: boolean; text: string }
+
+/** Умение класса — общее для походов и дуэлей. */
+export function useSkill(cls: ClassId, s: Stats, foeDef: number, hp: number, rng: Rng): SkillOut {
+  const name = CLASSES[cls].skill.name;
+  switch (cls) {
+    case "warrior": {
+      const dmg = hitDamage(s.atk, foeDef, rng, 2.2);
+      return { dmg, heal: 0, stun: true, text: `💥 ${name}: −${dmg}, враг оглушён!` };
+    }
+    case "mage": {
+      const dmg = hitDamage(s.atk, foeDef, rng, 2.6, true);
+      return { dmg, heal: 0, text: `☄ ${name}: −${dmg}` };
+    }
+    case "paladin": {
+      const dmg = hitDamage(s.atk, foeDef, rng, 1.7);
+      const heal = Math.round(s.maxHp * 0.25);
+      return { dmg, heal, text: `✨ ${name}: −${dmg}, +${heal} ❤` };
+    }
+    case "rogue": {
+      const dmg = hitDamage(s.atk, foeDef, rng, 2.5);
+      return { dmg, heal: 0, text: `🌑 ${name}: КРИТ −${dmg}‼` };
+    }
+    case "necro": {
+      const dmg = hitDamage(s.atk, foeDef, rng, 2.1);
+      const heal = Math.round(dmg * 0.75);
+      return { dmg, heal, text: `🩸 ${name}: −${dmg}, +${heal} ❤` };
+    }
+    case "druid": {
+      const dmg = hitDamage(s.atk, foeDef, rng, 1.9);
+      return { dmg, heal: 0, weak: true, text: `🌪 ${name}: −${dmg}, враг опутан корнями!` };
+    }
+    case "berserk": {
+      const lost = 1 - Math.max(0, hp) / s.maxHp;
+      const dmg = hitDamage(s.atk, foeDef, rng, 1.8 + 1.6 * lost);
+      return { dmg, heal: 0, text: `🪓 ${name}: −${dmg}${lost > 0.5 ? " — в глазах кровь!" : ""}` };
+    }
+    default: {
+      let dmg = 0;
+      const parts: string[] = [];
+      for (let i = 0; i < 2; i++) {
+        const crit = rng() * 100 < s.crit * 1.5;
+        const d = hitDamage(s.atk, foeDef, rng, 1.1 * (crit ? 2 : 1));
+        dmg += d;
+        parts.push(crit ? `${d}‼` : `${d}`);
+      }
+      return { dmg, heal: 0, text: `🏹 ${name}: −${parts.join(" и −")}` };
+    }
+  }
+}
+
 export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0): TurnResult {
   const d = p.data;
   const b = d.battle;
@@ -361,27 +413,12 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0)
   } else if (action === "skill") {
     if (b.cd > 0) throw new GameError(`«${c.skill.name}» будет готово через ${b.cd} ход.`);
     b.cd = c.skill.cooldown;
-    if (p.cls === "warrior") {
-      const dmg = hitDamage(s.atk, mob.def, rng, 2.2);
-      mob.hp -= dmg;
-      b.stun = true;
-      lines.push(`💥 ${c.skill.name}: −${dmg}, враг оглушён!`);
-    } else if (p.cls === "mage") {
-      const dmg = hitDamage(s.atk, mob.def, rng, 2.6, true);
-      mob.hp -= dmg;
-      lines.push(`☄ ${c.skill.name}: −${dmg}`);
-    } else {
-      let total = 0;
-      const parts: string[] = [];
-      for (let i = 0; i < 2; i++) {
-        const crit = rng() * 100 < s.crit * 1.5;
-        const dmg = hitDamage(s.atk, mob.def, rng, 1.1 * (crit ? 2 : 1));
-        total += dmg;
-        parts.push(crit ? `${dmg}‼` : `${dmg}`);
-      }
-      mob.hp -= total;
-      lines.push(`🏹 ${c.skill.name}: −${parts.join(" и −")}`);
-    }
+    const k = useSkill(p.cls, s, mob.def, d.hp, rng);
+    mob.hp -= k.dmg;
+    if (k.heal) d.hp = Math.min(s.maxHp, d.hp + k.heal);
+    if (k.stun) b.stun = true;
+    if (k.weak) b.weak = true;
+    lines.push(k.text);
   } else {
     const crit = rng() * 100 < s.crit;
     const dmg = hitDamage(s.atk, mob.def, rng, crit ? 1.8 : 1);
@@ -407,7 +444,9 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0)
     lines.push(`💨 Вы увернулись от атаки!`);
   } else {
     const crit = rng() < (mob.boss ? 0.15 : 0.08);
-    const dmg = hitDamage(mob.atk, s.def, rng, crit ? 1.6 : 1);
+    const weak = b.weak ? 0.5 : 1;
+    b.weak = false;
+    const dmg = hitDamage(mob.atk * weak, s.def, rng, crit ? 1.6 : 1);
     d.hp -= dmg;
     lines.push(crit ? `🩸 ${mob.name} бьёт наотмашь: −${dmg}` : `${mob.emoji} ${mob.name} атакует: −${dmg}`);
   }
@@ -586,27 +625,41 @@ export function dice(p: Player, stake: number, rng: Rng): { me: [number, number]
 // ---------- дуэль ----------
 
 export function duelSim(a: Player, b: Player, rng: Rng): { winner: 0 | 1; log: string[] } {
-  const sa = stats(a), sb = stats(b);
-  const hp = [sa.maxHp, sb.maxHp];
-  const st = [sa, sb];
-  const names = [a.name, b.name];
+  const P = [a, b];
+  const st = [stats(a), stats(b)];
+  const hp = [st[0].maxHp, st[1].maxHp];
+  // умение готово не сразу: первый ход — обычный удар
+  const cd = [1, 1];
+  const weak = [false, false];
   const log: string[] = [];
+  const say = (t: string) => { if (log.length < 40) log.push(t); };
   let turn = rng() < 0.5 ? 0 : 1;
-  for (let round = 0; round < 60; round++) {
+  for (let round = 0; round < 80; round++) {
     const me = turn, foe = 1 - turn;
+    turn = foe;
+    const mult = weak[me] ? 0.5 : 1;
+    weak[me] = false;
     if (rng() * 100 < st[foe].dodge) {
-      if (log.length < 40) log.push(`💨 ${names[foe]} уклоняется`);
+      say(`💨 ${P[foe].name} уклоняется`);
+    } else if (cd[me] === 0) {
+      cd[me] = CLASSES[P[me].cls].skill.cooldown;
+      const k = useSkill(P[me].cls, { ...st[me], atk: st[me].atk * mult }, st[foe].def, hp[me], rng);
+      hp[foe] -= k.dmg;
+      if (k.heal) hp[me] = Math.min(st[me].maxHp, hp[me] + k.heal);
+      // в дуэли оглушение не отнимает ход, а ослабляет следующий удар (иначе Воин слишком силён)
+      if (k.stun || k.weak) weak[foe] = true;
+      say(`${P[me].name} — ${k.text}`);
     } else {
+      cd[me]--;
       const crit = rng() * 100 < st[me].crit;
-      const dmg = hitDamage(st[me].atk, st[foe].def, rng, crit ? 1.8 : 1);
+      const dmg = hitDamage(st[me].atk * mult, st[foe].def, rng, crit ? 1.8 : 1);
       hp[foe] -= dmg;
-      if (log.length < 40) log.push(`${crit ? "⚡" : "🗡"} ${names[me]}: −${dmg}`);
+      say(`${crit ? "⚡" : "🗡"} ${P[me].name}: −${dmg}`);
     }
     if (hp[foe] <= 0) return { winner: me as 0 | 1, log };
-    turn = foe;
   }
   // затянулось — побеждает тот, у кого больше доля здоровья
-  return { winner: hp[0] / sa.maxHp >= hp[1] / sb.maxHp ? 0 : 1, log };
+  return { winner: hp[0] / st[0].maxHp >= hp[1] / st[1].maxHp ? 0 : 1, log };
 }
 
 export function guildBonus(level: number | null | undefined): number {

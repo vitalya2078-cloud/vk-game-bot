@@ -19,6 +19,14 @@ export interface GuildInfo extends GuildRow {
   power: number;
   members: { id: number; name: string; level: number; cls: ClassId }[];
 }
+export interface ChatMember {
+  user_id: number; msgs: number; rep: number; warns: number; role: number; banned: boolean;
+  muted_until: string | null; first_seen: string | null; partner: number | null; since: string | null; rank_msgs: number;
+}
+export interface ChatRow {
+  peer_id: number; welcome: string | null; rules: string | null; antilink: boolean; warn_limit: number;
+  admins: number[]; admins_fresh: boolean; bot_admin: boolean;
+}
 export interface Duel { id: number; peer_id: number; challenger: number; target: number; stake: number; status: string }
 
 function toPlayer(r: any): Player | null {
@@ -110,6 +118,66 @@ export class Store {
   async duelAnswer(id: number, user: number, accept: boolean): Promise<Duel> {
     const d = await this.rpc("g_duel_answer", { p_id: id, p_user: user, p_accept: accept });
     return { ...d, id: Number(d.id), challenger: Number(d.challenger), target: Number(d.target) };
+  }
+
+  // ---------- беседы ----------
+
+  chatOnMessage(peer: number, user: number): Promise<{ muted: boolean; muted_until: string | null; banned: boolean; role: number; antilink: boolean }> {
+    return this.rpc("c_on_message", { p_peer: peer, p_user: user });
+  }
+  async chatMember(peer: number, user: number): Promise<ChatMember> {
+    const m = await this.rpc("c_member", { p_peer: peer, p_user: user });
+    return { ...m, user_id: Number(m.user_id), partner: m.partner == null ? null : Number(m.partner) };
+  }
+  async chat(peer: number): Promise<ChatRow> {
+    const c = await this.rpc("c_chat", { p_peer: peer });
+    return { ...c, admins: (c.admins ?? []).map(Number) };
+  }
+  chatSet(peer: number, key: "welcome" | "rules" | "antilink" | "warn_limit", value: string): Promise<unknown> {
+    return this.rpc("c_chat_set", { p_peer: peer, p_key: key, p_value: value });
+  }
+  chatSetAdmins(peer: number, admins: number[], botAdmin: boolean): Promise<unknown> {
+    return this.rpc("c_set_admins", { p_peer: peer, p_admins: admins, p_bot_admin: botAdmin });
+  }
+  async rep(peer: number, giver: number, target: number, delta: 1 | -1, cooldownMin: number): Promise<number> {
+    return Number((await this.rpc("c_rep", { p_peer: peer, p_giver: giver, p_target: target, p_delta: delta, p_cooldown_min: cooldownMin })).rep);
+  }
+  async chatTop(peer: number, by: "rep" | "msgs", limit = 10): Promise<{ user_id: number; rep: number; msgs: number }[]> {
+    return ((await this.rpc("c_top", { p_peer: peer, p_by: by, p_limit: limit })) ?? []).map((r: any) => ({ ...r, user_id: Number(r.user_id) }));
+  }
+  mute(peer: number, user: number, minutes: number): Promise<{ until: string | null }> {
+    return this.rpc("c_mute", { p_peer: peer, p_user: user, p_minutes: minutes });
+  }
+  warn(peer: number, user: number, delta: number): Promise<{ warns: number; limit: number; kick: boolean }> {
+    return this.rpc("c_warn", { p_peer: peer, p_user: user, p_delta: delta });
+  }
+  chatBan(peer: number, user: number, banned: boolean): Promise<unknown> {
+    return this.rpc("c_ban", { p_peer: peer, p_user: user, p_banned: banned });
+  }
+  chatRole(peer: number, user: number, role: number): Promise<unknown> {
+    return this.rpc("c_role", { p_peer: peer, p_user: user, p_role: role });
+  }
+  async moders(peer: number): Promise<number[]> {
+    return ((await this.rpc("c_moders", { p_peer: peer })) ?? []).map(Number);
+  }
+  async propose(peer: number, from: number, to: number): Promise<{ id: number }> {
+    const r = await this.rpc("c_propose", { p_peer: peer, p_from: from, p_to: to });
+    return { id: Number(r.id) };
+  }
+  async proposeAnswer(id: number, user: number, accept: boolean): Promise<{ from_id: number; to_id: number; status: string }> {
+    const r = await this.rpc("c_propose_answer", { p_id: id, p_user: user, p_accept: accept });
+    return { from_id: Number(r.from_id), to_id: Number(r.to_id), status: r.status };
+  }
+  async divorce(peer: number, user: number): Promise<{ partner: number; days: number }> {
+    const r = await this.rpc("c_divorce", { p_peer: peer, p_user: user });
+    return { partner: Number(r.partner), days: Number(r.days ?? 0) };
+  }
+  async marriages(peer: number): Promise<{ a: number; b: number; since: string }[]> {
+    return ((await this.rpc("c_marriages", { p_peer: peer })) ?? []).map((m: any) => ({ a: Number(m.a), b: Number(m.b), since: m.since }));
+  }
+  async randomMember(peer: number): Promise<number | null> {
+    const r = await this.rpc("c_random_member", { p_peer: peer });
+    return r ? Number(r.user_id) : null;
   }
 
   async claimEvent(eventId: string): Promise<boolean> {

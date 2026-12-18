@@ -3,7 +3,7 @@
 
 export const GAME_NAME = "Хроники Эльтара";
 
-export type ClassId = "warrior" | "mage" | "ranger";
+export type ClassId = "warrior" | "mage" | "ranger" | "paladin" | "rogue" | "necro" | "druid" | "berserk";
 export type Slot = "weapon" | "armor" | "amulet";
 
 export interface ClassDef {
@@ -22,7 +22,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     id: "warrior", name: "Воин", emoji: "🛡",
     about: "Крепкий и живучий. Много здоровья и брони.",
     base: { hp: 130, atk: 12, def: 8, crit: 5 },
-    perLevel: { hp: 16, atk: 2.2, def: 2 },
+    perLevel: { hp: 15, atk: 2.2, def: 1.9 },
     skill: { name: "Сокрушение", about: "удар ×2.2, оглушает врага на ход", cooldown: 3 },
     dodge: 3,
   },
@@ -30,7 +30,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     id: "mage", name: "Маг", emoji: "🔮",
     about: "Хрупкий, но бьёт сильнее всех.",
     base: { hp: 90, atk: 16, def: 4, crit: 8 },
-    perLevel: { hp: 10, atk: 3.1, def: 1 },
+    perLevel: { hp: 10, atk: 3.3, def: 1 },
     skill: { name: "Огненный шар", about: "урон ×2.6, сквозь броню", cooldown: 4 },
     dodge: 5,
   },
@@ -41,6 +41,46 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     perLevel: { hp: 12, atk: 2.6, def: 1.4 },
     skill: { name: "Двойной выстрел", about: "две стрелы ×1.1, крит ×2", cooldown: 3 },
     dodge: 12,
+  },
+  paladin: {
+    id: "paladin", name: "Паладин", emoji: "⚜",
+    about: "Святой рыцарь: бьёт и лечит себя.",
+    base: { hp: 120, atk: 13, def: 7, crit: 6 },
+    perLevel: { hp: 14, atk: 2.6, def: 1.8 },
+    skill: { name: "Свет небес", about: "удар ×1.7 и лечение 25% здоровья", cooldown: 3 },
+    dodge: 3,
+  },
+  rogue: {
+    id: "rogue", name: "Разбойник", emoji: "🥷",
+    about: "Тень с кинжалом: уклоняется и бьёт в спину.",
+    base: { hp: 95, atk: 15, def: 5, crit: 12 },
+    perLevel: { hp: 10, atk: 2.9, def: 1.1 },
+    skill: { name: "Удар из тени", about: "гарантированный крит ×2.5", cooldown: 3 },
+    dodge: 16,
+  },
+  necro: {
+    id: "necro", name: "Некромант", emoji: "💀",
+    about: "Повелитель смерти: крадёт жизнь врагов.",
+    base: { hp: 95, atk: 15, def: 5, crit: 6 },
+    perLevel: { hp: 11, atk: 2.9, def: 1.1 },
+    skill: { name: "Похищение жизни", about: "урон ×2.1, лечит на 75% урона", cooldown: 3 },
+    dodge: 5,
+  },
+  druid: {
+    id: "druid", name: "Друид", emoji: "🍃",
+    about: "Хранитель леса: ослабляет врагов.",
+    base: { hp: 110, atk: 13, def: 6, crit: 7 },
+    perLevel: { hp: 13, atk: 2.5, def: 1.5 },
+    skill: { name: "Гнев природы", about: "урон ×1.9, враг бьёт вдвое слабее", cooldown: 3 },
+    dodge: 7,
+  },
+  berserk: {
+    id: "berserk", name: "Берсерк", emoji: "🪓",
+    about: "Чем больше ран — тем страшнее удар.",
+    base: { hp: 120, atk: 14, def: 5, crit: 8 },
+    perLevel: { hp: 14, atk: 2.6, def: 1.2 },
+    skill: { name: "Кровавая ярость", about: "урон ×1.8 + до ×1.6 от потерянного здоровья", cooldown: 3 },
+    dodge: 4,
   },
 };
 
