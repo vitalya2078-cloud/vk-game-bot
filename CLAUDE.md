@@ -19,3 +19,7 @@
 ## Проверки
 - `deno task test` — тесты (PGlite + поддельный ВК), `deno task check` — типы. Запускать перед каждым коммитом.
 - Пуш в `main` → CI: тесты → `scripts/deploy.ts` (если заданы секреты в GitHub).
+- Боевой стенд: Supabase `kapsula` (`borubfgvjhntepnijxxo`), схема `eltar`, функция `eltar`. Это чужой проект —
+  ничего вне схемы `eltar`, функции `eltar` и секретов `ELTAR_*` не трогать.
+- Функция выложена тонким `index.ts`, модули тянутся с raw.githubusercontent по sha коммита: после изменений
+  в коде — перевыложить с новым sha.

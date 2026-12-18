@@ -42,28 +42,34 @@
 - Правила игры — `engine.ts` (чистые функции), мир и баланс — `content.ts`, экраны и кнопки — `bot.ts`.
 - Бесплатный тариф Supabase: 500 000 вызовов функции в месяц. Один вызов — одно сообщение или нажатие.
 
+## Где развёрнут
+
+Supabase-проект `kapsula` (ref `borubfgvjhntepnijxxo`), бот изолирован от остального проекта:
+схема базы `eltar`, функция `eltar`, секреты с префиксом `ELTAR_`.
+
+- Адрес функции: `https://borubfgvjhntepnijxxo.supabase.co/functions/v1/eltar`
+- Выложенный `index.ts` берёт модули игры из этого репозитория по **закреплённому коммиту**
+  (`raw.githubusercontent.com/.../<sha>/supabase/functions/eltar/*.ts`). Чтобы выкатить новую версию —
+  перевыложить функцию с новым sha (или полной копией файлов через `scripts/deploy.ts`).
+
 ## Запуск (один раз)
 
-1. **Сообщество ВК** → «Управление» → «Работа с API» → «Ключи доступа» → создать ключ с правами
-   **«Сообщения сообщества»** и **«Управление сообществом»**.
-2. **Supabase**: создать проект (бесплатный). Нужны:
-   - **Project ref** — 20 букв из адреса проекта `https://<ref>.supabase.co`;
-   - **Access token** — supabase.com → Account → Access Tokens → Generate.
-3. **GitHub** → репозиторий → Settings → Secrets and variables → Actions → New repository secret:
-   - `VK_TOKEN` — ключ сообщества;
-   - `SUPABASE_PROJECT_REF` — ref проекта;
-   - `SUPABASE_ACCESS_TOKEN` — токен Supabase;
-   - `ADMIN_IDS` *(необязательно)* — ваш id ВК (цифрами), можно несколько через запятую.
-4. Actions → «Тесты и выкладка бота» → Run workflow (или любой пуш в `main`).
+1. **Ключ ВК**: сообщество → «Управление» → «Работа с API» → «Ключи доступа» → «Создать ключ»,
+   права **«Сообщения сообщества»** и **«Управление сообществом»**.
+2. **Секрет**: https://supabase.com/dashboard/project/borubfgvjhntepnijxxo/functions/secrets →
+   `ELTAR_VK_TOKEN` = ключ. Необязательно: `ELTAR_ADMIN_IDS` = ваш id ВК цифрами.
+3. Открыть `https://borubfgvjhntepnijxxo.supabase.co/functions/v1/eltar?setup=1` — функция сама
+   включит сообщения, возможности ботов, «Начать», беседы и подключит Callback-сервер
+   (секретный ключ выводится из ключа ВК). Повторный вызов безопасен.
 
-Скрипт `scripts/deploy.ts` сам: применит схему базы, задаст секреты функции, выложит её,
-включит в сообществе сообщения, возможности ботов, кнопку «Начать», добавление в беседы
-и подключит Callback-сервер (секретный ключ выводится из ключа ВК, придумывать не нужно).
+Другой путь — CI: секреты GitHub `VK_TOKEN`, `SUPABASE_PROJECT_REF`, `SUPABASE_ACCESS_TOKEN`
+(supabase.com → Account → Access Tokens), необязательно `ADMIN_IDS`; тогда каждый пуш в `main`
+выкладывает бота через `scripts/deploy.ts`.
 
 ## Разработка
 
 ```bash
-deno task test    # 34 теста: правила, баланс, база (PGlite), бот и беседы целиком с поддельным ВК
+deno task test    # 35 тестов: правила, баланс, база (PGlite), бот и беседы целиком с поддельным ВК
 deno task check   # проверка типов
 ```
 
