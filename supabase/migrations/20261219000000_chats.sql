@@ -1,5 +1,9 @@
 -- Управление беседами: участники, репутация, муты, варны, баны, роли, браки, настройки беседы.
 -- Файл можно применять повторно. Доступ — только service_role.
+-- Всё в отдельной схеме eltar: не пересекается с другими таблицами проекта и не видна в публичном API.
+create schema if not exists eltar;
+revoke all on schema eltar from public;
+set search_path = eltar;
 
 create table if not exists chats (
   peer_id     bigint primary key,
@@ -63,14 +67,14 @@ alter table marriages    enable row level security;
 alter table proposals    enable row level security;
 
 create or replace function c_partner(p_peer bigint, p_user bigint)
-returns bigint language sql stable set search_path = public as $$
+returns bigint language sql stable set search_path = eltar as $$
   select case when a = p_user then b else a end from marriages
   where peer_id = p_peer and (a = p_user or b = p_user) limit 1;
 $$;
 
 -- Каждое сообщение в беседе: счётчик активности + состояние участника (мут, бан) + настройки беседы.
 create or replace function c_on_message(p_peer bigint, p_user bigint)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare m chat_members; c chats;
 begin
   insert into chats (peer_id) values (p_peer) on conflict do nothing;
@@ -85,7 +89,7 @@ begin
 end $$;
 
 create or replace function c_member(p_peer bigint, p_user bigint)
-returns jsonb language sql stable set search_path = public as $$
+returns jsonb language sql stable set search_path = eltar as $$
   select jsonb_build_object(
     'user_id', p_user,
     'msgs', coalesce(m.msgs, 0), 'rep', coalesce(m.rep, 0), 'warns', coalesce(m.warns, 0),
@@ -100,7 +104,7 @@ returns jsonb language sql stable set search_path = public as $$
 $$;
 
 create or replace function c_chat(p_peer bigint)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare c chats;
 begin
   insert into chats (peer_id) values (p_peer) on conflict do nothing;
@@ -109,7 +113,7 @@ begin
 end $$;
 
 create or replace function c_chat_set(p_peer bigint, p_key text, p_value text)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 begin
   insert into chats (peer_id) values (p_peer) on conflict do nothing;
   if p_key = 'welcome' then update chats set welcome = nullif(p_value, '') where peer_id = p_peer;
@@ -122,7 +126,7 @@ begin
 end $$;
 
 create or replace function c_set_admins(p_peer bigint, p_admins jsonb, p_bot_admin boolean)
-returns jsonb language sql set search_path = public as $$
+returns jsonb language sql set search_path = eltar as $$
   insert into chats (peer_id, admins, admins_ts, bot_admin) values (p_peer, p_admins, now(), p_bot_admin)
   on conflict (peer_id) do update set admins = p_admins, admins_ts = now(), bot_admin = p_bot_admin;
   select jsonb_build_object('ok', true);
@@ -130,7 +134,7 @@ $$;
 
 -- Репутация: не себе, один голос одному человеку раз в p_cooldown_min минут.
 create or replace function c_rep(p_peer bigint, p_giver bigint, p_target bigint, p_delta integer, p_cooldown_min integer)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare last timestamptz; r integer;
 begin
   if p_giver = p_target then raise exception 'SELF'; end if;
@@ -148,7 +152,7 @@ begin
 end $$;
 
 create or replace function c_top(p_peer bigint, p_by text, p_limit integer)
-returns jsonb language sql stable set search_path = public as $$
+returns jsonb language sql stable set search_path = eltar as $$
   select coalesce(jsonb_agg(jsonb_build_object('user_id', x.user_id, 'rep', x.rep, 'msgs', x.msgs)), '[]'::jsonb)
   from (
     select * from chat_members where peer_id = p_peer and not banned
@@ -159,7 +163,7 @@ returns jsonb language sql stable set search_path = public as $$
 $$;
 
 create or replace function c_mute(p_peer bigint, p_user bigint, p_minutes integer)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare u timestamptz;
 begin
   u := case when p_minutes > 0 then now() + make_interval(mins => p_minutes) end;
@@ -170,7 +174,7 @@ end $$;
 
 -- Варн: при достижении лимита беседы — сигнал на исключение, счётчик обнуляется.
 create or replace function c_warn(p_peer bigint, p_user bigint, p_delta integer)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare w integer; lim integer;
 begin
   insert into chats (peer_id) values (p_peer) on conflict do nothing;
@@ -186,28 +190,28 @@ begin
 end $$;
 
 create or replace function c_ban(p_peer bigint, p_user bigint, p_banned boolean)
-returns jsonb language sql set search_path = public as $$
+returns jsonb language sql set search_path = eltar as $$
   insert into chat_members (peer_id, user_id, banned) values (p_peer, p_user, p_banned)
   on conflict (peer_id, user_id) do update set banned = p_banned, warns = 0;
   select jsonb_build_object('ok', true);
 $$;
 
 create or replace function c_role(p_peer bigint, p_user bigint, p_role integer)
-returns jsonb language sql set search_path = public as $$
+returns jsonb language sql set search_path = eltar as $$
   insert into chat_members (peer_id, user_id, role) values (p_peer, p_user, p_role)
   on conflict (peer_id, user_id) do update set role = p_role;
   select jsonb_build_object('ok', true);
 $$;
 
 create or replace function c_moders(p_peer bigint)
-returns jsonb language sql stable set search_path = public as $$
+returns jsonb language sql stable set search_path = eltar as $$
   select coalesce(jsonb_agg(user_id), '[]'::jsonb) from chat_members where peer_id = p_peer and role >= 1;
 $$;
 
 -- ---------- браки ----------
 
 create or replace function c_propose(p_peer bigint, p_from bigint, p_to bigint)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare pr proposals;
 begin
   if p_from = p_to then raise exception 'SELF'; end if;
@@ -219,7 +223,7 @@ begin
 end $$;
 
 create or replace function c_propose_answer(p_id bigint, p_user bigint, p_accept boolean)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare pr proposals;
 begin
   select * into pr from proposals where id = p_id for update;
@@ -244,7 +248,7 @@ begin
 end $$;
 
 create or replace function c_divorce(p_peer bigint, p_user bigint)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare partner bigint; days integer;
 begin
   partner := c_partner(p_peer, p_user);
@@ -256,14 +260,14 @@ begin
 end $$;
 
 create or replace function c_marriages(p_peer bigint)
-returns jsonb language sql stable set search_path = public as $$
+returns jsonb language sql stable set search_path = eltar as $$
   select coalesce(jsonb_agg(jsonb_build_object('a', a, 'b', b, 'since', since) order by since), '[]'::jsonb)
   from marriages where peer_id = p_peer;
 $$;
 
 -- Случайный активный участник за последние 30 дней (для «кто …»).
 create or replace function c_random_member(p_peer bigint)
-returns jsonb language sql volatile set search_path = public as $$
+returns jsonb language sql volatile set search_path = eltar as $$
   select jsonb_build_object('user_id', user_id) from chat_members
   where peer_id = p_peer and not banned and last_msg_at > now() - interval '30 days'
   order by random() limit 1;
@@ -274,7 +278,7 @@ declare f record;
 begin
   for f in select p.oid::regprocedure as sig from pg_proc p
            join pg_namespace n on n.oid = p.pronamespace
-           where n.nspname = 'public' and p.proname like 'c\_%'
+           where n.nspname = 'eltar' and p.proname like 'c\_%'
   loop
     execute format('revoke all on function %s from public', f.sig);
     if exists (select 1 from pg_roles where rolname = 'anon') then
@@ -285,3 +289,5 @@ begin
     end if;
   end loop;
 end $$;
+
+reset search_path;

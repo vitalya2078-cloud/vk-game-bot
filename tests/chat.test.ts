@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
-import { humanMinutes, parseDuration } from "../supabase/functions/game/chat.ts";
+import { humanMinutes, parseDuration } from "../supabase/functions/eltar/chat.ts";
 
 const CHAT = 2_000_000_010;
 const ADMIN = 501, A = 601, B = 602, C = 603;
@@ -84,7 +84,7 @@ Deno.test("модерация: права, мут удаляет сообщен�
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.delete").length, 0);
   // мут прошёл по времени
   await say(t, ADMIN, "мут 1м", reply(C));
-  await t.db.query("update chat_members set muted_until = now() - interval '1 second' where user_id = $1", [C]);
+  await t.db.query("update eltar.chat_members set muted_until = now() - interval '1 second' where user_id = $1", [C]);
   t.vk.reset();
   await say(t, C, "я тут");
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.delete").length, 0);

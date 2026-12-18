@@ -6,6 +6,47 @@ import type { ClassId } from "./content.ts";
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<any>;
 
+const FN_RE = /^[gc]_[a-z_]+$/;
+const ARG_RE = /^p_[a-z_]+$/;
+
+function literal(v: unknown): string {
+  if (v === null || v === undefined) return "null";
+  if (typeof v === "boolean") return v ? "true" : "false";
+  if (typeof v === "number") {
+    if (!Number.isFinite(v)) throw new Error("bad number");
+    return Number.isInteger(v) ? String(v) : `${v}::numeric`;
+  }
+  if (typeof v === "bigint") return v.toString();
+  const text = typeof v === "object" ? JSON.stringify(v) : String(v);
+  if (text.includes("\u0000")) throw new Error("NUL in text");
+  // standard_conforming_strings = on: внутри '...' экранируется только апостроф
+  const q = `'${text.replace(/'/g, "''")}'`;
+  return typeof v === "object" ? `${q}::jsonb` : q;
+}
+
+/**
+ * Собирает вызов SQL-функции схемы eltar: select eltar.fn(p_a => 1, p_b => 'x') as r.
+ * Значения встраиваются литералами без типа — Postgres сам подбирает типы по сигнатуре функции
+ * (у параметров драйвера тип иногда «text», и тогда вызов не находит функцию с bigint).
+ * Имена функций и аргументов проверяются по шаблону, строки экранируются.
+ */
+export function buildCall(fn: string, args: Record<string, unknown>): string {
+  if (!FN_RE.test(fn)) throw new Error(`bad function name ${fn}`);
+  const list = Object.entries(args).map(([k, v]) => {
+    if (!ARG_RE.test(k)) throw new Error(`bad arg ${k}`);
+    return `${k} => ${literal(v)}`;
+  });
+  return `select eltar.${fn}(${list.join(", ")}) as r`;
+}
+
+/** Rpc поверх любого исполнителя SQL, возвращающего строки. */
+export function sqlRpc(exec: (sql: string) => Promise<{ r: unknown }[]>): Rpc {
+  return async (fn, args) => {
+    const rows = await exec(buildCall(fn, args));
+    return rows[0]?.r ?? null;
+  };
+}
+
 export class DbError extends Error {
   constructor(public code: string) {
     super(code);
@@ -192,6 +233,9 @@ export class Store {
   }
   adminBan(id: number, banned: boolean): Promise<{ ok: boolean } | null> {
     return this.rpc("g_admin_ban", { p_id: id, p_banned: banned });
+  }
+  async isAdmin(id: number): Promise<boolean> {
+    return !!(await this.rpc("g_is_admin", { p_id: id }))?.admin;
   }
   stats(): Promise<Record<string, number>> {
     return this.rpc("g_stats", {});

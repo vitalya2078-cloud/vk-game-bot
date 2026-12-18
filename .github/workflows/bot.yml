@@ -19,7 +19,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Проверка типов
-        run: deno check supabase/functions/game/index.ts scripts/deploy.ts
+        run: deno check supabase/functions/eltar/index.ts scripts/deploy.ts
       - name: Тесты (логика, база в PGlite, поддельный ВК)
         run: deno test -A tests/
 

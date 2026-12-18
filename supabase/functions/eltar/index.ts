@@ -1,0 +1,144 @@
+// Точка входа: Callback API ВКонтакте → Supabase Edge Function «eltar».
+// Секреты функции (Supabase → Edge Functions → Secrets), с префиксом ELTAR_, чтобы не путаться
+// с секретами других функций проекта:
+//   ELTAR_VK_TOKEN  — ключ доступа сообщества (права: сообщения, управление сообществом)
+//   ELTAR_ADMIN_IDS — необязательно: id ВК админов игры через запятую (ещё можно в таблицу eltar.bot_admins)
+// SUPABASE_DB_URL и SUPABASE_URL Supabase подставляет сам. База — схема eltar, прямое подключение.
+//
+// GET  /eltar          — «бот работает»
+// GET  /eltar?setup=1  — настроить сообщество: сообщения, кнопки, беседы, Callback-сервер (идемпотентно)
+// POST /eltar          — события Callback API
+
+import postgres from "npm:postgres@3.4.5";
+import { Bot } from "./bot.ts";
+import { sqlRpc, Store } from "./store.ts";
+import { VkClient } from "./vk.ts";
+
+const env = (k: string) => Deno.env.get(k) ?? "";
+
+const VK_TOKEN = env("ELTAR_VK_TOKEN");
+const ADMIN_IDS = env("ELTAR_ADMIN_IDS").split(",").map((s) => parseInt(s.trim(), 10)).filter((n) => n > 0);
+const SELF_URL = `${env("SUPABASE_URL").replace(/\/$/, "")}/functions/v1/eltar`;
+
+const sql = postgres(env("SUPABASE_DB_URL"), { prepare: false, max: 3, idle_timeout: 20, connect_timeout: 10 });
+const store = new Store(sqlRpc((q) => sql.unsafe(q) as unknown as Promise<{ r: unknown }[]>));
+const vk = new VkClient(VK_TOKEN);
+
+let groupId = 0;
+let confirmation = "";
+let secretCache = "";
+
+async function myGroupId(): Promise<number> {
+  if (!groupId) {
+    const r = await vk.call<any>("groups.getById", {});
+    const g = Array.isArray(r) ? r[0] : r?.groups?.[0];
+    groupId = Number(g?.id ?? 0);
+  }
+  return groupId;
+}
+
+/** Секрет Callback API выводится из ключа сообщества — отдельно хранить не нужно. */
+async function vkSecret(): Promise<string> {
+  if (!secretCache) {
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`eltar-callback:${VK_TOKEN}`)));
+    secretCache = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 40);
+  }
+  return secretCache;
+}
+
+const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, groupId: () => myGroupId().catch(() => 0) });
+
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let x = 0;
+  for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return x === 0;
+}
+
+const text = (body: string, status = 200) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
+
+async function process(body: any): Promise<void> {
+  const eventId = String(body.event_id ?? "");
+  if (eventId && !(await store.claimEvent(eventId))) return; // ВК прислал повтор
+  if (body.type === "message_new") {
+    await bot.onMessage(body.object?.message ?? body.object);
+  } else if (body.type === "message_event") {
+    await bot.onEvent(body.object);
+  }
+  if (Math.random() < 0.01) await store.cleanup().catch(() => {});
+}
+
+/** Настройка сообщества: можно вызывать сколько угодно раз — результат одинаковый. */
+async function setup(): Promise<string> {
+  const log: string[] = [];
+  const gid = await myGroupId();
+  await vk.call("groups.setSettings", { group_id: gid, messages: 1, bots_capabilities: 1, bots_start_button: 1, bots_add_to_chat: 1 });
+  log.push(`сообщество ${gid}: сообщения, кнопки, «Начать», беседы — включены`);
+  const secret = await vkSecret();
+  const servers = (await vk.call<any>("groups.getCallbackServers", { group_id: gid })).items ?? [];
+  let server = servers.find((s: any) => s.url === SELF_URL);
+  if (server) {
+    await vk.call("groups.editCallbackServer", { group_id: gid, server_id: server.id, url: SELF_URL, title: "eltar", secret_key: secret });
+  } else {
+    const r = await vk.call<any>("groups.addCallbackServer", { group_id: gid, url: SELF_URL, title: "eltar", secret_key: secret });
+    server = { id: r.server_id };
+  }
+  await vk.call("groups.setCallbackSettings", {
+    group_id: gid, server_id: server.id, api_version: "5.199",
+    message_new: 1, message_event: 1, message_reply: 0, message_allow: 0, message_deny: 0,
+  });
+  for (let i = 0; i < 8; i++) {
+    const s = ((await vk.call<any>("groups.getCallbackServers", { group_id: gid, server_ids: server.id })).items ?? [])[0];
+    if (s?.status === "ok") {
+      log.push(`Callback-сервер подтверждён (id ${server.id})`);
+      return log.join("\n");
+    }
+    if (s?.status === "failed") break;
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  log.push("Callback-сервер добавлен, но ВК ещё не подтвердил его — повторите ?setup=1 через минуту");
+  return log.join("\n");
+}
+
+Deno.serve(async (req) => {
+  if (!VK_TOKEN) return text("ELTAR_VK_TOKEN не задан в секретах функции", 500);
+  const url = new URL(req.url);
+  if (req.method === "GET") {
+    if (url.searchParams.get("setup") === "1") {
+      try {
+        return text(await setup());
+      } catch (e) {
+        console.error("setup", e);
+        return text(`ошибка настройки: ${(e as Error).message}`, 500);
+      }
+    }
+    return text("Хроники Эльтара: бот работает");
+  }
+  if (req.method !== "POST") return text("method not allowed", 405);
+
+  let body: any;
+  try {
+    body = await req.json();
+  } catch {
+    return text("bad json", 400);
+  }
+  if (typeof body?.secret !== "string" || !safeEqual(body.secret, await vkSecret())) return text("forbidden", 403);
+  const gid = await myGroupId().catch(() => 0);
+  if (gid && Number(body.group_id) !== gid) return text("wrong group", 403);
+
+  if (body.type === "confirmation") {
+    if (!confirmation) {
+      const r = await vk.call<{ code: string }>("groups.getCallbackConfirmationCode", { group_id: body.group_id });
+      confirmation = r.code;
+    }
+    return text(confirmation);
+  }
+
+  const job = process(body).catch((e) => console.error("handler", e));
+  // Отвечаем ВК сразу, обработка идёт в фоне (иначе ВК может прислать событие повторно).
+  // deno-lint-ignore no-explicit-any
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt?.waitUntil) rt.waitUntil(job);
+  else await job;
+  return text("ok");
+});

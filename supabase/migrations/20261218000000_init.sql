@@ -1,10 +1,14 @@
 -- «Хроники Эльтара» — схема базы.
--- Правила игры живут в коде (supabase/functions/game), здесь — хранение и операции,
+-- Правила игры живут в коде (supabase/functions/eltar), здесь — хранение и операции,
 -- которые затрагивают несколько строк сразу (гильдии, переводы золота, дуэли): они атомарны.
 -- Каждая запись игрока имеет version; код сохраняет игрока только если version не изменилась,
 -- иначе перечитывает и повторяет действие (защита от двойных нажатий и гонок).
 -- Таблицы закрыты RLS без политик: доступ только у service_role (Edge Function).
 -- Файл можно применять повторно.
+-- Всё в отдельной схеме eltar: не пересекается с другими таблицами проекта и не видна в публичном API.
+create schema if not exists eltar;
+revoke all on schema eltar from public;
+set search_path = eltar;
 
 create table if not exists players (
   id          bigint primary key,
@@ -52,6 +56,11 @@ create table if not exists events (
   created_at  timestamptz not null default now()
 );
 
+create table if not exists bot_admins (
+  vk_id bigint primary key
+);
+
+alter table bot_admins enable row level security;
 alter table players enable row level security;
 alter table guilds  enable row level security;
 alter table duels   enable row level security;
@@ -60,13 +69,13 @@ alter table events  enable row level security;
 -- ---------- игроки ----------
 
 create or replace function g_player_get(p_id bigint)
-returns jsonb language sql stable set search_path = public as $$
+returns jsonb language sql stable set search_path = eltar as $$
   select to_jsonb(p) || jsonb_build_object('guild_level', (select g.level from guilds g where g.id = p.guild_id))
   from players p where p.id = p_id;
 $$;
 
 create or replace function g_player_create(p_id bigint, p_name text, p_cls text, p_gold bigint, p_data jsonb)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare r players;
 begin
   insert into players (id, name, cls, gold, data) values (p_id, p_name, p_cls, p_gold, p_data)
@@ -80,7 +89,7 @@ end $$;
 create or replace function g_player_save(
   p_id bigint, p_version integer, p_name text, p_level integer, p_xp integer,
   p_gold bigint, p_gems integer, p_pvp integer, p_data jsonb)
-returns jsonb language sql set search_path = public as $$
+returns jsonb language sql set search_path = eltar as $$
   update players set name = p_name, level = p_level, xp = p_xp, gold = p_gold, gems = p_gems,
                      pvp = p_pvp, data = p_data, version = version + 1, last_seen = now()
   where id = p_id and version = p_version
@@ -88,7 +97,7 @@ returns jsonb language sql set search_path = public as $$
 $$;
 
 create or replace function g_top(p_by text, p_limit integer)
-returns jsonb language sql stable set search_path = public as $$
+returns jsonb language sql stable set search_path = eltar as $$
   select coalesce(jsonb_agg(jsonb_build_object(
            'id', x.id, 'name', x.name, 'cls', x.cls, 'level', x.level,
            'gold', x.gold, 'pvp', x.pvp)), '[]'::jsonb)
@@ -102,7 +111,7 @@ returns jsonb language sql stable set search_path = public as $$
 $$;
 
 create or replace function g_rank(p_id bigint)
-returns jsonb language sql stable set search_path = public as $$
+returns jsonb language sql stable set search_path = eltar as $$
   select jsonb_build_object('rank', 1 + (
     select count(*) from players o, players me
     where me.id = p_id and not o.banned
@@ -112,7 +121,7 @@ $$;
 -- ---------- золото между игроками (дуэли) ----------
 
 create or replace function g_transfer(p_from bigint, p_to bigint, p_amount bigint)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare f players;
 begin
   if p_amount <= 0 or p_from = p_to then return jsonb_build_object('ok', p_amount = 0); end if;
@@ -129,7 +138,7 @@ end $$;
 -- ---------- гильдии ----------
 
 create or replace function g_guild_create(p_leader bigint, p_name text, p_cost bigint, p_min_level integer)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare p players; g guilds;
 begin
   select * into p from players where id = p_leader for update;
@@ -144,7 +153,7 @@ begin
 end $$;
 
 create or replace function g_guild_join(p_player bigint, p_name text, p_base_cap integer, p_cap_per_level integer)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare p players; g guilds; cnt integer;
 begin
   select * into p from players where id = p_player for update;
@@ -159,7 +168,7 @@ begin
 end $$;
 
 create or replace function g_guild_leave(p_player bigint)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare p players; g guilds; heir bigint;
 begin
   select * into p from players where id = p_player for update;
@@ -179,7 +188,7 @@ begin
 end $$;
 
 create or replace function g_guild_kick(p_leader bigint, p_target bigint)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare g guilds;
 begin
   if p_leader = p_target then raise exception 'SELF'; end if;
@@ -193,7 +202,7 @@ begin
 end $$;
 
 create or replace function g_guild_info(p_guild bigint)
-returns jsonb language sql stable set search_path = public as $$
+returns jsonb language sql stable set search_path = eltar as $$
   select to_jsonb(g) || jsonb_build_object(
     'members_count', (select count(*) from players where guild_id = g.id),
     'power', (select coalesce(sum(level), 0) from players where guild_id = g.id),
@@ -204,7 +213,7 @@ returns jsonb language sql stable set search_path = public as $$
 $$;
 
 create or replace function g_guild_donate(p_player bigint, p_amount bigint)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare p players; t bigint;
 begin
   if p_amount <= 0 then raise exception 'BAD_AMOUNT'; end if;
@@ -217,7 +226,7 @@ begin
 end $$;
 
 create or replace function g_guild_upgrade(p_player bigint, p_cost_per_level bigint, p_max_level integer)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare g guilds; cost bigint;
 begin
   select g2.* into g from guilds g2 join players p on p.guild_id = g2.id
@@ -232,7 +241,7 @@ begin
 end $$;
 
 create or replace function g_guild_top(p_limit integer)
-returns jsonb language sql stable set search_path = public as $$
+returns jsonb language sql stable set search_path = eltar as $$
   select coalesce(jsonb_agg(x order by (x->>'level')::int desc, (x->>'power')::int desc), '[]'::jsonb)
   from (
     select jsonb_build_object('id', g.id, 'name', g.name, 'level', g.level,
@@ -247,7 +256,7 @@ $$;
 -- ---------- дуэли ----------
 
 create or replace function g_duel_create(p_peer bigint, p_challenger bigint, p_target bigint, p_stake integer)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare d duels;
 begin
   update duels set status = 'expired'
@@ -259,7 +268,7 @@ end $$;
 
 -- Ответ на вызов. Принять или отказаться может только вызванный; вызов живёт 5 минут.
 create or replace function g_duel_answer(p_id bigint, p_user bigint, p_accept boolean)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 declare d duels;
 begin
   select * into d from duels where id = p_id for update;
@@ -278,7 +287,7 @@ end $$;
 -- ---------- служебное ----------
 
 create or replace function g_claim_event(p_event text)
-returns jsonb language plpgsql set search_path = public as $$
+returns jsonb language plpgsql set search_path = eltar as $$
 begin
   insert into events (event_id) values (p_event);
   return jsonb_build_object('new', true);
@@ -287,7 +296,7 @@ exception when unique_violation then
 end $$;
 
 create or replace function g_cleanup()
-returns jsonb language sql set search_path = public as $$
+returns jsonb language sql set search_path = eltar as $$
   delete from events where created_at < now() - interval '3 days';
   update duels set status = 'expired' where status = 'open' and created_at < now() - interval '5 minutes';
   delete from duels where created_at < now() - interval '7 days';
@@ -295,20 +304,25 @@ returns jsonb language sql set search_path = public as $$
 $$;
 
 create or replace function g_admin_give(p_id bigint, p_gold bigint, p_gems integer)
-returns jsonb language sql set search_path = public as $$
+returns jsonb language sql set search_path = eltar as $$
   update players set gold = greatest(0, gold + p_gold), gems = greatest(0, gems + p_gems), version = version + 1
   where id = p_id
   returning jsonb_build_object('gold', gold, 'gems', gems);
 $$;
 
 create or replace function g_admin_ban(p_id bigint, p_banned boolean)
-returns jsonb language sql set search_path = public as $$
+returns jsonb language sql set search_path = eltar as $$
   update players set banned = p_banned, version = version + 1 where id = p_id
   returning jsonb_build_object('ok', true);
 $$;
 
+create or replace function g_is_admin(p_id bigint)
+returns jsonb language sql stable set search_path = eltar as $$
+  select jsonb_build_object('admin', exists (select 1 from bot_admins where vk_id = p_id));
+$$;
+
 create or replace function g_stats()
-returns jsonb language sql stable set search_path = public as $$
+returns jsonb language sql stable set search_path = eltar as $$
   select jsonb_build_object(
     'players', (select count(*) from players),
     'active_day', (select count(*) from players where last_seen > now() - interval '1 day'),
@@ -324,7 +338,7 @@ declare f record;
 begin
   for f in select p.oid::regprocedure as sig from pg_proc p
            join pg_namespace n on n.oid = p.pronamespace
-           where n.nspname = 'public' and p.proname like 'g\_%'
+           where n.nspname = 'eltar' and p.proname like 'g\_%'
   loop
     execute format('revoke all on function %s from public', f.sig);
     if exists (select 1 from pg_roles where rolname = 'anon') then
@@ -335,3 +349,5 @@ begin
     end if;
   end loop;
 end $$;
+
+reset search_path;

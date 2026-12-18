@@ -1,9 +1,9 @@
 // Тестовый стенд: настоящая схема в PGlite (Postgres в WebAssembly) + поддельный VK API.
 
 import { PGlite } from "npm:@electric-sql/pglite@0.3";
-import { Bot } from "../supabase/functions/game/bot.ts";
-import { Store } from "../supabase/functions/game/store.ts";
-import type { VkApi } from "../supabase/functions/game/vk.ts";
+import { Bot } from "../supabase/functions/eltar/bot.ts";
+import { sqlRpc, Store } from "../supabase/functions/eltar/store.ts";
+import type { VkApi } from "../supabase/functions/eltar/vk.ts";
 
 export class FakeVk implements VkApi {
   calls: { method: string; params: Record<string, any> }[] = [];
@@ -51,19 +51,7 @@ export async function makeDb() {
   for (const f of [...Deno.readDirSync(dir)].map((e) => e.name).filter((n) => n.endsWith(".sql")).sort()) {
     await db.exec(await Deno.readTextFile(new URL(f, dir)));
   }
-  const rpc = async (fn: string, args: Record<string, unknown>) => {
-    const keys = Object.keys(args);
-    const params = keys.map((k) => {
-      const v = args[k];
-      return v !== null && typeof v === "object" ? JSON.stringify(v) : v;
-    });
-    const list = keys.map((k, i) => {
-      const v = args[k];
-      return `${k} => $${i + 1}${v !== null && typeof v === "object" ? "::jsonb" : ""}`;
-    }).join(", ");
-    const r = await db.query<{ r: unknown }>(`select ${fn}(${list}) as r`, params);
-    return r.rows[0]?.r ?? null;
-  };
+  const rpc = sqlRpc(async (q) => (await db.query<{ r: unknown }>(q)).rows);
   return { db, store: new Store(rpc) };
 }
 

@@ -1,5 +1,5 @@
 project_id = "vk-game-bot"
 
-[functions.game]
+[functions.eltar]
 # ВКонтакте не присылает JWT Supabase — подлинность проверяется секретом Callback API.
 verify_jwt = false

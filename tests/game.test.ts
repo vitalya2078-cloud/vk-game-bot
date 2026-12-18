@@ -2,11 +2,11 @@ import { assert, assertEquals, assertMatch, assertRejects } from "jsr:@std/asser
 import { kbPayloads, makeBot, makeDb, seeded } from "./harness.ts";
 import {
   battleTurn, claimDaily, Player, newPlayerData, startBattle, stats, tick, xpToNext, addXp, forge, makeItem, dice,
-} from "../supabase/functions/game/engine.ts";
-import { BALANCE, CLASSES, ClassId, LOCATIONS } from "../supabase/functions/game/content.ts";
+} from "../supabase/functions/eltar/engine.ts";
+import { BALANCE, CLASSES, ClassId, LOCATIONS } from "../supabase/functions/eltar/content.ts";
 const ALL = Object.keys(CLASSES) as ClassId[];
-import { inline, btn } from "../supabase/functions/game/vk.ts";
-import { parseMention } from "../supabase/functions/game/bot.ts";
+import { inline, btn } from "../supabase/functions/eltar/vk.ts";
+import { parseMention } from "../supabase/functions/eltar/bot.ts";
 
 const U = 1001, V = 1002;
 const MIN = 60_000;
@@ -208,7 +208,7 @@ Deno.test("запасной вариант, если карусель не пр�
 Deno.test("лавка, сумка, надеть и продать", async () => {
   const t = await makeBot();
   await t.press(U, { a: "cls", c: "warrior" });
-  await t.db.query("update players set gold = 1000 where id = $1", [U]);
+  await t.db.query("update eltar.players set gold = 1000 where id = $1", [U]);
   await t.press(U, { a: "bg", s: "weapon" });
   let p = (await t.store.getPlayer(U))!;
   assertEquals(p.data.inv.length, 1);
@@ -264,7 +264,7 @@ Deno.test("гильдия: создание, вступление, казна, �
   await t.press(V, { a: "cls", c: "ranger" });
   await t.msg(U, "гильдия создать Стражи Рассвета");
   assertMatch(t.vk.last().message, /уровня/, "нужен 5 уровень");
-  await t.db.query("update players set level = 6, gold = 100000 where id = $1", [U]);
+  await t.db.query("update eltar.players set level = 6, gold = 100000 where id = $1", [U]);
   await t.msg(U, "гильдия создать Стражи Рассвета");
   assertMatch(t.vk.last().message, /основана/);
   await t.msg(V, "гильдия вступить стражи рассвета");
@@ -332,7 +332,7 @@ Deno.test("кнопки в беседе привязаны к владельцу
 Deno.test("гонка: два одновременных нажатия не дают двойной покупки", async () => {
   const t = await makeBot();
   await t.press(U, { a: "cls", c: "warrior" });
-  await t.db.query("update players set gold = 25 where id = $1", [U]);
+  await t.db.query("update eltar.players set gold = 25 where id = $1", [U]);
   await Promise.all([t.press(U, { a: "bp", k: "s", q: 1 }), t.press(U, { a: "bp", k: "s", q: 1 })]);
   const p = (await t.store.getPlayer(U))!;
   assertEquals(p.gold, 0);
@@ -344,7 +344,7 @@ Deno.test("топ и смена имени", async () => {
   const t = await makeBot();
   await t.press(U, { a: "cls", c: "warrior" });
   await t.press(V, { a: "cls", c: "mage" });
-  await t.db.query("update players set level = 9 where id = $1", [V]);
+  await t.db.query("update eltar.players set level = 9 where id = $1", [V]);
   await t.msg(U, "ник Арвен Светлая");
   assertMatch(t.vk.last().message, /теперь вы — Арвен Светлая/);
   await t.msg(U, "топ");
@@ -388,5 +388,22 @@ Deno.test("сохранение с устаревшей версией откл�
   assertEquals(await store.savePlayer(p2), null);
   assertEquals((await store.getPlayer(5))!.gold, 100);
   await assertRejects(() => store.createPlayer(5, "Б", "mage", 0, newPlayerData(0)));
+  await db.close();
+});
+
+Deno.test("SQL: строки с кавычками и попытки инъекции хранятся как текст", async () => {
+  const { buildCall } = await import("../supabase/functions/eltar/store.ts");
+  const { store, db } = await makeDb();
+  const evil = "Robert'); drop table eltar.players; --";
+  await store.createPlayer(9, evil, "warrior", 0, newPlayerData(0));
+  assertEquals((await store.getPlayer(9))!.name, evil);
+  const r = await db.query<{ n: number }>("select count(*)::int as n from eltar.players");
+  assertEquals(r.rows[0].n, 1);
+  let threw = false;
+  try { buildCall("g_x; drop", {}); } catch { threw = true; }
+  assert(threw, "имя функции проверяется");
+  threw = false;
+  try { buildCall("g_top", { "p_by) or 1=1 --": 1 }); } catch { threw = true; }
+  assert(threw, "имена аргументов проверяются");
   await db.close();
 });

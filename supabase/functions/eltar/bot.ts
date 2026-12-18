@@ -211,7 +211,9 @@ export class Bot {
       const withArgs = ["кости", "дуэль", "гильдия", "ник"].includes(clean) && rest.length > 0 && rest.length <= 4;
       if (!short && !withArgs) return { text: "" };
     }
-    if (this.admins.has(u) && clean.startsWith("adm")) return this.admin(lower);
+    if (clean.startsWith("adm") && (this.admins.has(u) || (await this.store.isAdmin(u).catch(() => false)))) {
+      return this.admin(lower);
+    }
 
     if (clean === "кости" || clean === "dice") {
       const stake = parseInt(rest[0] ?? "", 10);
