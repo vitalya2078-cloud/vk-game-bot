@@ -1,0 +1,181 @@
+// Мир «Хроник Эльтара»: классы, локации, монстры, предметы, цены.
+// Все балансовые числа — здесь, чтобы настраивать игру в одном месте.
+
+export const GAME_NAME = "Хроники Эльтара";
+
+export type ClassId = "warrior" | "mage" | "ranger";
+export type Slot = "weapon" | "armor" | "amulet";
+
+export interface ClassDef {
+  id: ClassId;
+  name: string;
+  emoji: string;
+  about: string;
+  base: { hp: number; atk: number; def: number; crit: number };
+  perLevel: { hp: number; atk: number; def: number };
+  skill: { name: string; about: string; cooldown: number };
+  dodge: number; // шанс уклониться от удара монстра, %
+}
+
+export const CLASSES: Record<ClassId, ClassDef> = {
+  warrior: {
+    id: "warrior", name: "Воин", emoji: "🛡",
+    about: "Крепкий и живучий. Много здоровья и брони.",
+    base: { hp: 130, atk: 12, def: 8, crit: 5 },
+    perLevel: { hp: 16, atk: 2.2, def: 2 },
+    skill: { name: "Сокрушение", about: "удар ×2.2, оглушает врага на ход", cooldown: 3 },
+    dodge: 3,
+  },
+  mage: {
+    id: "mage", name: "Маг", emoji: "🔮",
+    about: "Хрупкий, но бьёт сильнее всех.",
+    base: { hp: 90, atk: 16, def: 4, crit: 8 },
+    perLevel: { hp: 10, atk: 3.1, def: 1 },
+    skill: { name: "Огненный шар", about: "урон ×2.6, сквозь броню", cooldown: 4 },
+    dodge: 5,
+  },
+  ranger: {
+    id: "ranger", name: "Следопыт", emoji: "🏹",
+    about: "Ловкий: частые криты и уклонения.",
+    base: { hp: 105, atk: 14, def: 6, crit: 15 },
+    perLevel: { hp: 12, atk: 2.6, def: 1.4 },
+    skill: { name: "Двойной выстрел", about: "две стрелы ×1.1, крит ×2", cooldown: 3 },
+    dodge: 12,
+  },
+};
+
+export interface MobDef { key: string; name: string; emoji: string }
+
+export interface LocationDef {
+  id: number;
+  name: string;
+  emoji: string;
+  about: string;
+  minLevel: number;
+  mobLevel: [number, number];
+  mobs: MobDef[];
+  boss: MobDef;
+  tier: number; // ярус добычи
+}
+
+export const LOCATIONS: LocationDef[] = [
+  {
+    id: 1, name: "Шепчущий лес", emoji: "🌲", tier: 1,
+    about: "Туман, волчий вой и тропы, что ведут не туда.",
+    minLevel: 1, mobLevel: [1, 5],
+    mobs: [
+      { key: "wolf", name: "Серый волк", emoji: "🐺" },
+      { key: "slime", name: "Болотный слизень", emoji: "🟢" },
+      { key: "boar", name: "Дикий вепрь", emoji: "🐗" },
+    ],
+    boss: { key: "treant", name: "Древень-страж", emoji: "🌳" },
+  },
+  {
+    id: 2, name: "Пещеры Кривого Клыка", emoji: "⛏", tier: 2,
+    about: "Гоблинские норы, полные краденого добра.",
+    minLevel: 5, mobLevel: [5, 10],
+    mobs: [
+      { key: "goblin", name: "Гоблин-налётчик", emoji: "👺" },
+      { key: "spider", name: "Пещерный паук", emoji: "🕷" },
+      { key: "shaman", name: "Гоблин-шаман", emoji: "🧌" },
+    ],
+    boss: { key: "chief", name: "Вождь Кривой Клык", emoji: "👹" },
+  },
+  {
+    id: 3, name: "Руины Эльтара", emoji: "🏚", tier: 3,
+    about: "Павшая столица. Мёртвые здесь не спят.",
+    minLevel: 10, mobLevel: [10, 16],
+    mobs: [
+      { key: "skeleton", name: "Скелет-латник", emoji: "💀" },
+      { key: "wraith", name: "Плакальщица", emoji: "👻" },
+      { key: "necro", name: "Костяной колдун", emoji: "🧙" },
+    ],
+    boss: { key: "fallen", name: "Павший рыцарь Эльтара", emoji: "⚔" },
+  },
+  {
+    id: 4, name: "Пепельные пустоши", emoji: "🌋", tier: 4,
+    about: "Земля горит, небо в пепле, в пепле — драконьи тени.",
+    minLevel: 16, mobLevel: [16, 23],
+    mobs: [
+      { key: "elemental", name: "Огненный дух", emoji: "🔥" },
+      { key: "salamander", name: "Саламандра", emoji: "🦎" },
+      { key: "golem", name: "Пепельный голем", emoji: "🗿" },
+    ],
+    boss: { key: "wyvern", name: "Виверна Пеплокрылая", emoji: "🐉" },
+  },
+  {
+    id: 5, name: "Чертог Бездны", emoji: "🌌", tier: 5,
+    about: "Край мира. Отсюда пришла Тьма.",
+    minLevel: 24, mobLevel: [24, 35],
+    mobs: [
+      { key: "shade", name: "Тень Бездны", emoji: "🌑" },
+      { key: "devourer", name: "Пожиратель душ", emoji: "👁" },
+      { key: "warden", name: "Демон-страж", emoji: "😈" },
+    ],
+    boss: { key: "lord", name: "Владыка Бездны", emoji: "👿" },
+  },
+];
+
+export const RARITIES = [
+  { name: "обычный", emoji: "⚪", mult: 1, weight: 600 },
+  { name: "необычный", emoji: "🟢", mult: 1.25, weight: 250 },
+  { name: "редкий", emoji: "🔵", mult: 1.55, weight: 110 },
+  { name: "эпический", emoji: "🟣", mult: 1.9, weight: 35 },
+  { name: "легендарный", emoji: "🟠", mult: 2.4, weight: 5 },
+];
+
+export const SLOT_INFO: Record<Slot, { name: string; emoji: string }> = {
+  weapon: { name: "Оружие", emoji: "🗡" },
+  armor: { name: "Броня", emoji: "🥋" },
+  amulet: { name: "Амулет", emoji: "📿" },
+};
+
+// Названия предметов по ярусам (1..5)
+export const ITEM_NAMES: Record<Slot, string[]> = {
+  weapon: ["Меч странника", "Гоблинский тесак", "Клинок Эльтара", "Пепельная секира", "Клинок Бездны"],
+  armor: ["Кожаный доспех", "Кольчуга налётчика", "Латы стражи", "Чешуйчатый панцирь", "Доспех Тьмы"],
+  amulet: ["Деревянный оберег", "Клык на шнурке", "Печать Эльтара", "Сердце пламени", "Око Бездны"],
+};
+
+export const ITEM_SUFFIXES = ["силы", "ярости", "рассвета", "теней", "грома", "дракона", "звёзд", "королей"];
+
+export const BALANCE = {
+  startGold: 150,
+  startPotions: 3,
+  energyMax: 30,
+  energyRegenMin: 4, // минут на 1 энергию
+  hpRegenFullMin: 40, // за сколько минут полностью восстанавливается здоровье
+  fightEnergy: 1,
+  bossChance: 0.07,
+  lootChance: 0.22,
+  gemFromBossChance: 0.35,
+  deathGoldLoss: 0.1,
+  fleeChance: 0.55,
+  inventoryMax: 30,
+  potionSmall: { heal: 0.35, price: 25, herbs: 3, craftGold: 5 },
+  potionBig: { heal: 0.7, price: 70, herbs: 7, craftGold: 15 },
+  energyRefillGems: 5,
+  diceMin: 10,
+  diceMax: 5000,
+  duelMaxStake: 100000,
+  renameCost: 500,
+  guildCost: 2000,
+  guildMinLevel: 5,
+  guildBaseCap: 10,
+  guildCapPerLevel: 5,
+  guildUpgradePerLevel: 4000,
+  guildMaxLevel: 10,
+  guildBonusPerLevel: 0.03, // +3% золота и опыта за уровень гильдии (со 2-го)
+  forgeMax: 10,
+};
+
+// Промыслы: добыча по таймеру
+export const GATHER = {
+  ore: { name: "Рудник", emoji: "⛏", item: "руда", perHour: 6 },
+  herb: { name: "Травничество", emoji: "🌿", item: "травы", perHour: 7 },
+} as const;
+export type GatherKind = keyof typeof GATHER;
+export const GATHER_HOURS = [0.5, 2, 8] as const;
+
+// Лавка: снаряжение базового качества под уровень игрока
+export const SHOP_GEAR_PRICE_PER_LEVEL = 18;

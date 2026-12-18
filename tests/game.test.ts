@@ -1,0 +1,390 @@
+import { assert, assertEquals, assertMatch, assertRejects } from "jsr:@std/assert@1";
+import { kbPayloads, makeBot, makeDb, seeded } from "./harness.ts";
+import {
+  battleTurn, claimDaily, Player, newPlayerData, startBattle, stats, tick, xpToNext, addXp, forge, makeItem, dice,
+} from "../supabase/functions/game/engine.ts";
+import { BALANCE, LOCATIONS } from "../supabase/functions/game/content.ts";
+import { inline, btn } from "../supabase/functions/game/vk.ts";
+import { parseMention } from "../supabase/functions/game/bot.ts";
+
+const U = 1001, V = 1002;
+const MIN = 60_000;
+
+function fakePlayer(cls: "warrior" | "mage" | "ranger", level = 1): Player {
+  const p: Player = { id: 1, name: "Тест", cls, level, xp: 0, gold: 1000, gems: 0, pvp: 0, guild_id: null, banned: false, version: 1, data: newPlayerData(0) };
+  tick(p, 0);
+  return p;
+}
+
+// ---------------- правила ----------------
+
+Deno.test("баланс: свежий герой любого класса уверенно бьёт лес", () => {
+  for (const cls of ["warrior", "mage", "ranger"] as const) {
+    let wins = 0;
+    const rng = seeded(7);
+    for (let i = 0; i < 200; i++) {
+      const p = fakePlayer(cls);
+      startBattle(p, 1, rng);
+      for (let t = 0; t < 50 && p.data.battle; t++) {
+        const r = battleTurn(p, p.data.battle!.cd === 0 ? "skill" : "hit", rng);
+        if (r.end === "win") wins++;
+      }
+    }
+    assert(wins >= 150, `${cls}: побед ${wins}/200 — лес слишком сложный`);
+  }
+});
+
+Deno.test("баланс: каждая земля проходима на своём минимальном уровне с обычным снаряжением", () => {
+  for (const loc of LOCATIONS) {
+    for (const cls of ["warrior", "mage", "ranger"] as const) {
+      const rng = seeded(loc.id * 13);
+      let wins = 0;
+      for (let i = 0; i < 150; i++) {
+        const p = fakePlayer(cls, loc.minLevel);
+        for (const slot of ["weapon", "armor", "amulet"] as const) p.data.eq[slot] = makeItem(p, rng, slot, loc.minLevel, loc.tier, 1);
+        p.data.hp = stats(p).maxHp;
+        p.data.potions.small = 2;
+        startBattle(p, loc.id, rng);
+        for (let t = 0; t < 60 && p.data.battle; t++) {
+          const low = p.data.hp < stats(p).maxHp * 0.3 && p.data.potions.small > 0;
+          const r = battleTurn(p, low ? "potion" : p.data.battle!.cd === 0 ? "skill" : "hit", rng);
+          if (r.end === "win") wins++;
+        }
+      }
+      assert(wins >= 90, `${loc.name}/${cls}: побед ${wins}/150`);
+    }
+  }
+});
+
+Deno.test("энергия и здоровье восстанавливаются со временем", () => {
+  const p = fakePlayer("warrior");
+  p.data.energy = 0;
+  p.data.enTs = 0;
+  p.data.hp = 1;
+  p.data.hpTs = 0;
+  tick(p, BALANCE.energyRegenMin * MIN * 5 + 1000);
+  assertEquals(p.data.energy, 5);
+  tick(p, BALANCE.hpRegenFullMin * MIN + 1);
+  assertEquals(p.data.hp, stats(p).maxHp);
+  tick(p, 10_000 * MIN);
+  assertEquals(p.data.energy, BALANCE.energyMax);
+});
+
+Deno.test("уровни: опыт переносится, здоровье восстанавливается", () => {
+  const p = fakePlayer("mage");
+  p.data.hp = 5;
+  const ups = addXp(p, xpToNext(1) + xpToNext(2) + 3);
+  assertEquals(ups, 2);
+  assertEquals(p.level, 3);
+  assertEquals(p.xp, 3);
+  assertEquals(p.data.hp, stats(p).maxHp);
+});
+
+Deno.test("ежедневный дар: серия растёт, на 7-й день кристаллы, повтор раньше срока запрещён", () => {
+  const p = fakePlayer("ranger");
+  const DAY = 24 * 60 * MIN;
+  let t = DAY * 10;
+  for (let d = 1; d <= 7; d++) {
+    const r = claimDaily(p, t);
+    assertEquals(r.streak, d);
+    if (d === 7) assertEquals(r.gems, 3);
+    t += DAY;
+  }
+  let threw = false;
+  try { claimDaily(p, t - DAY + 60 * MIN); } catch { threw = true; }
+  assert(threw);
+  // пропуск двух дней — серия сначала
+  assertEquals(claimDaily(p, t + 3 * DAY).streak, 1);
+});
+
+Deno.test("кузница тратит ресурсы и не уходит выше предела", () => {
+  const rng = seeded(1);
+  const p = fakePlayer("warrior");
+  p.data.eq.weapon = makeItem(p, rng, "weapon", 1, 1, 0);
+  p.data.mats.ore = 10_000;
+  p.gold = 1_000_000;
+  for (let i = 0; i < 200 && p.data.eq.weapon!.up < BALANCE.forgeMax; i++) forge(p, "weapon", rng);
+  assertEquals(p.data.eq.weapon!.up, BALANCE.forgeMax);
+  let threw = false;
+  try { forge(p, "weapon", rng); } catch { threw = true; }
+  assert(threw);
+});
+
+Deno.test("кости: золото не уходит в минус, ставки проверяются", () => {
+  const p = fakePlayer("warrior");
+  p.gold = 100;
+  const rng = seeded(3);
+  for (let i = 0; i < 50; i++) {
+    try { dice(p, 50, rng); } catch { /* нет денег — ок */ }
+    assert(p.gold >= 0);
+  }
+  let threw = false;
+  try { dice(p, 5, rng); } catch { threw = true; }
+  assert(threw, "ставка ниже минимума");
+});
+
+Deno.test("клавиатуры соблюдают лимиты ВК", () => {
+  let threw = false;
+  try { inline([Array.from({ length: 6 }, (_, i) => btn.cb(`${i}`, { a: "x" }))]); } catch { threw = true; }
+  assert(threw, "6 кнопок в ряд нельзя");
+  threw = false;
+  try { inline(Array.from({ length: 11 }, (_, i) => [btn.cb(`${i}`, { a: "x" })])); } catch { threw = true; }
+  assert(threw, "11 кнопок нельзя");
+  assertEquals(String(btn.cb("x".repeat(60), { a: "x" }).action.label).length, 40);
+});
+
+Deno.test("разбор упоминаний", () => {
+  assertEquals(parseMention("[id123|Вася] 100"), 123);
+  assertEquals(parseMention("https://vk.com/id77"), 77);
+  assertEquals(parseMention("просто текст"), null);
+});
+
+// ---------------- бот целиком: ВК → база → ответ ----------------
+
+Deno.test("новичок: приветствие, выбор класса, профиль", async () => {
+  const t = await makeBot();
+  await t.msg(U, "Начать");
+  assertMatch(t.vk.last().message, /Выберите путь героя/);
+  await t.press(U, { a: "cls", c: "mage" });
+  const created = t.vk.last();
+  assertMatch(created.message, /Игрок1001, маг/);
+  assertEquals(created.keyboard.inline, false, "в личке после создания — главное меню");
+  await t.msg(U, "👤 Герой", { payload: JSON.stringify({ a: "hero" }) });
+  const hero = t.vk.last().message;
+  assertMatch(hero, /Игрок1001 — Маг, 1 ур\./);
+  assertMatch(hero, /150/);
+  // повторный выбор класса не пересоздаёт героя
+  await t.press(U, { a: "cls", c: "warrior" });
+  assertEquals((await t.store.getPlayer(U))!.cls, "mage");
+  await t.db.close();
+});
+
+Deno.test("поход: карусель, бой на месте, победа и награда", async () => {
+  const t = await makeBot({ seed: 5 });
+  await t.press(U, { a: "cls", c: "warrior" });
+  await t.msg(U, "поход");
+  const map = t.vk.last();
+  assertEquals(map.template.type, "carousel");
+  assertEquals(map.template.elements.length, LOCATIONS.length);
+  t.vk.reset();
+  await t.press(U, { a: "go", l: 1 });
+  const edit = t.vk.last("messages.edit");
+  assertEquals(edit.conversation_message_id, 10, "бой правит то же сообщение");
+  assertMatch(edit.message, /Шепчущий лес · ход 1/);
+  let goldBefore = (await t.store.getPlayer(U))!.gold;
+  for (let i = 0; i < 40; i++) {
+    const p = await t.store.getPlayer(U);
+    if (!p!.data.battle) break;
+    await t.press(U, { a: "act", x: "hit" });
+  }
+  const p = (await t.store.getPlayer(U))!;
+  assertEquals(p.data.battle, null);
+  assertEquals(p.data.energy, BALANCE.energyMax - 1);
+  const last = t.vk.last("messages.edit").message;
+  if (/повержен/.test(last)) {
+    assert(p.gold > goldBefore, "за победу дают золото");
+    assert(p.xp > 0 || p.level > 1);
+  }
+  // устаревшая кнопка боя после окончания — вежливый снекбар, без падения
+  t.vk.reset();
+  await t.press(U, { a: "act", x: "hit" });
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /Бой уже закончен/);
+  goldBefore = 0;
+  await t.db.close();
+});
+
+Deno.test("запасной вариант, если карусель не принята", async () => {
+  const t = await makeBot();
+  await t.press(U, { a: "cls", c: "ranger" });
+  t.vk.failTemplate = true;
+  await t.msg(U, "карта");
+  const last = t.vk.last();
+  assert(!last.template);
+  assert(kbPayloads(last).some((p) => p.a === "go" && p.l === 1));
+  await t.db.close();
+});
+
+Deno.test("лавка, сумка, надеть и продать", async () => {
+  const t = await makeBot();
+  await t.press(U, { a: "cls", c: "warrior" });
+  await t.db.query("update players set gold = 1000 where id = $1", [U]);
+  await t.press(U, { a: "bg", s: "weapon" });
+  let p = (await t.store.getPlayer(U))!;
+  assertEquals(p.data.inv.length, 1);
+  const id = p.data.inv[0].id;
+  const atkBefore = stats(p).atk;
+  await t.press(U, { a: "eq", i: id });
+  p = (await t.store.getPlayer(U))!;
+  assertEquals(p.data.eq.weapon?.id, id);
+  assert(stats(p).atk > atkBefore);
+  await t.press(U, { a: "bp", k: "s", q: 5 });
+  p = (await t.store.getPlayer(U))!;
+  assertEquals(p.data.potions.small, BALANCE.startPotions + 5);
+  // подмена payload: чужой/несуществующий предмет
+  t.vk.reset();
+  await t.press(U, { a: "sell", i: 999 });
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /нет в сумке/);
+  await t.db.close();
+});
+
+Deno.test("промысел по таймеру и алхимия", async () => {
+  const t = await makeBot();
+  await t.press(U, { a: "cls", c: "mage" });
+  await t.press(U, { a: "gs", k: "herb", h: 1 });
+  t.vk.reset();
+  await t.press(U, { a: "gc" });
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /мин\. до конца/);
+  t.advance(2 * 60 * MIN + 1000);
+  await t.press(U, { a: "gc" });
+  let p = (await t.store.getPlayer(U))!;
+  assert(p.data.mats.herb >= 14, `трав: ${p.data.mats.herb}`);
+  await t.press(U, { a: "cr", k: "s" });
+  p = (await t.store.getPlayer(U))!;
+  assertEquals(p.data.potions.small, BALANCE.startPotions + 1);
+  await t.db.close();
+});
+
+Deno.test("дар — раз в сутки", async () => {
+  const t = await makeBot();
+  await t.press(U, { a: "cls", c: "warrior" });
+  await t.msg(U, "дар");
+  assertMatch(t.vk.last().message, /День 1 из 7/);
+  await t.msg(U, "дар");
+  assertMatch(t.vk.last().message, /уже вручил/);
+  t.advance(25 * 60 * MIN);
+  await t.msg(U, "бонус");
+  assertMatch(t.vk.last().message, /День 2 из 7/);
+  await t.db.close();
+});
+
+Deno.test("гильдия: создание, вступление, казна, улучшение, выход лидера", async () => {
+  const t = await makeBot();
+  await t.press(U, { a: "cls", c: "warrior" });
+  await t.press(V, { a: "cls", c: "ranger" });
+  await t.msg(U, "гильдия создать Стражи Рассвета");
+  assertMatch(t.vk.last().message, /уровня/, "нужен 5 уровень");
+  await t.db.query("update players set level = 6, gold = 100000 where id = $1", [U]);
+  await t.msg(U, "гильдия создать Стражи Рассвета");
+  assertMatch(t.vk.last().message, /основана/);
+  await t.msg(V, "гильдия вступить стражи рассвета");
+  assertMatch(t.vk.last().message, /Добро пожаловать/);
+  for (let i = 0; i < 4; i++) await t.press(U, { a: "gd", s: 1000 });
+  await t.press(U, { a: "gu" });
+  const g = (await t.store.guildTop(5))[0];
+  assertEquals(g.level, 2);
+  assertEquals(Number(g.members), 2);
+  // бонус гильдии виден в загрузке игрока
+  assertEquals((await t.store.getPlayer(V))!.guild_level, 2);
+  await t.press(U, { a: "glc" });
+  const info = await t.store.guildInfo(g.id);
+  assertEquals(info!.leader, V, "лидерство перешло оставшемуся");
+  await t.db.close();
+});
+
+Deno.test("дуэль в беседе: только вызванный может принять, ставка переходит победителю", async () => {
+  const t = await makeBot({ seed: 11 });
+  const CHAT = 2_000_000_005;
+  await t.press(U, { a: "cls", c: "warrior" });
+  await t.press(V, { a: "cls", c: "mage" });
+  // без обращения в беседе бот молчит
+  t.vk.reset();
+  await t.msg(U, "дуэль 100", { peer_id: CHAT, reply_message: { from_id: V } });
+  assertEquals(t.vk.calls.length, 0);
+  await t.msg(U, "/дуэль 100", { peer_id: CHAT, reply_message: { from_id: V } });
+  const call = t.vk.last();
+  assertMatch(call.message, /бросает перчатку/);
+  const accept = kbPayloads(call).find((p) => p.a === "duelA")!;
+  // чужой не может принять
+  t.vk.reset();
+  await t.press(9999, accept, CHAT);
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /не вам|героя/);
+  const before = (await t.store.getPlayer(U))!.gold + (await t.store.getPlayer(V))!.gold;
+  await t.press(V, accept, CHAT);
+  assertMatch(t.vk.last("messages.edit").message, /Победа за/);
+  const a = (await t.store.getPlayer(U))!, b = (await t.store.getPlayer(V))!;
+  assertEquals(a.gold + b.gold, before, "золото не появляется из воздуха");
+  assertEquals(Math.abs(a.gold - b.gold), 200);
+  assertEquals(a.pvp + b.pvp, 1);
+  // повторно принять нельзя
+  t.vk.reset();
+  await t.press(V, accept, CHAT);
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /закрыт/);
+  await t.db.close();
+});
+
+Deno.test("кнопки в беседе привязаны к владельцу", async () => {
+  const t = await makeBot();
+  const CHAT = 2_000_000_007;
+  await t.press(U, { a: "cls", c: "warrior" }, CHAT);
+  await t.msg(U, "/поход", { peer_id: CHAT });
+  const card = t.vk.last().template.elements[0].buttons[0];
+  const go = JSON.parse(card.action.payload);
+  assertEquals(go?.o, U);
+  t.vk.reset();
+  await t.press(V, go!, CHAT);
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /не ваша кнопка/);
+  assertEquals(t.vk.calls.filter((c) => c.method === "messages.edit").length, 0);
+  await t.db.close();
+});
+
+Deno.test("гонка: два одновременных нажатия не дают двойной покупки", async () => {
+  const t = await makeBot();
+  await t.press(U, { a: "cls", c: "warrior" });
+  await t.db.query("update players set gold = 25 where id = $1", [U]);
+  await Promise.all([t.press(U, { a: "bp", k: "s", q: 1 }), t.press(U, { a: "bp", k: "s", q: 1 })]);
+  const p = (await t.store.getPlayer(U))!;
+  assertEquals(p.gold, 0);
+  assertEquals(p.data.potions.small, BALANCE.startPotions + 1);
+  await t.db.close();
+});
+
+Deno.test("топ и смена имени", async () => {
+  const t = await makeBot();
+  await t.press(U, { a: "cls", c: "warrior" });
+  await t.press(V, { a: "cls", c: "mage" });
+  await t.db.query("update players set level = 9 where id = $1", [V]);
+  await t.msg(U, "ник Арвен Светлая");
+  assertMatch(t.vk.last().message, /теперь вы — Арвен Светлая/);
+  await t.msg(U, "топ");
+  const top = t.vk.last().message;
+  assert(top.indexOf("Игрок1002") < top.indexOf("Арвен"), "сильнейший выше");
+  await t.msg(U, "ник [id1|взлом]");
+  assertMatch(t.vk.last().message, /Имя: 3–20 символов/);
+  await t.msg(U, "ник Арвен");
+  assertMatch(t.vk.last().message, /стоит 500/, "вторая смена — платная");
+  await t.db.close();
+});
+
+Deno.test("админ-команды доступны только админам", async () => {
+  const t = await makeBot({ admins: [U] });
+  await t.press(U, { a: "cls", c: "warrior" });
+  await t.press(V, { a: "cls", c: "warrior" });
+  await t.msg(V, "adm-give 1002 99999");
+  assertEquals((await t.store.getPlayer(V))!.gold, BALANCE.startGold);
+  await t.msg(U, "adm-give 1002 500 2");
+  const p = (await t.store.getPlayer(V))!;
+  assertEquals(p.gold, BALANCE.startGold + 500);
+  assertEquals(p.gems, 2);
+  await t.db.close();
+});
+
+Deno.test("повтор события ВК обрабатывается один раз", async () => {
+  const { store, db } = await makeDb();
+  assertEquals(await store.claimEvent("abc"), true);
+  assertEquals(await store.claimEvent("abc"), false);
+  await db.close();
+});
+
+Deno.test("сохранение с устаревшей версией отклоняется", async () => {
+  const { store, db } = await makeDb();
+  await store.createPlayer(5, "А", "warrior", 10, newPlayerData(0));
+  const p1 = (await store.getPlayer(5))!;
+  const p2 = (await store.getPlayer(5))!;
+  p1.gold = 100;
+  assert(await store.savePlayer(p1));
+  p2.gold = 999;
+  assertEquals(await store.savePlayer(p2), null);
+  assertEquals((await store.getPlayer(5))!.gold, 100);
+  await assertRejects(() => store.createPlayer(5, "Б", "mage", 0, newPlayerData(0)));
+  await db.close();
+});

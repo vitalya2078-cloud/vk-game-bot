@@ -1,0 +1,131 @@
+// Доступ к базе: все операции — SQL-функции g_* (см. supabase/migrations).
+// В бою используется supabase.rpc, в тестах — PGlite с той же схемой.
+
+import type { Player, PlayerData } from "./engine.ts";
+import type { ClassId } from "./content.ts";
+
+export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<any>;
+
+export class DbError extends Error {
+  constructor(public code: string) {
+    super(code);
+  }
+}
+
+export interface TopRow { id: number; name: string; cls: ClassId; level: number; gold: number; pvp: number }
+export interface GuildRow { id: number; name: string; leader: number; treasury: number; level: number }
+export interface GuildInfo extends GuildRow {
+  members_count: number;
+  power: number;
+  members: { id: number; name: string; level: number; cls: ClassId }[];
+}
+export interface Duel { id: number; peer_id: number; challenger: number; target: number; stake: number; status: string }
+
+function toPlayer(r: any): Player | null {
+  if (!r) return null;
+  return {
+    id: Number(r.id), name: r.name, cls: r.cls, level: r.level, xp: r.xp,
+    gold: Number(r.gold), gems: r.gems, pvp: r.pvp,
+    guild_id: r.guild_id == null ? null : Number(r.guild_id),
+    guild_level: r.guild_level ?? null,
+    banned: !!r.banned, version: r.version, data: r.data as PlayerData,
+  };
+}
+
+const KNOWN = /\b([A-Z_]{3,})\b/;
+
+export class Store {
+  constructor(private rpcRaw: Rpc) {}
+
+  private async rpc(fn: string, args: Record<string, unknown>): Promise<any> {
+    try {
+      return await this.rpcRaw(fn, args);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      const m = msg.match(KNOWN);
+      if (m && m[1] === msg.trim()) throw new DbError(m[1]);
+      throw e;
+    }
+  }
+
+  async getPlayer(id: number): Promise<Player | null> {
+    return toPlayer(await this.rpc("g_player_get", { p_id: id }));
+  }
+
+  async createPlayer(id: number, name: string, cls: ClassId, gold: number, data: PlayerData): Promise<Player> {
+    return toPlayer(await this.rpc("g_player_create", { p_id: id, p_name: name, p_cls: cls, p_gold: gold, p_data: data }))!;
+  }
+
+  /** null — запись уже изменилась (version), нужно перечитать и повторить. */
+  async savePlayer(p: Player): Promise<Player | null> {
+    return toPlayer(await this.rpc("g_player_save", {
+      p_id: p.id, p_version: p.version, p_name: p.name, p_level: p.level, p_xp: p.xp,
+      p_gold: p.gold, p_gems: p.gems, p_pvp: p.pvp, p_data: p.data,
+    }));
+  }
+
+  async top(by: "level" | "gold" | "pvp", limit = 10): Promise<TopRow[]> {
+    return ((await this.rpc("g_top", { p_by: by, p_limit: limit })) ?? []).map((r: any) => ({ ...r, id: Number(r.id), gold: Number(r.gold) }));
+  }
+
+  async rank(id: number): Promise<number> {
+    return Number((await this.rpc("g_rank", { p_id: id }))?.rank ?? 0);
+  }
+
+  async transfer(from: number, to: number, amount: number): Promise<boolean> {
+    return !!(await this.rpc("g_transfer", { p_from: from, p_to: to, p_amount: amount }))?.ok;
+  }
+
+  guildCreate(leader: number, name: string, cost: number, minLevel: number): Promise<GuildRow> {
+    return this.rpc("g_guild_create", { p_leader: leader, p_name: name, p_cost: cost, p_min_level: minLevel });
+  }
+  guildJoin(player: number, name: string, baseCap: number, perLevel: number): Promise<GuildRow> {
+    return this.rpc("g_guild_join", { p_player: player, p_name: name, p_base_cap: baseCap, p_cap_per_level: perLevel });
+  }
+  guildLeave(player: number): Promise<{ disbanded: boolean; name: string; new_leader?: number }> {
+    return this.rpc("g_guild_leave", { p_player: player });
+  }
+  guildKick(leader: number, target: number): Promise<{ ok: boolean }> {
+    return this.rpc("g_guild_kick", { p_leader: leader, p_target: target });
+  }
+  async guildInfo(id: number): Promise<GuildInfo | null> {
+    const g = await this.rpc("g_guild_info", { p_guild: id });
+    if (!g) return null;
+    return { ...g, id: Number(g.id), leader: Number(g.leader), treasury: Number(g.treasury), members: g.members.map((m: any) => ({ ...m, id: Number(m.id) })) };
+  }
+  guildDonate(player: number, amount: number): Promise<{ treasury: number; gold: number }> {
+    return this.rpc("g_guild_donate", { p_player: player, p_amount: amount });
+  }
+  guildUpgrade(player: number, costPerLevel: number, maxLevel: number): Promise<{ level: number; treasury: number; cost: number }> {
+    return this.rpc("g_guild_upgrade", { p_player: player, p_cost_per_level: costPerLevel, p_max_level: maxLevel });
+  }
+  async guildTop(limit = 10): Promise<{ id: number; name: string; level: number; members: number; power: number }[]> {
+    return (await this.rpc("g_guild_top", { p_limit: limit })) ?? [];
+  }
+
+  async duelCreate(peer: number, challenger: number, target: number, stake: number): Promise<Duel> {
+    const d = await this.rpc("g_duel_create", { p_peer: peer, p_challenger: challenger, p_target: target, p_stake: stake });
+    return { ...d, id: Number(d.id), challenger: Number(d.challenger), target: Number(d.target) };
+  }
+  async duelAnswer(id: number, user: number, accept: boolean): Promise<Duel> {
+    const d = await this.rpc("g_duel_answer", { p_id: id, p_user: user, p_accept: accept });
+    return { ...d, id: Number(d.id), challenger: Number(d.challenger), target: Number(d.target) };
+  }
+
+  async claimEvent(eventId: string): Promise<boolean> {
+    return !!(await this.rpc("g_claim_event", { p_event: eventId }))?.new;
+  }
+  cleanup(): Promise<unknown> {
+    return this.rpc("g_cleanup", {});
+  }
+
+  adminGive(id: number, gold: number, gems: number): Promise<{ gold: number; gems: number } | null> {
+    return this.rpc("g_admin_give", { p_id: id, p_gold: gold, p_gems: gems });
+  }
+  adminBan(id: number, banned: boolean): Promise<{ ok: boolean } | null> {
+    return this.rpc("g_admin_ban", { p_id: id, p_banned: banned });
+  }
+  stats(): Promise<Record<string, number>> {
+    return this.rpc("g_stats", {});
+  }
+}

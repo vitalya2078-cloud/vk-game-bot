@@ -1,0 +1,127 @@
+// Клиент VK API и сборка клавиатур/каруселей.
+// Лимиты (dev.vk.com): inline-клавиатура — до 10 кнопок, до 6 рядов по 5;
+// обычная — до 40 кнопок, до 10 рядов; подпись — до 40 символов; payload — до 255; снекбар — до 90.
+
+export interface VkApi {
+  call<T = any>(method: string, params: Record<string, unknown>): Promise<T>;
+}
+
+export class VkError extends Error {
+  constructor(public code: number, message: string) {
+    super(`VK ${code}: ${message}`);
+  }
+}
+
+const RETRY = new Set([6, 9, 10]);
+
+export class VkClient implements VkApi {
+  constructor(private token: string, private version = "5.199") {}
+
+  async call<T = any>(method: string, params: Record<string, unknown>): Promise<T> {
+    const body = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null) body.set(k, typeof v === "object" ? JSON.stringify(v) : String(v));
+    }
+    body.set("access_token", this.token);
+    body.set("v", this.version);
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetch(`https://api.vk.com/method/${method}`, { method: "POST", body });
+      if (!res.ok) throw new VkError(-res.status, `HTTP ${res.status}`);
+      const json = await res.json();
+      if (!json.error) return json.response as T;
+      const code = Number(json.error.error_code);
+      if (RETRY.has(code) && attempt < 2) {
+        await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
+        continue;
+      }
+      throw new VkError(code, String(json.error.error_msg ?? "unknown"));
+    }
+  }
+}
+
+// ---------- клавиатуры ----------
+
+export type Color = "primary" | "secondary" | "negative" | "positive";
+export type Payload = Record<string, string | number>;
+
+export interface Button {
+  action: Record<string, unknown>;
+  color?: Color;
+}
+
+export interface Keyboard {
+  inline?: boolean;
+  one_time?: boolean;
+  buttons: Button[][];
+}
+
+function cut(label: string): string {
+  return label.length > 40 ? label.slice(0, 39) + "…" : label;
+}
+
+function pl(p: Payload): string {
+  const s = JSON.stringify(p);
+  if (s.length > 255) throw new Error("payload > 255");
+  return s;
+}
+
+export const btn = {
+  cb: (label: string, payload: Payload, color: Color = "secondary"): Button => ({
+    action: { type: "callback", label: cut(label), payload: pl(payload) },
+    color,
+  }),
+  text: (label: string, payload: Payload, color: Color = "secondary"): Button => ({
+    action: { type: "text", label: cut(label), payload: pl(payload) },
+    color,
+  }),
+  link: (label: string, link: string): Button => ({
+    action: { type: "open_link", label: cut(label), link },
+  }),
+};
+
+export function inline(rows: Button[][]): Keyboard {
+  const clean = rows.filter((r) => r.length > 0);
+  const total = clean.reduce((a, r) => a + r.length, 0);
+  if (clean.length > 6 || total > 10 || clean.some((r) => r.length > 5)) {
+    throw new Error(`inline keyboard limits: rows=${clean.length} buttons=${total}`);
+  }
+  return { inline: true, buttons: clean };
+}
+
+export function persistent(rows: Button[][]): Keyboard {
+  return { inline: false, one_time: false, buttons: rows };
+}
+
+// ---------- карусель ----------
+
+export interface CarouselElement {
+  title: string;
+  description: string;
+  buttons: Button[];
+  photo_id?: string;
+}
+
+export function carousel(elements: CarouselElement[]) {
+  return {
+    type: "carousel",
+    elements: elements.slice(0, 10).map((e) => ({
+      title: e.title.slice(0, 80),
+      description: e.description.slice(0, 80),
+      ...(e.photo_id ? { photo_id: e.photo_id, action: { type: "open_photo" } } : {}),
+      buttons: e.buttons.slice(0, 3),
+    })),
+  };
+}
+
+export function mention(id: number, name: string): string {
+  return `[id${id}|${name.replace(/[\[\]|]/g, "")}]`;
+}
+
+export function bar(value: number, max: number, len = 10): string {
+  const n = max <= 0 ? 0 : Math.max(0, Math.min(len, Math.round((value / max) * len)));
+  return "▰".repeat(n) + "▱".repeat(len - n);
+}
+
+export function fmt(n: number): string {
+  return Math.round(n).toLocaleString("ru-RU").replace(/\u00a0/g, " ");
+}

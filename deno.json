@@ -1,0 +1,12 @@
+{
+  "nodeModulesDir": "none",
+  "lock": false,
+  "tasks": {
+    "test": "deno test -A tests/",
+    "check": "deno check supabase/functions/game/index.ts scripts/deploy.ts",
+    "deploy": "deno run -A scripts/deploy.ts"
+  },
+  "fmt": {
+    "lineWidth": 140
+  }
+}

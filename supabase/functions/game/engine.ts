@@ -1,0 +1,615 @@
+// Правила игры. Чистые функции над объектом игрока — без сети и базы,
+// поэтому их легко проверять тестами. Случайность передаётся параметром rng.
+
+import {
+  BALANCE, CLASSES, ClassId, GATHER, GATHER_HOURS, GatherKind, ITEM_NAMES, ITEM_SUFFIXES,
+  LOCATIONS, LocationDef, RARITIES, SHOP_GEAR_PRICE_PER_LEVEL, Slot,
+} from "./content.ts";
+
+export type Rng = () => number;
+
+export interface Item {
+  id: number;
+  slot: Slot;
+  tier: number;
+  ilvl: number;
+  rarity: number;
+  name: string;
+  atk: number;
+  def: number;
+  hp: number;
+  crit: number;
+  up: number; // заточка +N
+}
+
+export interface Mob {
+  key: string;
+  name: string;
+  emoji: string;
+  lvl: number;
+  hp: number;
+  maxHp: number;
+  atk: number;
+  def: number;
+  boss: boolean;
+}
+
+export interface Battle {
+  loc: number;
+  mob: Mob;
+  turn: number;
+  cd: number; // ходов до готовности умения
+  stun: boolean;
+  log: string[];
+}
+
+export interface PlayerData {
+  hp: number;
+  hpTs: number;
+  energy: number;
+  enTs: number;
+  inv: Item[];
+  eq: Partial<Record<Slot, Item>>;
+  potions: { small: number; big: number };
+  mats: { ore: number; herb: number };
+  battle?: Battle | null;
+  gather?: { kind: GatherKind; start: number; end: number } | null;
+  daily?: { last: number; streak: number };
+  wins: number;
+  kills: number;
+  bosses: number;
+  deaths: number;
+  pvpL: number;
+  nextItemId: number;
+  renamed?: boolean;
+}
+
+export interface Player {
+  id: number;
+  name: string;
+  cls: ClassId;
+  level: number;
+  xp: number;
+  gold: number;
+  gems: number;
+  pvp: number;
+  guild_id: number | null;
+  /** уровень гильдии — только для чтения, приходит из g_player_get */
+  guild_level?: number | null;
+  banned: boolean;
+  version: number;
+  data: PlayerData;
+}
+
+export class GameError extends Error {}
+
+const MIN = 60_000;
+
+export function randInt(rng: Rng, a: number, b: number): number {
+  return a + Math.floor(rng() * (b - a + 1));
+}
+
+export function newPlayerData(now: number): PlayerData {
+  return {
+    hp: 1e9, hpTs: now, energy: BALANCE.energyMax, enTs: now,
+    inv: [], eq: {}, potions: { small: BALANCE.startPotions, big: 0 }, mats: { ore: 0, herb: 0 },
+    battle: null, gather: null, wins: 0, kills: 0, bosses: 0, deaths: 0, pvpL: 0, nextItemId: 1,
+  };
+}
+
+// ---------- характеристики ----------
+
+export interface Stats { maxHp: number; atk: number; def: number; crit: number; dodge: number }
+
+export function upMult(item: Item): number {
+  return 1 + item.up * 0.08;
+}
+
+export function stats(p: Player): Stats {
+  const c = CLASSES[p.cls];
+  const l = p.level - 1;
+  let maxHp = c.base.hp + c.perLevel.hp * l;
+  let atk = c.base.atk + c.perLevel.atk * l;
+  let def = c.base.def + c.perLevel.def * l;
+  let crit = c.base.crit;
+  for (const it of Object.values(p.data.eq)) {
+    if (!it) continue;
+    const m = upMult(it);
+    maxHp += it.hp * m;
+    atk += it.atk * m;
+    def += it.def * m;
+    crit += it.crit * m;
+  }
+  return {
+    maxHp: Math.round(maxHp), atk: Math.round(atk), def: Math.round(def),
+    crit: Math.min(60, Math.round(crit)), dodge: c.dodge,
+  };
+}
+
+export function power(p: Player): number {
+  const s = stats(p);
+  return Math.round(s.maxHp / 4 + s.atk * 3 + s.def * 2 + s.crit * 2);
+}
+
+// Восстановление здоровья и энергии со временем (считается при каждом обращении).
+export function tick(p: Player, now: number): void {
+  const d = p.data;
+  const s = stats(p);
+  if (d.hp > s.maxHp) d.hp = s.maxHp;
+  if (!d.battle && d.hp < s.maxHp) {
+    const perMin = s.maxHp / BALANCE.hpRegenFullMin;
+    const gained = Math.floor(((now - d.hpTs) / MIN) * perMin);
+    if (gained > 0) {
+      d.hp = Math.min(s.maxHp, d.hp + gained);
+      d.hpTs = now;
+    }
+  } else {
+    d.hpTs = now;
+  }
+  if (d.energy >= BALANCE.energyMax) {
+    d.enTs = now;
+  } else {
+    const step = BALANCE.energyRegenMin * MIN;
+    const gained = Math.floor((now - d.enTs) / step);
+    if (gained > 0) {
+      d.energy = Math.min(BALANCE.energyMax, d.energy + gained);
+      d.enTs = d.energy >= BALANCE.energyMax ? now : d.enTs + gained * step;
+    }
+  }
+}
+
+export function minutesToEnergy(p: Player, now: number): number {
+  if (p.data.energy >= BALANCE.energyMax) return 0;
+  const step = BALANCE.energyRegenMin * MIN;
+  return Math.max(1, Math.ceil((p.data.enTs + step - now) / MIN));
+}
+
+// ---------- опыт ----------
+
+export function xpToNext(level: number): number {
+  return Math.round(40 * Math.pow(level, 1.65));
+}
+
+export function addXp(p: Player, xp: number): number {
+  p.xp += xp;
+  let ups = 0;
+  while (p.xp >= xpToNext(p.level) && p.level < 100) {
+    p.xp -= xpToNext(p.level);
+    p.level++;
+    ups++;
+  }
+  if (ups > 0) p.data.hp = stats(p).maxHp;
+  return ups;
+}
+
+// ---------- предметы ----------
+
+export function rollRarity(rng: Rng, minRarity = 0): number {
+  const pool = RARITIES.map((r, i) => ({ i, w: i < minRarity ? 0 : r.weight }));
+  const total = pool.reduce((a, b) => a + b.w, 0);
+  let x = rng() * total;
+  for (const e of pool) {
+    if ((x -= e.w) < 0) return e.i;
+  }
+  return pool[pool.length - 1].i;
+}
+
+export function tierForLevel(level: number): number {
+  let t = 1;
+  for (const l of LOCATIONS) if (level >= l.minLevel) t = l.tier;
+  return t;
+}
+
+export function makeItem(p: Player, rng: Rng, slot: Slot, ilvl: number, tier: number, rarity: number): Item {
+  const m = RARITIES[rarity].mult;
+  const v = 0.9 + rng() * 0.2;
+  const base = ITEM_NAMES[slot][Math.min(tier, 5) - 1];
+  const name = rarity >= 2 ? `${base} ${ITEM_SUFFIXES[randInt(rng, 0, ITEM_SUFFIXES.length - 1)]}` : base;
+  const it: Item = { id: p.data.nextItemId++, slot, tier, ilvl, rarity, name, atk: 0, def: 0, hp: 0, crit: 0, up: 0 };
+  if (slot === "weapon") {
+    it.atk = Math.round((3 + ilvl * 1.7) * m * v);
+    if (rarity >= 3) it.crit = Math.round(2 * m);
+  } else if (slot === "armor") {
+    it.def = Math.round((2 + ilvl * 1.25) * m * v);
+    it.hp = Math.round(ilvl * 4 * m * v);
+  } else {
+    it.crit = Math.round((2 + ilvl * 0.18) * m * v);
+    it.hp = Math.round(ilvl * 2.5 * m * v);
+    if (rarity >= 3) it.atk = Math.round(ilvl * 0.5 * m);
+  }
+  return it;
+}
+
+export function itemScore(it: Item): number {
+  const m = upMult(it);
+  return (it.atk * 3 + it.def * 2 + it.hp / 4 + it.crit * 2) * m;
+}
+
+export function sellPrice(it: Item): number {
+  return Math.round((4 + it.ilvl * 3) * RARITIES[it.rarity].mult * (1 + it.up * 0.25));
+}
+
+export function addToInventory(p: Player, it: Item): boolean {
+  if (p.data.inv.length >= BALANCE.inventoryMax) return false;
+  p.data.inv.push(it);
+  return true;
+}
+
+export function equip(p: Player, itemId: number): { item: Item; old?: Item } {
+  const idx = p.data.inv.findIndex((i) => i.id === itemId);
+  if (idx < 0) throw new GameError("Такого предмета нет в сумке.");
+  const it = p.data.inv[idx];
+  if (p.data.battle) throw new GameError("Во время боя не переодеться!");
+  const old = p.data.eq[it.slot];
+  p.data.inv.splice(idx, 1);
+  if (old) p.data.inv.push(old);
+  p.data.eq[it.slot] = it;
+  const max = stats(p).maxHp;
+  if (p.data.hp > max) p.data.hp = max;
+  return { item: it, old };
+}
+
+export function sellItem(p: Player, itemId: number): { item: Item; price: number } {
+  const idx = p.data.inv.findIndex((i) => i.id === itemId);
+  if (idx < 0) throw new GameError("Такого предмета нет в сумке.");
+  const it = p.data.inv[idx];
+  const price = sellPrice(it);
+  p.data.inv.splice(idx, 1);
+  p.gold += price;
+  return { item: it, price };
+}
+
+export function sellJunk(p: Player): { count: number; gold: number } {
+  // Продаёт всё, что хуже надетого в том же слоте и ниже редкого качества.
+  let count = 0, gold = 0;
+  p.data.inv = p.data.inv.filter((it) => {
+    const worn = p.data.eq[it.slot];
+    if (it.rarity <= 1 && worn && itemScore(it) <= itemScore(worn)) {
+      const price = sellPrice(it);
+      count++;
+      gold += price;
+      return false;
+    }
+    return true;
+  });
+  p.gold += gold;
+  return { count, gold };
+}
+
+// ---------- бой ----------
+
+export function locationById(id: number): LocationDef {
+  const l = LOCATIONS.find((x) => x.id === id);
+  if (!l) throw new GameError("Такой земли нет на карте.");
+  return l;
+}
+
+export function spawnMob(loc: LocationDef, playerLevel: number, rng: Rng): Mob {
+  const boss = rng() < BALANCE.bossChance;
+  const [lo, hi] = loc.mobLevel;
+  const lvl = Math.max(lo, Math.min(hi, playerLevel + randInt(rng, -1, 1))) + (boss ? 2 : 0);
+  const def = boss ? loc.boss : loc.mobs[randInt(rng, 0, loc.mobs.length - 1)];
+  const hp = Math.round((34 + lvl * 21) * (boss ? 2.6 : 1));
+  return {
+    key: def.key, name: def.name, emoji: def.emoji, lvl, boss,
+    hp, maxHp: hp,
+    atk: Math.round((6 + lvl * 3.3) * (boss ? 1.35 : 1)),
+    def: Math.round((2 + lvl * 1.5) * (boss ? 1.3 : 1)),
+  };
+}
+
+export function startBattle(p: Player, locId: number, rng: Rng): Battle {
+  const d = p.data;
+  if (d.battle) throw new GameError("Вы уже в бою!");
+  const loc = locationById(locId);
+  if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
+  if (d.energy < BALANCE.fightEnergy) throw new GameError("Нет сил для вылазки — отдохните или выпейте эликсир энергии.");
+  const max = stats(p).maxHp;
+  if (d.hp < max * 0.15) throw new GameError("Вы едва стоите на ногах. Подлечитесь зельем или отдохните.");
+  d.energy -= BALANCE.fightEnergy; // отсчёт восстановления уже выставил tick()
+  const mob = spawnMob(loc, p.level, rng);
+  d.battle = {
+    loc: locId, mob, turn: 1, cd: 0, stun: false,
+    log: [mob.boss ? `‼ Из тьмы выходит БОСС — ${mob.emoji} ${mob.name}!` : `На пути — ${mob.emoji} ${mob.name}.`],
+  };
+  return d.battle;
+}
+
+export type BattleAction = "hit" | "skill" | "potion" | "flee";
+
+export interface Rewards { xp: number; gold: number; item?: Item; itemLost?: boolean; gems: number; levelUps: number }
+
+export interface TurnResult {
+  lines: string[];
+  end?: "win" | "lose" | "fled";
+  rewards?: Rewards;
+  goldLost?: number;
+}
+
+function hitDamage(atk: number, def: number, rng: Rng, mult = 1, pierce = false): number {
+  const raw = atk * mult * (0.85 + rng() * 0.3);
+  const armor = pierce ? 0 : def * 0.5;
+  return Math.max(1, Math.round(raw - armor));
+}
+
+export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0): TurnResult {
+  const d = p.data;
+  const b = d.battle;
+  if (!b) throw new GameError("Бой уже закончен.");
+  const s = stats(p);
+  const c = CLASSES[p.cls];
+  const mob = b.mob;
+  const lines: string[] = [];
+
+  // ход героя
+  if (action === "flee") {
+    if (mob.boss) {
+      lines.push("🏃 От босса не сбежать!");
+    } else if (rng() < BALANCE.fleeChance) {
+      d.battle = null;
+      return { lines: ["🏃 Вы скрылись в тенях."], end: "fled" };
+    } else {
+      lines.push("🏃 Сбежать не вышло!");
+    }
+  } else if (action === "potion") {
+    const kind = d.potions.big > 0 && d.hp < s.maxHp * 0.4 ? "big" : d.potions.small > 0 ? "small" : d.potions.big > 0 ? "big" : null;
+    if (!kind) throw new GameError("Зелья кончились! Загляните к алхимику.");
+    d.potions[kind]--;
+    const heal = Math.round(s.maxHp * (kind === "big" ? BALANCE.potionBig.heal : BALANCE.potionSmall.heal));
+    d.hp = Math.min(s.maxHp, d.hp + heal);
+    lines.push(`🧪 ${kind === "big" ? "Большое зелье" : "Зелье"}: +${heal} ❤`);
+  } else if (action === "skill") {
+    if (b.cd > 0) throw new GameError(`«${c.skill.name}» будет готово через ${b.cd} ход.`);
+    b.cd = c.skill.cooldown;
+    if (p.cls === "warrior") {
+      const dmg = hitDamage(s.atk, mob.def, rng, 2.2);
+      mob.hp -= dmg;
+      b.stun = true;
+      lines.push(`💥 ${c.skill.name}: −${dmg}, враг оглушён!`);
+    } else if (p.cls === "mage") {
+      const dmg = hitDamage(s.atk, mob.def, rng, 2.6, true);
+      mob.hp -= dmg;
+      lines.push(`☄ ${c.skill.name}: −${dmg}`);
+    } else {
+      let total = 0;
+      const parts: string[] = [];
+      for (let i = 0; i < 2; i++) {
+        const crit = rng() * 100 < s.crit * 1.5;
+        const dmg = hitDamage(s.atk, mob.def, rng, 1.1 * (crit ? 2 : 1));
+        total += dmg;
+        parts.push(crit ? `${dmg}‼` : `${dmg}`);
+      }
+      mob.hp -= total;
+      lines.push(`🏹 ${c.skill.name}: −${parts.join(" и −")}`);
+    }
+  } else {
+    const crit = rng() * 100 < s.crit;
+    const dmg = hitDamage(s.atk, mob.def, rng, crit ? 1.8 : 1);
+    mob.hp -= dmg;
+    lines.push(crit ? `⚡ КРИТ! Удар: −${dmg}` : `🗡 Удар: −${dmg}`);
+  }
+  if (action !== "skill" && b.cd > 0) b.cd--;
+
+  // победа
+  if (mob.hp <= 0) {
+    mob.hp = 0;
+    const rewards = winRewards(p, rng, bonus);
+    lines.push(`🏆 ${mob.emoji} ${mob.name} повержен!`);
+    d.battle = null;
+    return { lines, end: "win", rewards };
+  }
+
+  // ход монстра
+  if (b.stun) {
+    b.stun = false;
+    lines.push(`💫 ${mob.name} оглушён и пропускает ход.`);
+  } else if (rng() * 100 < s.dodge) {
+    lines.push(`💨 Вы увернулись от атаки!`);
+  } else {
+    const crit = rng() < (mob.boss ? 0.15 : 0.08);
+    const dmg = hitDamage(mob.atk, s.def, rng, crit ? 1.6 : 1);
+    d.hp -= dmg;
+    lines.push(crit ? `🩸 ${mob.name} бьёт наотмашь: −${dmg}` : `${mob.emoji} ${mob.name} атакует: −${dmg}`);
+  }
+
+  if (d.hp <= 0) {
+    d.hp = 1;
+    const lost = Math.floor(p.gold * BALANCE.deathGoldLoss);
+    p.gold -= lost;
+    d.deaths++;
+    d.battle = null;
+    lines.push(`☠ Вы пали в бою.${lost ? ` Мародёры унесли ${lost} 🪙` : ""}`);
+    return { lines, end: "lose", goldLost: lost };
+  }
+
+  b.turn++;
+  b.log = [...b.log, ...lines].slice(-6);
+  return { lines };
+}
+
+function winRewards(p: Player, rng: Rng, bonus: number): Rewards {
+  const b = p.data.battle!;
+  const mob = b.mob;
+  const loc = locationById(b.loc);
+  const k = mob.boss ? 4 : 1;
+  const xp = Math.round((12 + mob.lvl * 7) * k * (1 + bonus));
+  const gold = Math.round((6 + mob.lvl * 4.5) * k * (0.75 + rng() * 0.5) * (1 + bonus));
+  p.gold += gold;
+  p.data.wins++;
+  p.data.kills++;
+  if (mob.boss) p.data.bosses++;
+  let gems = 0;
+  if (mob.boss && rng() < BALANCE.gemFromBossChance) gems = 1;
+  p.gems += gems;
+  const r: Rewards = { xp, gold, gems, levelUps: 0 };
+  if (mob.boss || rng() < BALANCE.lootChance) {
+    const slots: Slot[] = ["weapon", "armor", "amulet"];
+    const slot = slots[randInt(rng, 0, 2)];
+    const item = makeItem(p, rng, slot, mob.lvl, loc.tier, rollRarity(rng, mob.boss ? 2 : 0));
+    if (addToInventory(p, item)) r.item = item;
+    else {
+      r.item = item;
+      r.itemLost = true;
+    }
+  }
+  r.levelUps = addXp(p, xp);
+  return r;
+}
+
+// ---------- лавка, алхимия, кузница ----------
+
+export function buyPotion(p: Player, kind: "small" | "big", qty: number): number {
+  const price = (kind === "big" ? BALANCE.potionBig.price : BALANCE.potionSmall.price) * qty;
+  if (p.gold < price) throw new GameError(`Не хватает золота: нужно ${price} 🪙`);
+  p.gold -= price;
+  p.data.potions[kind] += qty;
+  return price;
+}
+
+export function craftPotion(p: Player, kind: "small" | "big"): void {
+  const cfg = kind === "big" ? BALANCE.potionBig : BALANCE.potionSmall;
+  if (p.data.mats.herb < cfg.herbs) throw new GameError(`Нужно ${cfg.herbs} 🌿 трав (есть ${p.data.mats.herb}).`);
+  if (p.gold < cfg.craftGold) throw new GameError(`Нужно ${cfg.craftGold} 🪙 за работу алхимика.`);
+  p.data.mats.herb -= cfg.herbs;
+  p.gold -= cfg.craftGold;
+  p.data.potions[kind]++;
+}
+
+export function shopGearPrice(level: number): number {
+  return 40 + level * SHOP_GEAR_PRICE_PER_LEVEL;
+}
+
+export function buyGear(p: Player, slot: Slot, rng: Rng): Item {
+  const price = shopGearPrice(p.level);
+  if (p.gold < price) throw new GameError(`Не хватает золота: нужно ${price} 🪙`);
+  if (p.data.inv.length >= BALANCE.inventoryMax) throw new GameError("Сумка полна — продайте лишнее.");
+  p.gold -= price;
+  const it = makeItem(p, rng, slot, p.level, tierForLevel(p.level), 0);
+  p.data.inv.push(it);
+  return it;
+}
+
+export function forgeCost(it: Item): { ore: number; gold: number; chance: number } {
+  const n = it.up + 1;
+  return {
+    ore: 4 * n + it.tier * 2,
+    gold: Math.round(25 * n * it.tier * (1 + it.rarity * 0.3)),
+    chance: n <= 4 ? 1 : [0.75, 0.6, 0.45, 0.35, 0.25, 0.2][n - 5] ?? 0.2,
+  };
+}
+
+export function forge(p: Player, slot: Slot, rng: Rng): { ok: boolean; item: Item } {
+  const it = p.data.eq[slot];
+  if (!it) throw new GameError("В этом слоте ничего не надето.");
+  if (it.up >= BALANCE.forgeMax) throw new GameError(`Предмет уже заточен до +${BALANCE.forgeMax}.`);
+  const c = forgeCost(it);
+  if (p.data.mats.ore < c.ore) throw new GameError(`Нужно ${c.ore} ⛏ руды (есть ${p.data.mats.ore}).`);
+  if (p.gold < c.gold) throw new GameError(`Нужно ${c.gold} 🪙 кузнецу.`);
+  p.data.mats.ore -= c.ore;
+  p.gold -= c.gold;
+  const ok = rng() < c.chance;
+  if (ok) it.up++;
+  return { ok, item: it };
+}
+
+// ---------- промыслы ----------
+
+export function startGather(p: Player, kind: GatherKind, hoursIdx: number, now: number): void {
+  if (p.data.gather) throw new GameError("Вы уже на промысле — заберите добычу.");
+  const h = GATHER_HOURS[hoursIdx];
+  if (h === undefined) throw new GameError("Неверный срок.");
+  p.data.gather = { kind, start: now, end: now + h * 60 * MIN };
+}
+
+export function gatherYield(p: Player, kind: GatherKind, hours: number): number {
+  return Math.max(1, Math.round(GATHER[kind].perHour * hours * (1 + p.level * 0.04)));
+}
+
+export function claimGather(p: Player, now: number): { kind: GatherKind; amount: number; xp: number; levelUps: number } {
+  const g = p.data.gather;
+  if (!g) throw new GameError("Вы не на промысле.");
+  if (now < g.end) {
+    const left = Math.ceil((g.end - now) / MIN);
+    throw new GameError(`Ещё ${left} мин. до конца промысла.`);
+  }
+  const hours = (g.end - g.start) / (60 * MIN);
+  const amount = gatherYield(p, g.kind, hours);
+  p.data.mats[g.kind] += amount;
+  p.data.gather = null;
+  const xp = Math.round(hours * (8 + p.level * 2));
+  const levelUps = addXp(p, xp);
+  return { kind: g.kind, amount, xp, levelUps };
+}
+
+// ---------- ежедневная награда ----------
+
+export function claimDaily(p: Player, now: number): { gold: number; gems: number; streak: number; energy: boolean } {
+  const d = p.data.daily ?? { last: 0, streak: 0 };
+  const DAY = 24 * 60 * MIN;
+  if (now - d.last < 20 * 60 * MIN) {
+    const left = Math.ceil((d.last + 20 * 60 * MIN - now) / (60 * MIN));
+    throw new GameError(`Летописец уже вручил дар. Приходите через ~${left} ч.`);
+  }
+  const streak = now - d.last < 2 * DAY ? Math.min(d.streak + 1, 7) : 1;
+  const gold = 40 * streak + p.level * 15;
+  const gems = streak === 7 ? 3 : 0;
+  p.gold += gold;
+  p.gems += gems;
+  const energy = streak === 7;
+  if (energy) p.data.energy = BALANCE.energyMax;
+  p.data.daily = { last: now, streak: streak === 7 ? 0 : streak };
+  return { gold, gems, streak, energy };
+}
+
+export function refillEnergy(p: Player, now: number): void {
+  if (p.data.energy >= BALANCE.energyMax) throw new GameError("Энергия и так полная.");
+  if (p.gems < BALANCE.energyRefillGems) throw new GameError(`Нужно ${BALANCE.energyRefillGems} 💎`);
+  p.gems -= BALANCE.energyRefillGems;
+  p.data.energy = BALANCE.energyMax;
+  p.data.enTs = now;
+}
+
+// ---------- таверна ----------
+
+export function dice(p: Player, stake: number, rng: Rng): { me: [number, number]; foe: [number, number]; delta: number } {
+  if (!Number.isInteger(stake) || stake < BALANCE.diceMin) throw new GameError(`Ставка — от ${BALANCE.diceMin} 🪙`);
+  if (stake > BALANCE.diceMax) throw new GameError(`Ставка — не больше ${BALANCE.diceMax} 🪙`);
+  if (p.gold < stake) throw new GameError("Столько золота у вас нет.");
+  const me: [number, number] = [randInt(rng, 1, 6), randInt(rng, 1, 6)];
+  const foe: [number, number] = [randInt(rng, 1, 6), randInt(rng, 1, 6)];
+  const a = me[0] + me[1], b = foe[0] + foe[1];
+  const delta = a > b ? stake : a < b ? -stake : 0;
+  p.gold += delta;
+  return { me, foe, delta };
+}
+
+// ---------- дуэль ----------
+
+export function duelSim(a: Player, b: Player, rng: Rng): { winner: 0 | 1; log: string[] } {
+  const sa = stats(a), sb = stats(b);
+  const hp = [sa.maxHp, sb.maxHp];
+  const st = [sa, sb];
+  const names = [a.name, b.name];
+  const log: string[] = [];
+  let turn = rng() < 0.5 ? 0 : 1;
+  for (let round = 0; round < 60; round++) {
+    const me = turn, foe = 1 - turn;
+    if (rng() * 100 < st[foe].dodge) {
+      if (log.length < 40) log.push(`💨 ${names[foe]} уклоняется`);
+    } else {
+      const crit = rng() * 100 < st[me].crit;
+      const dmg = hitDamage(st[me].atk, st[foe].def, rng, crit ? 1.8 : 1);
+      hp[foe] -= dmg;
+      if (log.length < 40) log.push(`${crit ? "⚡" : "🗡"} ${names[me]}: −${dmg}`);
+    }
+    if (hp[foe] <= 0) return { winner: me as 0 | 1, log };
+    turn = foe;
+  }
+  // затянулось — побеждает тот, у кого больше доля здоровья
+  return { winner: hp[0] / sa.maxHp >= hp[1] / sb.maxHp ? 0 : 1, log };
+}
+
+export function guildBonus(level: number | null | undefined): number {
+  if (!level || level < 2) return 0;
+  return (level - 1) * BALANCE.guildBonusPerLevel;
+}
