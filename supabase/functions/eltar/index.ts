@@ -6,13 +6,15 @@
 // SUPABASE_DB_URL и SUPABASE_URL Supabase подставляет сам. База — схема eltar, прямое подключение.
 //
 // GET  /eltar          — «бот работает»
-// GET  /eltar?setup=1  — настроить сообщество: сообщения, кнопки, беседы, Callback-сервер (идемпотентно)
+// GET  /eltar?setup=1  — настроить сообщество: сообщения, кнопки, беседы, Callback-сервер, картинки (идемпотентно)
+// GET  /eltar?setup=1&media=force — то же, но заново загрузить все картинки
 // POST /eltar          — события Callback API
 
 import postgres from "npm:postgres@3.4.5";
 import { Bot } from "./bot.ts";
 import { sqlRpc, Store } from "./store.ts";
 import { VkClient } from "./vk.ts";
+import { uploadMedia } from "./media.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 
@@ -69,11 +71,16 @@ async function process(body: any): Promise<void> {
 }
 
 /** Настройка сообщества: можно вызывать сколько угодно раз — результат одинаковый. */
-async function setup(): Promise<string> {
+async function setup(force: boolean): Promise<string> {
   const log: string[] = [];
   const gid = await myGroupId();
   await vk.call("groups.setSettings", { group_id: gid, messages: 1, bots_capabilities: 1, bots_start_button: 1, bots_add_to_chat: 1 });
   log.push(`сообщество ${gid}: сообщения, кнопки, «Начать», беседы — включены`);
+  try {
+    log.push(...(await uploadMedia(vk, store, force)));
+  } catch (e) {
+    log.push(`картинки: ошибка — ${(e as Error).message}`);
+  }
   const secret = await vkSecret();
   const servers = (await vk.call<any>("groups.getCallbackServers", { group_id: gid })).items ?? [];
   let server = servers.find((s: any) => s.url === SELF_URL);
@@ -106,7 +113,7 @@ Deno.serve(async (req) => {
   if (req.method === "GET") {
     if (url.searchParams.get("setup") === "1") {
       try {
-        return text(await setup());
+        return text(await setup(url.searchParams.get("media") === "force"));
       } catch (e) {
         console.error("setup", e);
         return text(`ошибка настройки: ${(e as Error).message}`, 500);

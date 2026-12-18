@@ -221,6 +221,15 @@ export class Store {
     return r ? Number(r.user_id) : null;
   }
 
+  // ---------- картинки ----------
+
+  async mediaList(): Promise<Record<string, { p: string; k: string | null }>> {
+    return (await this.rpc("g_media_list", {})) ?? {};
+  }
+  mediaSet(key: string, photo: string, accessKey: string | null): Promise<unknown> {
+    return this.rpc("g_media_set", { p_key: key, p_photo: photo, p_access_key: accessKey });
+  }
+
   async claimEvent(eventId: string): Promise<boolean> {
     return !!(await this.rpc("g_claim_event", { p_event: eventId }))?.new;
   }

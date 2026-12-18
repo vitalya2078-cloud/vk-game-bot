@@ -21,6 +21,10 @@ export interface View {
   tpl?: unknown;
   /** короткий текст над каруселью; полный text — для запасного варианта с кнопками */
   tplText?: string;
+  /** отдельное сообщение перед каруселью (чтобы длинный текст не «слипался» с карточками) */
+  pre?: string;
+  /** вложение: фото (photo<owner>_<id>[_<key>]) */
+  photo?: string;
   /** текст снекбара при нажатии кнопки */
   snack?: string;
   /** отправить новым сообщением, а не править старое */
@@ -93,6 +97,9 @@ export class Bot {
   private admins: Set<number>;
   readonly chat: ChatModule;
 
+  private media: Record<string, { p: string; k: string | null }> = {};
+  private mediaTs = -Infinity;
+
   constructor(deps: BotDeps) {
     this.store = deps.store;
     this.vk = deps.vk;
@@ -104,8 +111,30 @@ export class Bot {
 
   // ================= входящие =================
 
+  /** Id картинок из eltar.media, кешируются на 10 минут. */
+  private async loadMedia(): Promise<void> {
+    const t = Date.now();
+    if (t - this.mediaTs < 600_000) return;
+    this.mediaTs = t;
+    try {
+      this.media = await this.store.mediaList();
+    } catch (e) {
+      console.error("media", e);
+    }
+  }
+
+  private photoId(key: string): string | undefined {
+    return this.media[key]?.p;
+  }
+
+  private attachment(key: string): string | undefined {
+    const m = this.media[key];
+    return m ? `photo${m.p}${m.k ? `_${m.k}` : ""}` : undefined;
+  }
+
   async onMessage(m: IncomingMessage): Promise<void> {
     if (!m.from_id) return;
+    await this.loadMedia();
     const inChat = m.peer_id >= CHAT_PEER;
     const raw = (m.text ?? "").trim();
     if (inChat && m.action) {
@@ -150,6 +179,7 @@ export class Bot {
   }
 
   async onEvent(ev: IncomingEvent): Promise<void> {
+    await this.loadMedia();
     let payload: Payload = {};
     if (typeof ev.payload === "string") {
       try { payload = JSON.parse(ev.payload); } catch { payload = {}; }
@@ -323,10 +353,12 @@ export class Bot {
     ];
     return {
       text: [...intro, "", ...Object.values(CLASSES).map((c) => `${c.emoji} ${c.name} — ${c.about}`)].join("\n"),
-      tplText: [...intro, "", `Листайте карточки ➡ — всего ${Object.keys(CLASSES).length} классов.`].join("\n"),
+      pre: [...intro.slice(0, 4), "Я — Летописец. Запишу вашу историю, если решитесь."].join("\n"),
+      tplText: `⚔ Выберите путь героя — листайте карточки ➡ (${Object.keys(CLASSES).length} классов)`,
       tpl: carousel(Object.values(CLASSES).map((c) => ({
         title: `${c.emoji} ${c.name}`,
         description: `${c.about} Умение: ${c.skill.name}.`,
+        photo_id: this.photoId(`cls_${c.id}`),
         buttons: [btn.cb("Выбрать", this.pl({ a: "cls", c: c.id }, o), "primary")],
       }))),
       kb: inline(this.classButtons(o)),
@@ -450,6 +482,7 @@ export class Bot {
       const open = p.level >= l.minLevel;
       return {
         title: `${l.emoji} ${l.name}`,
+        photo_id: this.photoId(`loc_${l.id}`),
         description: `${open ? `Ур. врагов ${l.mobLevel[0]}–${l.mobLevel[1]}` : `🔒 С ${l.minLevel} уровня`}. ${l.about}`,
         buttons: [open
           ? btn.cb("⚔ В бой", this.pl({ a: "go", l: l.id }, o), "primary")
@@ -464,12 +497,7 @@ export class Bot {
     ].join("\n");
     const kbRows = LOCATIONS.filter((l) => p.level >= l.minLevel).map((l) => [btn.cb(`${l.emoji} ${l.name}`, this.pl({ a: "go", l: l.id }, o), "primary")]);
     kbRows.push([btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]);
-    const tplText = [
-      "🗺 Карта Эльтара",
-      `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax} — вылазка стоит ${BALANCE.fightEnergy}.`,
-      "",
-      "Листайте карточки ➡ и выберите, куда идти.",
-    ].join("\n");
+    const tplText = `🗺 Карта Эльтара · ⚡ ${p.data.energy}/${BALANCE.energyMax} · листайте ➡`;
     return { text, tplText, tpl: carousel(els), kb: inline(kbRows) };
   }
 
@@ -806,6 +834,7 @@ export class Bot {
         `У вас: 🪙 ${fmt(p.gold)}`,
       ].join("\n"),
       kb: inline([stakes.map((s) => btn.cb(`🎲 ${s}`, this.pl({ a: "dice", s }, o), "primary"))]),
+      photo: this.attachment("tavern"),
     };
   }
 
@@ -1062,15 +1091,27 @@ export class Bot {
       dont_parse_links: 1,
     };
     if (v.tpl) {
-      try {
-        // Карусель: сначала текст, затем карточки. Если клиент/ВК не примут шаблон — запасной вариант с кнопками.
-        await this.vk.call("messages.send", { ...base, message: (v.tplText ?? v.text).slice(0, 4000), template: v.tpl });
-        return;
-      } catch (e) {
-        console.error("carousel failed, fallback", e);
+      // Карусель: сначала текст, затем карточки. Не приняли с фото — пробуем без фото, затем обычные кнопки.
+      const tries = [v.tpl, withoutPhotos(v.tpl)].filter((t, i, a) => t && (i === 0 || JSON.stringify(t) !== JSON.stringify(a[0])));
+      let preSent = !v.pre;
+      for (const [i, tpl] of tries.entries()) {
+        try {
+          if (!preSent) {
+            await this.vk.call("messages.send", { ...base, random_id: base.random_id + 5, message: v.pre!.slice(0, 4000) });
+            preSent = true;
+          }
+          await this.vk.call("messages.send", { ...base, random_id: base.random_id + i, message: (v.tplText ?? v.text).slice(0, 4000), template: tpl });
+          return;
+        } catch (e) {
+          console.error("carousel failed", i, e);
+        }
       }
     }
-    await this.vk.call("messages.send", { ...base, random_id: base.random_id + 1, ...(v.kb ? { keyboard: v.kb } : {}) });
+    await this.vk.call("messages.send", {
+      ...base, random_id: base.random_id + 7,
+      ...(v.photo ? { attachment: v.photo } : {}),
+      ...(v.kb ? { keyboard: v.kb } : {}),
+    });
   }
 
   private async edit(peer: number, cmid: number, v: View): Promise<void> {
@@ -1078,6 +1119,7 @@ export class Bot {
       await this.vk.call("messages.edit", {
         peer_id: peer, conversation_message_id: cmid, cmid,
         message: v.text.slice(0, 4000), keep_forward_messages: 1, disable_mentions: 1, dont_parse_links: 1,
+        ...(v.photo ? { attachment: v.photo } : {}),
         ...(v.kb ? { keyboard: v.kb } : {}),
       });
     } catch (e) {
@@ -1090,4 +1132,11 @@ export class Bot {
 export function parseMention(text: string): number | null {
   const m = text.match(/\[id(\d+)\|/) ?? text.match(/vk\.(?:com|ru)\/id(\d+)/) ?? text.match(/^@?id(\d+)$/);
   return m ? Number(m[1]) : null;
+}
+
+/** Та же карусель без фото (запасной вариант, если ВК не принял картинки). */
+function withoutPhotos(tpl: unknown): unknown {
+  const t = tpl as { elements?: Record<string, unknown>[] };
+  if (!t?.elements) return tpl;
+  return { ...t, elements: t.elements.map(({ photo_id: _p, action: _a, ...rest }) => rest) };
 }

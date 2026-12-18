@@ -410,3 +410,19 @@ Deno.test("SQL: строки с кавычками и попытки инъек�
   assert(threw, "имена аргументов проверяются");
   await db.close();
 });
+
+Deno.test("картинки: фото в карусели классов и в таверне, отдельное сообщение перед каруселью", async () => {
+  const t = await makeBot();
+  await t.db.query("select eltar.g_media_set('cls_mage', '-777_11', null), eltar.g_media_set('tavern', '-777_12', 'abc')");
+  await t.msg(U, "Начать");
+  const sent = t.vk.calls.filter((c: any) => c.method === "messages.send");
+  const hello = sent.at(-1)!.params;
+  assertMatch(sent.at(-2)!.params.message, /Королевство Эльтар пало/);
+  assertEquals(sent.at(-2)!.params.template, undefined);
+  const mage = hello.template.elements.find((e: any) => /Маг/.test(e.title));
+  assertEquals(mage.photo_id, "-777_11");
+  assertEquals(mage.action, { type: "open_photo" });
+  await t.press(U, { a: "cls", c: "mage" });
+  await t.msg(U, "таверна");
+  assertEquals(t.vk.last().attachment, "photo-777_12_abc");
+});
