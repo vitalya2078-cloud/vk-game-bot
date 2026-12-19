@@ -236,6 +236,24 @@ export class Store {
     return this.rpc("g_media_set", { p_key: key, p_photo: photo, p_access_key: accessKey });
   }
 
+  // ---------- ключ админа (VK ID) ----------
+
+  oauthPut(state: string, verifier: string, scope: string): Promise<unknown> {
+    return this.rpc("g_oauth_put", { p_state: state, p_verifier: verifier, p_scope: scope });
+  }
+  oauthTake(state: string): Promise<{ verifier: string; scope: string } | null> {
+    return this.rpc("g_oauth_take", { p_state: state });
+  }
+  tokenSave(user: number, access: string, refresh: string, device: string, scope: string | null, expiresIn: number): Promise<unknown> {
+    return this.rpc("g_token_save", { p_user: user, p_access: access, p_refresh: refresh, p_device: device, p_scope: scope, p_expires_in: expiresIn });
+  }
+  tokenGet(): Promise<{ user_id: number; access_token: string; refresh_token: string; device_id: string; scope: string | null; need_refresh: boolean } | null> {
+    return this.rpc("g_token_get", {});
+  }
+  tokenClaim(user: number): Promise<{ refresh_token: string; device_id: string } | null> {
+    return this.rpc("g_token_claim", { p_user: user });
+  }
+
   async claimEvent(eventId: string): Promise<boolean> {
     return !!(await this.rpc("g_claim_event", { p_event: eventId }))?.new;
   }

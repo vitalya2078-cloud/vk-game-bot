@@ -41,6 +41,8 @@ export interface BotDeps {
   adminIds?: number[];
   /** id сообщества бота (нужен модерации, чтобы узнать себя в списке участников беседы) */
   groupId?: () => Promise<number>;
+  /** клиент VK API с ключом админа сообщества (VK ID), если подключён */
+  userVk?: () => Promise<VkApi | null>;
 }
 
 export interface IncomingMessage {
@@ -99,6 +101,8 @@ export class Bot {
   private admins: Set<number>;
   readonly chat: ChatModule;
 
+  private userVk: () => Promise<VkApi | null>;
+  private groupIdFn: () => Promise<number>;
   private media: Record<string, { p: string; k: string | null }> = {};
   private mediaTs = -Infinity;
 
@@ -109,6 +113,8 @@ export class Bot {
     this.now = deps.now ?? Date.now;
     this.admins = new Set(deps.adminIds ?? []);
     this.chat = new ChatModule(this.store, this.vk, this.rng, deps.groupId ?? (() => Promise.resolve(0)));
+    this.userVk = deps.userVk ?? (() => Promise.resolve(null));
+    this.groupIdFn = deps.groupId ?? (() => Promise.resolve(0));
   }
 
   // ================= входящие =================
@@ -1054,8 +1060,10 @@ export class Bot {
         "adm - статистика игры",
         "adm-give ID золото [кристаллы] - выдать (можно с минусом)",
         "adm-ban ID · adm-unban ID - заблокировать / разблокировать героя",
+        "adm-post текст - пост на стене группы",
+        "adm-status текст - статус группы",
         "",
-        "ID - числовой id ВК игрока.",
+        "ID: игровой ID, id ВК, @упоминание или перешлите сообщение игрока.",
       ].join("\n");
     } else {
       text = [
@@ -1152,9 +1160,24 @@ export class Bot {
         text: [
           "🛠 Статистика", ...Object.entries(s).map(([k, v]) => `${k}: ${fmt(Number(v))}`), "",
           "adm-give ЦЕЛЬ золото [кристаллы] · adm-ban ЦЕЛЬ · adm-unban ЦЕЛЬ",
+          "adm-post текст - пост на стене группы · adm-status текст - статус группы",
           "ЦЕЛЬ: игровой ID (12 или #12), id ВК, @упоминание или перешлите сообщение игрока.",
         ].join("\n"),
       };
+    }
+    if (op === "adm-post" || op === "adm-status") {
+      const raw = (m.text ?? "").replace(/^\[(club|public)\d+\|[^\]]*\]\s*[,:]?\s*/i, "").replace(/^[\/!]\s*/, "").trim();
+      const body = raw.slice(raw.split(/\s+/)[0].length).trim();
+      if (!body) return { text: `Напишите текст: «${op} ...»` };
+      const uvk = await this.userVk();
+      if (!uvk) return { text: "Нет ключа админа сообщества. Откройте ссылку входа: .../eltar?auth=start" };
+      const gid = await this.groupIdFn();
+      if (op === "adm-status") {
+        await uvk.call("status.set", { group_id: gid, text: body.slice(0, 140) });
+        return { text: "Статус группы обновлён." };
+      }
+      const r = await uvk.call<{ post_id: number }>("wall.post", { owner_id: -gid, from_group: 1, message: body });
+      return { text: `Пост опубликован: vk.com/wall-${gid}_${r.post_id}` };
     }
     // цель из ответа/пересылки - тогда все числа после команды это суммы; иначе первое слово цель
     const byRef = !!(m.reply_message?.from_id ?? m.fwd_messages?.[0]?.from_id);

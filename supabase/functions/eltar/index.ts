@@ -15,12 +15,15 @@ import { Bot } from "./bot.ts";
 import { sqlRpc, Store } from "./store.ts";
 import { VkClient } from "./vk.ts";
 import { uploadCover, uploadMedia } from "./media.ts";
+import { applyInfo, authFinish, authStartUrl, DEFAULT_APP_ID, userVk } from "./manage.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 
 const VK_TOKEN = env("ELTAR_VK_TOKEN");
 const ADMIN_IDS = env("ELTAR_ADMIN_IDS").split(",").map((s) => parseInt(s.trim(), 10)).filter((n) => n > 0);
 const SELF_URL = `${env("SUPABASE_URL").replace(/\/$/, "")}/functions/v1/eltar`;
+const VKID_APP = env("ELTAR_VKID_APP") || DEFAULT_APP_ID;
+const AUTH_REDIRECT = `${SELF_URL}/auth`;
 
 const sql = postgres(env("SUPABASE_DB_URL"), { prepare: false, max: 3, idle_timeout: 20, connect_timeout: 10 });
 const store = new Store(sqlRpc((q) => sql.unsafe(q) as unknown as Promise<{ r: unknown }[]>));
@@ -48,7 +51,9 @@ async function vkSecret(): Promise<string> {
   return secretCache;
 }
 
-const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, groupId: () => myGroupId().catch(() => 0) });
+const isGameAdmin = async (id: number) => ADMIN_IDS.includes(id) || (await store.isAdmin(id).catch(() => false));
+const adminVk = () => userVk(store, VKID_APP);
+const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, groupId: () => myGroupId().catch(() => 0), userVk: adminVk });
 
 function safeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
@@ -86,6 +91,12 @@ async function setup(force: boolean): Promise<string> {
   } catch (e) {
     log.push(`обложка: ошибка - ${(e as Error).message}`);
   }
+  try {
+    const uvk = await adminVk();
+    log.push(...(uvk ? await applyInfo(uvk, gid) : ["описание и статус: нет ключа админа (откройте ?auth=start)"]));
+  } catch (e) {
+    log.push(`ключ админа: ошибка - ${(e as Error).message}`);
+  }
   const secret = await vkSecret();
   const servers = (await vk.call<any>("groups.getCallbackServers", { group_id: gid })).items ?? [];
   let server = servers.find((s: any) => s.url === SELF_URL);
@@ -116,6 +127,31 @@ Deno.serve(async (req) => {
   if (!VK_TOKEN) return text("ELTAR_VK_TOKEN не задан в секретах функции", 500);
   const url = new URL(req.url);
   if (req.method === "GET") {
+    // вход админа через VK ID
+    if (url.pathname.endsWith("/auth")) {
+      try {
+        return text(await authFinish(store, VKID_APP, AUTH_REDIRECT, url, isGameAdmin));
+      } catch (e) {
+        console.error("auth", e);
+        return text(`ошибка входа: ${(e as Error).message}`, 500);
+      }
+    }
+    if (url.searchParams.get("auth") === "start") {
+      const scope = url.searchParams.get("scope") ?? undefined;
+      return new Response(null, { status: 302, headers: { location: await authStartUrl(store, VKID_APP, AUTH_REDIRECT, scope) } });
+    }
+    if (url.searchParams.get("auth") === "check") {
+      try {
+        const uvk = await adminVk();
+        if (!uvk) return text("ключа админа нет: откройте ?auth=start");
+        const me = (await uvk.call<any[]>("users.get", {}))?.[0];
+        const admin = await uvk.call<any>("groups.get", { filter: "admin" });
+        const gid = await myGroupId();
+        return text(`ключ работает: ${me?.first_name ?? "?"} (id ${me?.id}), админ сообщества ${gid}: ${(admin?.items ?? []).includes(gid) ? "да" : "нет"}`);
+      } catch (e) {
+        return text(`ключ не работает: ${(e as Error).message}`, 500);
+      }
+    }
     if (url.searchParams.get("setup") === "1") {
       try {
         return text(await setup(url.searchParams.get("media") === "force"));

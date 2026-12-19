@@ -72,13 +72,13 @@ export function seeded(seed = 42): () => number {
   };
 }
 
-export async function makeBot(opts: { seed?: number; admins?: number[] } = {}) {
+export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?: () => Promise<VkApi | null> } = {}) {
   const { db, store } = await makeDb();
   const vk = new FakeVk();
   let clock = Date.UTC(2026, 11, 18, 12, 0, 0);
   const bot = new Bot({
     store, vk, rng: seeded(opts.seed ?? 42), now: () => clock, adminIds: opts.admins ?? [],
-    groupId: () => Promise.resolve(vk.groupId),
+    groupId: () => Promise.resolve(vk.groupId), userVk: opts.userVk,
   });
   return {
     db, store, vk, bot,
