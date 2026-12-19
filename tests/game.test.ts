@@ -632,3 +632,39 @@ Deno.test("зелье вне боя: экономный выбор, кнопки
   assertMatch(t.vk.last().message, /Вы в бою/);
   await t.db.close();
 });
+
+Deno.test("покупки за кристаллы - только после подтверждения: энергия, сброс талантов; отмена ничего не списывает", async () => {
+  const t = await makeBot();
+  await t.press(U, { a: "cls", c: "warrior" });
+  let p = (await t.store.getPlayer(U))!;
+  p.gems = 100;
+  p.data.energy = 3;
+  p.data.enTs = t.now();
+  p.data.tal = ["t1a"];
+  await t.store.savePlayer(p);
+  // энергия: первый тап - вопрос
+  await t.press(U, { a: "refill" });
+  const ask = t.vk.last("messages.edit");
+  assertMatch(ask.message, /Подтвердите покупку[\s\S]*Восполнить энергию: 3 →[\s\S]*Цена: \d+ 💎[\s\S]*У вас: 100 💎/);
+  assertEquals((await t.store.getPlayer(U))!.gems, 100, "до «Да» не списано");
+  // отмена
+  const no = kbPayloads(ask).find((x) => x.a === "hero")!;
+  await t.press(U, no);
+  assertEquals((await t.store.getPlayer(U))!.gems, 100);
+  // «Да»
+  await t.press(U, { a: "refill" });
+  await t.press(U, kbPayloads(t.vk.last("messages.edit")).find((x) => x.ok === 1)!);
+  p = (await t.store.getPlayer(U))!;
+  assertEquals(p.gems, 100 - BALANCE.energyRefillGems);
+  assertEquals(p.data.energy, BALANCE.energyMax);
+  // энергия полная - вопроса нет, сразу отказ без списания
+  await t.press(U, { a: "refill" });
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /Энергия и так полная/);
+  // сброс талантов
+  await t.press(U, { a: "tr" });
+  assertMatch(t.vk.last("messages.edit").message, /Сбросить все таланты \(1\)/);
+  assertEquals((await t.store.getPlayer(U))!.data.tal, ["t1a"]);
+  await t.press(U, kbPayloads(t.vk.last("messages.edit")).find((x) => x.ok === 1)!);
+  assertEquals((await t.store.getPlayer(U))!.data.tal, []);
+  await t.db.close();
+});

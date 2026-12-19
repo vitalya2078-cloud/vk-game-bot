@@ -12,7 +12,7 @@ import {
   startGather, stats, tick, TurnResult, upMult, xpToNext,
 } from "./engine.ts";
 import { DbError, Store } from "./store.ts";
-import { AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, PETS, REFERRAL, seasonName, WB } from "./meta.ts";
+import { AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, PETS, REFERRAL, seasonName, TALENT_RESET_GEMS, WB } from "./meta.ts";
 import { afterAction, arenaRating, openTalentTier, seasonId, seasonTitle, snapshot, titleOf } from "./progress.ts";
 import { achLines, FEATURE_WORDS, Features } from "./features.ts";
 import { maybeSpawn, sendTo } from "./world.ts";
@@ -20,11 +20,11 @@ import { runTick } from "./notify.ts";
 import { CHAT_PEER, ChatModule } from "./chat.ts";
 import { bar, btn, Button, fmt, HIDE_KB, inline, Keyboard, mention, Payload, persistent, VkApi } from "./vk.ts";
 import { awakenOpen, addToys, eventActive, eventWinDrop, weekId } from "./event.ts";
-import { AWAKEN_LEVEL, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
+import { AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
 import { Treasury } from "./treasury.ts";
 import { Social } from "./social.ts";
-import { Donut, giftReady, passDue, passLine, passRefill, passRefillsLeft, passRename, passTick } from "./donut.ts";
+import { Donut, giftReady, takeGems, passDue, passLine, passRefill, passRefillsLeft, passRename, passTick } from "./donut.ts";
 import { PartyModule } from "./party.ts";
 import { PhotoUploader, vkUploader } from "./images.ts";
 
@@ -502,7 +502,8 @@ export class Bot {
       const target = await this.resolveTarget(m, hasRef ? "" : args[0] ?? "");
       if (!target) throw new GameError("Кому подарить? «подарить 12» - ваш подарок дня игроку с ID 12, «подарить 12 50» - 50 💎.");
       if (amountArg !== undefined && !/^\d{1,6}$/.test(amountArg)) throw new GameError("Сколько кристаллов? Пример: «подарить 12 50».");
-      return this.donut.giftFriend(u, target, amountArg === undefined ? undefined : Number(amountArg));
+      if (amountArg === undefined) return this.donut.giftFriend(u, target);
+      return this.gemGiftPrompt(u, target, Number(amountArg), peer >= CHAT_PEER ? u : undefined);
     }
     if (clean.startsWith("adm") && (await this.isAdminUser(u))) {
       return this.admin(m, lower);
@@ -571,6 +572,15 @@ export class Bot {
       await this.send(u, { text: `${this.startText(me.name, me.cls)}\n\nСменить ник потом: «ник Новое имя».`, kb: this.mainKeyboard() });
       return { text: `✅ Имя героя: ${me.name}.`, kb: NO_KB, fresh: false };
     }
+    if (a === "ggY") {
+      // одноразовая метка: двойное нажатие или старая кнопка не подарят второй раз
+      const key = String(p.k ?? "");
+      const born = parseInt(key.split(".")[0] ?? "", 36) * 1000;
+      if (!key.includes(".") || !(born > 0) || this.now() - born > 86_400_000) throw new GameError("Кнопка устарела. Напишите подарок заново.");
+      if (!(await this.store.claimEvent(`gg:${u}:${key}`))) throw new GameError("Этот подарок уже отправлен.");
+      return this.donut.giftFriend(u, Number(p.t), Number(p.n));
+    }
+    if (a === "ggN") return { text: "Подарок отменён.", kb: NO_KB, snack: "Отменено" };
     if (a === "trW") return this.treasury.withdraw(u, 0);
     if (a === "fund") return this.treasury.view(u);
 
@@ -589,6 +599,12 @@ export class Bot {
       if (a === "pmC") return this.social.cancelReply(u);
       if (a === "pmB") return this.social.block(u, Number(p.t), true);
       if (a === "pmP") return { ...(await this.publicProfile(Number(p.t), undefined, player)), fresh: true };
+    }
+
+    // траты кристаллов - только после подтверждения (кнопка «Да» приходит с ok: 1)
+    if (!p.ok) {
+      const ask = this.gemConfirm(player, a, p, o);
+      if (ask) return ask;
     }
 
     switch (a) {
@@ -1206,6 +1222,71 @@ export class Bot {
   private async doEquip(u: number, id: number, o?: number): Promise<View> {
     const { p, r } = await this.mutate(u, (p) => equip(p, id));
     return { ...this.bag(p, 0, o), snack: `Надето: ${r.item.name}` };
+  }
+
+  /** Экран подтверждения траты кристаллов; null - подтверждать нечего (бесплатно, нельзя или не хватает). */
+  private gemConfirm(p: Player, a: string, pl: Payload, o?: number): View | null {
+    let what = "", cost = 0, back: Payload = { a: "hero" };
+    if (a === "refill") {
+      if (passRefillsLeft(p, this.now()) > 0 || p.data.energy >= BALANCE.energyMax) return null;
+      cost = BALANCE.energyRefillGems;
+      what = `⚡ Восполнить энергию: ${p.data.energy} → ${BALANCE.energyMax}`;
+    } else if (a === "tr") {
+      if (!p.data.tal?.length) return null;
+      cost = TALENT_RESET_GEMS;
+      what = `♻ Сбросить все таланты (${p.data.tal.length}) и выбрать заново`;
+      back = { a: "tal" };
+    } else if (a === "awP") {
+      const path = AWAKEN[p.cls]?.find((x) => x.id === String(pl.t));
+      if (!p.data.aw || !path || p.data.aw === path.id) return null;
+      cost = AWAKEN_SWAP_GEMS;
+      what = `✨ Сменить путь пробуждения на «${path.name}»`;
+      back = { a: "aw" };
+    } else {
+      return null;
+    }
+    if (p.gems < cost) return null; // само действие скажет, сколько не хватает
+    return {
+      text: [
+        "💎 Подтвердите покупку",
+        "",
+        what,
+        `Цена: ${cost} 💎`,
+        `У вас: ${fmt(p.gems)} 💎 · останется ${fmt(p.gems - cost)} 💎`,
+      ].join("\n"),
+      kb: inline([[
+        btn.cb(`✅ Да, за ${cost} 💎`, this.pl({ ...pl, ok: 1 }, o), "positive"),
+        btn.cb("✖ Отмена", this.pl(back, o), "negative"),
+      ]]),
+      snack: `Стоит ${cost} 💎`,
+    };
+  }
+
+  /** Подарок кристаллов другу: сначала подтверждение. */
+  private async gemGiftPrompt(u: number, to: number, n: number, o?: number): Promise<View> {
+    if (to === u) throw new GameError("Себе дарить не нужно 🙂");
+    const me = await this.store.getPlayer(u);
+    if (!me) throw new GameError("Сначала создайте героя - напишите «начать».");
+    const friend = await this.store.getPlayer(to);
+    if (!friend) throw new GameError("У этого игрока ещё нет героя.");
+    if (friend.banned) throw new GameError("Этот герой заблокирован.");
+    // те же проверки, что и при самом подарке (пропуск, дневной лимит, остаток) - на копии героя
+    takeGems(structuredClone(me), n, this.now());
+    const k = `${Math.floor(this.now() / 1000).toString(36)}.${Math.floor(this.rng() * 2 ** 31).toString(36)}`;
+    return {
+      text: [
+        "💎 Подтвердите подарок",
+        "",
+        `Кому: ${CLASSES[friend.cls]?.emoji ?? ""} ${friend.name} (ID ${friend.num ?? "?"}, ${friend.level} ур.)`,
+        `Подарить: ${fmt(n)} 💎`,
+        `У вас: ${fmt(me.gems)} 💎 · останется ${fmt(me.gems - n)} 💎`,
+      ].join("\n"),
+      kb: inline([[
+        btn.cb(`✅ Подарить ${fmt(n)} 💎`, this.pl({ a: "ggY", t: to, n, k }, o), "positive"),
+        btn.cb("✖ Отмена", this.pl({ a: "ggN" }, o), "negative"),
+      ]]),
+      fresh: true,
+    };
   }
 
   /** Кнопка «🧪 Выпить» вне боя: есть зелья и здоровье не полное. */

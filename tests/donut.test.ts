@@ -1,7 +1,7 @@
 // Пропуск Эльтара (VK Донат): уровни по сумме, сундук сразу без двойной выдачи, подарок дня, бонусы, истечение, сверка.
 
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
-import { makeBot } from "./harness.ts";
+import { kbPayloads, makeBot } from "./harness.ts";
 import { mods, newPlayerData, Player, tick } from "../supabase/functions/eltar/engine.ts";
 import { BALANCE } from "../supabase/functions/eltar/content.ts";
 import {
@@ -257,7 +257,16 @@ Deno.test("подарок другу: подарок дня, кристаллы 
   assertMatch(String(t.vk.last().message), /уже забран/);
   // кристаллы со своего счёта: лимит - сундук своего уровня в день (90)
   await t.msg(U, `подарить ${v.num} 50`);
-  assertMatch(String(t.vk.last().message), /получает 50 💎[\s\S]*ещё 40 💎/);
+  // сначала подтверждение, кристаллы ещё не списаны
+  const ask = t.vk.last();
+  assertMatch(String(ask.message), /Подтвердите подарок[\s\S]*Подарить: 50 💎[\s\S]*останется 40 💎/);
+  assertEquals(await gems(t, U), 90);
+  const yes = kbPayloads(ask).find((x) => x.a === "ggY")!;
+  await t.press(U, yes);
+  assertMatch(String(t.vk.last("messages.edit").message), /получает 50 💎[\s\S]*ещё 40 💎/);
+  // повторное нажатие той же кнопки второй раз не дарит
+  await t.press(U, yes);
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /уже отправлен/);
   assertEquals(await gems(t, U), 40);
   assertEquals(await gems(t, V), 53);
   await t.msg(U, `подарить ${v.num} 41`);
@@ -277,6 +286,8 @@ Deno.test("подарок другу: подарок дня, кристаллы 
   // в беседе - ответом на сообщение друга, назавтра лимит снова полный
   t.advance(86_400_000);
   await t.msg(U, "подарить 30", { peer_id: CHAT, reply_message: { from_id: V } });
+  assertEquals(await gems(t, V), 53, "до подтверждения не подарено");
+  await t.press(U, kbPayloads(t.vk.last()).find((x) => x.a === "ggY")!, CHAT);
   assertEquals(await gems(t, V), 83);
   const log = await t.db.query<{ n: number }>("select count(*)::int as n from eltar.donut_gifts where from_id = $1", [U]);
   assertEquals(log.rows[0].n, 3);
