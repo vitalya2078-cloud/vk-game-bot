@@ -1639,7 +1639,7 @@ export class Bot {
           btn.cb(`🧪 Зелье ${Math.min(pots, potLeft)}/${potionLimit(b)}`, this.pl({ a: "act", x: "potion" }, o)),
           trial
             ? btn.cb("🏁 Забрать", this.pl({ a: "act", x: "leave" }, o), "negative")
-            : btn.cb("🏃 Бежать", this.pl({ a: "act", x: "flee" }, o), "negative"),
+            : btn.cb(m.boss ? "🚪 Отступить" : "🏃 Бежать", this.pl({ a: "act", x: "flee" }, o), "negative"),
         ],
       ]),
     };

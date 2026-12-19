@@ -707,7 +707,9 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0)
   if (action === "flee") {
     if (b.tw) throw new GameError("Из башни не сбежать: заберите копилку кнопкой «Забрать».");
     if (mob.boss) {
-      lines.push("🏃 От босса не сбежать!");
+      // от босса земли отступают всегда: он ждёт, пока герой подготовится
+      d.battle = null;
+      return { lines: [`🚪 Вы отступаете. ${mob.emoji} ${mob.name} подождёт, пока вы будете готовы.`], end: "fled" };
     } else if (rng() < BALANCE.fleeChance) {
       d.battle = null;
       return { lines: ["🏃 Вы скрылись в тенях."], end: "fled" };

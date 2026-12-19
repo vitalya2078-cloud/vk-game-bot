@@ -272,6 +272,16 @@ Deno.test("кнопка «Босс» после боя, вызов, заверш
   assertMatch(t.vk.last("messages.edit").message, /ждёт вызова/);
   await t.press(U, { a: "go", l: 1, b: 1 });
   assertMatch(t.vk.last("messages.edit").message, /👑 БОСС/);
+  assert(t.vk.last("messages.edit").keyboard.buttons.flat().some((x: any) => x.action.label === "🚪 Отступить"));
+  // не готов - отступить можно всегда, бой заканчивается, босса можно вызвать снова
+  await t.press(U, { a: "act", x: "flee" });
+  let e = t.vk.last("messages.edit");
+  assertMatch(e.message, /Вы отступаете/);
+  assertEquals((await t.store.getPlayer(U))!.data.battle ?? null, null);
+  assert(kbPayloads(e).some((p) => p.a === "go" && p.b === 1));
+  await t.press(U, { a: "go", l: 1, b: 1 });
+  e = t.vk.last("messages.edit");
+  assertMatch(e.message, /👑 БОСС/);
   // победа: глава завершена
   await t.db.query(`update eltar.players set data = jsonb_set(data, '{battle,mob,hp}', '1') where id = ${U}`);
   await t.press(U, { a: "act", x: "hit" });
