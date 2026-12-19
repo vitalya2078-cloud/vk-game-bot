@@ -178,6 +178,15 @@ Deno.serve(async (req) => {
         return text(`расписание: ошибка - ${(e as Error).message}`, 500);
       }
     }
+    if (url.searchParams.get("captcha") === "1") {
+      // капча бесед (pg_cron каждую минуту, только если есть просроченные проверки)
+      try {
+        return text(`капча: исключено ${await bot.captchaSweep()}`);
+      } catch (e) {
+        console.error("captcha", e);
+        return text(`капча: ошибка - ${(e as Error).message}`, 500);
+      }
+    }
     if (url.searchParams.get("cover") === "live") {
       try {
         return text(await refreshLiveCover(vk, store, await myGroupId(), url.searchParams.get("force") === "1"));

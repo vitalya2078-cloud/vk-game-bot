@@ -4,6 +4,7 @@
 import { decode, Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 import type { Store } from "./store.ts";
 import type { VkApi } from "./vk.ts";
+import { eventActive } from "./event.ts";
 
 const RAW = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets";
 const GOLD = 0xe9c478ff, CREAM = 0xf5ecd2ff, DIM = 0xbdb3d6ff;
@@ -36,6 +37,8 @@ export interface CoverData {
   time: string; // ЧЧ:ММ по Москве
   /** мировой босс, если сейчас идёт охота */
   boss?: { name: string; pct: number } | null;
+  /** идёт зимнее событие: снег и строка в сводке */
+  winter?: boolean;
 }
 
 /** Строки, которые попадут на обложку (по ним же решаем, перезаливать ли). */
@@ -44,6 +47,7 @@ export function coverLines(d: CoverData): { left: string[]; right: string[]; bos
     ? d.top.slice(0, 3).map((t, i) => `${i + 1}. ${coverName(t.name)} · ${t.level} ур.`)
     : ["Пока пусто.", "Стань первым!"];
   const right = [`Героев: ${d.players}`, `Новых за день: ${d.newDay}`, `Играли сегодня: ${d.activeDay}`, `Гильдий: ${d.guilds}`];
+  if (d.winter) right.push("Зимняя ночь!");
   const boss = d.boss ? `Мировой босс: ${d.boss.name.replace(/[^\p{L}\p{N} '\-]/gu, "")} · ${d.boss.pct}%` : null;
   return { left, right, boss };
 }
@@ -60,6 +64,16 @@ export async function renderCover(d: CoverData): Promise<Uint8Array> {
   const img = await decode(baseCache) as Image;
   const [bold, regular] = await Promise.all([font("Philosopher-Bold.ttf"), font("Philosopher-Regular.ttf")]);
   const { left, right, boss } = coverLines(d);
+  if (d.winter) {
+    // снег: одинаковый узор при каждой перерисовке (иначе обложка «мигает»)
+    let s = 7;
+    const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+    for (let i = 0; i < 260; i++) {
+      const r = 2 + Math.floor(rnd() * 4);
+      const a = 0x90 + Math.floor(rnd() * 0x60);
+      img.composite(new Image(r * 2, r * 2).fill(0xffffff00 + a).roundCorners(r), Math.floor(rnd() * 1916), Math.floor(rnd() * 764));
+    }
+  }
 
   const draw = (x: number, y: number, title: string, rows: string[]) => {
     img.composite(panel(345, 64 + rows.length * 44 + 18), x, y);
@@ -95,6 +109,7 @@ export async function refreshLiveCover(vk: VkApi, store: Store, gid: number, for
     players: Number(stats.players ?? 0), newDay: Number(stats.new_day ?? 0),
     activeDay: Number(stats.active_day ?? 0), guilds: Number(stats.guilds ?? 0), time,
     boss: wb?.active ? { name: wb.name, pct: Math.max(1, Math.round((wb.hp / wb.max_hp) * 100)) } : null,
+    winter: eventActive(Date.now()),
   };
   const key = await sha(JSON.stringify(coverLines(data)));
   const prev = (await store.mediaList())["cover_live"]?.p;

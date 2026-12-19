@@ -6,6 +6,7 @@ import {
   LOCATIONS, LocationDef, RARITIES, SHOP_GEAR_PRICE_PER_LEVEL, Slot,
 } from "./content.ts";
 import { BOSS_PET, CounterKey, GEAR_CRAFT, PET_DROP_CHANCE, PETS, TALENT_TIERS, TalentMod } from "./meta.ts";
+import { AWAKEN, BESTIARY } from "./meta2.ts";
 
 export type Rng = () => number;
 
@@ -95,6 +96,16 @@ export interface PlayerData {
   wbc?: number[];
   /** проверка приглашения пройдена */
   refC?: boolean;
+  /** выбранный путь пробуждения (id) */
+  aw?: string;
+  /** бестиарий: побед над каждым видом врага */
+  bst?: Record<string, number>;
+  /** событие: валюта и взятые призы */
+  ev?: { id: string; toys: number; got?: Record<string, number> };
+  /** особые титулы (событие, конкурс) */
+  xt?: string[];
+  /** конкурс «Первопроходец»: место (0 - мест не осталось) */
+  pio?: number;
 }
 
 export interface Player {
@@ -164,7 +175,7 @@ export function stats(p: Player): Stats {
 
 /** Сумма бонусов талантов и активного питомца. */
 export function mods(p: Player): Required<TalentMod> {
-  const m: Required<TalentMod> = { hp: 0, atk: 0, def: 0, crit: 0, dodge: 0, gold: 0, xp: 0, potion: 0, cd: 0 };
+  const m: Required<TalentMod> = { hp: 0, atk: 0, def: 0, crit: 0, dodge: 0, gold: 0, xp: 0, potion: 0, cd: 0, skill: 0 };
   const add = (x: TalentMod) => {
     for (const k of Object.keys(x) as (keyof TalentMod)[]) m[k] += x[k] ?? 0;
   };
@@ -172,7 +183,30 @@ export function mods(p: Player): Required<TalentMod> {
   for (const t of TALENT_TIERS) for (const o of t.opts) if (tal.includes(o.id)) add(o.mod);
   const pet = p.data.pet ? PETS.find((x) => x.id === p.data.pet && p.data.pets?.includes(x.id)) : undefined;
   if (pet) add(pet.mod);
+  const aw = p.data.aw ? AWAKEN[p.cls]?.find((x) => x.id === p.data.aw) : undefined;
+  if (aw) add(aw.mod);
+  const lands = landsStudied(p);
+  for (let i = 0; i < lands; i++) add(BESTIARY.landMod);
   return m;
+}
+
+/** Сколько земель бестиария изучено полностью. */
+export function landsStudied(p: Player): number {
+  const b = p.data.bst;
+  if (!b) return 0;
+  let n = 0;
+  for (const l of LOCATIONS) {
+    if (l.mobs.every((m) => (b[m.key] ?? 0) >= BESTIARY.mob) && (b[l.boss.key] ?? 0) >= BESTIARY.boss) n++;
+  }
+  return n;
+}
+
+/** Урон умения с учётом пробуждения. */
+export function skillOut(p: Player, s: Stats, foeDef: number, hp: number, rng: Rng): SkillOut {
+  const k = useSkill(p.cls, s, foeDef, hp, rng);
+  const m = mods(p).skill;
+  if (m) k.dmg = Math.round(k.dmg * (1 + m));
+  return k;
 }
 
 export function counter(p: Player, k: CounterKey): number {
@@ -487,7 +521,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0)
   } else if (action === "skill") {
     if (b.cd > 0) throw new GameError(`«${c.skill.name}» будет готово через ${b.cd} ход.`);
     b.cd = skillCooldown(p);
-    const k = useSkill(p.cls, s, mob.def, d.hp, rng);
+    const k = skillOut(p, s, mob.def, d.hp, rng);
     mob.hp -= k.dmg;
     if (k.heal) d.hp = Math.min(s.maxHp, d.hp + k.heal);
     if (k.stun) b.stun = true;
@@ -551,6 +585,7 @@ function winRewards(p: Player, rng: Rng, bonus: number): Rewards {
   p.gold += gold;
   p.data.wins++;
   bump(p, "kills");
+  p.data.bst = { ...(p.data.bst ?? {}), [mob.key]: (p.data.bst?.[mob.key] ?? 0) + 1 };
   let gems = 0;
   if (mob.boss && rng() < BALANCE.gemFromBossChance) gems = 1;
   p.gems += gems;
@@ -755,7 +790,7 @@ export function duelSim(a: Player, b: Player, rng: Rng): { winner: 0 | 1; log: s
       say(`💨 ${P[foe].name} уклоняется`);
     } else if (cd[me] === 0) {
       cd[me] = skillCooldown(P[me]);
-      const k = useSkill(P[me].cls, { ...st[me], atk: st[me].atk * mult }, st[foe].def, hp[me], rng);
+      const k = skillOut(P[me], { ...st[me], atk: st[me].atk * mult }, st[foe].def, hp[me], rng);
       hp[foe] -= k.dmg;
       if (k.heal) hp[me] = Math.min(st[me].maxHp, hp[me] + k.heal);
       // в дуэли оглушение не отнимает ход, а ослабляет следующий удар (иначе Воин слишком силён)

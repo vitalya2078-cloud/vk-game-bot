@@ -2,7 +2,8 @@
 // таланты, питомцы, сезонные очки, арена, напоминания.
 
 import { BALANCE } from "./content.ts";
-import { addXp, bump, counter, GameError, Player, stats } from "./engine.ts";
+import { addXp, bump, counter, GameError, landsStudied, Player, stats } from "./engine.ts";
+import { EXTRA_TITLES } from "./meta2.ts";
 import {
   AchDef, ACHIEVEMENTS, ARENA, CounterKey, PETS, QUEST_COUNT, QUESTS, SEASON_POINTS, seasonName, TALENT_RESET_GEMS,
   TALENT_TIERS,
@@ -121,6 +122,13 @@ const ACH_CHECK: Record<string, (p: Player) => boolean> = {
   d10: (p) => p.data.deaths >= 10,
   dice25: (p) => counter(p, "diceWin") >= 25,
   trade: (p) => counter(p, "market") > 0,
+  dun1: (p) => counter(p, "dungeonWin") >= 1,
+  dun10: (p) => counter(p, "dungeonWin") >= 10,
+  tour1: (p) => counter(p, "tourWin") >= 1,
+  best1: (p) => landsStudied(p) >= 1,
+  aw: (p) => !!p.data.aw,
+  gb1: (p) => counter(p, "gbossWin") >= 1,
+  toy50: (p) => counter(p, "toys") >= 50,
 };
 
 /** Открывает новые достижения, начисляет кристаллы. */
@@ -153,6 +161,7 @@ export function availableTitles(p: Player): [string, string][] {
     const a = ACHIEVEMENTS.find((x) => x.id === id);
     if (a?.title) out.push([id, a.title]);
   }
+  for (const x of p.data.xt ?? []) if (EXTRA_TITLES[x]) out.push([`x:${x}`, EXTRA_TITLES[x]]);
   return out;
 }
 
@@ -270,7 +279,7 @@ export function snapshot(p: Player): Snapshot {
  * Вызывается внутри mutate после действия: сезонные очки, достижения, отметка о приглашении.
  * Чистая функция над p (может повториться при гонке).
  */
-export function afterAction(p: Player, before: Snapshot, now: number): { ach: AchDef[]; refTrigger: boolean } {
+export function afterAction(p: Player, before: Snapshot, now: number): { ach: AchDef[]; refTrigger: boolean; pts: number } {
   const sid = seasonId(now);
   if (p.data.sid !== sid) {
     p.data.sid = sid;
@@ -288,7 +297,7 @@ export function afterAction(p: Player, before: Snapshot, now: number): { ach: Ac
     refTrigger = true;
   }
   delete p.data.nb; // игрок пишет боту - значит, ему снова можно писать
-  return { ach, refTrigger };
+  return { ach, refTrigger, pts };
 }
 
 // ---------------- напоминания ----------------

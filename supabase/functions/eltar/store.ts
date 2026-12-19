@@ -62,7 +62,8 @@ export interface WbState {
   ended_at: string | null; killed: boolean; killer: number | null; active: boolean; fighters: number;
   top: { id: number; name: string; dmg: number }[]; my_dmg: number; my_rank: number;
 }
-export interface WbReward { gold: number; xp: number; gems: number; item?: boolean; pet?: boolean; rank: number; share: number; killer?: boolean; killed: boolean }
+export interface WbReward { gold: number; xp: number; gems: number; item?: boolean; pet?: boolean; rank: number; share: number; killer?: boolean; killed: boolean; toys?: number }
+export interface Party { id: number; peer_id: number; kind: "dungeon" | "tour"; leader: number; members: number[]; fee: number; status: string }
 export interface Lot { id: number; seller: number; name: string; item: Item; price: number }
 export interface GuildRow { id: number; name: string; leader: number; treasury: number; level: number; peer_id?: number | null }
 export interface GuildInfo extends GuildRow {
@@ -76,7 +77,7 @@ export interface ChatMember {
 }
 export interface ChatRow {
   peer_id: number; welcome: string | null; rules: string | null; antilink: boolean; warn_limit: number;
-  antimat?: boolean; antiflood?: boolean;
+  antimat?: boolean; antiflood?: boolean; captcha?: boolean;
   admins: number[]; admins_fresh: boolean; bot_admin: boolean;
 }
 export interface Duel { id: number; peer_id: number; challenger: number; target: number; stake: number; status: string }
@@ -313,7 +314,7 @@ export class Store {
 
   chatOnMessage(peer: number, user: number): Promise<{
     muted: boolean; muted_until: string | null; banned: boolean; role: number; antilink: boolean;
-    antimat?: boolean; antiflood?: boolean; flood_n?: number; quiz?: boolean;
+    antimat?: boolean; antiflood?: boolean; flood_n?: number; quiz?: boolean; captcha?: boolean;
   }> {
     return this.rpc("c_on_message", { p_peer: peer, p_user: user });
   }
@@ -325,7 +326,7 @@ export class Store {
     const c = await this.rpc("c_chat", { p_peer: peer });
     return { ...c, admins: (c.admins ?? []).map(Number) };
   }
-  chatSet(peer: number, key: "welcome" | "rules" | "antilink" | "antimat" | "antiflood" | "warn_limit", value: string): Promise<unknown> {
+  chatSet(peer: number, key: "welcome" | "rules" | "antilink" | "antimat" | "antiflood" | "captcha" | "warn_limit", value: string): Promise<unknown> {
     return this.rpc("c_chat_set", { p_peer: peer, p_key: key, p_value: value });
   }
   chatSetAdmins(peer: number, admins: number[], botAdmin: boolean): Promise<unknown> {
@@ -417,5 +418,86 @@ export class Store {
   }
   stats(): Promise<Record<string, number>> {
     return this.rpc("g_stats", {});
+  }
+
+  // ---------- вторая волна ----------
+
+  /** Место в конкурсе «Первопроходец» или null (мест нет). */
+  async pioneer(id: number, places: number): Promise<number | null> {
+    const r = await this.rpc("g_pioneer", { p_id: id, p_places: places });
+    return r ? Number(r.rank) : null;
+  }
+  async pioneers(): Promise<{ rank: number; id: number; name: string }[]> {
+    return ((await this.rpc("g_pioneers", {})) ?? []).map((x: any) => ({ rank: Number(x.rank), id: Number(x.id), name: x.name }));
+  }
+
+  guildPoints(guild: number, pts: number, wk: number): Promise<unknown> {
+    return this.rpc("g_guild_points", { p_guild: guild, p_pts: pts, p_wk: wk });
+  }
+  async guildWeekTop(wk: number, limit = 10): Promise<{ id: number; name: string; level: number; wp: number }[]> {
+    return ((await this.rpc("g_guild_week_top", { p_wk: wk, p_limit: limit })) ?? []).map((g: any) => ({ ...g, id: Number(g.id), wp: Number(g.wp) }));
+  }
+  async guildWeekClose(wk: number, gems: number[], treasury: number[]): Promise<{ id: number; name: string; rank: number; wp: number; peer_id: number | null; members: number[] }[] | null> {
+    const r = await this.rpc("g_guild_week_close", { p_wk: wk, p_gems: gems, p_treasury: treasury });
+    if (!r) return null;
+    return r.map((g: any) => ({ ...g, id: Number(g.id), wp: Number(g.wp), peer_id: g.peer_id == null ? null : Number(g.peer_id), members: (g.members ?? []).map(Number) }));
+  }
+  async gbossState(guild: number, wk: number, player: number, hpPer: number): Promise<{ hp: number; max_hp: number; my: number; top: { name: string; dmg: number }[] }> {
+    const r = await this.rpc("g_gboss_state", { p_guild: guild, p_wk: wk, p_player: player, p_hp_per: hpPer });
+    return { hp: Number(r.hp), max_hp: Number(r.max_hp), my: Number(r.my), top: (r.top ?? []).map((t: any) => ({ name: t.name, dmg: Number(t.dmg) })) };
+  }
+  async gbossHit(player: number, dmg: number, wk: number, hpPer: number, gold: number, gems: number, treasury: number): Promise<{ dealt: number; hp: number; killed_now: boolean; hitters: number }> {
+    const r = await this.rpc("g_gboss_hit", { p_player: player, p_dmg: dmg, p_wk: wk, p_hp_per: hpPer, p_gold: gold, p_gems: gems, p_treasury: treasury });
+    return { dealt: Number(r.dealt), hp: Number(r.hp), killed_now: !!r.killed_now, hitters: Number(r.hitters ?? 0) };
+  }
+
+  private party(r: any): Party {
+    return { ...r, id: Number(r.id), peer_id: Number(r.peer_id), leader: Number(r.leader), fee: Number(r.fee), members: (r.members ?? []).map(Number) };
+  }
+  async partyOpen(peer: number, kind: string, leader: number, fee: number, ageMin: number): Promise<Party> {
+    return this.party(await this.rpc("g_party_open", { p_peer: peer, p_kind: kind, p_leader: leader, p_fee: fee, p_age_min: ageMin }));
+  }
+  async partyGet(id: number): Promise<Party | null> {
+    const r = await this.rpc("g_party_get", { p_id: id });
+    return r ? this.party(r) : null;
+  }
+  async partyJoin(id: number, player: number, max: number, ageMin: number): Promise<Party> {
+    return this.party(await this.rpc("g_party_join", { p_id: id, p_player: player, p_max: max, p_age_min: ageMin }));
+  }
+  async partyLeave(id: number, player: number): Promise<Party> {
+    return this.party(await this.rpc("g_party_leave", { p_id: id, p_player: player }));
+  }
+  async partyStart(id: number, leader: number, min: number): Promise<Party> {
+    return this.party(await this.rpc("g_party_start", { p_id: id, p_leader: leader, p_min: min }));
+  }
+
+  captchaAdd(peer: number, user: number, minutes: number): Promise<unknown> {
+    return this.rpc("c_captcha_add", { p_peer: peer, p_user: user, p_minutes: minutes });
+  }
+  async captchaPass(peer: number, user: number): Promise<boolean> {
+    return !!(await this.rpc("c_captcha_pass", { p_peer: peer, p_user: user }))?.ok;
+  }
+  async captchaExpired(): Promise<{ peer_id: number; user_id: number }[]> {
+    return ((await this.rpc("c_captcha_expired", {})) ?? []).map((x: any) => ({ peer_id: Number(x.peer_id), user_id: Number(x.user_id) }));
+  }
+  modLog(peer: number, actor: number, target: number, action: string, detail: string): Promise<unknown> {
+    return this.rpc("c_modlog_add", { p_peer: peer, p_actor: actor, p_target: target, p_action: action, p_detail: detail });
+  }
+  async modLogList(peer: number, limit = 15): Promise<{ at: string; actor: number; target: number; action: string; detail: string }[]> {
+    return ((await this.rpc("c_modlog_list", { p_peer: peer, p_limit: limit })) ?? []).map((x: any) => ({ ...x, actor: Number(x.actor), target: Number(x.target) }));
+  }
+  async activityDays(peer: number, days: number): Promise<{ day: string; msgs: number }[]> {
+    return ((await this.rpc("c_activity_days", { p_peer: peer, p_days: days })) ?? []).map((x: any) => ({ day: String(x.day), msgs: Number(x.msgs) }));
+  }
+
+  /** Короткие служебные значения (отметки расписания). */
+  async kvGet(key: string): Promise<string | null> {
+    return (await this.rpc("g_kv_get", { p_key: key }))?.v ?? null;
+  }
+  kvSet(key: string, value: string): Promise<unknown> {
+    return this.rpc("g_kv_set", { p_key: key, p_value: value });
+  }
+  async errorsSince(minutes: number): Promise<number> {
+    return Number((await this.rpc("g_errors_since", { p_minutes: minutes }))?.n ?? 0);
   }
 }

@@ -77,16 +77,18 @@ export function seeded(seed = 42): () => number {
   };
 }
 
-export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?: () => Promise<VkApi | null>; rateLimit?: number } = {}) {
+export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?: () => Promise<VkApi | null>; rateLimit?: number; start?: number } = {}) {
   const { db, store } = await makeDb();
   const vk = new FakeVk();
-  let clock = Date.UTC(2026, 11, 18, 12, 0, 0);
+  let clock = opts.start ?? Date.UTC(2026, 11, 18, 12, 0, 0);
+  const uploads: number[] = [];
   const bot = new Bot({
     store, vk, rng: seeded(opts.seed ?? 42), now: () => clock, adminIds: opts.admins ?? [],
     groupId: () => Promise.resolve(vk.groupId), userVk: opts.userVk, rateLimit: opts.rateLimit,
+    upload: (peer) => { uploads.push(peer); return Promise.resolve(`photo-777_${uploads.length}`); },
   });
   return {
-    db, store, vk, bot,
+    db, store, vk, bot, uploads,
     advance(ms: number) { clock += ms; },
     now: () => clock,
     msg: (from: number, text: string, extra: Record<string, unknown> = {}) =>
@@ -94,6 +96,19 @@ export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?:
     press: (user: number, payload: Record<string, unknown>, peer = user, cmid = 10) =>
       bot.onEvent({ user_id: user, peer_id: peer, event_id: `e${Math.random()}`, payload: payload as any, conversation_message_id: cmid }),
   };
+}
+
+/** Подменяет загрузку ассетов с GitHub на локальные файлы (шрифты, картинки классов). */
+export function localAssets(): () => void {
+  const orig = globalThis.fetch;
+  const root = new URL("../assets/", import.meta.url);
+  globalThis.fetch = ((input: string | URL | Request) => {
+    const url = String(input instanceof Request ? input.url : input);
+    const m = url.match(/\/assets\/(.+)$/);
+    if (!m) return Promise.reject(new Error(`нет сети в тестах: ${url}`));
+    return Deno.readFile(new URL(m[1], root)).then((b) => new Response(b));
+  }) as typeof fetch;
+  return () => { globalThis.fetch = orig; };
 }
 
 export function kbPayloads(params: Record<string, any>): Record<string, any>[] {

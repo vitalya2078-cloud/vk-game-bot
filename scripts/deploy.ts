@@ -1,10 +1,11 @@
 // Полное развёртывание одной командой (используется в GitHub Actions):
-//   1) миграции базы  2) секреты функции  3) выкладка функции  4) настройка сообщества ВК.
+//   1) миграции базы  2) секреты функции  3) выкладка функции  4) расписания pg_cron  5) настройка сообщества ВК.
 // Нужные переменные окружения:
-//   SUPABASE_ACCESS_TOKEN — личный токен Supabase (Account → Access Tokens)
-//   SUPABASE_PROJECT_REF  — id проекта (20 букв из адреса https://<ref>.supabase.co)
-//   VK_TOKEN              — ключ доступа сообщества (права: сообщения, управление)
-//   ADMIN_IDS             — необязательно: id ВК админов игры через запятую
+//   SUPABASE_ACCESS_TOKEN - личный токен Supabase (Account → Access Tokens). Единственная обязательная.
+//   SUPABASE_PROJECT_REF  - id проекта, по умолчанию kapsula (borubfgvjhntepnijxxo)
+//   VK_TOKEN              - необязательно: ключ сообщества. Без него секреты и настройка ВК не трогаются
+//                           (ключ уже лежит в секретах функции).
+//   ADMIN_IDS             - необязательно: id ВК админов игры через запятую
 // В проекте Supabase всё бота — в схеме eltar, функция eltar, секреты ELTAR_*: можно жить рядом с другим приложением.
 // Запуск: deno run -A scripts/deploy.ts [--only=db,secrets,function,vk]
 
@@ -15,8 +16,8 @@ const env = (k: string, required = true) => {
 };
 
 const TOKEN = env("SUPABASE_ACCESS_TOKEN");
-const REF = env("SUPABASE_PROJECT_REF");
-const VK_TOKEN = env("VK_TOKEN");
+const REF = env("SUPABASE_PROJECT_REF", false) || "borubfgvjhntepnijxxo";
+const VK_TOKEN = env("VK_TOKEN", false);
 const ADMIN_IDS = env("ADMIN_IDS", false);
 const API = "https://api.supabase.com/v1";
 const FUNCTION = "eltar";
@@ -26,7 +27,7 @@ const root = new URL("..", import.meta.url);
 const only = (Deno.args.find((a) => a.startsWith("--only=")) ?? "").slice(7).split(",").filter(Boolean);
 const step = (name: string) => only.length === 0 || only.includes(name);
 
-if (!/^[a-z]{20}$/.test(REF)) throw new Error("SUPABASE_PROJECT_REF — 20 строчных латинских букв");
+if (!/^[a-z]{20}$/.test(REF)) throw new Error("SUPABASE_PROJECT_REF - 20 строчных латинских букв");
 
 async function sb(path: string, init: RequestInit = {}): Promise<any> {
   const res = await fetch(`${API}${path}`, {
@@ -86,6 +87,26 @@ async function deployFunction() {
   throw new Error("Функция не отвечает на GET после выкладки");
 }
 
+// Расписания бота (pg_cron + pg_net). Пересоздаются при каждой выкладке, только задания eltar-*.
+const CRON: [string, string, string][] = [
+  ["eltar-tick", "*/10 * * * *", `select net.http_get('${FUNCTION_URL}?tick=1', timeout_milliseconds => 60000)`],
+  ["eltar-live-cover", "*/15 * * * *", `select net.http_get('${FUNCTION_URL}?cover=live', timeout_milliseconds => 60000)`],
+  ["eltar-captcha", "* * * * *", `select net.http_get('${FUNCTION_URL}?captcha=1', timeout_milliseconds => 30000) where exists (select 1 from eltar.chat_captcha where until <= now())`],
+  ["eltar-backup", "7 0 * * *", "select eltar.g_backup()"],
+];
+
+async function cron() {
+  for (const [name, schedule, command] of CRON) {
+    const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
+    await sb(`/projects/${REF}/database/query`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ query: `select cron.schedule(${q(name)}, ${q(schedule)}, ${q(command)})` }),
+    });
+    console.log(`✓ расписание ${name}: ${schedule}`);
+  }
+}
+
 // Настройку сообщества делает сама функция (GET ?setup=1): у неё есть ключ ВК и она знает свой адрес.
 async function setupVk() {
   const res = await fetch(`${FUNCTION_URL}?setup=1`);
@@ -95,7 +116,8 @@ async function setupVk() {
 }
 
 if (step("db")) await migrate();
-if (step("secrets")) await secrets();
+if (step("secrets") && VK_TOKEN) await secrets();
 if (step("function")) await deployFunction();
-if (step("vk")) await setupVk();
+if (step("cron")) await cron();
+if (step("vk") && VK_TOKEN) await setupVk();
 console.log("Готово.");

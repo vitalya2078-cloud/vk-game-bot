@@ -10,6 +10,7 @@ import { QUIZ, QUIZ_GOLD, QUIZ_SECONDS, SWEAR_RE } from "./meta.ts";
 import { GameError, Rng } from "./engine.ts";
 import { ChatMember, Store } from "./store.ts";
 import { btn, fmt, inline, VkApi } from "./vk.ts";
+import { PhotoUploader, renderChart } from "./images.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 
 export const CHAT_PEER = 2_000_000_000;
@@ -19,6 +20,13 @@ const LINK_RE = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(ru|com|net|org|io|me|su|рф|
 /** Антифлуд: столько сообщений за 10 секунд - мут. */
 const FLOOD_N = 6;
 const FLOOD_MUTE_MIN = 10;
+/** Капча для новичков: минут на нажатие кнопки. */
+export const CAPTCHA_MIN = 3;
+
+const ACTION_NAME: Record<string, string> = {
+  mute: "🔇 мут", unmute: "🔊 размут", warn: "⚠ варн", unwarn: "✅ снят варн", kick: "👢 кик", ban: "⛔ бан", unban: "✅ разбан",
+  moder: "🛡 модер", unmoder: "🛡 снят модер", flood: "🌊 флуд", captcha: "🤖 капча", warnkick: "⛔ лимит варнов",
+};
 
 /** Ответ викторины: строчные, ё→е, только буквы, цифры и пробелы. */
 export function normAnswer(s: string): string {
@@ -68,7 +76,12 @@ export class ChatModule {
     private vk: VkApi,
     private rng: Rng,
     private groupId: () => Promise<number>,
+    private upload: PhotoUploader = () => Promise.reject(new Error("загрузка картинок не настроена")),
   ) {}
+
+  private log(peer: number, actor: number, target: number, action: string, detail = ""): void {
+    this.store.modLog(peer, actor, target, action, detail.slice(0, 200)).catch((e) => console.error("modlog", e));
+  }
 
   // ---------- имена ----------
 
@@ -95,7 +108,7 @@ export class ChatModule {
 
   // ---------- права ----------
 
-  private async perms(peer: number, user: number): Promise<Perms> {
+  async perms(peer: number, user: number): Promise<Perms> {
     let chat = await this.store.chat(peer);
     if (!chat.admins_fresh) {
       let admins: number[] = [];
@@ -131,7 +144,7 @@ export class ChatModule {
       await this.kick(m.peer_id, m.from_id).catch(() => {});
       return true;
     }
-    if (st.muted) {
+    if (st.muted || st.captcha) {
       await this.deleteMsg(m.peer_id, m.conversation_message_id);
       return true;
     }
@@ -142,6 +155,7 @@ export class ChatModule {
         if (p.botAdmin) await this.deleteMsg(m.peer_id, m.conversation_message_id);
         if (st.flood_n === FLOOD_N) {
           await this.store.mute(m.peer_id, m.from_id, FLOOD_MUTE_MIN);
+          this.log(m.peer_id, 0, m.from_id, "flood", `${FLOOD_MUTE_MIN} мин`);
           await this.say(m.peer_id, `🔇 ${await this.link(m.from_id)}: слишком много сообщений подряд. Мут на ${FLOOD_MUTE_MIN} мин.`);
         }
         return true;
@@ -172,7 +186,7 @@ export class ChatModule {
     return false;
   }
 
-  private async say(peer: number, text: string): Promise<void> {
+  async say(peer: number, text: string): Promise<void> {
     await this.vk.call("messages.send", { peer_id: peer, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: 1 })
       .catch((e) => console.error("say", e));
   }
@@ -182,7 +196,7 @@ export class ChatModule {
     await this.vk.call("messages.delete", { peer_id: peer, cmids: cmid, delete_for_all: 1 }).catch((e) => console.error("delete", e));
   }
 
-  private async kick(peer: number, user: number) {
+  async kick(peer: number, user: number) {
     await this.vk.call("messages.removeChatUser", { chat_id: peer - CHAT_PEER, member_id: user });
   }
 
@@ -218,6 +232,15 @@ export class ChatModule {
       }
     }
     const chat = await this.store.chat(m.peer_id);
+    if (chat.captcha) {
+      await this.store.captchaAdd(m.peer_id, member, CAPTCHA_MIN);
+      const who = await this.link(member);
+      const hello = chat.welcome ? chat.welcome.replace(/\{имя\}|\{name\}/gi, who) + "\n\n" : `👋 ${who}, добро пожаловать!\n\n`;
+      return {
+        text: `${hello}🤖 Подтвердите, что вы человек: нажмите кнопку в течение ${CAPTCHA_MIN} мин., иначе бот исключит вас из беседы.`,
+        kb: inline([[btn.cb("✅ Я не бот", { a: "cap", o: member }, "positive")]]),
+      };
+    }
     if (!chat.welcome) return null;
     const who = await this.link(member);
     return { text: `${chat.welcome.replace(/\{имя\}|\{name\}/gi, who)}${/\{имя\}|\{name\}/i.test(chat.welcome) ? "" : `\n\n👋 ${who}`}${chat.rules ? "\n\n📜 Правила: «правила»" : ""}` };
@@ -352,6 +375,7 @@ export class ChatModule {
     }
 
     // --- правила и приветствие (смотреть - всем, менять - модерации) ---
+    if (w0 === "график" || w01 === "график активности") return this.chart(peer);
     if (w0 === "правила" && words.length === 1) {
       const c = await this.store.chat(peer);
       return { text: c.rules ? `📜 Правила беседы\n\n${c.rules}` : "📜 Правила не заданы. Админ может: «правила текст»." };
@@ -366,6 +390,14 @@ export class ChatModule {
       throw new GameError("Эта команда - для администраторов и модераторов беседы.");
     }
 
+    if (w0 === "настройки") return this.settingsView(peer, u);
+    if (w0 === "журнал") return this.modLogView(peer);
+    if (w0 === "капча") {
+      const on = words[1] === "вкл";
+      if (words[1] !== "вкл" && words[1] !== "выкл") throw new GameError("«капча вкл» или «капча выкл».");
+      await this.store.chatSet(peer, "captcha", on ? "on" : "off");
+      return { text: on ? `🤖 Капча включена: новичок должен нажать кнопку за ${CAPTCHA_MIN} мин., иначе бот исключит его.${me.botAdmin ? "" : "\n⚠ Сделайте бота администратором, иначе он не сможет исключать."}` : "🤖 Капча выключена." };
+    }
     if (w0 === "правила") {
       const t = argRaw(1).slice(0, 2000);
       await this.store.chatSet(peer, "rules", /^(выкл|удалить)$/i.test(t) ? "" : t);
@@ -417,6 +449,7 @@ export class ChatModule {
       if (!me.vkAdmin) throw new GameError("Назначать модераторов может только администратор беседы.");
       const on = w0 === "модер";
       await this.store.chatRole(peer, target, on ? 1 : 0);
+      this.log(peer, u, target, on ? "moder" : "unmoder");
       return { text: on ? `🛡 ${who} теперь модератор бота: может мутить, варнить и исключать.` : `🛡 ${who} больше не модератор.` };
     }
     if (w0 === "мут") {
@@ -427,14 +460,17 @@ export class ChatModule {
       const one = parseDuration(args[0]);
       if (two !== null) { minutes = two; restFrom = 2; } else if (one !== null) { minutes = one; restFrom = 1; }
       await this.store.mute(peer, target, minutes);
+      this.log(peer, u, target, "mute", `${humanMinutes(minutes)} ${args.slice(restFrom).join(" ")}`.trim());
       return { text: `🔇 ${who} в муте на ${humanMinutes(minutes)}.${reason(args.slice(restFrom).join(" "))}${me.botAdmin ? "" : "\n⚠ Бот не администратор беседы - удалять сообщения он не сможет."}` };
     }
     if (w0 === "размут") {
       await this.store.mute(peer, target, 0);
+      this.log(peer, u, target, "unmute");
       return { text: `🔊 ${who} снова может писать.` };
     }
     if (w0 === "варн" || w0 === "пред") {
       const r = await this.store.warn(peer, target, 1);
+      this.log(peer, u, target, r.kick ? "warnkick" : "warn", this.cleanReason(argRaw(1)));
       if (r.kick) {
         const kicked = await this.kick(peer, target).then(() => true).catch(() => false);
         return { text: `⛔ ${who} получил ${r.limit}/${r.limit} варнов${kicked ? " и исключён из беседы." : ". Исключить не вышло - сделайте бота администратором."}` };
@@ -443,6 +479,7 @@ export class ChatModule {
     }
     if (w01 === "снять варн" || w0 === "разварн") {
       const r = await this.store.warn(peer, target, -1);
+      this.log(peer, u, target, "unwarn");
       return { text: `✅ С ${await this.link(target, "gen")} снят варн: ${r.warns}/${r.limit}.` };
     }
     if (w0 === "варны") {
@@ -453,18 +490,109 @@ export class ChatModule {
     if (w0 === "кик") {
       if (!me.botAdmin) throw new GameError("Чтобы исключать, сделайте бота администратором беседы.");
       await this.kick(peer, target);
+      this.log(peer, u, target, "kick", this.cleanReason(argRaw(1)));
       return { text: `👢 ${who} исключён из беседы.${reason(this.cleanReason(argRaw(1)))}` };
     }
     if (w0 === "бан") {
       await this.store.chatBan(peer, target, true);
+      this.log(peer, u, target, "ban", this.cleanReason(argRaw(1)));
       const kicked = me.botAdmin ? await this.kick(peer, target).then(() => true).catch(() => false) : false;
       return { text: `⛔ ${who} забанен в беседе${kicked ? " и исключён" : ""}. При возвращении бот исключит снова.${reason(this.cleanReason(argRaw(1)))}${me.botAdmin ? "" : "\n⚠ Бот не администратор - исключить не может."}` };
     }
     if (w0 === "разбан") {
       await this.store.chatBan(peer, target, false);
+      this.log(peer, u, target, "unban");
       return { text: `✅ ${who} разбанен - можно пригласить обратно.` };
     }
     return null;
+  }
+
+  // ---------- капча ----------
+
+  async captchaPass(user: number, peer: number): Promise<View> {
+    const ok = await this.store.captchaPass(peer, user);
+    if (!ok) return { text: "", snack: "Проверка уже пройдена или время вышло." };
+    return { text: `✅ ${await this.link(user)} прошёл проверку. Добро пожаловать!${(await this.store.chat(peer)).rules ? "\n📜 Правила: «правила»" : ""}`, snack: "Добро пожаловать!" };
+  }
+
+  /** Исключить тех, кто не нажал кнопку вовремя (расписание). */
+  async captchaSweep(): Promise<number> {
+    const rows = await this.store.captchaExpired();
+    for (const r of rows) {
+      const kicked = await this.kick(r.peer_id, r.user_id).then(() => true).catch(() => false);
+      this.log(r.peer_id, 0, r.user_id, "captcha", kicked ? "исключён" : "не удалось исключить");
+      await this.say(r.peer_id, kicked
+        ? `🤖 ${await this.link(r.user_id)} не прошёл проверку и исключён.`
+        : `🤖 ${await this.link(r.user_id)} не прошёл проверку. Исключить не вышло: сделайте бота администратором.`);
+    }
+    return rows.length;
+  }
+
+  // ---------- настройки кнопками, журнал, график ----------
+
+  async settingsView(peer: number, u: number, note = ""): Promise<View> {
+    const c = await this.store.chat(peer);
+    const on = (v?: boolean) => (v ? "✅" : "❌");
+    const lines = [
+      "⚙ Настройки беседы",
+      "",
+      `${on(c.antilink)} Антиссылки · ${on(c.antimat)} Антимат · ${on(c.antiflood)} Антифлуд · ${on(c.captcha)} Капча`,
+      `⚠ Лимит варнов: ${c.warn_limit}`,
+      `👋 Приветствие: ${c.welcome ? "задано" : "нет"} · 📜 Правила: ${c.rules ? "заданы" : "нет"}`,
+      ...(c.bot_admin ? [] : ["", "⚠ Бот не администратор беседы: удалять и исключать он не сможет."]),
+      ...(note ? ["", note] : []),
+    ];
+    const t = (k: string, label: string, v?: boolean) => btn.cb(`${on(v)} ${label}`, { a: "cs", k, o: u }, v ? "positive" : "secondary");
+    return {
+      text: lines.join("\n"),
+      kb: inline([
+        [t("antilink", "Ссылки", c.antilink), t("antimat", "Мат", c.antimat)],
+        [t("antiflood", "Флуд", c.antiflood), t("captcha", "Капча", c.captcha)],
+        [btn.cb("⚠ −1", { a: "cs", k: "w-", o: u }), btn.cb("⚠ +1", { a: "cs", k: "w+", o: u })],
+      ]),
+    };
+  }
+
+  async settingsToggle(u: number, peer: number, k: string): Promise<View> {
+    if (peer < CHAT_PEER) throw new GameError("Это настройки беседы.");
+    const me = await this.perms(peer, u);
+    if (!me.vkAdmin && !me.moder) throw new GameError("Менять настройки могут админы и модераторы.");
+    const c = await this.store.chat(peer);
+    if (k === "w+" || k === "w-") {
+      const n = Math.max(1, Math.min(10, c.warn_limit + (k === "w+" ? 1 : -1)));
+      await this.store.chatSet(peer, "warn_limit", String(n));
+      return { ...(await this.settingsView(peer, u)), snack: `Лимит варнов: ${n}` };
+    }
+    const keys = ["antilink", "antimat", "antiflood", "captcha"] as const;
+    const key = keys.find((x) => x === k);
+    if (!key) throw new GameError("Неизвестная настройка.");
+    const next = !c[key];
+    await this.store.chatSet(peer, key, next ? "on" : "off");
+    return { ...(await this.settingsView(peer, u)), snack: next ? "Включено" : "Выключено" };
+  }
+
+  private async modLogView(peer: number): Promise<View> {
+    const rows = await this.store.modLogList(peer, 15);
+    if (!rows.length) return { text: "📒 Журнал модерации пуст." };
+    const n = await this.names(rows.flatMap((r) => [r.actor, r.target]));
+    const lines = rows.map((r) => {
+      const t = new Date(r.at).toLocaleString("ru-RU", { timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      const who = r.actor ? n.get(r.actor) ?? `id${r.actor}` : "бот";
+      return `${t} · ${ACTION_NAME[r.action] ?? r.action} · ${n.get(r.target) ?? `id${r.target}`} (${who})${r.detail ? `: ${r.detail}` : ""}`;
+    });
+    return { text: ["📒 Журнал модерации", "", ...lines].join("\n") };
+  }
+
+  private async chart(peer: number): Promise<View> {
+    const days = await this.store.activityDays(peer, 14);
+    if (!days.some((d) => d.msgs > 0)) return { text: "📊 За две недели в беседе пока тихо." };
+    const total = days.reduce((a, d) => a + d.msgs, 0);
+    const best = [...days].sort((a, b) => b.msgs - a.msgs)[0];
+    const photo = await this.upload(peer, await renderChart(days, "Активность беседы за 14 дней"));
+    return {
+      text: `📊 Сообщений за 14 дней: ${fmt(total)} · в среднем ${fmt(Math.round(total / days.length))} в день\nСамый шумный день: ${best.day.split("-").reverse().join(".")} (${fmt(best.msgs)})`,
+      photo,
+    };
   }
 
   private cleanReason(s: string): string {
@@ -546,9 +674,12 @@ export class ChatModule {
         "мут 30м [причина] · размут · варн · снять варн · варны",
         "кик · бан · разбан · модер · снять модер · модеры",
         "правила <текст> · приветствие <текст с {имя}> · лимит варнов 3",
-        "антиссылки · антимат · антифлуд - вкл/выкл",
+        "антиссылки · антимат · антифлуд · капча - вкл/выкл",
+        "⚙ настройки - всё кнопками · 📒 журнал - кто кого наказал",
+        "📊 график - активность беседы картинкой (всем)",
         "",
         "⚔ Игра: /герой, /поход, /дуэль 100 (ответом), /топ, /босс",
+        "🕳 /подземелье - поход группой 2-4 героя · 🏆 /турнир 100 - сетка дуэлей 4-8 героев",
         "🏰 «/гильдия беседа» - беседа становится домом гильдии",
         "👤 «профиль» ответом на сообщение - герой этого игрока",
         "Для мута, кика и бана бот должен быть администратором беседы.",
@@ -563,6 +694,7 @@ export const CHAT_WORDS = new Set([
   "кто", "шанс", "вероятность", "выбери", "ролл", "roll",
   "викторина", "пара дня", "герой дня", "рулетка",
   "правила", "приветствие", "антиссылки", "антимат", "антифлуд", "лимит варнов", "модеры", "команды беседы",
+  "настройки", "журнал", "капча", "график", "график активности",
 
   "модер", "снять модер", "размодер", "мут", "размут", "варн", "пред", "снять варн", "разварн", "варны", "кик", "бан", "разбан",
 ]);

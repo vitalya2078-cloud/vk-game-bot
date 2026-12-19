@@ -6,7 +6,8 @@
 // Счётчики героя (data.c). kills и bosses хранятся отдельно (data.kills, data.bosses).
 export type CounterKey =
   | "kills" | "bosses" | "forge" | "forgeOk" | "gather" | "craft" | "dice" | "diceWin"
-  | "arena" | "arenaWin" | "wb" | "wbWin" | "wbKill" | "quests" | "gearCraft" | "legend" | "market";
+  | "arena" | "arenaWin" | "wb" | "wbWin" | "wbKill" | "quests" | "gearCraft" | "legend" | "market"
+  | "toys" | "dungeon" | "dungeonWin" | "tour" | "tourWin" | "gboss" | "gbossWin";
 
 // ---------------- задания дня ----------------
 
@@ -69,6 +70,13 @@ export const ACHIEVEMENTS: AchDef[] = [
   { id: "d10", name: "Упрямец", about: "Пасть в бою 10 раз и не сдаться", title: "Упрямец", gems: 1 },
   { id: "dice25", name: "Любимец Борна", about: "25 побед в кости", title: "Игрок", gems: 2 },
   { id: "trade", name: "Купец", about: "Продать вещь на рынке", gems: 1 },
+  { id: "dun1", name: "В глубину", about: "Пройти подземелье с друзьями", gems: 2 },
+  { id: "dun10", name: "Покоритель подземелий", about: "10 пройденных подземелий", title: "Покоритель подземелий", gems: 8 },
+  { id: "tour1", name: "Чемпион турнира", about: "Выиграть турнир в беседе", title: "Чемпион турнира", gems: 5 },
+  { id: "best1", name: "Знаток чудищ", about: "Изучить всех чудищ одной земли", title: "Знаток чудищ", gems: 4 },
+  { id: "aw", name: "Пробуждённый", about: "Пробудить силу класса", title: "Пробуждённый", gems: 5 },
+  { id: "gb1", name: "Щит гильдии", about: "Победить стража гильдии", gems: 3 },
+  { id: "toy50", name: "Зимний собиратель", about: "Собрать 50 ёлочных игрушек", gems: 3 },
 ];
 
 // ---------------- таланты ----------------
@@ -76,6 +84,8 @@ export const ACHIEVEMENTS: AchDef[] = [
 export interface TalentMod {
   hp?: number; atk?: number; def?: number; crit?: number; dodge?: number;
   gold?: number; xp?: number; potion?: number; cd?: number;
+  /** сила умения (пробуждение) */
+  skill?: number;
 }
 
 export interface TalentDef { id: string; name: string; about: string; mod: TalentMod }
@@ -120,6 +130,7 @@ export const PETS: PetDef[] = [
   { id: "owl", name: "Призрачная сова", emoji: "🦉", about: "+4% крита", mod: { crit: 4 }, source: "Павший рыцарь, Руины Эльтара" },
   { id: "sala", name: "Огненная саламандра", emoji: "🦎", about: "+6% атаки", mod: { atk: 0.06 }, source: "Виверна, Пепельные пустоши" },
   { id: "shard", name: "Осколок Бездны", emoji: "🔮", about: "+5% атаки и здоровья", mod: { atk: 0.05, hp: 0.05 }, source: "Владыка Бездны, Чертог" },
+  { id: "fox", name: "Снежный лис", emoji: "🦊", about: "+6% здоровья и защиты", mod: { hp: 0.06, def: 0.06 }, source: "Зимняя ярмарка (событие)" },
   { id: "drake", name: "Пеплокрылый дракончик", emoji: "🐉", about: "+8% атаки и опыта", mod: { atk: 0.08, xp: 0.08 }, source: "Мировой босс (тройка лучших)" },
 ];
 
@@ -207,7 +218,7 @@ export const CHAPTERS: Chapter[] = [
 
 // ---------------- мировые боссы ----------------
 
-export interface WorldBossDef { key: string; name: string; emoji: string; about: string; img: string }
+export interface WorldBossDef { key: string; name: string; emoji: string; about: string; img: string; event?: boolean }
 
 export const WORLD_BOSSES: WorldBossDef[] = [
   { key: "colossus", name: "Каменный Колосс Гримхольд", emoji: "🗿", about: "Ожившая гора. Каждый шаг рушит деревню.", img: "loc_2" },
@@ -215,6 +226,7 @@ export const WORLD_BOSSES: WorldBossDef[] = [
   { key: "frost", name: "Морозный Змей Илвир", emoji: "🐍", about: "Где он прополз, реки встают льдом.", img: "loc_1" },
   { key: "moon", name: "Пожиратель Луны", emoji: "🌘", about: "Осколок Бездны, который хочет погасить ночное небо.", img: "loc_5" },
   { key: "lich", name: "Королева-Лич Морвейн", emoji: "👑", about: "Бывшая придворная магесса. Мёртвые зовут её госпожой.", img: "loc_3" },
+  { key: "blizzard", name: "Стужень, Владыка Метели", emoji: "❄", about: "Хочет задуть огни Звёздной ели и заморозить праздник.", img: "loc_1", event: true },
 ];
 
 export const WB = {
@@ -235,7 +247,7 @@ export const ARENA = { start: 1000, perDay: 5, k: 32, minLevel: 3 };
 // ---------------- сезоны ----------------
 // Сезон - календарный месяц по Москве. Очки сезона копятся за действия.
 export const SEASON_POINTS: Partial<Record<CounterKey, number>> = {
-  kills: 1, bosses: 10, quests: 5, arenaWin: 6, arena: 1, wb: 3, gearCraft: 2,
+  kills: 1, bosses: 10, quests: 5, arenaWin: 6, arena: 1, wb: 3, gearCraft: 2, dungeonWin: 8, tourWin: 10, gboss: 1,
 };
 export const SEASON_GEMS = [50, 35, 25, 15, 15, 10, 10, 10, 10, 10];
 const MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];

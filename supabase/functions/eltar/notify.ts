@@ -2,10 +2,15 @@
 // мировой босс (уход по времени, награды, появление), закрытие сезона, напоминания игрокам.
 
 import { SEASON_GEMS, seasonName } from "./meta.ts";
+import { GUILD_WAR } from "./meta2.ts";
+import { weekId } from "./event.ts";
 import { dueNotices, markNotices, noticeText, quietHours, seasonId } from "./progress.ts";
 import { finalizeBosses, maybeSpawn, sendTo, TickDeps } from "./world.ts";
 
 const MAX_NOTICES = 150;
+/** Тревога админам: столько ошибок за час, не чаще раза в 3 часа. */
+const ALERT_ERRORS = 10;
+const ALERT_EVERY = 3 * 3_600_000;
 
 export async function runTick(d: TickDeps): Promise<string> {
   const log: string[] = [];
@@ -58,6 +63,40 @@ export async function runTick(d: TickDeps): Promise<string> {
       sent += await sendTo(d.vk, d.store, [p.id], `${text}\n\nОтключить напоминания: «уведомления выкл».`);
     }
     log.push(`напоминания: отправлено ${sent}`);
+  });
+
+  await step("война гильдий", async () => {
+    const prev = weekId(d.now()) - 1;
+    const res = await d.store.guildWeekClose(prev, GUILD_WAR.gems, GUILD_WAR.treasury);
+    if (!res) return;
+    log.push(`неделя войны гильдий закрыта, призёров: ${res.length}`);
+    for (const g of res) {
+      const text = [
+        `⚔ Итоги недели войны гильдий: «${g.name}» на ${g.rank} месте (${g.wp} очков)!`,
+        `Каждому участнику +${GUILD_WAR.gems[g.rank - 1]} 💎, в казну +${GUILD_WAR.treasury[g.rank - 1]} 🪙.`,
+        "Новая неделя уже началась: «война».",
+      ].join("\n");
+      await sendTo(d.vk, d.store, g.members, text);
+      if (g.peer_id) await sendTo(d.vk, d.store, [g.peer_id], text);
+    }
+  });
+
+  if (d.captcha) {
+    await step("капча", async () => {
+      const n = await d.captcha!();
+      if (n) log.push(`капча: исключено ${n}`);
+    });
+  }
+
+  await step("тревога", async () => {
+    if (!d.admins?.length) return;
+    const n = await d.store.errorsSince(60);
+    if (n < ALERT_ERRORS) return;
+    const last = Number(await d.store.kvGet("alert_err") ?? 0);
+    if (d.now() - last < ALERT_EVERY) return;
+    await d.store.kvSet("alert_err", String(d.now()));
+    await sendTo(d.vk, d.store, d.admins, `⚠ Бот: ${n} ошибок за последний час. Подробности: «adm-errors».`);
+    log.push(`тревога: ${n} ошибок за час`);
   });
 
   if (Math.random() < 0.2) await d.store.cleanup().catch(() => {});

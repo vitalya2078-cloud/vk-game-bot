@@ -3,11 +3,12 @@
 
 import { CLASSES } from "./content.ts";
 import {
-  addToInventory, addXp, bump, hitDamage, makeItem, Player, randInt, Rng, rollRarity, sellPrice, stats, tierForLevel,
-  useSkill,
+  addToInventory, addXp, bump, hitDamage, makeItem, Player, randInt, Rng, rollRarity, sellPrice, skillOut, stats, tierForLevel,
 } from "./engine.ts";
 import { WB, WB_PET_CHANCE, WORLD_BOSSES, WorldBossDef } from "./meta.ts";
 import { givePet, mskHour } from "./progress.ts";
+import { addToys, eventActive } from "./event.ts";
+import { EVENT } from "./meta2.ts";
 import type { Store, WbReward } from "./store.ts";
 import type { VkApi } from "./vk.ts";
 
@@ -19,7 +20,7 @@ export function bossDef(key: string): WorldBossDef {
 export function wbDamage(p: Player, rng: Rng): { dmg: number; lines: string[] } {
   const s = stats(p);
   const def = Math.round(2 + p.level * 1.5);
-  const k = useSkill(p.cls, s, def, p.data.hp, rng);
+  const k = skillOut(p, s, def, p.data.hp, rng);
   let dmg = k.dmg;
   const lines = [k.text];
   for (let i = 0; i < 2; i++) {
@@ -84,6 +85,7 @@ export function applyWbReward(p: Player, bossId: number, r: WbReward, rng: Rng):
     }
   }
   if (r.pet && givePet(p, "drake")) lines.push("🐉 С вами увязался Пеплокрылый дракончик! (питомцы)");
+  if (r.toys) lines.push(`${EVENT.token.emoji} +${addToys(p, r.toys)} ёлочных игрушек`);
   const ups = addXp(p, r.xp);
   if (ups) lines.push(`🎉 Новый уровень: ${p.level}!`);
   return lines;
@@ -94,6 +96,10 @@ export interface TickDeps {
   vk: VkApi;
   rng: Rng;
   now: () => number;
+  /** админы игры (тревога об ошибках) */
+  admins?: number[];
+  /** исключить не прошедших капчу (беседы) */
+  captcha?: () => Promise<number>;
 }
 
 export async function sendTo(vk: VkApi, store: Store, ids: number[], text: string): Promise<number> {
@@ -125,6 +131,7 @@ export async function finalizeBosses(d: TickDeps): Promise<string[]> {
   const log: string[] = [];
   for (const b of await d.store.wbUnrewarded()) {
     const rewards = wbRewards(b.hitters, b.killed, b.killer, d.rng);
+    if (b.key === EVENT.boss) for (const x of rewards) x.reward.toys = b.killed ? (x.reward.rank <= 3 ? 15 : 10) : 3;
     if (!(await d.store.wbSetRewards(b.id, rewards))) continue;
     log.push(`босс «${b.name}»: ${b.killed ? "повержен" : "ушёл"}, участников ${b.hitters.length}`);
     if (!b.hitters.length) continue;
@@ -147,8 +154,10 @@ export async function maybeSpawn(d: TickDeps, force = false): Promise<string | n
   if (st && !st.ended_at) return null;
   const active = await d.store.activePlayers(3);
   if (!force && active.length === 0) return null;
-  const idx = st ? (WORLD_BOSSES.findIndex((b) => b.key === st.key) + 1) % WORLD_BOSSES.length : randInt(d.rng, 0, WORLD_BOSSES.length - 1);
-  const def = WORLD_BOSSES[idx];
+  const regular = WORLD_BOSSES.filter((b) => !b.event);
+  const idx = st ? (regular.findIndex((b) => b.key === st.key) + 1) % regular.length : randInt(d.rng, 0, regular.length - 1);
+  // во время события приходит его босс
+  const def = eventActive(d.now()) ? bossDef(EVENT.boss) : regular[idx];
   const hp = bossHp(active);
   const b = await d.store.wbSpawn(def.key, def.name, hp, WB.hours, force ? 0 : WB.pause);
   if (!b) return null;

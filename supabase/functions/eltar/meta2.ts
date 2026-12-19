@@ -1,0 +1,172 @@
+// Данные второй волны: зимнее событие, конкурс «Первопроходец», пробуждение классов, бестиарий,
+// подземелья и турниры в беседах, войны и страж гильдий. Только данные - правила в extra.ts / party.ts.
+// Все тексты свои, без длинных тире.
+
+import type { ClassId } from "./content.ts";
+import type { TalentMod } from "./meta.ts";
+
+// ---------------- зимнее событие ----------------
+
+export interface EventDef {
+  id: string;
+  name: string;
+  emoji: string;
+  /** начало и конец по Москве, включительно: «ГГГГ-ММ-ДД» */
+  from: string;
+  to: string;
+  /** валюта события */
+  token: { name: string; gen: string; emoji: string };
+  /** шанс игрушки за победу в походе и сколько с босса */
+  dropChance: number;
+  bossDrop: number;
+  /** игрушек за ежедневный дар */
+  dailyDrop: number;
+  /** мировой босс события */
+  boss: string;
+  about: string[];
+}
+
+export const EVENT: EventDef = {
+  id: "winter27",
+  name: "Зимняя ночь Эльтара",
+  emoji: "🎄",
+  from: "2026-12-19",
+  to: "2027-01-10",
+  token: { name: "Ёлочные игрушки", gen: "игрушек", emoji: "🔮" },
+  dropChance: 0.3,
+  bossDrop: 3,
+  dailyDrop: 3,
+  boss: "blizzard",
+  about: [
+    "В самую длинную ночь года над Эльтаром зажигают Звёздную ель.",
+    "Говорят, пока на ней горят игрушки, Тьма не смеет подойти к городу.",
+    "Собирайте игрушки в походах, у босса и в ежедневном даре, меняйте их на ярмарке.",
+  ],
+};
+
+export interface EventPrize {
+  id: string;
+  name: string;
+  cost: number;
+  /** что даёт: питомец, титул, золото, кристаллы, зелья, энергия */
+  kind: "pet" | "title" | "gems" | "potions" | "energy" | "gold";
+  value: number | string;
+  /** сколько раз можно взять (0 - без ограничения) */
+  limit: number;
+}
+
+export const EVENT_PRIZES: EventPrize[] = [
+  { id: "fox", name: "🦊 Снежный лис (питомец: +6% здоровья и защиты)", cost: 60, kind: "pet", value: "fox", limit: 1 },
+  { id: "keeper", name: "🎖 Титул «Хранитель зимы»", cost: 40, kind: "title", value: "winter", limit: 1 },
+  { id: "gem", name: "💎 Кристалл", cost: 12, kind: "gems", value: 1, limit: 10 },
+  { id: "pot", name: "🧪 5 зелий", cost: 5, kind: "potions", value: 5, limit: 0 },
+  { id: "en", name: "⚡ Полная энергия", cost: 8, kind: "energy", value: 1, limit: 0 },
+  { id: "gold", name: "🪙 Мешочек золота (200 × уровень)", cost: 6, kind: "gold", value: 200, limit: 0 },
+];
+
+// ---------------- особые титулы (не из достижений) ----------------
+
+export const EXTRA_TITLES: Record<string, string> = {
+  winter: "Хранитель зимы",
+  pio: "Первопроходец",
+  champ: "Чемпион турнира",
+  delver: "Покоритель подземелий",
+};
+
+// ---------------- конкурс «Первопроходец» ----------------
+
+export const PIONEER = { level: 10, places: 10, gems: 20 };
+
+// ---------------- пробуждение класса ----------------
+
+export interface AwakenPath { id: string; name: string; about: string; mod: TalentMod }
+
+export const AWAKEN_LEVEL = 20;
+export const AWAKEN_SWAP_GEMS = 30;
+
+/** Два пути на класс: первый - сила умения, второй - стойкость. */
+export const AWAKEN: Record<ClassId, [AwakenPath, AwakenPath]> = {
+  warrior: [
+    { id: "w1", name: "Путь Сокрушителя", about: "умение +25%, атака +4%", mod: { skill: 0.25, atk: 0.04 } },
+    { id: "w2", name: "Путь Бастиона", about: "здоровье +12%, защита +12%", mod: { hp: 0.12, def: 0.12 } },
+  ],
+  mage: [
+    { id: "m1", name: "Путь Пламени", about: "умение +30%, крит +3%", mod: { skill: 0.3, crit: 3 } },
+    { id: "m2", name: "Путь Льда", about: "здоровье +14%, защита +12%, перезарядка −1", mod: { hp: 0.14, def: 0.12, cd: 1 } },
+  ],
+  ranger: [
+    { id: "r1", name: "Путь Соколиного глаза", about: "умение +20%, крит +4%", mod: { skill: 0.2, crit: 4 } },
+    { id: "r2", name: "Путь Тени леса", about: "уклонение +6%, здоровье +8%", mod: { dodge: 6, hp: 0.08 } },
+  ],
+  paladin: [
+    { id: "p1", name: "Путь Карающего света", about: "умение +30%, атака +5%", mod: { skill: 0.3, atk: 0.05 } },
+    { id: "p2", name: "Путь Хранителя", about: "здоровье +12%, защита +10%", mod: { hp: 0.12, def: 0.1 } },
+  ],
+  rogue: [
+    { id: "g1", name: "Путь Убийцы", about: "умение +30%, атака +7%", mod: { skill: 0.3, atk: 0.07 } },
+    { id: "g2", name: "Путь Призрака", about: "уклонение +9%, здоровье +10%, перезарядка −1", mod: { dodge: 9, hp: 0.1, cd: 1 } },
+  ],
+  necro: [
+    { id: "n1", name: "Путь Жнеца", about: "умение +30%, атака +4%", mod: { skill: 0.3, atk: 0.04 } },
+    { id: "n2", name: "Путь Костяного трона", about: "здоровье +16%, защита +10%", mod: { hp: 0.16, def: 0.1 } },
+  ],
+  druid: [
+    { id: "d1", name: "Путь Бури", about: "умение +40%, крит +5%", mod: { skill: 0.4, crit: 5 } },
+    { id: "d2", name: "Путь Древнего дуба", about: "здоровье +15%, защита +14%", mod: { hp: 0.15, def: 0.14 } },
+  ],
+  berserk: [
+    { id: "b1", name: "Путь Бойни", about: "умение +25%, атака +6%", mod: { skill: 0.25, atk: 0.06 } },
+    { id: "b2", name: "Путь Неукротимого", about: "здоровье +18%, защита +10%", mod: { hp: 0.18, def: 0.1 } },
+  ],
+};
+
+// ---------------- бестиарий ----------------
+
+/** Сколько побед над обычным врагом и над боссом нужно, чтобы изучить их. */
+export const BESTIARY = { mob: 30, boss: 3, landMod: { atk: 0.01, gold: 0.03 } as TalentMod };
+
+// ---------------- подземелья (беседы, 2-4 героя) ----------------
+
+export const DUNGEON = {
+  min: 2,
+  max: 4,
+  energy: 3,
+  /** лобби живёт минут */
+  lobbyMin: 10,
+  rounds: 30,
+};
+
+export interface DungeonDef { tier: number; name: string; emoji: string; boss: string; about: string }
+
+export const DUNGEONS: DungeonDef[] = [
+  { tier: 1, name: "Логово Волчьей Матери", emoji: "🐺", boss: "Волчья Мать Седогривая", about: "Под корнями Шепчущего леса воет что-то большое." },
+  { tier: 2, name: "Сокровищница Кривого Клыка", emoji: "💰", boss: "Казначей Скрипозуб", about: "Гоблины прячут здесь всё, что украли за сто лет." },
+  { tier: 3, name: "Склеп Последнего короля", emoji: "⚰", boss: "Страж короля Аэрина", about: "Мёртвая стража до сих пор хранит пустой трон." },
+  { tier: 4, name: "Кузня Пепла", emoji: "🔥", boss: "Пламенный кузнец Ургал", about: "Здесь ковали оружие для драконов." },
+  { tier: 5, name: "Сердце Бездны", emoji: "🌌", boss: "Око Бездны", about: "Оттуда на мир смотрит сама Тьма." },
+];
+
+// ---------------- турнир (беседы, 4-8 героев) ----------------
+
+export const TOURNAMENT = { min: 4, max: 8, lobbyMin: 10, defaultFee: 50, maxFee: 100_000, winShare: 0.7 };
+
+// ---------------- войны и страж гильдий ----------------
+
+export const GUILD_WAR = {
+  /** кристаллы каждому участнику гильдий-призёров недели */
+  gems: [5, 3, 2],
+  /** золото в казну призёров */
+  treasury: [3000, 1500, 800],
+};
+
+export const GUILD_BOSS = {
+  /** здоровье стража: на каждого участника гильдии */
+  hpPerMember: 6000,
+  energy: 1,
+  /** награда каждому, кто бил, при победе */
+  gold: 300,
+  gems: 1,
+  treasury: 2000,
+  /** очков войны за удар */
+  points: 2,
+};

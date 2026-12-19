@@ -36,13 +36,11 @@ jobs:
         id: check
         env:
           A: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          B: ${{ secrets.SUPABASE_PROJECT_REF }}
-          C: ${{ secrets.VK_TOKEN }}
         run: |
-          if [ -n "$A" ] && [ -n "$B" ] && [ -n "$C" ]; then
+          if [ -n "$A" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::Выкладка пропущена: добавьте секреты SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF и VK_TOKEN (Settings → Secrets and variables → Actions)."
+            echo "::warning::Выкладка пропущена: добавьте секрет SUPABASE_ACCESS_TOKEN (Settings → Secrets and variables → Actions)."
           fi
       - name: База, секреты, функция, сообщество ВК
         if: steps.check.outputs.ready == 'true'
