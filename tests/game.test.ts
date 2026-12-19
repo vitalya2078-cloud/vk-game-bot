@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertMatch, assertRejects } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot, makeDb, seeded } from "./harness.ts";
 import {
-  battleTurn, claimDaily, Player, newPlayerData, startBattle, stats, tick, xpToNext, addXp, forge, makeItem, dice,
+  battleTurn, claimDaily, Player, newPlayerData, startBattle, stats, tick, xpToNext, addXp, forge, makeItem, dice, power,
 } from "../supabase/functions/eltar/engine.ts";
 import { BALANCE, CLASSES, ClassId, LOCATIONS } from "../supabase/functions/eltar/content.ts";
 const ALL = Object.keys(CLASSES) as ClassId[];
@@ -558,5 +558,37 @@ Deno.test("служебное сообщение игроку: текст ухо
   t.vk.reset();
   assertEquals(await t.bot.notice(U, "   "), `${U}: пустой текст`);
   assertEquals(t.vk.calls.length, 0);
+  await t.db.close();
+});
+
+Deno.test("надеть лучшее: по силе героя во все слоты, кнопка только когда есть что улучшить", async () => {
+  const t = await makeBot();
+  await t.press(U, { a: "cls", c: "warrior" });
+  const mk = (id: number, slot: string, atk: number, def: number, hp: number, crit = 0, up = 0) =>
+    ({ id, slot, tier: 1, ilvl: 1, rarity: 0, name: `Вещь${id}`, atk, def, hp, crit, up });
+  let p = (await t.store.getPlayer(U))!;
+  p.data.eq = { weapon: mk(1, "weapon", 5, 0, 0) as any };
+  p.data.inv = [
+    mk(2, "weapon", 9, 0, 0), // лучше надетого
+    mk(3, "weapon", 6, 0, 0, 0, 5), // +5 заточки: 6×1.4=8.4 - хуже, чем 9
+    mk(4, "armor", 0, 6, 20),
+    mk(5, "armor", 0, 3, 10),
+    mk(6, "amulet", 0, 0, 0, 4),
+  ] as any;
+  await t.store.savePlayer(p);
+  await t.press(U, { a: "bag" });
+  assert(kbPayloads(t.vk.last("messages.edit")).some((x) => x.a === "eqB"), "кнопка «Надеть лучшее»");
+  const before = power((await t.store.getPlayer(U))!);
+  await t.press(U, { a: "eqB" });
+  p = (await t.store.getPlayer(U))!;
+  assertEquals([p.data.eq.weapon?.id, p.data.eq.armor?.id, p.data.eq.amulet?.id], [2, 4, 6]);
+  assertEquals(p.data.inv.map((i) => i.id).sort(), [1, 3, 5], "снятое вернулось в сумку");
+  assert(power(p) > before);
+  const ed = t.vk.last("messages.edit");
+  assertMatch(ed.message, /⚡ Надето лучшее: сила \d+ → \d+/);
+  assert(!kbPayloads(ed).some((x) => x.a === "eqB"), "всё лучшее надето - кнопки нет");
+  // повторно (текстом) - ничего не меняется
+  await t.msg(U, "надеть лучшее");
+  assertEquals((await t.store.getPlayer(U))!.data.eq.weapon?.id, 2);
   await t.db.close();
 });

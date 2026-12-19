@@ -7,7 +7,7 @@ import {
 } from "./content.ts";
 import {
   Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
-  duelSim, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, locationById, minutesToEnergy,
+  autoEquip, bestGear, duelSim, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, locationById, minutesToEnergy,
   newPlayerData, Player, power, refillEnergy, Rng, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
   startGather, stats, tick, TurnResult, upMult, xpToNext,
 } from "./engine.ts";
@@ -23,6 +23,7 @@ import { awakenOpen, addToys, eventActive, eventWinDrop, weekId } from "./event.
 import { AWAKEN_LEVEL, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
 import { Treasury } from "./treasury.ts";
+import { Social } from "./social.ts";
 import { Donut, giftReady, passDue, passLine, passRefill, passRefillsLeft, passRename, passTick } from "./donut.ts";
 import { PartyModule } from "./party.ts";
 import { PhotoUploader, vkUploader } from "./images.ts";
@@ -151,6 +152,7 @@ export class Bot {
   readonly party: PartyModule;
   readonly donut: Donut;
   readonly treasury: Treasury;
+  readonly social: Social;
   private upload: PhotoUploader;
 
   constructor(deps: BotDeps) {
@@ -206,6 +208,15 @@ export class Bot {
       send: async (peer, text) => {
         await sendTo(this.vk, this.store, [peer], text);
       },
+    });
+    this.social = new Social({
+      store: this.store, vk: this.vk, rng: this.rng, now: this.now,
+      mutate: (id, fn) => this.mutate(id, fn),
+      pl: (p, o) => this.pl(p, o),
+      itemLine: (it) => this.itemLine(it),
+      attachment: (k) => this.attachment(k),
+      groupId: () => this.groupIdFn(),
+      sendView: (peer, v) => this.send(peer, v),
     });
   }
 
@@ -377,12 +388,23 @@ export class Bot {
     const u = m.from_id, peer = m.peer_id;
     const go = (a: string, extra: Payload = {}) => this.route(u, peer, { a, ...extra });
 
+    // режим письма (кнопка «Ответить»/«Написать»): следующее сообщение в личке уходит игроку
+    if (peer < CHAT_PEER && text) {
+      const me = await this.store.getPlayer(u);
+      const to = me && !me.banned ? this.social.replyTarget(me) : null;
+      if (to) {
+        if (/^(отмена|отменить|стоп)$/i.test(text.trim())) return this.social.cancelReply(u);
+        return this.social.write(u, to, text);
+      }
+    }
+
     // кнопки главного меню (их подписи) и синонимы
     const map: Record<string, string> = {
       "начать": "start", "старт": "start", "start": "start", "меню": "start", "привет": "start",
       "герой": "hero", "профиль": "hero", "проф": "hero",
       "поход": "map", "бой": "map", "охота": "map", "карта": "map",
       "сумка": "bag", "инвентарь": "bag", "инв": "bag",
+      "надеть": "eqB", "автоэкип": "eqB", "экип": "eqB",
       "лавка": "shop", "магазин": "shop",
       "кузница": "forge", "алхимик": "alch", "алхимия": "alch",
       "промыслы": "gather", "промысел": "gather", "работа": "gather",
@@ -399,7 +421,7 @@ export class Bot {
     const hasRef = !!(m.reply_message?.from_id || m.fwd_messages?.length);
     if (PROFILE_WORDS.has(clean) && (hasRef || (restRaw && rest.length <= 3))) {
       const target = await this.resolveTarget(m, restRaw);
-      if (target && target !== u) return this.publicProfile(target, peer >= CHAT_PEER ? u : undefined);
+      if (target && target !== u) return this.publicProfile(target, peer >= CHAT_PEER ? u : undefined, peer >= CHAT_PEER ? null : await this.store.getPlayer(u));
       if (!target && restRaw) {
         throw new GameError("Игрок не найден. Профиль: «профиль 12» (игровой ID), «профиль @ник» или ответом на сообщение.");
       }
@@ -444,6 +466,35 @@ export class Bot {
     }
 
     // Подарок другу: «подарить 12» - подарок дня, «подарить 12 50» - кристаллы; в беседе можно ответом: «подарить 50».
+    // Письма и друзья: «лс 12 текст», «дружить 12», «друзья», «удалить друга 12», «блок 12», «разблок 12»
+    const SOCIAL_WORDS = ["лс", "написать", "письмо", "дружить", "друзья", "друг", "блок", "разблок", "удалить"];
+    if (SOCIAL_WORDS.includes(clean) && (clean !== "удалить" || rest[0] === "друга")) {
+      if (peer >= CHAT_PEER) {
+        if (!addressed) return { text: "" };
+        return { text: "✉ Письма и друзья - в личке с ботом: там всё видно только вам." };
+      }
+      if (clean === "друзья" || (clean === "друг" && !rest.length)) return this.social.list(u);
+      const argRaw = clean === "удалить" ? rest.slice(1).join(" ") : (rest[0] ?? "");
+      const target = await this.resolveTarget(m, hasRef ? "" : argRaw);
+      const examples: Record<string, string> = {
+        "лс": "«лс 12 Привет!» - письмо игроку с ID 12",
+        "написать": "«написать 12 Привет!» - письмо игроку с ID 12",
+        "письмо": "«письмо 12 Привет!» - письмо игроку с ID 12",
+        "дружить": "«дружить 12» - заявка в друзья игроку с ID 12",
+        "друг": "«дружить 12» - заявка в друзья игроку с ID 12",
+        "блок": "«блок 12» - не получать письма и заявки от игрока с ID 12",
+        "разблок": "«разблок 12» - снова получать письма от игрока с ID 12",
+        "удалить": "«удалить друга 12»",
+      };
+      if (!target) throw new GameError(`Игрок не найден. Пример: ${examples[clean]}. ID - в профиле игрока.`);
+      if (clean === "дружить" || clean === "друг") return this.social.request(u, target);
+      if (clean === "блок" || clean === "разблок") return this.social.block(u, target, clean === "блок");
+      if (clean === "удалить") return this.social.remove(u, target);
+      // текст письма с сохранением переносов строк: всё после «лс 12»
+      const body = hasRef ? text.replace(/^\S+\s*/, "") : text.replace(/^\S+\s+\S+\s*/, "");
+      return this.social.write(u, target, body);
+    }
+
     if (clean === "подарить") {
       const args = restRaw.trim().split(/\s+/).filter(Boolean);
       const amountArg = hasRef ? args[0] : args[1];
@@ -528,6 +579,17 @@ export class Bot {
     if (!player.banned && passDue(player, this.now()) > 0) player = (await this.mutate(u, () => {})).p;
     if (player.banned) throw new GameError("Ваш герой заблокирован.");
 
+    if (!inChat) {
+      if (a === "fr") return this.social.list(u);
+      if (a === "frQ") return this.social.request(u, Number(p.t));
+      if (a === "frA") return this.social.accept(u, Number(p.t));
+      if (a === "frD") return this.social.decline(u, Number(p.t));
+      if (a === "pmR") return this.social.startReply(u, Number(p.t));
+      if (a === "pmC") return this.social.cancelReply(u);
+      if (a === "pmB") return this.social.block(u, Number(p.t), true);
+      if (a === "pmP") return { ...(await this.publicProfile(Number(p.t), undefined, player)), fresh: true };
+    }
+
     switch (a) {
       case "start": {
         const h = await this.hero(player, o);
@@ -541,6 +603,7 @@ export class Bot {
       case "bag": return this.bag(player, Number(p.pg ?? 0), o);
       case "it": return this.itemView(player, Number(p.i), o);
       case "eq": return this.doEquip(u, Number(p.i), o);
+      case "eqB": return this.doAutoEquip(u, o);
       case "sell": return this.doSell(u, Number(p.i), o);
       case "junk": return this.doJunk(u, o);
       case "shop": return this.shop(player, o);
@@ -1101,6 +1164,8 @@ export class Bot {
     if (inv.length) nav.push(btn.cb("🧹 Продать хлам", this.pl({ a: "junk" }, o)));
     if (page < pages - 1) nav.push(btn.cb("▶", this.pl({ a: "bag", pg: page + 1 }, o)));
     rows.push(nav);
+    // в сумке есть вещи сильнее надетых - кнопка надеть всё лучшее разом
+    if (!p.data.battle && bestGear(p).length) rows.push([btn.cb("⚡ Надеть лучшее", this.pl({ a: "eqB" }, o), "positive")]);
     if (!inv.length) rows.push([btn.cb("⚔ В поход", this.pl({ a: "map" }, o), "primary")]);
     return { text, kb: inline(rows) };
   }
@@ -1134,6 +1199,18 @@ export class Bot {
   private async doEquip(u: number, id: number, o?: number): Promise<View> {
     const { p, r } = await this.mutate(u, (p) => equip(p, id));
     return { ...this.bag(p, 0, o), snack: `Надето: ${r.item.name}` };
+  }
+
+  private async doAutoEquip(u: number, o?: number): Promise<View> {
+    const { p, r } = await this.mutate(u, (p) => autoEquip(p));
+    const bag = this.bag(p, 0, o);
+    if (!r.changed.length) return { ...bag, snack: "Лучшее уже надето 👍" };
+    const lines = [
+      `⚡ Надето лучшее: сила ${fmt(r.before)} → ${fmt(r.after)} (+${fmt(r.after - r.before)})`,
+      ...r.changed.map((c) => `${SLOT_INFO[c.slot].emoji} ${this.itemLine(c.item)}`),
+      "",
+    ];
+    return { ...bag, text: [...lines, bag.text].join("\n"), snack: `Сила +${fmt(r.after - r.before)}` };
   }
 
   private async doSell(u: number, id: number, o?: number): Promise<View> {
@@ -1639,11 +1716,13 @@ export class Bot {
         `✨ пробуждение - путь класса с ${AWAKEN_LEVEL} уровня · 📚 бестиарий - изучай чудищ, получай бонусы`,
         "🖼 карточка - герой картинкой · 🏁 конкурс - Первопроходцы",
         "💳 пропуск - подписка VK Донат · 🎀 подарок - подарок дня · 🎁 подарить 12 (или «подарить 12 50») - другу",
+        "✉ лс 12 текст - письмо игроку с ID 12 · 👥 друзья - список и заявки · 🤝 дружить 12",
+        "🚫 блок 12 / разблок 12 - не получать письма и заявки от игрока",
         "💰 перевести 12 500 - золото другу (с 10 уровня, комиссия 5%, лимит в день: уровень × 200)",
         ...(owner ? ["🏦 фонд - ваша комиссия с переводов (видно только вам): фонд вывести 1000 · фонд выдать 12 500"] : []),
         "",
         "🎒 Снаряжение и торговля",
-        "сумка · лавка · кузница (заточка до +10 и ковка из руды) · алхимик",
+        "сумка (⚡ надеть лучшее - одной кнопкой) · лавка · кузница (заточка до +10 и ковка из руды) · алхимик",
         "⚖ рынок - покупка и продажа вещей между игроками",
         "",
         "🍺 Состязания",
@@ -1694,7 +1773,7 @@ export class Bot {
     return (await this.store.getPlayer(n)) ? n : null; // маленький id ВК (старые аккаунты)
   }
 
-  private async publicProfile(id: number, o?: number): Promise<View> {
+  private async publicProfile(id: number, o?: number, viewer?: Player | null): Promise<View> {
     const raw = await this.store.getPlayer(id);
     if (!raw) throw new GameError("У этого игрока ещё нет героя.");
     const p = await this.look(raw);
@@ -1723,7 +1802,10 @@ export class Bot {
     ];
     return {
       text: lines.join("\n"),
-      kb: inline([[btn.cb("👤 Мой герой", this.pl({ a: "hero" }, o))]]),
+      kb: inline([
+        ...(o === undefined && viewer ? [this.social.profileButtons(viewer, p)] : []),
+        [btn.cb("👤 Мой герой", this.pl({ a: "hero" }, o))],
+      ].filter((r) => r.length)),
       photo: this.attachment(`cls_${p.cls}`),
     };
   }

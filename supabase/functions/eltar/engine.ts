@@ -67,6 +67,13 @@ export interface PlayerData {
   renamed?: boolean;
   /** ждём ник после создания героя (время создания, мс); ник принимается в течение часа */
   askName?: number;
+  /** друзья (id ВК), входящие заявки, чёрный список личных сообщений */
+  fr?: number[];
+  frIn?: number[];
+  blk?: number[];
+  /** личные сообщения: счётчик за день (МСК) и время последнего; режим ответа (кому, когда включён) */
+  pm?: { d: string; n: number; t: number };
+  pmTo?: { id: number; t: number };
   /** счётчики действий (для заданий, достижений, сезона) */
   c?: Partial<Record<CounterKey, number>>;
   /** победы над боссами земель по ключу */
@@ -364,6 +371,42 @@ export function equip(p: Player, itemId: number): { item: Item; old?: Item } {
   const max = stats(p).maxHp;
   if (p.data.hp > max) p.data.hp = max;
   return { item: it, old };
+}
+
+/**
+ * Подбор лучших вещей: для каждого слота - вещь (из сумки или надетая), с которой «Сила героя» выше всего.
+ * Учитывает заточку, класс, таланты и питомца (через stats). Возвращает, что поменялось.
+ */
+export function bestGear(p: Player): { slot: Slot; item: Item; old?: Item }[] {
+  const trial: Player = structuredClone(p);
+  const picks: { slot: Slot; item: Item; old?: Item }[] = [];
+  for (const slot of Object.keys(trial.data.eq).concat(["weapon", "armor", "amulet"]).filter((x, i, a) => a.indexOf(x) === i) as Slot[]) {
+    const worn = trial.data.eq[slot];
+    let best = worn, bestPow = power(trial);
+    for (const it of trial.data.inv.filter((i) => i.slot === slot)) {
+      trial.data.eq[slot] = it;
+      const pw = power(trial);
+      if (pw > bestPow) {
+        best = it;
+        bestPow = pw;
+      }
+    }
+    trial.data.eq[slot] = worn;
+    if (best && best !== worn) {
+      trial.data.eq[slot] = best;
+      picks.push({ slot, item: best, old: worn });
+    }
+  }
+  return picks;
+}
+
+/** Надеть лучшее сразу во все слоты. */
+export function autoEquip(p: Player): { changed: { slot: Slot; item: Item; old?: Item }[]; before: number; after: number } {
+  if (p.data.battle) throw new GameError("Во время боя не переодеться!");
+  const before = power(p);
+  const changed = bestGear(p);
+  for (const c of changed) equip(p, c.item.id);
+  return { changed, before, after: power(p) };
 }
 
 export function sellItem(p: Player, itemId: number): { item: Item; price: number } {
