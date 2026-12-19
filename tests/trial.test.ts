@@ -233,7 +233,7 @@ Deno.test("зелья в бою: лимит на бой, у босса боль�
   await t.db.close();
 });
 
-Deno.test("босс земли: не раньше 5 побед над обычными врагами этой земли", () => {
+Deno.test("босс земли: не раньше BALANCE.bossAfter побед над обычными врагами этой земли", () => {
   // rng 0 всегда «выбрасывает» босса - но в новой земле его быть не должно
   const zero = () => 0;
   const p = hero(70);
@@ -245,7 +245,7 @@ Deno.test("босс земли: не раньше 5 побед над обычн
     p.data.battle = null;
     p.data.bst = { ...(p.data.bst ?? {}), [b.mob.key]: (p.data.bst?.[b.mob.key] ?? 0) + 1 };
   }
-  assert(startBattle(p, 7, zero).mob.boss, "после 5 побед босс может выйти");
+  assert(startBattle(p, 7, zero).mob.boss, "после нужного числа побед босс может выйти");
   // победы в другой земле не считаются
   const q = hero(70);
   q.data.hp = 1e9;

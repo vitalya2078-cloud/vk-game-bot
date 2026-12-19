@@ -281,7 +281,7 @@ export const BALANCE = {
   fightEnergy: 1,
   bossChance: 0.07,
   /** босс земли может выйти только после стольких побед над обычными врагами этой земли */
-  bossAfter: 5,
+  bossAfter: 15,
   lootChance: 0.22,
   gemFromBossChance: 0.35,
   deathGoldLoss: 0.1,
