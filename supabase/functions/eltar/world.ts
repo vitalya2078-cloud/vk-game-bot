@@ -176,8 +176,10 @@ export async function maybeSpawn(d: TickDeps, force = false): Promise<string | n
   if (!force && (h < 10 || h >= 21)) return null;
   const st = await d.store.wbState(0);
   if (st && !st.ended_at) return null;
-  const active = await d.store.activePlayers(3);
-  if (!force && active.length === 0) return null;
+  // герои без лимитов (владелец) в расчёт здоровья не идут: иначе босс непосилен остальным
+  const all = await d.store.activePlayers(3);
+  if (!force && all.length === 0) return null;
+  const active = all.filter((p) => !p.data.nl);
   const regular = WORLD_BOSSES.filter((b) => !b.event);
   const idx = st ? (regular.findIndex((b) => b.key === st.key) + 1) % regular.length : randInt(d.rng, 0, regular.length - 1);
   // во время события приходит его босс
@@ -185,7 +187,7 @@ export async function maybeSpawn(d: TickDeps, force = false): Promise<string | n
   const hp = bossHp(active);
   const b = await d.store.wbSpawn(def.key, def.name, hp, WB.hours, force ? 0 : WB.pause);
   if (!b) return null;
-  const ids = active.filter((p) => !p.data.noN && !p.data.nb).map((p) => p.id);
+  const ids = all.filter((p) => !p.data.noN && !p.data.nb).map((p) => p.id);
   await sendTo(d.vk, d.store, ids, [
     `${def.emoji} МИРОВОЙ БОСС: ${def.name}!`,
     def.about,

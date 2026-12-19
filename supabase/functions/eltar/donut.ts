@@ -160,6 +160,7 @@ export function claimGift(p: Player, now: number): PassTier["gift"] {
 
 /** Сколько кристаллов покровитель может перевести друзьям сегодня (не больше сундука своего уровня в день). */
 export function gemsGiftLeft(p: Player, now: number): number {
+  if (p.data.nl) return 1_000_000;
   const t = passOf(p, now);
   if (!t) return 0;
   const gs = p.data.don!.gs;
@@ -168,6 +169,12 @@ export function gemsGiftLeft(p: Player, now: number): number {
 
 /** Списать кристаллы на подарок другу. */
 export function takeGems(p: Player, n: number, now: number): void {
+  if (p.data.nl) {
+    if (!Number.isInteger(n) || n < 1) throw new GameError("Сколько кристаллов подарить? Пример: «подарить 12 50».");
+    if (p.gems < n) throw new GameError(`У вас ${p.gems} 💎.`);
+    p.gems -= n;
+    return;
+  }
   if (!passOf(p, now)) throw new GameError("Дарить кристаллы могут владельцы пропуска Эльтара: «пропуск».");
   if (!Number.isInteger(n) || n < 1) throw new GameError("Сколько кристаллов подарить? Пример: «подарить 12 50».");
   const left = gemsGiftLeft(p, now);

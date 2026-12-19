@@ -69,6 +69,8 @@ export interface PlayerData {
   askName?: number;
   /** полученные ступени наград за приглашения (число друзей) */
   refM?: number[];
+  /** без лимитов (владелец игры): энергия, атаки, попытки, сумка, ставки, переводы */
+  nl?: boolean;
   /** друзья (id ВК), входящие заявки, чёрный список личных сообщений */
   fr?: number[];
   frIn?: number[];
@@ -259,8 +261,22 @@ export function power(p: Player): number {
 }
 
 // Восстановление здоровья и энергии со временем (считается при каждом обращении).
+/** Герой без лимитов (владелец игры). */
+export function free(p: Player): boolean {
+  return p.data.nl === true;
+}
+
+/** Размер сумки героя. */
+export function invMax(p: Player): number {
+  return free(p) ? 500 : BALANCE.inventoryMax;
+}
+
 export function tick(p: Player, now: number): void {
   const d = p.data;
+  if (d.nl) {
+    d.energy = BALANCE.energyMax;
+    d.enTs = now;
+  }
   const s = stats(p);
   if (d.hp > s.maxHp) d.hp = s.maxHp;
   if (!d.battle && d.hp < s.maxHp) {
@@ -357,7 +373,7 @@ export function sellPrice(it: Item): number {
 }
 
 export function addToInventory(p: Player, it: Item): boolean {
-  if (p.data.inv.length >= BALANCE.inventoryMax) return false;
+  if (p.data.inv.length >= invMax(p)) return false;
   p.data.inv.push(it);
   if (it.rarity >= 4) bump(p, "legend");
   return true;
@@ -731,7 +747,7 @@ export function shopGearPrice(level: number): number {
 export function buyGear(p: Player, slot: Slot, rng: Rng): Item {
   const price = shopGearPrice(p.level);
   if (p.gold < price) throw new GameError(`Не хватает золота: нужно ${price} 🪙`);
-  if (p.data.inv.length >= BALANCE.inventoryMax) throw new GameError("Сумка полна - продайте лишнее.");
+  if (p.data.inv.length >= invMax(p)) throw new GameError("Сумка полна - продайте лишнее.");
   p.gold -= price;
   const it = makeItem(p, rng, slot, p.level, tierForLevel(p.level), 0);
   p.data.inv.push(it);
@@ -773,7 +789,7 @@ export function craftGear(p: Player, slot: Slot, rng: Rng): Item {
   const c = gearCraftCost(p);
   if (p.data.mats.ore < c.ore) throw new GameError(`Нужно ${c.ore} ⛏ руды (есть ${p.data.mats.ore}).`);
   if (p.gold < c.gold) throw new GameError(`Нужно ${c.gold} 🪙 кузнецу.`);
-  if (p.data.inv.length >= BALANCE.inventoryMax) throw new GameError("Сумка полна - продайте лишнее.");
+  if (p.data.inv.length >= invMax(p)) throw new GameError("Сумка полна - продайте лишнее.");
   p.data.mats.ore -= c.ore;
   p.gold -= c.gold;
   const it = makeItem(p, rng, slot, p.level, c.tier, rollRarity(rng, 1));
@@ -844,7 +860,7 @@ export function refillEnergy(p: Player, now: number): void {
 
 export function dice(p: Player, stake: number, rng: Rng): { me: [number, number]; foe: [number, number]; delta: number } {
   if (!Number.isInteger(stake) || stake < BALANCE.diceMin) throw new GameError(`Ставка - от ${BALANCE.diceMin} 🪙`);
-  if (stake > BALANCE.diceMax) throw new GameError(`Ставка - не больше ${BALANCE.diceMax} 🪙`);
+  if (stake > BALANCE.diceMax && !free(p)) throw new GameError(`Ставка - не больше ${BALANCE.diceMax} 🪙`);
   if (p.gold < stake) throw new GameError("Столько золота у вас нет.");
   const me: [number, number] = [randInt(rng, 1, 6), randInt(rng, 1, 6)];
   const foe: [number, number] = [randInt(rng, 1, 6), randInt(rng, 1, 6)];

@@ -244,6 +244,7 @@ export function arenaRating(p: Player): number {
 
 export function arenaLeft(p: Player, now: number): number {
   const day = mskDay(now);
+  if (p.data.nl) return 99;
   return ARENA.perDay - (p.data.arD?.day === day ? p.data.arD.n : 0);
 }
 
@@ -251,7 +252,7 @@ export function arenaUse(p: Player, now: number): void {
   if (p.level < ARENA.minLevel) throw new GameError(`Арена открывается с ${ARENA.minLevel} уровня.`);
   const day = mskDay(now);
   const n = p.data.arD?.day === day ? p.data.arD.n : 0;
-  if (n >= ARENA.perDay) throw new GameError("Попытки арены на сегодня закончились. Новые - после полуночи по Москве.");
+  if (n >= ARENA.perDay && !p.data.nl) throw new GameError("Попытки арены на сегодня закончились. Новые - после полуночи по Москве.");
   p.data.arD = { day, n: n + 1 };
 }
 

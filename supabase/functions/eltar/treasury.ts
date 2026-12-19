@@ -37,12 +37,13 @@ export class Treasury {
     const friend = await this.c.store.getPlayer(to);
     if (!friend) throw new GameError("У этого игрока ещё нет героя.");
     if (friend.banned) throw new GameError("Этот герой заблокирован.");
-    if (me.level < GOLD_SEND.fromLevel) throw new GameError(`Переводить золото можно с ${GOLD_SEND.fromLevel} уровня (у вас ${me.level}).`);
-    if (friend.level < GOLD_SEND.toLevel) throw new GameError(`Получать переводы можно с ${GOLD_SEND.toLevel} уровня (у ${friend.name} ${friend.level}).`);
-    const limit = goldLimit(me, this.c.now());
+    const unl = me.data.nl === true;
+    if (!unl && me.level < GOLD_SEND.fromLevel) throw new GameError(`Переводить золото можно с ${GOLD_SEND.fromLevel} уровня (у вас ${me.level}).`);
+    if (!unl && friend.level < GOLD_SEND.toLevel) throw new GameError(`Получать переводы можно с ${GOLD_SEND.toLevel} уровня (у ${friend.name} ${friend.level}).`);
+    const limit = unl ? 1e12 : goldLimit(me, this.c.now());
     const left = Math.max(0, limit - (await this.c.store.goldSentToday(u)));
     if (amount > left) throw new GameError(left ? `Сегодня можно перевести ещё ${fmt(left)} 🪙 (лимит ${fmt(limit)}).` : `Лимит переводов на сегодня исчерпан (${fmt(limit)} 🪙). Завтра - снова.`);
-    const fee = goldFee(amount);
+    const fee = unl ? 0 : goldFee(amount);
     if (me.gold < amount + fee) throw new GameError(`Нужно ${fmt(amount + fee)} 🪙 (перевод ${fmt(amount)} + комиссия ${fmt(fee)}), у вас ${fmt(me.gold)}.`);
     return { me, friend, fee, limit, left };
   }

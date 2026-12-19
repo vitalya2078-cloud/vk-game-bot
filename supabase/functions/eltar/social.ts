@@ -58,8 +58,8 @@ export class Social {
     const { p: me } = await this.c.mutate(u, (p) => {
       if (friend.data.blk?.includes(u)) throw new GameError("Этот игрок не принимает от вас письма.");
       const pm = p.data.pm && p.data.pm.d === day ? p.data.pm : { d: day, n: 0, t: 0 };
-      if (pm.n >= SOCIAL.perDay) throw new GameError(`На сегодня писем хватит: ${SOCIAL.perDay} в день. Завтра снова можно.`);
-      if (now - pm.t < SOCIAL.gapMs) throw new GameError("Не так быстро: подождите пару секунд.");
+      if (pm.n >= SOCIAL.perDay && !p.data.nl) throw new GameError(`На сегодня писем хватит: ${SOCIAL.perDay} в день. Завтра снова можно.`);
+      if (now - pm.t < SOCIAL.gapMs && !p.data.nl) throw new GameError("Не так быстро: подождите пару секунд.");
       p.data.pm = { d: day, n: pm.n + 1, t: now };
       delete p.data.pmTo;
     });

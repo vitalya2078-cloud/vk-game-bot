@@ -2,7 +2,7 @@
 // мировой босс, рынок, приглашения. Правила - в progress.ts / world.ts, хранение - store.ts.
 
 import { BALANCE, CLASSES, LOCATIONS, RARITIES, SLOT_INFO, Slot } from "./content.ts";
-import { duelSim, GameError, Item, Player, power, Rng, sellPrice, upMult } from "./engine.ts";
+import { duelSim, free, GameError, invMax, Item, Player, power, Rng, sellPrice, upMult } from "./engine.ts";
 import {
   AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, MARKET, PETS, QUESTS, REFERRAL, TALENT_RESET_GEMS, TALENT_TIERS, WB,
 } from "./meta.ts";
@@ -288,8 +288,8 @@ export class Features {
     if (st?.active) {
       const def = bossDef(st.key);
       photo = this.c.attachment(def.img);
-      lines.push(...this.bossLines(st, def.emoji, def.about));
-      const left = WB.maxHits - st.my_hits;
+      lines.push(...this.bossLines(st, def.emoji, def.about, free(p)));
+      const left = free(p) ? 1 : WB.maxHits - st.my_hits;
       rows.push([
         left > 0 ? btn.cb(`⚔ Атаковать (−${WB.energy} ⚡)`, this.c.pl({ a: "wbH" }, o), "negative") : btn.cb("✅ Атаки кончились", this.c.pl({ a: "wb" }, o)),
         btn.cb("🔄", this.c.pl({ a: "wb" }, o)),
@@ -308,7 +308,7 @@ export class Features {
     return { text: lines.join("\n"), kb: inline(rows), photo };
   }
 
-  private bossLines(st: WbState, emoji: string, about: string): string[] {
+  private bossLines(st: WbState, emoji: string, about: string, unl = false): string[] {
     const left = Math.max(0, Date.parse(st.ends_at) - this.c.now());
     const h = Math.floor(left / 3_600_000), m = Math.floor((left % 3_600_000) / 60_000);
     const pct = Math.max(0, Math.round((st.hp / st.max_hp) * 100));
@@ -323,7 +323,7 @@ export class Features {
       "",
       ...(st.top.length ? ["Лучшие:", ...st.top.map((t, i) => `${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${mention(t.id, t.name)} - ${fmt(t.dmg)}`), ""] : []),
       st.my_dmg ? `Ваш урон: ${fmt(st.my_dmg)} (место ${st.my_rank})` : "Вы ещё не вступали в бой.",
-      `⚔ Ваши атаки: ${st.my_hits}/${WB.maxHits}${st.my_hits >= WB.maxHits ? " - вы сделали всё, что могли. Дальше дело за остальными." : ""}`,
+      ...(unl ? [`⚔ Ваши атаки: ${st.my_hits} (без лимита)`] : [`⚔ Ваши атаки: ${st.my_hits}/${WB.maxHits}${st.my_hits >= WB.maxHits ? " - вы сделали всё, что могли. Дальше дело за остальными." : ""}`]),
       "Босс рассчитан на всех: в одиночку его не одолеть, зовите друзей.",
     ];
   }
@@ -331,7 +331,9 @@ export class Features {
   async bossHit(u: number, o?: number): Promise<View> {
     const st = await this.c.store.wbState(u);
     if (!st?.active) throw new GameError("Мирового босса сейчас нет.");
-    if (st.my_hits >= WB.maxHits) throw new GameError(`Ваши ${WB.maxHits} атак по этому боссу сделаны. Дальше бьют остальные.`);
+    const me0 = await this.c.store.getPlayer(u);
+    const unl = !!me0 && free(me0);
+    if (!unl && st.my_hits >= WB.maxHits) throw new GameError(`Ваши ${WB.maxHits} атак по этому боссу сделаны. Дальше бьют остальные.`);
     const { r } = await this.c.mutate(u, (p) => {
       if (p.data.battle) throw new GameError("Сначала закончите бой в походе.");
       if (p.data.energy < WB.energy) throw new GameError(`Нужно ${WB.energy} ⚡ энергии.`);
@@ -341,7 +343,7 @@ export class Features {
     });
     let hit;
     try {
-      hit = await this.c.store.wbHit(u, r.dmg, WB.maxHits);
+      hit = await this.c.store.wbHit(u, r.dmg, unl ? 0 : WB.maxHits);
     } catch (e) {
       // босс ушёл между проверкой и ударом - вернуть энергию
       await this.c.mutate(u, (p) => {
@@ -517,7 +519,7 @@ export class Features {
   }
 
   async lotBuy(u: number, id: number, o?: number): Promise<View> {
-    const r = await this.c.store.marketBuy(u, id, BALANCE.inventoryMax, MARKET.fee);
+    const r = await this.c.store.marketBuy(u, id, invMax((await this.c.store.getPlayer(u))!), MARKET.fee);
     const seller = await this.c.store.getPlayer(r.seller);
     if (seller && !seller.data.noN && !seller.data.nb) {
       await sendTo(this.c.vk, this.c.store, [seller.id], `⚖ Ваш лот продан: ${r.item.name} за ${fmt(r.price)} 🪙.\nВам: +${fmt(r.pay)} 🪙 (комиссия рынка ${Math.round(MARKET.fee * 100)}%).`);
@@ -549,7 +551,7 @@ export class Features {
     if (!p0 || !it) throw new GameError("Этой вещи уже нет в сумке.");
     if (p0.data.battle) throw new GameError("Сначала закончите бой.");
     const price = Math.min(MARKET.maxPrice, Math.max(MARKET.minPrice, sellPrice(it) * mult));
-    await this.c.store.marketList(u, itemId, price, MARKET.maxLots);
+    await this.c.store.marketList(u, itemId, price, free((await this.c.store.getPlayer(u))!) ? 1000 : MARKET.maxLots);
     const p = (await this.c.store.getPlayer(u))!;
     return { ...(await this.myLots(p, o, [`🏷 Выставлено: ${this.c.itemLine(it)} за ${fmt(price)} 🪙`])), snack: "Лот выставлен!" };
   }
@@ -565,7 +567,7 @@ export class Features {
   }
 
   async lotCancel(u: number, id: number, o?: number): Promise<View> {
-    const r = await this.c.store.marketCancel(u, id, BALANCE.inventoryMax);
+    const r = await this.c.store.marketCancel(u, id, invMax((await this.c.store.getPlayer(u))!));
     const p = (await this.c.store.getPlayer(u))!;
     return { ...(await this.myLots(p, o, [`↩ Снято с продажи: ${r.item.name}. Вещь в сумке.`])), snack: "Лот снят" };
   }

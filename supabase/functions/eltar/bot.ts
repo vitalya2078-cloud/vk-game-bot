@@ -7,7 +7,7 @@ import {
 } from "./content.ts";
 import {
   Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
-  autoEquip, bestGear, drinkPotion, duelSim, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, locationById, minutesToEnergy,
+  autoEquip, bestGear, drinkPotion, duelSim, free, invMax, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, locationById, minutesToEnergy,
   newPlayerData, Player, power, refillEnergy, Rng, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
   startGather, stats, tick, TurnResult, upMult, xpToNext,
 } from "./engine.ts";
@@ -1512,7 +1512,7 @@ export class Bot {
     const slice = inv.slice(page * BAG_PAGE, page * BAG_PAGE + BAG_PAGE);
     const eq = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => `${SLOT_INFO[sl].emoji} ${p.data.eq[sl] ? this.itemLine(p.data.eq[sl]!) : "-"}`);
     const text = [
-      `🎒 Сумка: ${inv.length}/${BALANCE.inventoryMax}`,
+      `🎒 Сумка: ${inv.length}/${invMax(p)}`,
       ...(pages > 1 ? [`📄 Страница ${page + 1} из ${pages}`] : []),
       "",
       "Надето:",
@@ -2081,9 +2081,9 @@ export class Bot {
       throw new GameError("Кого вызываем? Ответьте на сообщение игрока: «дуэль 100» - или «дуэль @ник 100».");
     }
     if (target === u) throw new GameError("Сразиться с собой - это к философам.");
-    if (stake < 0 || stake > BALANCE.duelMaxStake) throw new GameError(`Ставка - до ${fmt(BALANCE.duelMaxStake)} 🪙.`);
     const [me, foe] = await Promise.all([this.store.getPlayer(u), this.store.getPlayer(target)]);
     if (!me) return this.welcome(u, m.peer_id >= CHAT_PEER ? u : undefined);
+    if (stake < 0 || (stake > BALANCE.duelMaxStake && !free(me))) throw new GameError(`Ставка - до ${fmt(BALANCE.duelMaxStake)} 🪙.`);
     if (!foe) throw new GameError("У этого игрока ещё нет героя.");
     if (me.gold < stake) throw new GameError("У вас нет столько золота для ставки.");
     const d = await this.store.duelCreate(m.peer_id, u, target, stake);
@@ -2182,8 +2182,9 @@ export class Bot {
 
   private async duelInvite(u: number, target: number, stake: number): Promise<View> {
     if (target === u) throw new GameError("Сразиться с собой - это к философам.");
-    if (!Number.isInteger(stake) || stake < 0 || stake > BALANCE.duelMaxStake) throw new GameError(`Ставка - до ${fmt(BALANCE.duelMaxStake)} 🪙.`);
     const foe = await this.store.getPlayer(target);
+    const meNow = await this.store.getPlayer(u);
+    if (!Number.isInteger(stake) || stake < 0 || (stake > BALANCE.duelMaxStake && !(meNow && free(meNow)))) throw new GameError(`Ставка - до ${fmt(BALANCE.duelMaxStake)} 🪙.`);
     if (!foe) throw new GameError("У этого игрока ещё нет героя.");
     if (foe.banned) throw new GameError("Этот герой заблокирован.");
     if (foe.data.blk?.includes(u)) throw new GameError("Этот игрок не принимает от вас вызовы.");
@@ -2192,7 +2193,7 @@ export class Bot {
     const { p: me } = await this.mutate(u, (p) => {
       if (p.gold < stake) throw new GameError("У вас нет столько золота для ставки.");
       const dl = p.data.dl && p.data.dl.d === day ? p.data.dl : { d: day, n: 0 };
-      if (dl.n >= DUEL_DM.perDay) throw new GameError(`На сегодня вызовов хватит: ${DUEL_DM.perDay} в день.`);
+      if (dl.n >= DUEL_DM.perDay && !free(p)) throw new GameError(`На сегодня вызовов хватит: ${DUEL_DM.perDay} в день.`);
       p.data.dl = { d: day, n: dl.n + 1 };
     });
     const d = await this.store.duelCreate(target, u, target, stake);
@@ -2284,6 +2285,7 @@ export class Bot {
         "• adm-unban ID - разблокировать",
         "• adm-реферал 2 1 - ID 2 пригласил ID 1 (награды сразу, если уже 5 ур.)",
         "• adm-номер 5 3 - сменить игроку ID 5 номер на 3 (только свободный)",
+        ...(owner ? ["• adm-безлимит 1 вкл/выкл - снять или вернуть лимиты (только владелец)"] : []),
         "",
         "📣 Игра",
         "• adm-рассылка текст - сообщение всем (предпросмотр и подтверждение)",
@@ -2547,6 +2549,18 @@ export class Bot {
       if (!inv || !by) return { text: "Не нашёл игроков. Пример: «adm-реферал 2 1»." };
       if (inv === by) return { text: "Сам себя пригласить не может." };
       return { text: await this.adminReferral(inv, by) };
+    }
+    if (op === "adm-безлимит" || op === "adm-nolimit") {
+      if (!(await this.treasury.isOwner(m.from_id))) return { text: "Эта команда только для владельца бота." };
+      const args = parts.slice(1);
+      const target = await this.resolveTarget(m, args[0] ?? "");
+      const mode = (args[1] ?? "").toLowerCase();
+      if (!target || !["вкл", "выкл"].includes(mode)) return { text: "Кому и как: «adm-безлимит 1 вкл» или «adm-безлимит 1 выкл»." };
+      const { p } = await this.mutate(target, (p) => {
+        if (mode === "вкл") p.data.nl = true;
+        else delete p.data.nl;
+      });
+      return { text: `${mode === "вкл" ? "♾ Без лимитов" : "Лимиты снова действуют"}: ${p.name} (ID ${p.num ?? "?"}).` };
     }
     if (op === "adm-номер" || op === "adm-num") {
       const args = parts.slice(1);

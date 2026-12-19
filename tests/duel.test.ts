@@ -123,3 +123,45 @@ Deno.test("мировой босс: в одиночку не одолеть, у 
   assertMatch(err, /WB_LIMIT/);
   await t.db.close();
 });
+
+Deno.test("без лимитов: владелец снимает лимиты себе - энергия, атаки по боссу, арена, ставки, дуэли; у других всё как было", async () => {
+  const t = await makeBot({ start: Date.now(), admins: [A], owner: A });
+  for (const [u, c] of [[A, "warrior"], [B, "mage"]] as const) {
+    await t.press(u, { a: "cls", c });
+    await t.press(u, { a: "nmK" });
+  }
+  // не владелец - нельзя
+  await t.db.query(`insert into eltar.bot_admins (vk_id) values (${B})`);
+  await t.msg(B, `adm-безлимит ${await num(t, B)} вкл`);
+  assertMatch(lastTo(t, B).message, /только для владельца/);
+  await t.msg(A, `adm-безлимит ${await num(t, A)} вкл`);
+  assertMatch(lastTo(t, A).message, /Без лимитов: Игрок5001/);
+  assert((await t.store.getPlayer(A))!.data.nl);
+  // энергия не кончается
+  await t.db.query(`update eltar.players set data = jsonb_set(data, '{energy}', '0'), gold = 1000000 where id = ${A}`);
+  await t.press(A, { a: "go", l: 1 });
+  assertEquals((await t.store.getPlayer(A))!.data.energy, 29, "вылазка прошла при нуле энергии");
+  await t.db.query(`update eltar.players set data = jsonb_set(data, '{battle}', 'null') where id = ${A}`);
+  // кости и дуэль сверх лимита ставки
+  await t.msg(A, "кости 20000");
+  assert(!/не больше/.test(lastTo(t, A).message));
+  await t.db.query(`update eltar.players set gold = 1000000 where id = ${B}`);
+  await t.msg(A, `дуэль ${await num(t, B)} 200000`);
+  assertMatch(lastTo(t, A).message, /Вызов отправлен/);
+  // босс: атак больше лимита
+  await t.msg(A, "adm-boss");
+  await t.db.query(`update eltar.world_boss set hp = 100000000, max_hp = 100000000`);
+  await t.press(A, { a: "wbH" });
+  await t.db.query(`update eltar.world_boss_hits set hits = ${WB.maxHits} where player_id = ${A}`);
+  await t.press(A, { a: "wbH" });
+  assertEquals((await t.store.wbState(A))!.my_hits, WB.maxHits + 1);
+  // у второго игрока лимит остался
+  await t.press(B, { a: "wbH" });
+  await t.db.query(`update eltar.world_boss_hits set hits = ${WB.maxHits} where player_id = ${B}`);
+  await t.press(B, { a: "wbH" });
+  assertMatch(snack(t), /атак по этому боссу сделаны/);
+  // выключить
+  await t.msg(A, `adm-безлимит ${await num(t, A)} выкл`);
+  assert(!(await t.store.getPlayer(A))!.data.nl);
+  await t.db.close();
+});
