@@ -1,0 +1,198 @@
+// Земли до 1000 уровня, сложность по силе героя и Башня Испытаний.
+
+import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
+import { kbPayloads, makeBot, seeded } from "./harness.ts";
+import { BALANCE, LOCATIONS, TRIAL } from "../supabase/functions/eltar/content.ts";
+import {
+  addXp, battleTurn, GameError, makeItem, mobScale, newPlayerData, Player, power, refPower, scaleReward, startBattle,
+  tierForLevel, trialBegin, xpToNext,
+} from "../supabase/functions/eltar/engine.ts";
+import { checkAchievements, trialLeft, trialStart } from "../supabase/functions/eltar/progress.ts";
+import { unfitRows } from "../supabase/functions/eltar/vk.ts";
+
+function hero(level: number, rarity = 0, up = 0, cls: Player["cls"] = "warrior"): Player {
+  const p: Player = {
+    id: 1, name: "Тест", cls, level, xp: 0, gold: 0, gems: 0, pvp: 0, guild_id: null, banned: false, version: 1,
+    data: newPlayerData(0),
+  };
+  for (const slot of ["weapon", "armor", "amulet"] as const) {
+    const it = makeItem(p, () => 0.5, slot, level, tierForLevel(level), rarity);
+    it.up = up;
+    p.data.eq[slot] = it;
+  }
+  return p;
+}
+
+Deno.test("земли: десять земель, последняя без предела, вещи дальних ярусов со своими именами", () => {
+  assertEquals(LOCATIONS.length, 10);
+  for (let i = 1; i < LOCATIONS.length; i++) assert(LOCATIONS[i].minLevel > LOCATIONS[i - 1].minLevel);
+  assertEquals(LOCATIONS.at(-1)!.mobLevel[1], BALANCE.maxLevel);
+  assertEquals(tierForLevel(36), 6);
+  assertEquals(tierForLevel(500), 10);
+  const p = hero(500);
+  p.data.hp = 1e9;
+  const b = startBattle(p, 10, seeded(3));
+  assert(b.mob.lvl >= 499, `враг подстраивается под уровень героя: ${b.mob.lvl}`);
+  assertMatch(p.data.eq.weapon!.name, /Разрыватель Пустоты/);
+  assertThrows(() => startBattle(hero(30), 6, seeded(1)), GameError, "36 уровня");
+});
+
+Deno.test("уровни: предел 1000, кривая опыта без скачка после 100", () => {
+  assertEquals(xpToNext(100), Math.round(40 * Math.pow(100, 1.65)));
+  assert(xpToNext(101) > xpToNext(100) && xpToNext(101) < xpToNext(100) * 1.05, "плавно");
+  const p = hero(999);
+  addXp(p, 1e12);
+  assertEquals(p.level, 1000);
+  const q = hero(100);
+  q.data.ach = [];
+  addXp(q, xpToNext(100));
+  assertEquals(q.level, 101, "сотый уровень больше не потолок");
+  assert(checkAchievements(q).some((a) => a.id === "l100"));
+});
+
+Deno.test("сложность: обычное снаряжение - обычный враг; сильное - враг крепче и награда больше", () => {
+  const plain = hero(60);
+  assertEquals(mobScale(plain), 1);
+  assertEquals(power(plain), refPower(plain));
+  const strong = hero(60, 4, 10);
+  const k = mobScale(strong);
+  assert(k > 1.5, `легендарное +10: ${k}`);
+  assert(scaleReward(k) > 1);
+  // один и тот же бросок: у сильного героя враг жирнее, награда больше
+  plain.data.hp = strong.data.hp = 1e9;
+  const a = startBattle(plain, 6, seeded(5)).mob, b = startBattle(strong, 6, seeded(5)).mob;
+  assertEquals(a.pw, undefined);
+  assertEquals(b.pw, k);
+  assertEquals(b.maxHp, Math.round(a.maxHp * k));
+  for (const p of [plain, strong]) p.data.battle!.mob.hp = 1;
+  const ra = battleTurn(plain, "hit", seeded(9)).rewards!, rb = battleTurn(strong, "hit", seeded(9)).rewards!;
+  assert(rb.xp > ra.xp * 1.3, `${rb.xp} против ${ra.xp}`);
+  // таланты и питомцы не усиливают врага: важна только разница в снаряжении
+  const tal = hero(60);
+  tal.data.tal = ["t1a", "t2a", "t3a", "t4a", "t5a", "t6a"];
+  assertEquals(mobScale(tal), 1);
+});
+
+Deno.test("испытание: волны, копилка, «Забрать», рекорд, кристаллы за 10 волн", () => {
+  const p = hero(40);
+  const rng = seeded(7);
+  trialBegin(p, rng);
+  const b = p.data.battle!;
+  assertEquals(b.tw, 1);
+  const hp1 = b.mob.maxHp;
+  // побеждаем 12 волн подряд
+  for (let w = 1; w <= 12; w++) {
+    p.data.battle!.mob.hp = 1;
+    const r = battleTurn(p, "hit", rng);
+    assertEquals(r.end, undefined, "башня продолжается");
+    assertMatch(r.lines.join("\n"), new RegExp(`Волна ${w} пройдена`));
+  }
+  assertEquals(p.data.battle!.tw, 13);
+  assert(p.data.battle!.mob.maxHp > hp1, "враги сильнее");
+  const bank = p.data.battle!.tb!;
+  assert(bank.xp > 0 && bank.gold > 0);
+  assertThrows(() => battleTurn(p, "flee", rng), GameError, "Забрать");
+  const gold0 = p.gold, gems0 = p.gems;
+  const r = battleTurn(p, "leave", rng);
+  assertEquals(r.end, "fled");
+  assertEquals(r.trial!.waves, 12);
+  assertEquals(r.trial!.gold, bank.gold, "уход - вся копилка");
+  assertEquals(p.gold - gold0, bank.gold);
+  assertEquals(p.gems - gems0, 1, "1 💎 за 10 волн");
+  assertEquals(p.data.trB, 12);
+  assertEquals(p.data.battle, null);
+  p.data.ach = [];
+  assert(checkAchievements(p).some((a) => a.id === "tr10"));
+});
+
+Deno.test("испытание: гибель оставляет половину копилки и не отнимает золото", () => {
+  const p = hero(40);
+  p.gold = 1000;
+  const rng = seeded(11);
+  trialBegin(p, rng);
+  for (let w = 1; w <= 3; w++) {
+    p.data.battle!.mob.hp = 1;
+    battleTurn(p, "hit", rng);
+  }
+  const bank = p.data.battle!.tb!;
+  p.data.hp = 1;
+  p.data.battle!.mob.atk = 1e6;
+  p.data.battle!.mob.hp = 1e9;
+  const r = battleTurn(p, "hit", rng);
+  assertEquals(r.end, "lose");
+  assertEquals(r.trial!.waves, 3);
+  assertEquals(r.trial!.gold, Math.round(bank.gold * TRIAL.loseKeep));
+  assertEquals(p.gold, 1000 + Math.round(bank.gold * TRIAL.loseKeep), "без потери 10% золота");
+  assertEquals(p.data.trB, 3);
+});
+
+Deno.test("испытание: попытки за день и энергия, без лимитов - без счёта", () => {
+  const now = Date.UTC(2026, 11, 19, 12);
+  const p = hero(20);
+  p.data.energy = 30;
+  for (let i = 0; i < TRIAL.perDay; i++) {
+    trialStart(p, seeded(i), now);
+    p.data.battle = null;
+  }
+  assertEquals(p.data.energy, 30 - TRIAL.perDay * TRIAL.energy);
+  assertEquals(trialLeft(p, now), 0);
+  assertThrows(() => trialStart(p, seeded(1), now), GameError, "закончились");
+  assertEquals(trialLeft(p, now + 86_400_000), TRIAL.perDay, "новый день");
+  p.data.energy = 2;
+  assertThrows(() => trialStart(p, seeded(1), now + 86_400_000), GameError, "⚡");
+  p.data.nl = true;
+  assertEquals(trialLeft(p, now), 99);
+  // в башню не пройти через обычный поход
+  assertThrows(() => startBattle(hero(20), TRIAL.id, seeded(1)), GameError, "Испытание");
+});
+
+Deno.test("бот: карта по страницам, башня, забрать копилку, рейтинг башни; кнопки влезают", async () => {
+  const U = 7001;
+  const t = await makeBot({ start: Date.UTC(2026, 11, 19, 12) });
+  await t.press(U, { a: "cls", c: "paladin" });
+  await t.press(U, { a: "nmK" });
+  await t.db.query(`update eltar.players set level = 500 where id = ${U}`);
+  const unfit0 = unfitRows.length;
+  await t.msg(U, "поход");
+  let m = t.vk.last("messages.send");
+  assertMatch(m.message, /Земли 8-10 из 10/);
+  assertMatch(m.message, /Изнанка мира/);
+  let pl = kbPayloads(m);
+  assert(pl.some((p) => p.a === "map" && p.pg === 2), "назад к ближним землям");
+  assert(pl.some((p) => p.a === "tri"), "кнопка Испытания");
+  await t.press(U, { a: "map", pg: 0 });
+  assertMatch(t.vk.last("messages.edit").message, /Земли 1-1 из 10[\s\S]*Шепчущий лес/);
+  await t.press(U, { a: "map", pg: 1 });
+  assertMatch(t.vk.last("messages.edit").message, /Земли 2-4 из 10/);
+  // башня
+  await t.msg(U, "испытание");
+  m = t.vk.last("messages.send");
+  assertMatch(m.message, /Башня Испытаний/);
+  assertMatch(m.message, /попыток сегодня: 3 из 3/);
+  await t.press(U, kbPayloads(m).find((p) => p.a === "trS")!);
+  let e = t.vk.last("messages.edit");
+  assertMatch(e.message, /Волна 1/);
+  assert(kbPayloads(e).some((p) => p.a === "act" && p.x === "leave"), "кнопка «Забрать»");
+  assert(!kbPayloads(e).some((p) => p.x === "flee"));
+  // пройти волну и забрать
+  await t.db.query(`update eltar.players set data = jsonb_set(data, '{battle,mob,hp}', '1') where id = ${U}`);
+  await t.press(U, { a: "act", x: "hit" });
+  assertMatch(t.vk.last("messages.edit").message, /Волна 2/);
+  await t.press(U, { a: "act", x: "leave" });
+  e = t.vk.last("messages.edit");
+  assertMatch(e.message, /Итог Испытания/);
+  assertMatch(e.message, /пройдено волн: 1 - новый рекорд/);
+  const me = (await t.store.getPlayer(U))!;
+  assertEquals(me.data.trB, 1);
+  assertEquals(me.data.battle, null);
+  // рейтинг
+  await t.press(U, { a: "top", t: "trial" });
+  e = t.vk.last("messages.edit");
+  assertMatch(e.message, /Башня Испытаний: рекорды/);
+  assertMatch(e.message, /1 волн/);
+  // бестиарий с 10 землями - не больше 10 кнопок
+  await t.press(U, { a: "bst", l: 10 });
+  assert(kbPayloads(t.vk.last("messages.edit")).length <= 10);
+  assertEquals(unfitRows.length, unfit0, "все подписи кнопок влезают");
+  await t.db.close();
+});

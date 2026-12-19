@@ -154,8 +154,11 @@ export class Extra {
       ...land.mobs.map((m) => row(m.emoji, m.name, b[m.key] ?? 0, BESTIARY.mob)),
       row("👑", land.boss.name, b[land.boss.key] ?? 0, BESTIARY.boss),
     ];
-    const tabs = open.map((l) => btn.cb(l.emoji, this.c.pl({ a: "bst", l: l.id }, o), l.id === land.id ? "primary" : "secondary"));
-    return { text: lines.join("\n"), kb: inline([tabs, [btn.cb("⚔ В поход", this.c.pl({ a: "map" }, o), "primary"), this.hero(o)]]) };
+    // до 8 вкладок (2 ряда по 4): окно вокруг выбранной земли
+    const at = open.indexOf(land);
+    const from = Math.max(0, Math.min(open.length - 8, at - 3));
+    const tabs = open.slice(from, from + 8).map((l) => btn.cb(l.emoji, this.c.pl({ a: "bst", l: l.id }, o), l.id === land.id ? "primary" : "secondary"));
+    return { text: lines.join("\n"), kb: inline([tabs.slice(0, 4), tabs.slice(4), [btn.cb("⚔ В поход", this.c.pl({ a: "map" }, o), "primary"), this.hero(o)]]) };
   }
 
   // ================= карточка героя =================

@@ -1,8 +1,8 @@
 // Правила мета-игры (чистые функции над игроком): задания дня, достижения, титулы,
 // таланты, питомцы, сезонные очки, арена, напоминания.
 
-import { BALANCE } from "./content.ts";
-import { addXp, bump, counter, GameError, landsStudied, Player, stats } from "./engine.ts";
+import { BALANCE, TRIAL } from "./content.ts";
+import { addXp, Battle, bump, counter, GameError, landsStudied, Player, Rng, stats, trialBegin } from "./engine.ts";
 import { EXTRA_TITLES } from "./meta2.ts";
 import {
   AchDef, ACHIEVEMENTS, ARENA, CounterKey, PETS, QUEST_COUNT, QUESTS, SEASON_POINTS, seasonName, TALENT_RESET_GEMS,
@@ -128,6 +128,18 @@ const ACH_CHECK: Record<string, (p: Player) => boolean> = {
   best1: (p) => landsStudied(p) >= 1,
   aw: (p) => !!p.data.aw,
   gb1: (p) => counter(p, "gbossWin") >= 1,
+  l100: (p) => p.level >= 100,
+  l250: (p) => p.level >= 250,
+  l500: (p) => p.level >= 500,
+  l1000: (p) => p.level >= 1000,
+  rimequeen: (p) => (p.data.bk?.rimequeen ?? 0) > 0,
+  leviathan: (p) => (p.data.bk?.leviathan ?? 0) > 0,
+  archon: (p) => (p.data.bk?.archon ?? 0) > 0,
+  devourer_ages: (p) => (p.data.bk?.devourer_ages ?? 0) > 0,
+  chaos: (p) => (p.data.bk?.chaos ?? 0) > 0,
+  tr10: (p) => (p.data.trB ?? 0) >= 10,
+  tr25: (p) => (p.data.trB ?? 0) >= 25,
+  tr50: (p) => (p.data.trB ?? 0) >= 50,
   toy50: (p) => counter(p, "toys") >= 50,
 };
 
@@ -234,6 +246,27 @@ export function givePet(p: Player, id: string): boolean {
   p.data.pets = [...(p.data.pets ?? []), id];
   p.data.pet ??= id;
   return true;
+}
+
+// ---------------- Испытание ----------------
+
+/** Сколько попыток Испытания осталось сегодня. */
+export function trialLeft(p: Player, now: number): number {
+  if (p.data.nl) return 99;
+  const day = mskDay(now);
+  return Math.max(0, TRIAL.perDay - (p.data.trD?.d === day ? p.data.trD.n : 0));
+}
+
+/** Войти в башню: попытка дня и энергия. */
+export function trialStart(p: Player, rng: Rng, now: number): Battle {
+  if (p.data.battle) throw new GameError("Сначала закончите текущий бой.");
+  if (trialLeft(p, now) <= 0) throw new GameError("Попытки Испытания на сегодня закончились. Новые - после полуночи по Москве.");
+  if (p.data.energy < TRIAL.energy) throw new GameError(`Для Испытания нужно ${TRIAL.energy} ⚡.`);
+  p.data.energy -= TRIAL.energy;
+  const day = mskDay(now);
+  p.data.trD = { d: day, n: (p.data.trD?.d === day ? p.data.trD.n : 0) + 1 };
+  bump(p, "trial");
+  return trialBegin(p, rng);
 }
 
 // ---------------- арена ----------------

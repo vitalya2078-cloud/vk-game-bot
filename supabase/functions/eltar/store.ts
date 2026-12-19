@@ -56,7 +56,10 @@ export class DbError extends Error {
 export interface TopRow {
   id: number; num?: number; name: string; cls: ClassId; level: number; gold: number; pvp: number;
   arena?: number; sp?: number; title?: string | null;
+  /** рекорд Испытания (волн) */
+  trb?: number;
 }
+export type TopBy = "level" | "gold" | "pvp" | "arena" | "season" | "trial";
 export interface WbState {
   id: number; key: string; name: string; max_hp: number; hp: number; started_at: string; ends_at: string;
   ended_at: string | null; killed: boolean; killer: number | null; active: boolean; fighters: number;
@@ -146,7 +149,7 @@ export class Store {
     }));
   }
 
-  async top(by: "level" | "gold" | "pvp" | "arena" | "season", limit = 10): Promise<TopRow[]> {
+  async top(by: TopBy, limit = 10): Promise<TopRow[]> {
     return ((await this.rpc("g_top", { p_by: by, p_limit: limit })) ?? []).map((r: any) => ({ ...r, id: Number(r.id), num: r.num == null ? undefined : Number(r.num), gold: Number(r.gold) }));
   }
 

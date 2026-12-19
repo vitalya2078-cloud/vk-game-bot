@@ -3,7 +3,7 @@
 
 import {
   BALANCE, CLASSES, ClassId, GATHER, GATHER_HOURS, GatherKind, ITEM_NAMES, ITEM_SUFFIXES,
-  LOCATIONS, LocationDef, RARITIES, SHOP_GEAR_PRICE_PER_LEVEL, Slot,
+  LOCATIONS, LocationDef, RARITIES, SCALE, SHOP_GEAR_PRICE_PER_LEVEL, Slot, TRIAL,
 } from "./content.ts";
 import { BOSS_PET, CounterKey, GEAR_CRAFT, PET_DROP_CHANCE, PETS, TALENT_TIERS, TalentMod } from "./meta.ts";
 import { AWAKEN, BESTIARY, passTier } from "./meta2.ts";
@@ -34,6 +34,8 @@ export interface Mob {
   atk: number;
   def: number;
   boss: boolean;
+  /** во сколько раз враг усилен под силу героя (нет - обычный) */
+  pw?: number;
 }
 
 export interface Battle {
@@ -44,6 +46,9 @@ export interface Battle {
   stun: boolean;
   weak?: boolean; // враг ослаблен (Друид): следующий удар вдвое слабее
   log: string[];
+  /** Испытание: номер текущей волны и копилка наград за пройденные */
+  tw?: number;
+  tb?: { xp: number; gold: number };
 }
 
 export interface PlayerData {
@@ -71,6 +76,9 @@ export interface PlayerData {
   refM?: number[];
   /** без лимитов (владелец игры): энергия, атаки, попытки, сумка, ставки, переводы */
   nl?: boolean;
+  /** Испытание: лучший результат (пройдено волн) и попытки за день (МСК) */
+  trB?: number;
+  trD?: { d: string; n: number };
   /** друзья (id ВК), входящие заявки, чёрный список личных сообщений */
   fr?: number[];
   frIn?: number[];
@@ -310,13 +318,15 @@ export function minutesToEnergy(p: Player, now: number): number {
 // ---------- опыт ----------
 
 export function xpToNext(level: number): number {
+  // после 100 уровня кривая положе: дорога до 1000 должна быть проходимой
+  if (level > 100) return Math.round(40 * Math.pow(100, 1.65) * Math.pow(level / 100, 1.2));
   return Math.round(40 * Math.pow(level, 1.65));
 }
 
 export function addXp(p: Player, xp: number): number {
   p.xp += xp;
   let ups = 0;
-  while (p.xp >= xpToNext(p.level) && p.level < 100) {
+  while (p.xp >= xpToNext(p.level) && p.level < BALANCE.maxLevel) {
     p.xp -= xpToNext(p.level);
     p.level++;
     ups++;
@@ -346,7 +356,8 @@ export function tierForLevel(level: number): number {
 export function makeItem(p: Player, rng: Rng, slot: Slot, ilvl: number, tier: number, rarity: number): Item {
   const m = RARITIES[rarity].mult;
   const v = 0.9 + rng() * 0.2;
-  const base = ITEM_NAMES[slot][Math.min(tier, 5) - 1];
+  const names = ITEM_NAMES[slot];
+  const base = names[Math.max(1, Math.min(tier, names.length)) - 1];
   const name = rarity >= 2 ? `${base} ${ITEM_SUFFIXES[randInt(rng, 0, ITEM_SUFFIXES.length - 1)]}` : base;
   const it: Item = { id: p.data.nextItemId++, slot, tier, ilvl, rarity, name, atk: 0, def: 0, hp: 0, crit: 0, up: 0 };
   if (slot === "weapon") {
@@ -480,7 +491,15 @@ export function sellJunk(p: Player): { count: number; gold: number } {
 
 // ---------- бой ----------
 
+/** Башня Испытаний как «земля»: враги из всех земель, уровень по герою. */
+export const TRIAL_LOC: LocationDef = {
+  id: TRIAL.id, name: TRIAL.name, emoji: TRIAL.emoji, tier: 1,
+  about: "Волна за волной, каждая сильнее прошлой.",
+  minLevel: 1, mobLevel: [1, BALANCE.maxLevel], mobs: LOCATIONS.flatMap((l) => l.mobs), boss: LOCATIONS[0].boss,
+};
+
 export function locationById(id: number): LocationDef {
+  if (id === TRIAL.id) return TRIAL_LOC;
   const l = LOCATIONS.find((x) => x.id === id);
   if (!l) throw new GameError("Такой земли нет на карте.");
   return l;
@@ -500,16 +519,54 @@ export function spawnMob(loc: LocationDef, playerLevel: number, rng: Rng): Mob {
   };
 }
 
+/**
+ * Обычная сила героя его уровня: то же самое, но в лавочном снаряжении (обычное, без заточки).
+ * Таланты, питомцы и пробуждение остаются - усиление врага зависит только от снаряжения.
+ */
+export function refPower(p: Player): number {
+  const fake: Player = { ...p, data: { ...p.data, eq: {} } };
+  const mid = () => 0.5;
+  const tier = tierForLevel(p.level);
+  let id = 0;
+  for (const slot of ["weapon", "armor", "amulet"] as Slot[]) {
+    const it = makeItem({ ...fake, data: { ...fake.data, nextItemId: id++ } }, mid, slot, p.level, tier, 0);
+    fake.data.eq[slot] = it;
+  }
+  return power(fake);
+}
+
+/** Во сколько раз усилить врага под героя (1 - обычный враг). */
+export function mobScale(p: Player): number {
+  const k = Math.pow(power(p) / Math.max(1, refPower(p)), SCALE.exp);
+  return Math.round(Math.max(1, Math.min(SCALE.max, k)) * 100) / 100;
+}
+
+/** Усиливает врага: здоровье, атака и защита растут в k раз. */
+export function scaleMob(mob: Mob, k: number): Mob {
+  if (k <= 1) return mob;
+  mob.hp = mob.maxHp = Math.round(mob.maxHp * k);
+  mob.atk = Math.round(mob.atk * k);
+  mob.def = Math.round(mob.def * k);
+  mob.pw = k;
+  return mob;
+}
+
+/** Множитель награды за усиленного врага. */
+export function scaleReward(k: number | undefined): number {
+  return k && k > 1 ? 1 + (k - 1) * SCALE.reward : 1;
+}
+
 export function startBattle(p: Player, locId: number, rng: Rng): Battle {
   const d = p.data;
   if (d.battle) throw new GameError("Вы уже в бою!");
+  if (locId === TRIAL.id) throw new GameError("В башню входят через «Испытание».");
   const loc = locationById(locId);
   if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
   if (d.energy < BALANCE.fightEnergy) throw new GameError("Нет сил для вылазки - отдохните или выпейте эликсир энергии.");
   const max = stats(p).maxHp;
   if (d.hp < max * 0.15) throw new GameError("Вы едва стоите на ногах. Подлечитесь зельем или отдохните.");
   d.energy -= BALANCE.fightEnergy; // отсчёт восстановления уже выставил tick()
-  const mob = spawnMob(loc, p.level, rng);
+  const mob = scaleMob(spawnMob(loc, p.level, rng), mobScale(p));
   d.battle = {
     loc: locId, mob, turn: 1, cd: 0, stun: false,
     log: [mob.boss ? `‼ Из тьмы выходит БОСС - ${mob.emoji} ${mob.name}!` : `На пути - ${mob.emoji} ${mob.name}.`],
@@ -517,7 +574,7 @@ export function startBattle(p: Player, locId: number, rng: Rng): Battle {
   return d.battle;
 }
 
-export type BattleAction = "hit" | "skill" | "potion" | "flee";
+export type BattleAction = "hit" | "skill" | "potion" | "flee" | "leave";
 
 export interface Rewards {
   xp: number; gold: number; item?: Item; itemLost?: boolean; gems: number; levelUps: number;
@@ -527,11 +584,17 @@ export interface Rewards {
   pet?: string;
 }
 
+export interface TrialResult {
+  /** пройдено волн, начислено (с учётом гибели), новый рекорд */
+  waves: number; xp: number; gold: number; gems: number; levelUps: number; best: boolean; died: boolean;
+}
+
 export interface TurnResult {
   lines: string[];
   end?: "win" | "lose" | "fled";
   rewards?: Rewards;
   goldLost?: number;
+  trial?: TrialResult;
 }
 
 export function hitDamage(atk: number, def: number, rng: Rng, mult = 1, pierce = false): number {
@@ -605,7 +668,13 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0)
   const lines: string[] = [];
 
   // ход героя
+  if (action === "leave") {
+    if (!b.tw) throw new GameError("Это не Испытание.");
+    const tr = trialFinish(p, false);
+    return { lines: [`🏁 Вы покидаете башню после ${tr.waves} ${wavesWord(tr.waves)}.`], end: "fled", trial: tr };
+  }
   if (action === "flee") {
+    if (b.tw) throw new GameError("Из башни не сбежать: заберите копилку кнопкой «Забрать».");
     if (mob.boss) {
       lines.push("🏃 От босса не сбежать!");
     } else if (rng() < BALANCE.fleeChance) {
@@ -639,6 +708,10 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0)
   if (action !== "skill" && b.cd > 0) b.cd--;
 
   // победа
+  if (mob.hp <= 0 && b.tw) {
+    lines.push(`🏆 ${mob.emoji} ${mob.name} повержен!`);
+    return { lines: [...lines, ...trialNextWave(p, rng, bonus)] };
+  }
   if (mob.hp <= 0) {
     mob.hp = 0;
     const rewards = winRewards(p, rng, bonus);
@@ -662,6 +735,13 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0)
     lines.push(crit ? `🩸 ${mob.name} бьёт наотмашь: −${dmg}` : `${mob.emoji} ${mob.name} атакует: −${dmg}`);
   }
 
+  if (d.hp <= 0 && b.tw) {
+    d.hp = 1;
+    d.deaths++;
+    const tr = trialFinish(p, true);
+    lines.push(`☠ Вы пали на ${tr.waves + 1}-й волне. Из копилки уцелела половина.`);
+    return { lines, end: "lose", trial: tr };
+  }
   if (d.hp <= 0) {
     d.hp = 1;
     const lost = Math.floor(p.gold * BALANCE.deathGoldLoss);
@@ -681,7 +761,7 @@ function winRewards(p: Player, rng: Rng, bonus: number): Rewards {
   const b = p.data.battle!;
   const mob = b.mob;
   const loc = locationById(b.loc);
-  const k = mob.boss ? 4 : 1;
+  const k = (mob.boss ? 4 : 1) * scaleReward(mob.pw);
   const md = mods(p);
   const xp = Math.round((12 + mob.lvl * 7) * k * (1 + bonus + md.xp));
   const gold = Math.round((6 + mob.lvl * 4.5) * k * (0.75 + rng() * 0.5) * (1 + bonus + md.gold));
@@ -718,6 +798,95 @@ function winRewards(p: Player, rng: Rng, bonus: number): Rewards {
   }
   r.levelUps = addXp(p, xp);
   return r;
+}
+
+// ---------- Испытание ----------
+
+function wavesWord(n: number): string {
+  const a = n % 10, b = n % 100;
+  return a === 1 && b !== 11 ? "волны" : "волн";
+}
+
+/** Враг волны w: уровень героя (+1 за каждые 5 волн), сила растёт с каждой волной. */
+export function trialMob(p: Player, w: number, rng: Rng): Mob {
+  const boss = w % TRIAL.bossEvery === 0;
+  const lands = LOCATIONS.filter((l) => p.level >= l.minLevel);
+  const land = lands[randInt(rng, 0, lands.length - 1)];
+  const def = boss ? land.boss : land.mobs[randInt(rng, 0, land.mobs.length - 1)];
+  const lvl = p.level + Math.floor((w - 1) / 5);
+  // боссы башни мягче походных: волна за волной без отдыха
+  const hp = Math.round((34 + lvl * 21) * (boss ? TRIAL.bossHp : 1));
+  const mob: Mob = {
+    key: def.key, name: def.name, emoji: def.emoji, lvl, boss, hp, maxHp: hp,
+    atk: Math.round((6 + lvl * 3.3) * (boss ? TRIAL.bossAtk : 1)),
+    def: Math.round((2 + lvl * 1.5) * (boss ? 1.1 : 1)),
+  };
+  return scaleMob(mob, Math.round(mobScale(p) * (1 + TRIAL.growth * (w - 1)) * 100) / 100);
+}
+
+/** Награда за волну (идёт в копилку). */
+export function trialWaveReward(p: Player, mob: Mob, w: number, bonus = 0): { xp: number; gold: number } {
+  const md = mods(p);
+  const k = (TRIAL.rewardBase + TRIAL.rewardGrowth * (w - 1)) * (mob.boss ? 2 : 1);
+  return {
+    xp: Math.round((12 + mob.lvl * 7) * k * (1 + bonus + md.xp)),
+    gold: Math.round((6 + mob.lvl * 4.5) * k * (1 + bonus + md.gold)),
+  };
+}
+
+/** Начало Испытания (проверки попыток и энергии - снаружи). Здоровье восполняется. */
+export function trialBegin(p: Player, rng: Rng): Battle {
+  const d = p.data;
+  if (d.battle) throw new GameError("Вы уже в бою!");
+  d.hp = stats(p).maxHp;
+  const mob = trialMob(p, 1, rng);
+  d.battle = {
+    loc: TRIAL.id, mob, turn: 1, cd: 0, stun: false, tw: 1, tb: { xp: 0, gold: 0 },
+    log: [`🗼 Волна 1: ${mob.emoji} ${mob.name}.`],
+  };
+  return d.battle;
+}
+
+function trialNextWave(p: Player, rng: Rng, bonus: number): string[] {
+  const b = p.data.battle!;
+  const w = b.tw!;
+  const r = trialWaveReward(p, b.mob, w, bonus);
+  b.tb = { xp: (b.tb?.xp ?? 0) + r.xp, gold: (b.tb?.gold ?? 0) + r.gold };
+  bump(p, "kills");
+  p.data.wins++;
+  if (b.mob.boss) bump(p, "bosses");
+  const s = stats(p);
+  const heal = Math.min(s.maxHp - p.data.hp, Math.round(s.maxHp * TRIAL.heal));
+  p.data.hp += heal;
+  b.tw = w + 1;
+  b.mob = trialMob(p, w + 1, rng);
+  b.stun = false;
+  b.weak = false;
+  b.turn++;
+  const lines = [
+    `✅ Волна ${w} пройдена: +${r.xp} ✨ +${r.gold} 🪙 в копилку`,
+    ...(heal > 0 ? [`💚 Передышка: +${heal} ❤`] : []),
+    `${b.mob.boss ? "👑 " : ""}🗼 Волна ${w + 1}: ${b.mob.emoji} ${b.mob.name}`,
+  ];
+  b.log = [...b.log, ...lines].slice(-6);
+  return lines;
+}
+
+/** Конец Испытания: выдать копилку (при гибели - часть), кристаллы за волны, рекорд. */
+export function trialFinish(p: Player, died: boolean): TrialResult {
+  const b = p.data.battle!;
+  const waves = (b.tw ?? 1) - 1;
+  const keep = died ? TRIAL.loseKeep : 1;
+  const xp = Math.round((b.tb?.xp ?? 0) * keep);
+  const gold = Math.round((b.tb?.gold ?? 0) * keep);
+  const gems = Math.floor(waves / TRIAL.gemsEvery);
+  p.gold += gold;
+  p.gems += gems;
+  const best = waves > (p.data.trB ?? 0);
+  if (best) p.data.trB = waves;
+  p.data.battle = null;
+  const levelUps = addXp(p, xp);
+  return { waves, xp, gold, gems, levelUps, best, died };
 }
 
 // ---------- лавка, алхимия, кузница ----------

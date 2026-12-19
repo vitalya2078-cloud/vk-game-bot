@@ -28,7 +28,7 @@ export interface DungeonResult {
 export function dungeonFor(players: Player[]) {
   const avg = Math.round(players.reduce((a, p) => a + p.level, 0) / players.length);
   const tier = tierForLevel(avg);
-  return { def: DUNGEONS[tier - 1] ?? DUNGEONS[0], level: avg + 2, tier };
+  return { def: DUNGEONS[Math.min(tier, DUNGEONS.length) - 1], level: avg + 2, tier };
 }
 
 /**

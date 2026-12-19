@@ -7,7 +7,8 @@ import type { VkApi } from "./vk.ts";
 
 export const MEDIA_KEYS: string[] = [
   ...Object.keys(CLASSES).map((c) => `cls_${c}`),
-  ...LOCATIONS.map((l) => `loc_${l.id}`),
+  // картинки есть у первых пяти земель; дальние земли пока без них
+  ...LOCATIONS.filter((l) => l.id <= 5).map((l) => `loc_${l.id}`),
   "tavern",
 ];
 

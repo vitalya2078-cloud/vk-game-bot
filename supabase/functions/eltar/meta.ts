@@ -7,7 +7,7 @@
 export type CounterKey =
   | "kills" | "bosses" | "forge" | "forgeOk" | "gather" | "craft" | "dice" | "diceWin"
   | "arena" | "arenaWin" | "wb" | "wbWin" | "wbKill" | "quests" | "gearCraft" | "legend" | "market"
-  | "toys" | "dungeon" | "dungeonWin" | "tour" | "tourWin" | "gboss" | "gbossWin";
+  | "toys" | "dungeon" | "dungeonWin" | "tour" | "tourWin" | "gboss" | "gbossWin" | "trial";
 
 // ---------------- задания дня ----------------
 
@@ -77,6 +77,18 @@ export const ACHIEVEMENTS: AchDef[] = [
   { id: "aw", name: "Пробуждённый", about: "Пробудить силу класса", title: "Пробуждённый", gems: 5 },
   { id: "gb1", name: "Щит гильдии", about: "Победить стража гильдии", gems: 3 },
   { id: "toy50", name: "Зимний собиратель", about: "Собрать 50 ёлочных игрушек", gems: 3 },
+  { id: "l100", name: "Полубог", about: "100 уровень", title: "Полубог", gems: 25 },
+  { id: "l250", name: "Сквозь эпохи", about: "250 уровень", title: "Сквозь эпохи", gems: 50 },
+  { id: "l500", name: "Бессмертный", about: "500 уровень", title: "Бессмертный", gems: 100 },
+  { id: "l1000", name: "Предел мира", about: "1000 уровень", title: "Предел мира", gems: 300 },
+  { id: "rimequeen", name: "Растопивший иней", about: "Одолеть Королеву Инея", title: "Ледолом", gems: 12 },
+  { id: "leviathan", name: "Гроза глубин", about: "Одолеть Левиафана Аркана", title: "Гроза глубин", gems: 15 },
+  { id: "archon", name: "Небесный бунтарь", about: "Одолеть Архонта Грозы", title: "Небесный бунтарь", gems: 20 },
+  { id: "devourer_ages", name: "Хозяин времени", about: "Одолеть Пожирателя Веков", title: "Хозяин времени", gems: 30 },
+  { id: "chaos", name: "Укротитель Хаоса", about: "Одолеть Первозданный Хаос", title: "Укротитель Хаоса", gems: 50 },
+  { id: "tr10", name: "Ступени башни", about: "Пройти 10 волн Испытания", gems: 3 },
+  { id: "tr25", name: "Покоритель башни", about: "Пройти 25 волн Испытания", title: "Покоритель башни", gems: 10 },
+  { id: "tr50", name: "Вершина башни", about: "Пройти 50 волн Испытания", title: "Вершина башни", gems: 25 },
 ];
 
 // ---------------- таланты ----------------
