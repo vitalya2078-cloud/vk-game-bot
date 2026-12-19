@@ -232,3 +232,46 @@ Deno.test("зелья в бою: лимит на бой, у босса боль�
   assert(labels.some((l: string) => /^🧪 Зелье \d+\/3$/.test(l)), labels.join(","));
   await t.db.close();
 });
+
+Deno.test("босс земли: не раньше 5 побед над обычными врагами этой земли", () => {
+  // rng 0 всегда «выбрасывает» босса - но в новой земле его быть не должно
+  const zero = () => 0;
+  const p = hero(70);
+  p.data.hp = 1e9;
+  p.data.energy = 1000;
+  for (let i = 0; i < BALANCE.bossAfter; i++) {
+    const b = startBattle(p, 7, zero);
+    assert(!b.mob.boss, `бой ${i + 1}: сначала обычные враги`);
+    p.data.battle = null;
+    p.data.bst = { ...(p.data.bst ?? {}), [b.mob.key]: (p.data.bst?.[b.mob.key] ?? 0) + 1 };
+  }
+  assert(startBattle(p, 7, zero).mob.boss, "после 5 побед босс может выйти");
+  // победы в другой земле не считаются
+  const q = hero(70);
+  q.data.hp = 1e9;
+  q.data.bst = { varg: 50 };
+  assert(!startBattle(q, 7, zero).mob.boss);
+});
+
+Deno.test("летопись: глава за босса каждой из 10 земель, две страницы", async () => {
+  const { CHAPTERS } = await import("../supabase/functions/eltar/meta.ts");
+  assertEquals(CHAPTERS.length, 11);
+  for (const l of LOCATIONS) assert(CHAPTERS.some((c) => c.boss === l.boss.key), `глава за ${l.boss.name}`);
+  assert(CHAPTERS.every((c) => !/—/.test(c.text + c.title)), "без длинных тире");
+  const t = await makeBot();
+  await t.press(1001, { a: "cls", c: "warrior" });
+  await t.db.query(`update eltar.players set data = jsonb_set(data, '{bk}', '{"treant":1,"rimequeen":1}') where id = 1001`);
+  await t.press(1001, { a: "story" });
+  let m = t.vk.last("messages.edit");
+  assertMatch(m.message, /Глава VI\. Та, что ковала иней[\s\S]*Открыто глав: 3\/11/, "открывается страница последней главы");
+  assert(kbPayloads(m).some((p) => p.a === "ch" && p.i === 6));
+  assert(kbPayloads(m).some((p) => p.a === "story" && p.pg === 0));
+  await t.press(1001, { a: "story", pg: 0 });
+  m = t.vk.last("messages.edit");
+  assertMatch(m.message, /Глава I\. Корни помнят[\s\S]*🔒 Глава II/);
+  await t.press(1001, { a: "ch", i: 6 });
+  assertMatch(t.vk.last("messages.edit").message, /Королева Инея опустилась/);
+  await t.press(1001, { a: "ch", i: 7 });
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /закрыта/);
+  await t.db.close();
+});

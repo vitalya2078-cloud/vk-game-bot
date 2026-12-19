@@ -507,8 +507,14 @@ export function locationById(id: number): LocationDef {
   return l;
 }
 
-export function spawnMob(loc: LocationDef, playerLevel: number, rng: Rng): Mob {
-  const boss = rng() < BALANCE.bossChance;
+/** Сколько обычных врагов этой земли герой уже победил (по бестиарию). */
+export function landKills(p: Player, loc: LocationDef): number {
+  return loc.mobs.reduce((n, m) => n + (p.data.bst?.[m.key] ?? 0), 0);
+}
+
+export function spawnMob(loc: LocationDef, playerLevel: number, rng: Rng, canBoss = true): Mob {
+  const roll = rng();
+  const boss = canBoss && roll < BALANCE.bossChance;
   const [lo, hi] = loc.mobLevel;
   const lvl = Math.max(lo, Math.min(hi, playerLevel + randInt(rng, -1, 1))) + (boss ? 2 : 0);
   const def = boss ? loc.boss : loc.mobs[randInt(rng, 0, loc.mobs.length - 1)];
@@ -568,7 +574,8 @@ export function startBattle(p: Player, locId: number, rng: Rng): Battle {
   const max = stats(p).maxHp;
   if (d.hp < max * 0.15) throw new GameError("Вы едва стоите на ногах. Подлечитесь зельем или отдохните.");
   d.energy -= BALANCE.fightEnergy; // отсчёт восстановления уже выставил tick()
-  const mob = scaleMob(spawnMob(loc, p.level, rng), mobScale(p));
+  // в новой земле сначала обычные враги: босс - только после BALANCE.bossAfter побед
+  const mob = scaleMob(spawnMob(loc, p.level, rng, landKills(p, loc) >= BALANCE.bossAfter), mobScale(p));
   d.battle = {
     loc: locId, mob, turn: 1, cd: 0, stun: false,
     log: [mob.boss ? `‼ Из тьмы выходит БОСС - ${mob.emoji} ${mob.name}!` : `На пути - ${mob.emoji} ${mob.name}.`],

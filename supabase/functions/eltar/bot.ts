@@ -763,7 +763,7 @@ export class Bot {
       case "tr": return this.features.talentReset(u, o);
       case "pets": return this.features.pets(player, o);
       case "pp": return this.features.petPick(u, String(p.t), o);
-      case "story": return this.features.story(player, o);
+      case "story": return this.features.story(player, o, p.pg === undefined ? undefined : Number(p.pg));
       case "ch": return this.features.chapter(player, Number(p.i), o);
       case "arena": return this.features.arena(player, o);
       case "arF": return this.features.arenaFight(u, Number(p.t), o);

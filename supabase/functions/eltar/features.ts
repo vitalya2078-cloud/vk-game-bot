@@ -40,6 +40,8 @@ const SLOT_CODES: Record<string, Slot | null> = { "-": null, w: "weapon", a: "ar
 const SLOT_NEXT: Record<string, string> = { "-": "w", w: "a", a: "m", m: "-" };
 const SLOT_LABEL: Record<string, string> = { "-": "все", w: "🗡 оружие", a: "🥋 броня", m: "📿 амулеты" };
 
+const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+
 export class Features {
   constructor(private c: Ctx) {}
 
@@ -179,20 +181,30 @@ export class Features {
 
   // ================= летопись =================
 
-  story(p: Player, o?: number): View {
+  /** Летопись по 6 глав на странице: пролог и I-V, затем VI-X. */
+  story(p: Player, o?: number, page?: number): View {
     const open = this.openChapters(p);
+    const per = 6;
+    const pages = Math.ceil(CHAPTERS.length / per);
+    // по умолчанию - страница последней открытой главы
+    const pg = Math.max(0, Math.min(pages - 1, page ?? Math.floor(Math.max(...open) / per)));
     const lines = ["📖 Летопись Эльтара", "Главы открываются после первой победы над боссом каждой земли.", ""];
     const btns: Button[] = [];
     CHAPTERS.forEach((ch, i) => {
+      if (Math.floor(i / per) !== pg) return;
       if (open.has(i)) {
         lines.push(`📖 ${ch.title}`);
-        btns.push(btn.cb(i === 0 ? "Пролог" : `Глава ${i}`, this.c.pl({ a: "ch", i }, o), "primary"));
+        btns.push(btn.cb(i === 0 ? "Пролог" : `Глава ${ROMAN[i]}`, this.c.pl({ a: "ch", i }, o), "primary"));
       } else {
         const loc = LOCATIONS.find((l) => l.boss.key === ch.boss);
         lines.push(`🔒 ${ch.title.split(".")[0]}`, `      откроет победа над: ${loc ? `${loc.boss.emoji} ${loc.boss.name}` : "?"}`);
       }
     });
-    return { text: lines.join("\n"), kb: inline([btns.slice(0, 3), btns.slice(3, 6), this.back(o)]) };
+    lines.push("", `Открыто глав: ${open.size}/${CHAPTERS.length}`);
+    const nav: Button[] = [];
+    if (pg > 0) nav.push(btn.cb("◀ Ранние главы", this.c.pl({ a: "story", pg: pg - 1 }, o)));
+    if (pg < pages - 1) nav.push(btn.cb("Дальше ▶", this.c.pl({ a: "story", pg: pg + 1 }, o)));
+    return { text: lines.join("\n"), kb: inline([btns.slice(0, 2), btns.slice(2, 4), btns.slice(4, 6), nav, this.back(o)]) };
   }
 
   openChapters(p: Player): Set<number> {
@@ -206,7 +218,7 @@ export class Features {
   chapter(p: Player, i: number, o?: number): View {
     if (!this.openChapters(p).has(i)) throw new GameError("Эта глава ещё закрыта.");
     const ch = CHAPTERS[i];
-    const nav: Button[] = [btn.cb("📖 Все главы", this.c.pl({ a: "story" }, o))];
+    const nav: Button[] = [btn.cb("📖 Все главы", this.c.pl({ a: "story", pg: Math.floor(i / 6) }, o))];
     if (this.openChapters(p).has(i + 1)) nav.push(btn.cb("Дальше ▶", this.c.pl({ a: "ch", i: i + 1 }, o), "primary"));
     return { text: `📖 ${ch.title}\n\n${ch.text}`, kb: inline([nav]) };
   }
