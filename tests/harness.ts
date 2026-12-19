@@ -10,6 +10,8 @@ export class FakeVk implements VkApi {
   failTemplate = false;
   /** ВК не принимает «пустой» текст над каруселью */
   rejectBlank = false;
+  /** пользователи, запретившие сообщения от сообщества (ошибка 901) */
+  blocked = new Set<number>();
   /** администраторы бесед (для messages.getConversationMembers) */
   chatAdmins: number[] = [];
   botIsAdmin = true;
@@ -25,6 +27,9 @@ export class FakeVk implements VkApi {
       return Promise.resolve({
         items: [...this.chatAdmins.map((id) => ({ member_id: id, is_admin: true })), { member_id: -this.groupId, is_admin: true }],
       } as T);
+    }
+    if (method === "messages.send" && this.blocked.has(Number(params.peer_id))) {
+      return Promise.reject(new Error("VK 901: Can't send messages for users without permission"));
     }
     if (method === "messages.send" && this.rejectBlank && params.message === "\u3164") {
       return Promise.reject(new Error("VK 914: Message is empty"));
@@ -72,13 +77,13 @@ export function seeded(seed = 42): () => number {
   };
 }
 
-export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?: () => Promise<VkApi | null> } = {}) {
+export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?: () => Promise<VkApi | null>; rateLimit?: number } = {}) {
   const { db, store } = await makeDb();
   const vk = new FakeVk();
   let clock = Date.UTC(2026, 11, 18, 12, 0, 0);
   const bot = new Bot({
     store, vk, rng: seeded(opts.seed ?? 42), now: () => clock, adminIds: opts.admins ?? [],
-    groupId: () => Promise.resolve(vk.groupId), userVk: opts.userVk,
+    groupId: () => Promise.resolve(vk.groupId), userVk: opts.userVk, rateLimit: opts.rateLimit,
   });
   return {
     db, store, vk, bot,

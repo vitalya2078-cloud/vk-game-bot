@@ -6,6 +6,7 @@
 // Мут в ВК для ботов не существует как отдельная функция - бот удаляет сообщения нарушителя, пока идёт мут.
 
 import { CLASSES } from "./content.ts";
+import { QUIZ, QUIZ_GOLD, QUIZ_SECONDS, SWEAR_RE } from "./meta.ts";
 import { GameError, Rng } from "./engine.ts";
 import { ChatMember, Store } from "./store.ts";
 import { btn, fmt, inline, VkApi } from "./vk.ts";
@@ -15,6 +16,14 @@ export const CHAT_PEER = 2_000_000_000;
 const REP_COOLDOWN_MIN = 60;
 const MAX_MUTE_MIN = 30 * 24 * 60;
 const LINK_RE = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(ru|com|net|org|io|me|su|рф|info|xyz|gg|tk)\b|t\.me\/|vk\.cc\/)/i;
+/** Антифлуд: столько сообщений за 10 секунд - мут. */
+const FLOOD_N = 6;
+const FLOOD_MUTE_MIN = 10;
+
+/** Ответ викторины: строчные, ё→е, только буквы, цифры и пробелы. */
+export function normAnswer(s: string): string {
+  return s.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N} +]/gu, " ").replace(/\s+/g, " ").trim();
+}
 
 type NameCase = "nom" | "gen" | "dat" | "acc" | "ins" | "abl";
 
@@ -126,6 +135,25 @@ export class ChatModule {
       await this.deleteMsg(m.peer_id, m.conversation_message_id);
       return true;
     }
+    const staff = st.role >= 1;
+    if (st.antiflood && !staff && (st.flood_n ?? 0) >= FLOOD_N) {
+      const p = await this.perms(m.peer_id, m.from_id);
+      if (!p.vkAdmin) {
+        if (p.botAdmin) await this.deleteMsg(m.peer_id, m.conversation_message_id);
+        if (st.flood_n === FLOOD_N) {
+          await this.store.mute(m.peer_id, m.from_id, FLOOD_MUTE_MIN);
+          await this.say(m.peer_id, `🔇 ${await this.link(m.from_id)}: слишком много сообщений подряд. Мут на ${FLOOD_MUTE_MIN} мин.`);
+        }
+        return true;
+      }
+    }
+    if (st.antimat && !staff && SWEAR_RE.test(text)) {
+      const p = await this.perms(m.peer_id, m.from_id);
+      if (!p.vkAdmin && p.botAdmin) {
+        await this.deleteMsg(m.peer_id, m.conversation_message_id);
+        return true;
+      }
+    }
     if (st.antilink && LINK_RE.test(text) && st.role < 1) {
       const p = await this.perms(m.peer_id, m.from_id);
       if (!p.vkAdmin && p.botAdmin) {
@@ -133,7 +161,20 @@ export class ChatModule {
         return true;
       }
     }
+    if (st.quiz && text.length <= 60) {
+      const r = await this.store.quizAnswer(m.peer_id, m.from_id, normAnswer(text), QUIZ_SECONDS);
+      if (r) {
+        const hero = await this.store.adminGive(m.from_id, QUIZ_GOLD, 0).catch(() => null);
+        await this.say(m.peer_id, `🎉 ${await this.link(m.from_id)} отвечает первым за ${r.secs} с: «${QUIZ[r.q]?.a[0] ?? text}»!\n+1 к репутации${hero ? `, +${QUIZ_GOLD} 🪙 герою` : ""}. Ещё вопрос: «/викторина».`);
+        return true;
+      }
+    }
     return false;
+  }
+
+  private async say(peer: number, text: string): Promise<void> {
+    await this.vk.call("messages.send", { peer_id: peer, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: 1 })
+      .catch((e) => console.error("say", e));
   }
 
   private async deleteMsg(peer: number, cmid?: number) {
@@ -222,6 +263,10 @@ export class ChatModule {
       return { text: `⭐ Репутация ${await this.link(who, "gen")}: ${mem.rep > 0 ? "+" : ""}${mem.rep}` };
     }
     if (w01 === "топ реп" || w01 === "топ репутации") return this.top(peer, "rep");
+    if ((w0 === "актив" || w01 === "топ актив") && /^(день|сегодня|неделя|неделю)$/.test(words[w0 === "актив" ? 1 : 2] ?? "")) {
+      const week = /^нед/.test(words[w0 === "актив" ? 1 : 2]);
+      return this.topPeriod(peer, week ? 7 : 1);
+    }
     if (w01 === "топ актив" || w0 === "актив" || w01 === "топ активности") return this.top(peer, "msgs");
     if (w0 === "стата" || w01 === "кто я" || w0 === "статистика") return this.stats(peer, target ?? u);
 
@@ -275,6 +320,32 @@ export class ChatModule {
       if (parts.length < 2) return { text: "Напишите: «выбери чай или кофе»." };
       return { text: `🤔 Летописец выбирает: ${parts[Math.floor(this.rng() * parts.length)]}` };
     }
+    if (w0 === "викторина") {
+      const i = Math.floor(this.rng() * QUIZ.length);
+      const r = await this.store.quizStart(peer, i, QUIZ[i].a.map(normAnswer), QUIZ_SECONDS);
+      const prev = r.prev_q != null && QUIZ[r.prev_q] ? `Прошлый вопрос остался без ответа. Ответ: «${QUIZ[r.prev_q].a[0]}».\n\n` : "";
+      return {
+        text: `${prev}❓ Викторина Летописца!\n\n${QUIZ[i].q}\n\nПервый верный ответ: +1 к репутации и ${QUIZ_GOLD} 🪙 герою. На ответ ${QUIZ_SECONDS / 60} мин.\n(Бот должен видеть все сообщения беседы.)`,
+      };
+    }
+    if (w01 === "пара дня") {
+      const ids = await this.store.dailyPick(peer, "pair", 2);
+      if (ids.length < 2) return { text: "💞 Для пары дня нужно хотя бы двое, кто писал в беседу за неделю." };
+      return { text: `💞 Пара дня по версии Летописца:\n${await this.link(ids[0])} + ${await this.link(ids[1])}\n\nЗвёзды сказали своё. Завтра - новая пара.` };
+    }
+    if (w01 === "герой дня") {
+      const ids = await this.store.dailyPick(peer, "hero", 1);
+      if (!ids.length) return { text: "🌟 В беседе пока тихо - некого выбрать." };
+      return { text: `🌟 Герой дня: ${await this.link(ids[0])}!\nЛетописец записал это имя золотыми чернилами.` };
+    }
+    if (w0 === "рулетка") {
+      const bang = Math.floor(this.rng() * 6) === 0;
+      if (!bang) return { text: `🔫 ${await this.link(u)} крутит барабан... щёлк! Повезло, патрона не было.` };
+      const p = await this.perms(peer, u);
+      if (p.vkAdmin) return { text: `💥 Бах! ${await this.link(u)} ранен в самолюбие. Администраторов рулетка щадит.` };
+      await this.store.mute(peer, u, 5);
+      return { text: `💥 Бах! ${await this.link(u)} выбывает на 5 минут.${p.botAdmin ? "" : "\n(Мут не сработает: бот не администратор беседы.)"}` };
+    }
     if (w0 === "ролл" || w0 === "roll") {
       const max = Math.max(2, Math.min(1_000_000, parseInt(words[1] ?? "100", 10) || 100));
       return { text: `🎲 ${await this.link(u)} бросает d${max}: ${1 + Math.floor(this.rng() * max)}` };
@@ -311,6 +382,13 @@ export class ChatModule {
       if (words[1] !== "вкл" && words[1] !== "выкл") throw new GameError("«антиссылки вкл» или «антиссылки выкл».");
       await this.store.chatSet(peer, "antilink", on ? "on" : "off");
       return { text: on ? `🔗 Ссылки от участников теперь удаляются.${me.botAdmin ? "" : "\n⚠ Сделайте бота администратором, иначе он не сможет удалять."}` : "🔗 Ссылки снова разрешены." };
+    }
+    if (w0 === "антимат" || w0 === "антифлуд") {
+      const on = words[1] === "вкл";
+      if (words[1] !== "вкл" && words[1] !== "выкл") throw new GameError(`«${w0} вкл» или «${w0} выкл».`);
+      await this.store.chatSet(peer, w0 === "антимат" ? "antimat" : "antiflood", on ? "on" : "off");
+      const what = w0 === "антимат" ? (on ? "🧼 Сообщения с матом теперь удаляются." : "🧼 Антимат выключен.") : (on ? `🌊 Антифлуд включён: ${FLOOD_N} сообщений за 10 секунд - мут на ${FLOOD_MUTE_MIN} мин.` : "🌊 Антифлуд выключен.");
+      return { text: `${what}${on && !me.botAdmin ? "\n⚠ Сделайте бота администратором, иначе он не сможет удалять сообщения." : ""}` };
     }
     if (w01 === "лимит варнов") {
       const n = parseInt(words[2] ?? "", 10);
@@ -415,6 +493,16 @@ export class ChatModule {
     };
   }
 
+  private async topPeriod(peer: number, days: number): Promise<View> {
+    const rows = await this.store.chatTopPeriod(peer, days, 10);
+    if (!rows.length) return { text: "💬 За этот срок пока тихо." };
+    const n = await this.names(rows.map((r) => r.user_id));
+    const medal = (i: number) => ["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`;
+    return {
+      text: [days === 1 ? "💬 Активные сегодня" : "💬 Активные за неделю", "", ...rows.map((r, i) => `${medal(i)} [id${r.user_id}|${n.get(r.user_id)}] - ${fmt(r.msgs)} сообщ.`)].join("\n"),
+    };
+  }
+
   private async stats(peer: number, who: number): Promise<View> {
     const m: ChatMember = await this.store.chatMember(peer, who);
     const c = await this.store.chat(peer);
@@ -447,18 +535,21 @@ export class ChatModule {
         "🏛 Команды беседы",
         "",
         "⭐ «+» / «спасибо» / «-» - ответом на сообщение: репутация",
-        "реп · стата · кто я · топ реп · актив",
+        "реп · стата · кто я · топ реп · актив · актив день · актив неделя",
         "💍 брак (ответом) · развод · браки",
         "🤗 обнять · поцеловать · погладить · ударить · укусить · пнуть · похвалить · пожать · угостить - ответом",
         "🔮 кто <…> · шанс <…> · выбери A или B · ролл 100",
+        "🎲 викторина · пара дня · герой дня · рулетка",
         "📜 правила",
         "",
         "🛡 Модерация (админы беседы и модераторы бота), ответом или @упоминанием:",
         "мут 30м [причина] · размут · варн · снять варн · варны",
         "кик · бан · разбан · модер · снять модер · модеры",
-        "правила <текст> · приветствие <текст с {имя}> · антиссылки вкл/выкл · лимит варнов 3",
+        "правила <текст> · приветствие <текст с {имя}> · лимит варнов 3",
+        "антиссылки · антимат · антифлуд - вкл/выкл",
         "",
-        "⚔ Игра: /герой, /поход, /дуэль 100 (ответом), /топ",
+        "⚔ Игра: /герой, /поход, /дуэль 100 (ответом), /топ, /босс",
+        "🏰 «/гильдия беседа» - беседа становится домом гильдии",
         "👤 «профиль» ответом на сообщение - герой этого игрока",
         "Для мута, кика и бана бот должен быть администратором беседы.",
       ].join("\n"),
@@ -470,6 +561,8 @@ export const CHAT_WORDS = new Set([
   "реп", "репутация", "топ реп", "топ репутации", "топ актив", "актив", "топ активности", "стата", "статистика", "кто я",
   "брак", "пожениться", "сделать предложение", "развод", "развестись", "браки",
   "кто", "шанс", "вероятность", "выбери", "ролл", "roll",
-  "правила", "приветствие", "антиссылки", "лимит варнов", "модеры", "команды беседы",
+  "викторина", "пара дня", "герой дня", "рулетка",
+  "правила", "приветствие", "антиссылки", "антимат", "антифлуд", "лимит варнов", "модеры", "команды беседы",
+
   "модер", "снять модер", "размодер", "мут", "размут", "варн", "пред", "снять варн", "разварн", "варны", "кик", "бан", "разбан",
 ]);

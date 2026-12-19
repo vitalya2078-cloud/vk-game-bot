@@ -1,7 +1,7 @@
 // Доступ к базе: все операции - SQL-функции g_* (см. supabase/migrations).
 // В бою используется supabase.rpc, в тестах - PGlite с той же схемой.
 
-import type { Player, PlayerData } from "./engine.ts";
+import type { Item, Player, PlayerData } from "./engine.ts";
 import type { ClassId } from "./content.ts";
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<any>;
@@ -53,8 +53,18 @@ export class DbError extends Error {
   }
 }
 
-export interface TopRow { id: number; num?: number; name: string; cls: ClassId; level: number; gold: number; pvp: number }
-export interface GuildRow { id: number; name: string; leader: number; treasury: number; level: number }
+export interface TopRow {
+  id: number; num?: number; name: string; cls: ClassId; level: number; gold: number; pvp: number;
+  arena?: number; sp?: number; title?: string | null;
+}
+export interface WbState {
+  id: number; key: string; name: string; max_hp: number; hp: number; started_at: string; ends_at: string;
+  ended_at: string | null; killed: boolean; killer: number | null; active: boolean; fighters: number;
+  top: { id: number; name: string; dmg: number }[]; my_dmg: number; my_rank: number;
+}
+export interface WbReward { gold: number; xp: number; gems: number; item?: boolean; pet?: boolean; rank: number; share: number; killer?: boolean; killed: boolean }
+export interface Lot { id: number; seller: number; name: string; item: Item; price: number }
+export interface GuildRow { id: number; name: string; leader: number; treasury: number; level: number; peer_id?: number | null }
 export interface GuildInfo extends GuildRow {
   members_count: number;
   power: number;
@@ -66,11 +76,12 @@ export interface ChatMember {
 }
 export interface ChatRow {
   peer_id: number; welcome: string | null; rules: string | null; antilink: boolean; warn_limit: number;
+  antimat?: boolean; antiflood?: boolean;
   admins: number[]; admins_fresh: boolean; bot_admin: boolean;
 }
 export interface Duel { id: number; peer_id: number; challenger: number; target: number; stake: number; status: string }
 
-function toPlayer(r: any): Player | null {
+export function toPlayer(r: any): Player | null {
   if (!r) return null;
   return {
     id: Number(r.id), num: r.num == null ? undefined : Number(r.num), name: r.name, cls: r.cls, level: r.level, xp: r.xp,
@@ -113,7 +124,7 @@ export class Store {
     }));
   }
 
-  async top(by: "level" | "gold" | "pvp", limit = 10): Promise<TopRow[]> {
+  async top(by: "level" | "gold" | "pvp" | "arena" | "season", limit = 10): Promise<TopRow[]> {
     return ((await this.rpc("g_top", { p_by: by, p_limit: limit })) ?? []).map((r: any) => ({ ...r, id: Number(r.id), num: r.num == null ? undefined : Number(r.num), gold: Number(r.gold) }));
   }
 
@@ -167,9 +178,143 @@ export class Store {
     return { ...d, id: Number(d.id), challenger: Number(d.challenger), target: Number(d.target) };
   }
 
+
+  // ---------- новое: напоминания, арена, сезоны, мировой босс, рынок, приглашения ----------
+
+  /** Сохранить только data (служебные отметки), last_seen не трогать. false - запись изменилась. */
+  async playerMark(p: Player): Promise<boolean> {
+    return !!(await this.rpc("g_player_mark", { p_id: p.id, p_version: p.version, p_data: p.data }))?.ok;
+  }
+  async notifyCandidates(limit = 500): Promise<Player[]> {
+    return ((await this.rpc("g_notify_candidates", { p_limit: limit })) ?? []).map(toPlayer);
+  }
+  async activePlayers(days: number, limit = 1000): Promise<Player[]> {
+    return ((await this.rpc("g_active_players", { p_days: days, p_limit: limit })) ?? []).map(toPlayer);
+  }
+  async arenaPick(id: number, rating: number, minLevel: number, limit = 12): Promise<Player[]> {
+    return ((await this.rpc("g_arena_pick", { p_id: id, p_rating: rating, p_min_level: minLevel, p_limit: limit })) ?? []).map(toPlayer);
+  }
+  arenaAdjust(id: number, delta: number): Promise<{ arena: number } | null> {
+    return this.rpc("g_arena_adjust", { p_id: id, p_delta: delta });
+  }
+  async seasonNow(): Promise<number> {
+    return Number(await this.rpc("g_season_now", {}));
+  }
+  seasonClose(sid: number, gems: number[]): Promise<{ id: number; rank: number; gems: number; sp: number }[] | null> {
+    return this.rpc("g_season_close", { p_sid: sid, p_gems: gems });
+  }
+
+  async wbState(player: number): Promise<WbState | null> {
+    const r = await this.rpc("g_wb_state", { p_player: player });
+    if (!r) return null;
+    return {
+      ...r, id: Number(r.id), max_hp: Number(r.max_hp), hp: Number(r.hp), killer: r.killer == null ? null : Number(r.killer),
+      my_dmg: Number(r.my_dmg), my_rank: Number(r.my_rank), fighters: Number(r.fighters),
+      top: (r.top ?? []).map((t: any) => ({ id: Number(t.id), name: t.name, dmg: Number(t.dmg) })),
+    };
+  }
+  wbSpawn(key: string, name: string, hp: number, hours: number, pause: number): Promise<{ id: number } | null> {
+    return this.rpc("g_wb_spawn", { p_key: key, p_name: name, p_hp: hp, p_hours: hours, p_pause_hours: pause });
+  }
+  async wbHit(player: number, dmg: number): Promise<{ id: number; hp: number; max_hp: number; dealt: number; killed_now: boolean }> {
+    const r = await this.rpc("g_wb_hit", { p_player: player, p_dmg: dmg });
+    return { id: Number(r.id), hp: Number(r.hp), max_hp: Number(r.max_hp), dealt: Number(r.dealt), killed_now: !!r.killed_now };
+  }
+  wbExpire(): Promise<unknown> {
+    return this.rpc("g_wb_expire", {});
+  }
+  async wbUnrewarded(): Promise<{ id: number; key: string; name: string; killed: boolean; killer: number | null; hitters: { id: number; dmg: number; level: number }[] }[]> {
+    return ((await this.rpc("g_wb_unrewarded", {})) ?? []).map((b: any) => ({
+      ...b, id: Number(b.id), killer: b.killer == null ? null : Number(b.killer),
+      hitters: b.hitters.map((h: any) => ({ id: Number(h.id), dmg: Number(h.dmg), level: Number(h.level) })),
+    }));
+  }
+  async wbSetRewards(boss: number, rewards: { id: number; reward: WbReward }[]): Promise<boolean> {
+    return !!(await this.rpc("g_wb_set_rewards", { p_boss: boss, p_rewards: rewards }))?.ok;
+  }
+  async wbPending(player: number): Promise<{ boss: number; name: string; killed: boolean; reward: WbReward }[]> {
+    return ((await this.rpc("g_wb_pending", { p_player: player })) ?? []).map((x: any) => ({ ...x, boss: Number(x.boss) }));
+  }
+  wbMarkClaimed(player: number, bosses: number[]): Promise<unknown> {
+    return this.rpc("g_wb_mark_claimed", { p_player: player, p_bosses: bosses });
+  }
+
+  marketList(seller: number, itemId: number, price: number, maxLots: number): Promise<{ id: number }> {
+    return this.rpc("g_market_list", { p_seller: seller, p_item: itemId, p_price: price, p_max_lots: maxLots });
+  }
+  async marketBuy(buyer: number, lot: number, invMax: number, fee: number): Promise<{ item: Item; price: number; seller: number; pay: number }> {
+    const r = await this.rpc("g_market_buy", { p_buyer: buyer, p_lot: lot, p_inv_max: invMax, p_fee: fee });
+    return { ...r, price: Number(r.price), seller: Number(r.seller), pay: Number(r.pay) };
+  }
+  marketCancel(seller: number, lot: number, invMax: number): Promise<{ item: Item }> {
+    return this.rpc("g_market_cancel", { p_seller: seller, p_lot: lot, p_inv_max: invMax });
+  }
+  async marketPage(slot: string | null, offset: number, limit: number): Promise<{ total: number; lots: Lot[] }> {
+    const r = await this.rpc("g_market_page", { p_slot: slot, p_offset: offset, p_limit: limit });
+    return { total: Number(r.total), lots: (r.lots ?? []).map((l: any) => ({ ...l, id: Number(l.id), seller: Number(l.seller), price: Number(l.price) })) };
+  }
+  async marketLot(id: number): Promise<(Lot & { status: string }) | null> {
+    const l = await this.rpc("g_market_lot", { p_lot: id });
+    return l ? { ...l, id: Number(l.id), seller: Number(l.seller), price: Number(l.price) } : null;
+  }
+  async marketMine(seller: number): Promise<{ id: number; item: Item; price: number }[]> {
+    return ((await this.rpc("g_market_mine", { p_seller: seller })) ?? []).map((l: any) => ({ ...l, id: Number(l.id), price: Number(l.price) }));
+  }
+
+  async refSet(invitee: number, inviter: number): Promise<boolean> {
+    return !!(await this.rpc("g_ref_set", { p_invitee: invitee, p_inviter: inviter }))?.ok;
+  }
+  async refGet(invitee: number): Promise<{ inviter: number; rewarded: boolean } | null> {
+    const r = await this.rpc("g_ref_get", { p_invitee: invitee });
+    return r ? { inviter: Number(r.inviter), rewarded: !!r.rewarded } : null;
+  }
+  async refReward(invitee: number, gems: number): Promise<number | null> {
+    const r = await this.rpc("g_ref_reward", { p_invitee: invitee, p_gems: gems });
+    return r ? Number(r.inviter) : null;
+  }
+  async refCount(inviter: number): Promise<{ all: number; rewarded: number }> {
+    const r = await this.rpc("g_ref_count", { p_inviter: inviter });
+    return { all: Number(r?.all ?? 0), rewarded: Number(r?.rewarded ?? 0) };
+  }
+
+  guildBind(leader: number, peer: number): Promise<GuildRow> {
+    return this.rpc("g_guild_bind", { p_leader: leader, p_peer: peer });
+  }
+  async guildByPeer(peer: number): Promise<GuildRow | null> {
+    const g = await this.rpc("g_guild_by_peer", { p_peer: peer });
+    return g ? { ...g, id: Number(g.id), leader: Number(g.leader) } : null;
+  }
+
+  logError(place: string, msg: string): Promise<unknown> {
+    return this.rpc("g_log_error", { p_place: place, p_msg: msg });
+  }
+  async errors(limit = 10): Promise<{ at: string; place: string; msg: string }[]> {
+    return (await this.rpc("g_errors", { p_limit: limit })) ?? [];
+  }
+  async find(q: string, limit = 10): Promise<{ id: number; num: number; name: string; level: number; cls: ClassId; banned: boolean; seen: string }[]> {
+    return ((await this.rpc("g_find", { p_q: q, p_limit: limit })) ?? []).map((r: any) => ({ ...r, id: Number(r.id), num: Number(r.num) }));
+  }
+
+  // беседы: новое
+  async chatTopPeriod(peer: number, days: number, limit = 10): Promise<{ user_id: number; msgs: number }[]> {
+    return ((await this.rpc("c_top_period", { p_peer: peer, p_days: days, p_limit: limit })) ?? []).map((r: any) => ({ user_id: Number(r.user_id), msgs: Number(r.msgs) }));
+  }
+  quizStart(peer: number, q: number, answers: string[], seconds: number): Promise<{ prev_q: number | null }> {
+    return this.rpc("c_quiz_start", { p_peer: peer, p_q: q, p_answers: answers, p_seconds: seconds });
+  }
+  quizAnswer(peer: number, user: number, text: string, seconds: number): Promise<{ q: number; secs: number } | null> {
+    return this.rpc("c_quiz_answer", { p_peer: peer, p_user: user, p_text: text, p_seconds: seconds });
+  }
+  async dailyPick(peer: number, kind: string, count: number): Promise<number[]> {
+    return ((await this.rpc("c_daily_pick", { p_peer: peer, p_kind: kind, p_count: count })) ?? []).map(Number);
+  }
+
   // ---------- беседы ----------
 
-  chatOnMessage(peer: number, user: number): Promise<{ muted: boolean; muted_until: string | null; banned: boolean; role: number; antilink: boolean }> {
+  chatOnMessage(peer: number, user: number): Promise<{
+    muted: boolean; muted_until: string | null; banned: boolean; role: number; antilink: boolean;
+    antimat?: boolean; antiflood?: boolean; flood_n?: number; quiz?: boolean;
+  }> {
     return this.rpc("c_on_message", { p_peer: peer, p_user: user });
   }
   async chatMember(peer: number, user: number): Promise<ChatMember> {
@@ -180,7 +325,7 @@ export class Store {
     const c = await this.rpc("c_chat", { p_peer: peer });
     return { ...c, admins: (c.admins ?? []).map(Number) };
   }
-  chatSet(peer: number, key: "welcome" | "rules" | "antilink" | "warn_limit", value: string): Promise<unknown> {
+  chatSet(peer: number, key: "welcome" | "rules" | "antilink" | "antimat" | "antiflood" | "warn_limit", value: string): Promise<unknown> {
     return this.rpc("c_chat_set", { p_peer: peer, p_key: key, p_value: value });
   }
   chatSetAdmins(peer: number, admins: number[], botAdmin: boolean): Promise<unknown> {

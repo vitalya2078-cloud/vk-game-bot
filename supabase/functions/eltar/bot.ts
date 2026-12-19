@@ -6,12 +6,17 @@ import {
   BALANCE, CLASSES, ClassId, GAME_NAME, GATHER, GATHER_HOURS, GatherKind, LOCATIONS, RARITIES, SLOT_INFO, Slot,
 } from "./content.ts";
 import {
-  Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftPotion, dice,
-  duelSim, equip, forge, forgeCost, GameError, guildBonus, Item, itemScore, locationById, minutesToEnergy,
+  Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
+  duelSim, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, locationById, minutesToEnergy,
   newPlayerData, Player, power, refillEnergy, Rng, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
   startGather, stats, tick, TurnResult, upMult, xpToNext,
 } from "./engine.ts";
 import { DbError, Store } from "./store.ts";
+import { AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, PETS, REFERRAL, seasonName, WB } from "./meta.ts";
+import { afterAction, arenaRating, openTalentTier, seasonId, seasonTitle, snapshot, titleOf } from "./progress.ts";
+import { achLines, FEATURE_WORDS, Features } from "./features.ts";
+import { maybeSpawn, sendTo } from "./world.ts";
+import { runTick } from "./notify.ts";
 import { CHAT_PEER, ChatModule } from "./chat.ts";
 import { bar, btn, Button, carousel, fmt, inline, Keyboard, mention, Payload, persistent, VkApi } from "./vk.ts";
 
@@ -43,6 +48,8 @@ export interface BotDeps {
   groupId?: () => Promise<number>;
   /** клиент VK API с ключом админа сообщества (VK ID), если подключён */
   userVk?: () => Promise<VkApi | null>;
+  /** не больше стольких действий за 5 секунд от одного игрока (0 - без ограничения) */
+  rateLimit?: number;
 }
 
 export interface IncomingMessage {
@@ -54,6 +61,8 @@ export interface IncomingMessage {
   fwd_messages?: { from_id: number }[];
   conversation_message_id?: number;
   action?: { type: string; member_id?: number };
+  /** метка из ссылки vk.me/...?ref=... (приглашения) */
+  ref?: string;
 }
 
 export interface IncomingEvent {
@@ -91,6 +100,14 @@ const ERRORS: Record<string, string> = {
   MARRIED_TARGET: "Этот участник уже в браке.",
   NOT_MARRIED: "Вы не в браке.",
   NO_PROPOSAL: "Предложение не найдено.",
+  NO_ITEM: "Этой вещи уже нет в сумке.",
+  TOO_MANY: "У вас уже 5 лотов на рынке - снимите какой-нибудь.",
+  SOLD: "Лот уже продан или снят.",
+  SELF_LOT: "Свой лот не купить 🙂",
+  BAG_FULL: "Сумка полна - освободите место.",
+  NO_BOSS: "Мирового босса сейчас нет.",
+  QUIZ_ACTIVE: "Викторина уже идёт - отвечайте!",
+  NO_PLAYER: "Игрок не найден.",
 };
 
 export class Bot {
@@ -105,6 +122,9 @@ export class Bot {
   private groupIdFn: () => Promise<number>;
   private media: Record<string, { p: string; k: string | null }> = {};
   private mediaTs = -Infinity;
+  private rateLimit: number;
+  private hits = new Map<number, number[]>();
+  readonly features: Features;
 
   constructor(deps: BotDeps) {
     this.store = deps.store;
@@ -115,6 +135,31 @@ export class Bot {
     this.chat = new ChatModule(this.store, this.vk, this.rng, deps.groupId ?? (() => Promise.resolve(0)));
     this.userVk = deps.userVk ?? (() => Promise.resolve(null));
     this.groupIdFn = deps.groupId ?? (() => Promise.resolve(0));
+    this.rateLimit = deps.rateLimit ?? 0;
+    this.features = new Features({
+      store: this.store, vk: this.vk, rng: this.rng, now: this.now,
+      mutate: (id, fn) => this.mutate(id, fn),
+      pl: (p, o) => this.pl(p, o),
+      itemLine: (it) => this.itemLine(it),
+      attachment: (k) => this.attachment(k),
+      groupId: () => this.groupIdFn(),
+    });
+  }
+
+  /** Расписание (cron): мировой босс, сезон, напоминания. */
+  tick(): Promise<string> {
+    return runTick({ store: this.store, vk: this.vk, rng: this.rng, now: this.now });
+  }
+
+  /** Защита от накрутки кнопками: true - слишком часто. Окно 5 секунд, реальное время. */
+  private tooFast(u: number): boolean {
+    if (!this.rateLimit) return false;
+    const t = Date.now();
+    const list = (this.hits.get(u) ?? []).filter((x) => t - x < 5000);
+    list.push(t);
+    this.hits.set(u, list);
+    if (this.hits.size > 5000) this.hits.clear();
+    return list.length > this.rateLimit;
   }
 
   // ================= входящие =================
@@ -151,6 +196,8 @@ export class Bot {
       return;
     }
     if (m.from_id < 0) return; // сообщения от сообществ не обрабатываем
+    if (!inChat && this.tooFast(m.from_id)) return;
+    if (m.ref && !inChat) await this.refFromLink(m.from_id, m.ref).catch((e) => console.error("ref", e));
     if (inChat) {
       try {
         if (await this.chat.guard(m, raw)) return; // мут, бан, антиссылки
@@ -195,7 +242,9 @@ export class Bot {
 
     let view: View | null = null;
     let snack: string | undefined;
-    if (payload.o !== undefined && Number(payload.o) !== ev.user_id) {
+    if (this.tooFast(ev.user_id)) {
+      snack = "Не так быстро 🙂";
+    } else if (payload.o !== undefined && Number(payload.o) !== ev.user_id) {
       snack = "Это не ваша кнопка - откройте свою игру 🙂";
     } else if (typeof payload.a !== "string") {
       snack = "Кнопка устарела.";
@@ -243,6 +292,7 @@ export class Bot {
       "помощь": "help", "команды": "help", "help": "help",
     };
     const clean = word?.replace(/^[^\p{L}\p{N}]+/u, "") ?? "";
+    for (const [k, v] of Object.entries(FEATURE_WORDS)) if (!(k in map)) map[k] = v;
 
     // Чужой профиль: ответом/пересылкой, «профиль 12» (игровой ID), «профиль @ник».
     const hasRef = !!(m.reply_message?.from_id || m.fwd_messages?.length);
@@ -258,7 +308,7 @@ export class Bot {
     const inChat = peer >= CHAT_PEER;
     if (inChat && !addressed) {
       const short = rest.length === 0 && clean in map;
-      const withArgs = ["кости", "дуэль", "гильдия", "ник"].includes(clean) && rest.length > 0 && rest.length <= 4;
+      const withArgs = ["кости", "дуэль", "гильдия", "ник", "титул"].includes(clean) && rest.length > 0 && rest.length <= 4;
       if (!short && !withArgs) return { text: "" };
     }
     if (clean.startsWith("adm") && (await this.isAdminUser(u))) {
@@ -274,6 +324,9 @@ export class Bot {
     if (clean === "гильдия" || clean === "ги") return this.guildText(u, peer, rest[0] ?? "", text.split(/\s+/).slice(2).join(" ").trim());
     if (clean === "дуэль") return this.duelText(m, rest);
     if (clean === "энергия") return go("refill");
+    if (clean === "уведомления" || clean === "напоминания") return this.setNotify(u, rest[0] ?? "", inChat ? u : undefined);
+    if (clean === "титул" && /^\d+$/.test(rest[0] ?? "")) return this.features.titleByNumber(u, Number(rest[0]), inChat ? u : undefined);
+    if (lower.startsWith("меня пригласил")) return this.refByCommand(u, text.split(/\s+/).slice(2).join(" "));
 
     const action = map[clean];
     if (action) return go(action);
@@ -333,6 +386,32 @@ export class Bot {
       case "gu": return this.guildUpgrade(u, o);
       case "gl": return { text: "Точно покинуть гильдию? Если вы лидер - лидерство перейдёт сильнейшему.", kb: inline([[btn.cb("🚪 Да, покинуть", this.pl({ a: "glc" }, o), "negative"), btn.cb("◀ Остаться", this.pl({ a: "guild" }, o))]]) };
       case "glc": return this.guildLeave(u, o);
+      case "q": return this.features.quests(u, o);
+      case "qc": return this.features.questClaim(u, Number(p.i), o);
+      case "ach": return this.features.achievements(player, o, Number(p.pg ?? 0));
+      case "ttl": return this.features.titles(player, o);
+      case "ts": return this.features.setTitle(u, String(p.c), o);
+      case "tal": return this.features.talents(player, o);
+      case "tp": return this.features.talentPick(u, String(p.t), o);
+      case "tr": return this.features.talentReset(u, o);
+      case "pets": return this.features.pets(player, o);
+      case "pp": return this.features.petPick(u, String(p.t), o);
+      case "story": return this.features.story(player, o);
+      case "ch": return this.features.chapter(player, Number(p.i), o);
+      case "arena": return this.features.arena(player, o);
+      case "arF": return this.features.arenaFight(u, Number(p.t), o);
+      case "wb": return this.features.boss(player, o);
+      case "wbH": return this.features.bossHit(u, o);
+      case "wbC": return this.features.bossClaim(u, o);
+      case "mkt": return this.features.market(player, o, String(p.s ?? "-"), Number(p.pg ?? 0));
+      case "lot": return this.features.lotView(player, Number(p.i), o);
+      case "buy": return this.features.lotBuy(u, Number(p.i), o);
+      case "sl": return this.features.sellMenu(player, Number(p.i), o);
+      case "slp": return this.features.sellList(u, Number(p.i), Number(p.m), o);
+      case "my": return this.features.myLots(player, o);
+      case "cnl": return this.features.lotCancel(u, Number(p.i), o);
+      case "cg": return this.doCraftGear(u, String(p.s) as Slot, o);
+      case "inv": return this.features.invite(player, o);
       default: return { text: "", snack: "Кнопка устарела." };
     }
   }
@@ -343,17 +422,75 @@ export class Bot {
     return o ? { ...p, o } : p;
   }
 
-  private async mutate<R>(id: number, fn: (p: Player) => R): Promise<{ p: Player; r: R }> {
+  /**
+   * Изменить героя: перечитать → действие → сезонные очки и достижения → сохранить с проверкой version.
+   * ach - открытые этим действием достижения (кристаллы уже начислены).
+   */
+  private async mutate<R>(id: number, fn: (p: Player) => R): Promise<{ p: Player; r: R; ach: AchDef[] }> {
     for (let i = 0; i < 4; i++) {
       const p = await this.store.getPlayer(id);
       if (!p) throw new GameError("Сначала создайте героя - напишите «начать».");
       if (p.banned) throw new GameError("Ваш герой заблокирован.");
-      tick(p, this.now());
+      const now = this.now();
+      tick(p, now);
+      const before = snapshot(p);
       const r = fn(p);
+      const post = afterAction(p, before, now);
       const saved = await this.store.savePlayer(p);
-      if (saved) return { p: { ...saved, guild_level: p.guild_level } as Player, r };
+      if (saved) {
+        if (post.refTrigger) await this.referralReward(id).catch((e) => console.error("ref", e));
+        return { p: { ...saved, guild_level: p.guild_level } as Player, r, ach: post.ach };
+      }
     }
     throw new GameError("Слишком много действий сразу - нажмите ещё раз.");
+  }
+
+  // ================= приглашения, напоминания =================
+
+  /** Метка из ссылки-приглашения: «r12» - игровой ID пригласившего. */
+  private async refFromLink(u: number, ref: string): Promise<void> {
+    const m = ref.match(/^r(\d{1,9})$/);
+    if (!m) return;
+    if (await this.store.getPlayer(u)) return; // приглашение - только для новичков
+    const inviter = await this.store.playerByNum(Number(m[1]));
+    if (inviter && inviter !== u) await this.store.refSet(u, inviter).catch(() => {});
+  }
+
+  private async refByCommand(u: number, arg: string): Promise<View> {
+    const p = await this.store.getPlayer(u);
+    if (p && p.level >= REFERRAL.level) throw new GameError(`Указать пригласившего можно только до ${REFERRAL.level} уровня.`);
+    const inviter = await this.resolveTarget({ from_id: u, peer_id: u }, arg.trim());
+    if (!inviter || inviter === u) throw new GameError("Не нашёл такого игрока. Напишите его игровой ID: «меня пригласил 12».");
+    if (!(await this.store.getPlayer(inviter))) throw new GameError("У этого игрока нет героя.");
+    const prev = await this.store.refGet(u);
+    if (prev) throw new GameError("Пригласивший уже записан.");
+    await this.store.refSet(u, inviter);
+    return { text: `🤝 Записал! Когда вы дойдёте до ${REFERRAL.level} уровня, вы оба получите по ${REFERRAL.gems} 💎.` };
+  }
+
+  private async referralReward(u: number): Promise<void> {
+    const inviter = await this.store.refReward(u, REFERRAL.gems);
+    if (!inviter) return;
+    const [a, b] = await Promise.all([this.store.getPlayer(inviter), this.store.getPlayer(u)]);
+    await sendTo(this.vk, this.store, [inviter], `🤝 Ваш друг ${b?.name ?? ""} дошёл до ${REFERRAL.level} уровня! Вам +${REFERRAL.gems} 💎.`);
+    await sendTo(this.vk, this.store, [u], `🤝 Вы дошли до ${REFERRAL.level} уровня! Вам и ${a?.name ?? "пригласившему"} по +${REFERRAL.gems} 💎.`);
+  }
+
+  private async setNotify(u: number, arg: string, _o?: number): Promise<View> {
+    const on = /^(вкл|on|да|включить)$/i.test(arg);
+    const off = /^(выкл|off|нет|выключить)$/i.test(arg);
+    if (!on && !off) {
+      const p = await this.store.getPlayer(u);
+      return { text: `🔔 Напоминания ${p?.data.noN ? "выключены" : "включены"}: энергия, промысел, серия дара, мировой босс.
+«уведомления вкл» / «уведомления выкл».` };
+    }
+    await this.mutate(u, (p) => {
+      if (off) p.data.noN = true;
+      else delete p.data.noN;
+    });
+    return {
+      text: off ? "🔕 Напоминания выключены. Включить: «уведомления вкл»." : "🔔 Напоминания включены: пришлю, когда энергия восполнится, промысел закончится, серия дара будет под угрозой или появится мировой босс.",
+    };
   }
 
   private async look(p: Player): Promise<Player> {
@@ -441,10 +578,10 @@ export class Bot {
   mainKeyboard(): Keyboard {
     return persistent([
       [btn.text("⚔ Поход", { a: "map" }, "primary"), btn.text("👤 Герой", { a: "hero" })],
-      [btn.text("🎒 Сумка", { a: "bag" }), btn.text("🏪 Лавка", { a: "shop" })],
-      [btn.text("⛏ Промыслы", { a: "gather" }), btn.text("🏰 Гильдия", { a: "guild" })],
-      [btn.text("🎁 Дар", { a: "daily" }, "positive"), btn.text("🍺 Таверна", { a: "tavern" }), btn.text("🏆 Топ", { a: "top" })],
-      [btn.text("❓ Команды", { a: "help" })],
+      [btn.text("📜 Задания", { a: "q" }, "positive"), btn.text("🐲 Босс", { a: "wb" }, "negative"), btn.text("🏟 Арена", { a: "arena" })],
+      [btn.text("🎒 Сумка", { a: "bag" }), btn.text("🏪 Лавка", { a: "shop" }), btn.text("⚖ Рынок", { a: "mkt" })],
+      [btn.text("⛏ Промыслы", { a: "gather" }), btn.text("🏰 Гильдия", { a: "guild" }), btn.text("🍺 Таверна", { a: "tavern" })],
+      [btn.text("🎁 Дар", { a: "daily" }, "positive"), btn.text("🏆 Топ", { a: "top" }), btn.text("❓ Команды", { a: "help" })],
     ]);
   }
 
@@ -469,8 +606,10 @@ export class Bot {
       ? `${d.energy}/${BALANCE.energyMax}`
       : `${d.energy}/${BALANCE.energyMax} (+1 через ${minutesToEnergy(p, this.now())} мин.)`;
     const eq = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => `${SLOT_INFO[sl].emoji} ${d.eq[sl] ? this.itemLine(d.eq[sl]!) : "-"}`);
+    const title = titleOf(p);
+    const pet = PETS.find((x) => x.id === d.pet && d.pets?.includes(x.id));
     const lines = [
-      `${c.emoji} ${p.name} - ${c.name}, ${p.level} ур.`,
+      `${c.emoji} ${p.name} - ${c.name}, ${p.level} ур.${title ? ` · «${title}»` : ""}`,
       `🆔 ID: ${p.num ?? "?"} · по нему вас найдут: «профиль ${p.num ?? ""}»`,
       `✨ ${bar(p.xp, xpToNext(p.level))} ${fmt(p.xp)}/${fmt(xpToNext(p.level))}`,
       `❤ ${bar(d.hp, s.maxHp)} ${fmt(d.hp)}/${fmt(s.maxHp)}`,
@@ -479,12 +618,13 @@ export class Bot {
       "",
       `⚔ Атака ${s.atk} · 🛡 Защита ${s.def} · 🎯 Крит ${s.crit}% · 💨 ${s.dodge}%`,
       `💪 Сила героя: ${fmt(power(p))}${rank ? ` · место в топе: #${rank}` : ""}`,
-      `🏰 Гильдия: ${guild ? `${guild.name} (ур. ${guild.level})` : "нет"}`,
+      `🏰 Гильдия: ${guild ? `${guild.name} (ур. ${guild.level})` : "нет"}${pet ? ` · ${pet.emoji} ${pet.name}` : ""}`,
+      `🏟 Арена: ⭐ ${arenaRating(p)} · 🏆 Сезон «${seasonName(seasonId(this.now()))}»: ${d.sid === seasonId(this.now()) ? d.sp ?? 0 : 0} очк.`,
       "",
       ...eq,
       "",
       `🧪 Зелья: ${d.potions.small} · большие: ${d.potions.big} · ⛏ ${d.mats.ore} · 🌿 ${d.mats.herb}`,
-      `🏆 Побед: ${d.wins} · 👑 Боссов: ${d.bosses} · 🤺 Дуэлей выиграно: ${p.pvp}`,
+      `🏆 Побед: ${d.wins} · 👑 Боссов: ${d.bosses} · 🤺 Дуэлей выиграно: ${p.pvp} · 🏅 ${(d.ach ?? []).length}/${ACHIEVEMENTS.length}`,
     ];
     if (d.battle) lines.push("", "⚔ Вы в бою! Нажмите «В поход», чтобы вернуться к схватке.");
     if (d.gather) lines.push(this.now() >= d.gather.end ? "📦 Промысел закончен - заберите добычу!" : `${GATHER[d.gather.kind].emoji} На промысле ещё ${Math.ceil((d.gather.end - this.now()) / 60000)} мин.`);
@@ -492,6 +632,14 @@ export class Bot {
     if (d.energy < BALANCE.energyMax && p.gems >= BALANCE.energyRefillGems) {
       rows.push([btn.cb(`⚡ Энергия за ${BALANCE.energyRefillGems} 💎`, this.pl({ a: "refill" }, o), "positive")]);
     }
+    const talOpen = openTalentTier(p) !== null;
+    if (talOpen) lines.push("", "🌟 Доступен новый талант!");
+    rows.push([
+      btn.cb(`🌟 Таланты${talOpen ? " ❗" : ""}`, this.pl({ a: "tal" }, o), talOpen ? "positive" : "secondary"),
+      btn.cb("🐾 Питомцы", this.pl({ a: "pets" }, o)),
+      btn.cb("🏅 Достижения", this.pl({ a: "ach" }, o)),
+    ]);
+    rows.push([btn.cb("📖 Летопись", this.pl({ a: "story" }, o)), btn.cb("🎖 Титулы", this.pl({ a: "ttl" }, o)), btn.cb("🤝 Друзья", this.pl({ a: "inv" }, o))]);
     return { text: lines.join("\n"), kb: inline(rows), photo: this.attachment(`cls_${p.cls}`) };
   }
 
@@ -524,13 +672,13 @@ export class Bot {
   private async act(u: number, action: BattleAction, o?: number): Promise<View> {
     if (!["hit", "skill", "potion", "flee"].includes(action)) throw new GameError("Неизвестное действие.");
     let loc = 0;
-    const { p, r } = await this.mutate(u, (p) => {
+    const { p, r, ach } = await this.mutate(u, (p) => {
       if (!p.data.battle) throw new GameError("Бой уже закончен.");
       loc = p.data.battle.loc;
       return battleTurn(p, action, this.rng, guildBonus(p.guild_level));
     });
     if (!r.end) return this.battleView(p, p.data.battle!, r.lines, o);
-    return this.battleEnd(p, r, loc, o);
+    return this.battleEnd(p, r, loc, o, ach);
   }
 
   private battleView(p: Player, b: Battle, fresh: string[], o?: number): View {
@@ -567,7 +715,7 @@ export class Bot {
     };
   }
 
-  private battleEnd(p: Player, r: TurnResult, loc: number, o?: number): View {
+  private battleEnd(p: Player, r: TurnResult, loc: number, o?: number, ach: AchDef[] = []): View {
     const lines = [...r.lines, ""];
     if (r.end === "win" && r.rewards) {
       const w = r.rewards;
@@ -580,9 +728,19 @@ export class Bot {
       if (w.levelUps) lines.push("", `🎉 НОВЫЙ УРОВЕНЬ: ${p.level}! Здоровье восстановлено.`);
       const opened = LOCATIONS.find((l) => l.minLevel === p.level && w.levelUps);
       if (opened) lines.push(`🗺 Открыта новая земля: ${opened.emoji} ${opened.name}!`);
+      if (w.levelUps && openTalentTier(p) !== null) lines.push("🌟 Доступен новый талант: «таланты».");
+      if (w.pet) {
+        const pet = PETS.find((x) => x.id === w.pet);
+        if (pet) lines.push(`${pet.emoji} За вами увязался питомец: ${pet.name}! (${pet.about})`);
+      }
+      if (w.firstBoss) {
+        const ch = CHAPTERS.find((c) => c.boss === w.firstBoss);
+        if (ch) lines.push(`📖 Открыта глава летописи: «${ch.title}»`);
+      }
     } else if (r.end === "lose") {
       lines.push("Летописец записывает: «Пал, но поднимется». Отдохните или выпейте зелье.");
     }
+    lines.push(...achLines(ach));
     const s = stats(p);
     lines.push("", `❤ ${fmt(p.data.hp)}/${fmt(s.maxHp)} · ⚡ ${p.data.energy}/${BALANCE.energyMax} · 🪙 ${fmt(p.gold)}`);
     const rows: Button[][] = [];
@@ -591,6 +749,10 @@ export class Bot {
     if (r.rewards?.item && !r.rewards.itemLost) row2.push(btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o)));
     rows.push(row2);
     if (r.end === "lose") rows.push([btn.cb("🏪 Лавка", this.pl({ a: "shop" }, o))]);
+    if (r.rewards?.firstBoss) {
+      const i = CHAPTERS.findIndex((c) => c.boss === r.rewards!.firstBoss);
+      if (i > 0) rows.push([btn.cb("📖 Читать главу", this.pl({ a: "ch", i }, o), "positive")]);
+    }
     return { text: lines.join("\n"), kb: inline(rows), photo: this.attachment(`loc_${loc}`), snack: r.end === "win" ? "Победа!" : r.end === "fled" ? "Вы сбежали" : "Поражение…" };
   }
 
@@ -642,7 +804,7 @@ export class Bot {
       text,
       kb: inline([
         [btn.cb("✅ Надеть", this.pl({ a: "eq", i: it.id }, o), "positive"), btn.cb(`💰 Продать · ${sellPrice(it)}`, this.pl({ a: "sell", i: it.id }, o), "negative")],
-        [btn.cb("◀ В сумку", this.pl({ a: "bag" }, o))],
+        [btn.cb("🏷 На рынок", this.pl({ a: "sl", i: it.id }, o)), btn.cb("◀ В сумку", this.pl({ a: "bag" }, o))],
       ]),
     };
   }
@@ -718,14 +880,27 @@ export class Bot {
       lines.push(`${SLOT_INFO[sl].emoji} ${this.itemLine(it)}`, `   → +${it.up + 1}: ⛏ ${c.ore} · 🪙 ${c.gold} · шанс ${Math.round(c.chance * 100)}%`);
       row.push(btn.cb(`${SLOT_INFO[sl].emoji} +${it.up + 1}`, this.pl({ a: "fg", s: sl }, o), "primary"));
     }
-    lines.push("", "Каждая заточка: +8% к свойствам предмета. Неудача забирает руду и золото, но не ломает вещь.");
-    return { text: lines.join("\n"), kb: inline([row, [btn.cb("◀ В лавку", this.pl({ a: "shop" }, o)), btn.cb("⛏ Промыслы", this.pl({ a: "gather" }, o))]]) };
+    const gc = gearCraftCost(p);
+    lines.push(
+      "", "Каждая заточка: +8% к свойствам предмета. Неудача забирает руду и золото, но не ломает вещь.",
+      "", `🔨 Выковать новую вещь (${p.level} ур., не ниже 🟢 необычной): ⛏ ${gc.ore} · 🪙 ${fmt(gc.gold)}`,
+    );
+    const craft = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => btn.cb(`🔨 ${SLOT_INFO[sl].emoji}`, this.pl({ a: "cg", s: sl }, o)));
+    return { text: lines.join("\n"), kb: inline([row, craft, [btn.cb("◀ В лавку", this.pl({ a: "shop" }, o)), btn.cb("⛏ Промыслы", this.pl({ a: "gather" }, o))]]) };
+  }
+
+  private async doCraftGear(u: number, slot: Slot, o?: number): Promise<View> {
+    if (!(slot in SLOT_INFO)) throw new GameError("Нет такого слота.");
+    const { p, r, ach } = await this.mutate(u, (p) => craftGear(p, slot, this.rng));
+    const v = this.forgeView(p, o);
+    return { ...v, text: [`🔨 Бран выковал: ${this.itemLine(r)}`, "Вещь в сумке.", ...achLines(ach), "", v.text].join("\n"), snack: `Готово: ${r.name}` };
   }
 
   private async doForge(u: number, slot: Slot, o?: number): Promise<View> {
     if (!(slot in SLOT_INFO)) throw new GameError("Нет такого слота.");
-    const { p, r } = await this.mutate(u, (p) => forge(p, slot, this.rng));
-    return { ...this.forgeView(p, o), snack: r.ok ? `Успех! ${r.item.name} +${r.item.up}` : "Молот соскользнул… неудача." };
+    const { p, r, ach } = await this.mutate(u, (p) => forge(p, slot, this.rng));
+    const v = this.forgeView(p, o);
+    return { ...v, text: ach.length ? [...achLines(ach).slice(1), "", v.text].join("\n") : v.text, snack: r.ok ? `Успех! ${r.item.name} +${r.item.up}` : "Молот соскользнул… неудача." };
   }
 
   private alchView(p: Player, o?: number): View {
@@ -872,21 +1047,30 @@ export class Bot {
       btn.cb("🤺 Дуэлянты", this.pl({ a: "top", t: "pvp" }, o), t === "pvp" ? "primary" : "secondary"),
       btn.cb("🏰 Гильдии", this.pl({ a: "top", t: "guild" }, o), t === "guild" ? "primary" : "secondary"),
     ];
+    const tabs3: Button[] = [
+      btn.cb("🏟 Арена", this.pl({ a: "top", t: "arena" }, o), t === "arena" ? "primary" : "secondary"),
+      btn.cb("🏆 Сезон", this.pl({ a: "top", t: "season" }, o), t === "season" ? "primary" : "secondary"),
+    ];
     const medal = (i: number) => ["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`;
     let lines: string[];
     if (t === "guild") {
       const rows = await this.store.guildTop(10);
       lines = ["🏰 Сильнейшие гильдии", "", ...(rows.length ? rows.map((g, i) => `${medal(i)} ${g.name} - ур. ${g.level}, ${g.members} чел., сила ${g.power}`) : ["Гильдий пока нет - станьте первым!"])];
     } else {
-      const by = t === "gold" ? "gold" : t === "pvp" ? "pvp" : "level";
+      const by = (["gold", "pvp", "arena", "season"].includes(t) ? t : "level") as "level" | "gold" | "pvp" | "arena" | "season";
       const rows = await this.store.top(by, 10);
-      const title = by === "gold" ? "🪙 Богачи Эльтара" : by === "pvp" ? "🤺 Лучшие дуэлянты" : "⚔ Сильнейшие герои";
+      const title = {
+        gold: "🪙 Богачи Эльтара", pvp: "🤺 Лучшие дуэлянты", arena: "🏟 Арена: рейтинг",
+        season: `🏆 Сезон «${seasonName(seasonId(this.now()))}»`, level: "⚔ Сильнейшие герои",
+      }[by];
       lines = [title, "", ...(rows.length ? rows.map((r, i) => {
-        const v = by === "gold" ? `${fmt(r.gold)} 🪙` : by === "pvp" ? `${r.pvp} побед` : `${r.level} ур.`;
-        return `${medal(i)} ${CLASSES[r.cls]?.emoji ?? ""} ${mention(r.id, r.name)} #${r.num ?? "?"} - ${v}`;
+        const v = by === "gold" ? `${fmt(r.gold)} 🪙` : by === "pvp" ? `${r.pvp} побед` : by === "arena" ? `⭐ ${r.arena}` : by === "season" ? `${fmt(r.sp ?? 0)} очк.` : `${r.level} ур.`;
+        const tt = r.title ? titleText(r.title) : null;
+        return `${medal(i)} ${CLASSES[r.cls]?.emoji ?? ""} ${mention(r.id, r.name)} #${r.num ?? "?"}${tt ? ` «${tt}»` : ""} - ${v}`;
       }) : ["Пока пусто."])];
+      if (by === "season") lines.push("", "Сезон - календарный месяц. Десятка лучших получает 💎 и сезонный титул.", "Очки: победы, боссы, задания, арена, мировой босс.");
     }
-    return { text: lines.join("\n"), kb: inline([tabs, tabs2]) };
+    return { text: lines.join("\n"), kb: inline([tabs, tabs2, tabs3]) };
   }
 
   // ================= гильдии =================
@@ -934,10 +1118,35 @@ export class Bot {
       const g = await this.store.guildCreate(u, arg, BALANCE.guildCost, BALANCE.guildMinLevel);
       return { text: `🏰 Гильдия «${g.name}» основана! Вы - её лидер 👑.\nЗовите друзей: «гильдия вступить ${g.name}».` };
     }
+    const inChat = peer >= CHAT_PEER;
+    if (sub === "беседа") {
+      if (!inChat) throw new GameError("Эту команду пишут в беседе гильдии: «/гильдия беседа».");
+      const g = await this.store.guildBind(u, peer);
+      return { text: `🏰 Беседа стала домом гильдии «${g.name}»!\nСюда будут приходить новости гильдии, а новички смогут вступить командой «/гильдия вступить».` };
+    }
     if (sub === "вступить") {
-      if (!arg) throw new GameError("Укажите название: «гильдия вступить Название».");
-      const g = await this.store.guildJoin(u, arg, BALANCE.guildBaseCap, BALANCE.guildCapPerLevel);
+      let name = arg;
+      if (!name && inChat) name = (await this.store.guildByPeer(peer))?.name ?? "";
+      if (!name) throw new GameError("Укажите название: «гильдия вступить Название».");
+      const g = await this.store.guildJoin(u, name, BALANCE.guildBaseCap, BALANCE.guildCapPerLevel);
+      await this.guildNews(g.peer_id, `🏰 В гильдию «${g.name}» вступает ${mention(u, p.name)} (${CLASSES[p.cls].emoji} ${p.level} ур.)!`, inChat ? peer : 0);
       return { text: `🏰 Добро пожаловать в «${g.name}»!` };
+    }
+    if (!sub && inChat) {
+      const bound = await this.store.guildByPeer(peer);
+      if (bound && p.guild_id !== bound.id) {
+        const info = await this.store.guildInfo(bound.id);
+        if (info) {
+          return {
+            text: [
+              `🏰 Беседа гильдии «${info.name}» · уровень ${info.level}`,
+              `👥 ${info.members_count} · 💪 сила ${info.power} · бонус +${Math.round(guildBonus(info.level) * 100)}% золота и опыта`,
+              "",
+              p.guild_id ? "Вы состоите в другой гильдии." : "Вступить: «/гильдия вступить».",
+            ].join("\n"),
+          };
+        }
+      }
     }
     if (sub === "выгнать") {
       const target = parseMention(arg);
@@ -959,7 +1168,18 @@ export class Bot {
   private async guildUpgrade(u: number, o?: number): Promise<View> {
     const r = await this.store.guildUpgrade(u, BALANCE.guildUpgradePerLevel, BALANCE.guildMaxLevel);
     const p = (await this.store.getPlayer(u))!;
+    if (p.guild_id) {
+      const g = await this.store.guildInfo(p.guild_id).catch(() => null);
+      if (g) await this.guildNews(g.peer_id, `🏰 Гильдия «${g.name}» достигла ${r.level} уровня! Бонус: +${Math.round(guildBonus(r.level) * 100)}% золота и опыта.`);
+    }
     return { ...(await this.guildView(p, o)), snack: `Гильдия достигла ${r.level} уровня!` };
+  }
+
+  /** Новость в беседу гильдии (если привязана и это не та же беседа, где и так ответим). */
+  private async guildNews(peer: number | null | undefined, text: string, skip = 0): Promise<void> {
+    if (!peer || peer === skip) return;
+    await this.vk.call("messages.send", { peer_id: peer, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: 1 })
+      .catch((e) => console.error("guildNews", e));
   }
 
   private async guildLeave(u: number, o?: number): Promise<View> {
@@ -1060,8 +1280,10 @@ export class Bot {
         "adm - статистика игры",
         "adm-give ID золото [кристаллы] - выдать (можно с минусом)",
         "adm-ban ID · adm-unban ID - заблокировать / разблокировать героя",
-        "adm-post текст - пост на стене группы",
-        "adm-status текст - статус группы",
+        "adm-find имя - найти героя",
+        "adm-errors - последние ошибки бота",
+        "adm-boss - вызвать мирового босса сейчас",
+        "adm-tick - прогнать расписание (босс, сезон, напоминания)",
         "",
         "ID: игровой ID, id ВК, @упоминание или перешлите сообщение игрока.",
       ].join("\n");
@@ -1070,26 +1292,34 @@ export class Bot {
         `📜 ${GAME_NAME} - команды`,
         "",
         "⚔ Приключения",
-        "поход - карта и бои · герой - ваш профиль и игровой ID",
+        "поход - карта и бои · герой - профиль и игровой ID",
         "«профиль 12» - чужой профиль по ID (или ответом на сообщение)",
+        "📜 задания - три задания дня · 🎁 дар - награда, серия 7 дней",
+        `🐲 босс - мировой босс для всех (−${WB.energy} ⚡ за атаку)`,
+        "📖 летопись - сюжет, главы за боссов земель",
         "промыслы - руда и травы по таймеру",
-        "🎁 дар - ежедневная награда, серия 7 дней",
         "",
-        "🎒 Снаряжение",
-        "сумка - вещи · лавка - зелья и снаряжение",
-        "кузница - заточка до +10 · алхимик - зелья из трав",
+        "🌟 Развитие",
+        "таланты - выбор каждые 5 уровней · питомцы - бонусы от зверей",
+        "достижения · титулы (или «титул 3»)",
         "",
-        "🍺 Развлечения",
-        "таверна · «кости 100» - игра в кости",
-        "🤺 «дуэль 100» - ответом на сообщение игрока",
-        "🏆 топ - рейтинги",
+        "🎒 Снаряжение и торговля",
+        "сумка · лавка · кузница (заточка до +10 и ковка из руды) · алхимик",
+        "⚖ рынок - покупка и продажа вещей между игроками",
+        "",
+        "🍺 Состязания",
+        `🏟 арена - бой с отражением игрока, ${ARENA.perDay} попыток в день`,
+        "таверна · «кости 100» · 🤺 «дуэль 100» ответом на сообщение",
+        "🏆 топ - рейтинги, сезон месяца с наградами",
         "",
         "🏰 Гильдии",
         "гильдия · «гильдия создать Имя» · «гильдия вступить Имя» · «гильдия покинуть»",
+        "«/гильдия беседа» - сделать беседу домом гильдии (лидер)",
         "",
         "⚙ Прочее",
         `«ник Новое имя» - первый раз бесплатно, потом ${BALANCE.renameCost} 🪙`,
-        "энергия - восполнить за 💎",
+        "энергия - восполнить за 💎 · 🤝 пригласить - друзья и награда",
+        "🔔 «уведомления выкл» / «уведомления вкл» - напоминания",
         "",
         "В беседе - те же команды через /: /герой, /поход, /дуэль 100.",
       ].join("\n");
@@ -1131,14 +1361,18 @@ export class Bot {
     const rank = await this.store.rank(p.id).catch(() => 0);
     const guild = p.guild_id ? await this.store.guildInfo(p.guild_id).catch(() => null) : null;
     const eq = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => `${SLOT_INFO[sl].emoji} ${d.eq[sl] ? this.itemLine(d.eq[sl]!) : "-"}`);
+    const title = titleOf(p);
+    const pet = PETS.find((x) => x.id === d.pet && d.pets?.includes(x.id));
     const lines = [
       `${c.emoji} ${mention(p.id, p.name)} · ${c.name}, ${p.level} ур.`,
+      ...(title ? [`🎖 «${title}»`] : []),
       `🆔 ID: ${p.num ?? "?"}${rank ? ` · место в топе: #${rank}` : ""}`,
       ...(p.banned ? ["⛔ Герой заблокирован"] : []),
       "",
       `💪 Сила героя: ${fmt(power(p))}`,
       `⚔ Атака ${s.atk} · 🛡 Защита ${s.def} · 🎯 Крит ${s.crit}%`,
-      `🏰 Гильдия: ${guild ? `${guild.name} (ур. ${guild.level})` : "нет"}`,
+      `🏰 Гильдия: ${guild ? `${guild.name} (ур. ${guild.level})` : "нет"}${pet ? ` · ${pet.emoji} ${pet.name}` : ""}`,
+      `🏟 Арена: ⭐ ${arenaRating(p)} · 🏅 Достижений: ${(d.ach ?? []).length}/${ACHIEVEMENTS.length}`,
       "",
       ...eq,
       "",
@@ -1156,14 +1390,44 @@ export class Bot {
     const op = parts[0];
     if (op === "adm" || op === "admin" || op === "adm-stat") {
       const s = await this.store.stats();
+      const n = (k: string) => fmt(Number(s[k] ?? 0));
+      const ret = Number(s.ret_base ?? 0) ? `${Math.round((Number(s.ret_d1) / Number(s.ret_base)) * 100)}% (${n("ret_d1")} из ${n("ret_base")})` : "мало данных";
+      const wb = await this.store.wbState(0).catch(() => null);
       return {
         text: [
-          "🛠 Статистика", ...Object.entries(s).map(([k, v]) => `${k}: ${fmt(Number(v))}`), "",
+          "🛠 Статистика",
+          `👥 Героев: ${n("players")} · новых за день ${n("new_day")}, за неделю ${n("new_week")}`,
+          `📈 Играли: за день ${n("active_day")} · за неделю ${n("active_week")} · за месяц ${n("active_month")}`,
+          `🔁 Вернулись на следующий день: ${ret}`,
+          `🏰 Гильдий: ${n("guilds")} · ⚖ лотов на рынке: ${n("lots")} · 🤝 приглашений: ${n("referrals")}`,
+          `🪙 Золота у всех: ${n("gold_total")} · макс. уровень: ${n("max_level")}`,
+          `🐲 Босс: ${wb ? `${wb.name} - ${wb.active ? `${Math.round((wb.hp / wb.max_hp) * 100)}%` : wb.killed ? "повержен" : "ушёл"}` : "ещё не было"}`,
+          `⚠ Ошибок за сутки: ${n("errors_day")}`,
+          "",
           "adm-give ЦЕЛЬ золото [кристаллы] · adm-ban ЦЕЛЬ · adm-unban ЦЕЛЬ",
-          "adm-post текст - пост на стене группы · adm-status текст - статус группы",
+          "adm-find имя · adm-errors · adm-boss · adm-tick",
           "ЦЕЛЬ: игровой ID (12 или #12), id ВК, @упоминание или перешлите сообщение игрока.",
         ].join("\n"),
       };
+    }
+    if (op === "adm-find") {
+      const q = parts.slice(1).join(" ").trim();
+      if (q.length < 2) return { text: "Напишите хотя бы 2 буквы имени: «adm-find Арвен»." };
+      const rows = await this.store.find(q, 10);
+      if (!rows.length) return { text: "Никого не нашёл." };
+      return { text: ["🔎 Найдено:", ...rows.map((r) => `#${r.num} ${CLASSES[r.cls]?.emoji ?? ""} ${mention(r.id, r.name)} · ${r.level} ур. · id${r.id}${r.banned ? " ⛔" : ""}`)].join("\n") };
+    }
+    if (op === "adm-errors") {
+      const rows = await this.store.errors(10);
+      if (!rows.length) return { text: "Ошибок нет 🙂" };
+      return { text: ["⚠ Последние ошибки:", ...rows.map((r) => `${new Date(r.at).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })} · ${r.place}\n${r.msg.slice(0, 300)}`)].join("\n\n").slice(0, 4000) };
+    }
+    if (op === "adm-boss") {
+      const r = await maybeSpawn({ store: this.store, vk: this.vk, rng: this.rng, now: this.now }, true);
+      return { text: r ?? "Босс уже на поле (или его нельзя вызвать) - «босс»." };
+    }
+    if (op === "adm-tick") {
+      return { text: `⏱ Расписание:\n${await this.tick()}` };
     }
     if (op === "adm-post" || op === "adm-status") {
       const raw = (m.text ?? "").replace(/^\[(club|public)\d+\|[^\]]*\]\s*[,:]?\s*/i, "").replace(/^[\/!]\s*/, "").trim();
@@ -1200,6 +1464,7 @@ export class Bot {
     if (e instanceof GameError) return e.message;
     if (e instanceof DbError) return ERRORS[e.code] ?? "Что-то пошло не так.";
     console.error(e);
+    this.store.logError("bot", String((e as Error)?.stack ?? e)).catch(() => {});
     return "⚠ Летописец уронил перо. Попробуйте ещё раз чуть позже.";
   }
 
@@ -1261,6 +1526,13 @@ export class Bot {
 }
 
 const PROFILE_WORDS = new Set(["герой", "профиль", "проф", "игрок"]);
+
+/** Текст титула по коду (без проверки, что он получен - код берётся из data героя). */
+export function titleText(code: string): string | null {
+  if (code.startsWith("s")) return seasonTitle(code.slice(1));
+  return ACHIEVEMENTS.find((a) => a.id === code)?.title ?? null;
+}
+
 
 export function parseMention(text: string): number | null {
   const m = text.match(/\[id(\d+)\|/) ?? text.match(/vk\.(?:com|ru)\/id(\d+)/) ?? text.match(/^@?id(\d+)$/);

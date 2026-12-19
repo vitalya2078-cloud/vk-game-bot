@@ -5,6 +5,7 @@ import {
   BALANCE, CLASSES, ClassId, GATHER, GATHER_HOURS, GatherKind, ITEM_NAMES, ITEM_SUFFIXES,
   LOCATIONS, LocationDef, RARITIES, SHOP_GEAR_PRICE_PER_LEVEL, Slot,
 } from "./content.ts";
+import { BOSS_PET, CounterKey, GEAR_CRAFT, PET_DROP_CHANCE, PETS, TALENT_TIERS, TalentMod } from "./meta.ts";
 
 export type Rng = () => number;
 
@@ -63,6 +64,37 @@ export interface PlayerData {
   pvpL: number;
   nextItemId: number;
   renamed?: boolean;
+  /** счётчики действий (для заданий, достижений, сезона) */
+  c?: Partial<Record<CounterKey, number>>;
+  /** победы над боссами земель по ключу */
+  bk?: Record<string, number>;
+  /** задания дня */
+  q?: { day: string; list: { id: string; need: number; base: number; done?: boolean }[]; bonus?: boolean } | null;
+  /** открытые достижения */
+  ach?: string[];
+  /** выбранный титул (id достижения или сезонный «s:...») */
+  title?: string;
+  /** сезонные награды: «c:<sid>» чемпион, «p:<sid>» призёр, «t:<sid>» десятка */
+  st?: string[];
+  /** выбранные таланты (id) */
+  tal?: string[];
+  /** питомцы и активный питомец */
+  pets?: string[];
+  pet?: string;
+  /** очки и номер сезона */
+  sp?: number;
+  sid?: number;
+  /** рейтинг арены и попытки за день */
+  ar?: number;
+  arD?: { day: string; n: number };
+  /** напоминания: когда что отправлено; noN - выключены; nb - ВК не даёт писать */
+  nt?: { en?: number; g?: number; d?: number };
+  noN?: boolean;
+  nb?: boolean;
+  /** награды мировых боссов, уже полученные (id боссов) */
+  wbc?: number[];
+  /** проверка приглашения пройдена */
+  refC?: boolean;
 }
 
 export interface Player {
@@ -123,10 +155,39 @@ export function stats(p: Player): Stats {
     def += it.def * m;
     crit += it.crit * m;
   }
+  const md = mods(p);
   return {
-    maxHp: Math.round(maxHp), atk: Math.round(atk), def: Math.round(def),
-    crit: Math.min(60, Math.round(crit)), dodge: c.dodge,
+    maxHp: Math.round(maxHp * (1 + md.hp)), atk: Math.round(atk * (1 + md.atk)), def: Math.round(def * (1 + md.def)),
+    crit: Math.min(60, Math.round(crit + md.crit)), dodge: Math.min(40, c.dodge + md.dodge),
   };
+}
+
+/** Сумма бонусов талантов и активного питомца. */
+export function mods(p: Player): Required<TalentMod> {
+  const m: Required<TalentMod> = { hp: 0, atk: 0, def: 0, crit: 0, dodge: 0, gold: 0, xp: 0, potion: 0, cd: 0 };
+  const add = (x: TalentMod) => {
+    for (const k of Object.keys(x) as (keyof TalentMod)[]) m[k] += x[k] ?? 0;
+  };
+  const tal = p.data.tal ?? [];
+  for (const t of TALENT_TIERS) for (const o of t.opts) if (tal.includes(o.id)) add(o.mod);
+  const pet = p.data.pet ? PETS.find((x) => x.id === p.data.pet && p.data.pets?.includes(x.id)) : undefined;
+  if (pet) add(pet.mod);
+  return m;
+}
+
+export function counter(p: Player, k: CounterKey): number {
+  if (k === "kills") return p.data.kills;
+  if (k === "bosses") return p.data.bosses;
+  return p.data.c?.[k] ?? 0;
+}
+
+export function bump(p: Player, k: CounterKey, n = 1): void {
+  if (k === "kills") p.data.kills += n;
+  else if (k === "bosses") p.data.bosses += n;
+  else {
+    p.data.c ??= {};
+    p.data.c[k] = (p.data.c[k] ?? 0) + n;
+  }
 }
 
 export function power(p: Player): number {
@@ -235,6 +296,7 @@ export function sellPrice(it: Item): number {
 export function addToInventory(p: Player, it: Item): boolean {
   if (p.data.inv.length >= BALANCE.inventoryMax) return false;
   p.data.inv.push(it);
+  if (it.rarity >= 4) bump(p, "legend");
   return true;
 }
 
@@ -320,7 +382,13 @@ export function startBattle(p: Player, locId: number, rng: Rng): Battle {
 
 export type BattleAction = "hit" | "skill" | "potion" | "flee";
 
-export interface Rewards { xp: number; gold: number; item?: Item; itemLost?: boolean; gems: number; levelUps: number }
+export interface Rewards {
+  xp: number; gold: number; item?: Item; itemLost?: boolean; gems: number; levelUps: number;
+  /** первая победа над этим боссом земли (открыта глава летописи) */
+  firstBoss?: string;
+  /** выпал питомец */
+  pet?: string;
+}
 
 export interface TurnResult {
   lines: string[];
@@ -329,7 +397,7 @@ export interface TurnResult {
   goldLost?: number;
 }
 
-function hitDamage(atk: number, def: number, rng: Rng, mult = 1, pierce = false): number {
+export function hitDamage(atk: number, def: number, rng: Rng, mult = 1, pierce = false): number {
   const raw = atk * mult * (0.85 + rng() * 0.3);
   const armor = pierce ? 0 : def * 0.5;
   return Math.max(1, Math.round(raw - armor));
@@ -386,6 +454,10 @@ export function useSkill(cls: ClassId, s: Stats, foeDef: number, hp: number, rng
   }
 }
 
+export function skillCooldown(p: Player): number {
+  return Math.max(1, CLASSES[p.cls].skill.cooldown - mods(p).cd);
+}
+
 export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0): TurnResult {
   const d = p.data;
   const b = d.battle;
@@ -409,12 +481,12 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0)
     const kind = d.potions.big > 0 && d.hp < s.maxHp * 0.4 ? "big" : d.potions.small > 0 ? "small" : d.potions.big > 0 ? "big" : null;
     if (!kind) throw new GameError("Зелья кончились! Загляните к алхимику.");
     d.potions[kind]--;
-    const heal = Math.round(s.maxHp * (kind === "big" ? BALANCE.potionBig.heal : BALANCE.potionSmall.heal));
+    const heal = Math.round(s.maxHp * (kind === "big" ? BALANCE.potionBig.heal : BALANCE.potionSmall.heal) * (1 + mods(p).potion));
     d.hp = Math.min(s.maxHp, d.hp + heal);
     lines.push(`🧪 ${kind === "big" ? "Большое зелье" : "Зелье"}: +${heal} ❤`);
   } else if (action === "skill") {
     if (b.cd > 0) throw new GameError(`«${c.skill.name}» будет готово через ${b.cd} ход.`);
-    b.cd = c.skill.cooldown;
+    b.cd = skillCooldown(p);
     const k = useSkill(p.cls, s, mob.def, d.hp, rng);
     mob.hp -= k.dmg;
     if (k.heal) d.hp = Math.min(s.maxHp, d.hp + k.heal);
@@ -473,16 +545,29 @@ function winRewards(p: Player, rng: Rng, bonus: number): Rewards {
   const mob = b.mob;
   const loc = locationById(b.loc);
   const k = mob.boss ? 4 : 1;
-  const xp = Math.round((12 + mob.lvl * 7) * k * (1 + bonus));
-  const gold = Math.round((6 + mob.lvl * 4.5) * k * (0.75 + rng() * 0.5) * (1 + bonus));
+  const md = mods(p);
+  const xp = Math.round((12 + mob.lvl * 7) * k * (1 + bonus + md.xp));
+  const gold = Math.round((6 + mob.lvl * 4.5) * k * (0.75 + rng() * 0.5) * (1 + bonus + md.gold));
   p.gold += gold;
   p.data.wins++;
-  p.data.kills++;
-  if (mob.boss) p.data.bosses++;
+  bump(p, "kills");
   let gems = 0;
   if (mob.boss && rng() < BALANCE.gemFromBossChance) gems = 1;
   p.gems += gems;
   const r: Rewards = { xp, gold, gems, levelUps: 0 };
+  if (mob.boss) {
+    bump(p, "bosses");
+    p.data.bk ??= {};
+    const was = p.data.bk[mob.key] ?? 0;
+    p.data.bk[mob.key] = was + 1;
+    if (was === 0) r.firstBoss = mob.key;
+    const pet = BOSS_PET[mob.key];
+    if (pet && !(p.data.pets ?? []).includes(pet) && rng() < PET_DROP_CHANCE) {
+      p.data.pets = [...(p.data.pets ?? []), pet];
+      p.data.pet ??= pet;
+      r.pet = pet;
+    }
+  }
   if (mob.boss || rng() < BALANCE.lootChance) {
     const slots: Slot[] = ["weapon", "armor", "amulet"];
     const slot = slots[randInt(rng, 0, 2)];
@@ -514,6 +599,7 @@ export function craftPotion(p: Player, kind: "small" | "big"): void {
   p.data.mats.herb -= cfg.herbs;
   p.gold -= cfg.craftGold;
   p.data.potions[kind]++;
+  bump(p, "craft");
 }
 
 export function shopGearPrice(level: number): number {
@@ -550,7 +636,28 @@ export function forge(p: Player, slot: Slot, rng: Rng): { ok: boolean; item: Ite
   p.gold -= c.gold;
   const ok = rng() < c.chance;
   if (ok) it.up++;
+  bump(p, "forge");
+  if (ok) bump(p, "forgeOk");
   return { ok, item: it };
+}
+
+export function gearCraftCost(p: Player): { ore: number; gold: number; tier: number } {
+  const tier = tierForLevel(p.level);
+  return { ore: GEAR_CRAFT.ore(tier), gold: shopGearPrice(p.level) * GEAR_CRAFT.goldMult, tier };
+}
+
+/** Выковать вещь из руды: качество не ниже необычного. */
+export function craftGear(p: Player, slot: Slot, rng: Rng): Item {
+  const c = gearCraftCost(p);
+  if (p.data.mats.ore < c.ore) throw new GameError(`Нужно ${c.ore} ⛏ руды (есть ${p.data.mats.ore}).`);
+  if (p.gold < c.gold) throw new GameError(`Нужно ${c.gold} 🪙 кузнецу.`);
+  if (p.data.inv.length >= BALANCE.inventoryMax) throw new GameError("Сумка полна - продайте лишнее.");
+  p.data.mats.ore -= c.ore;
+  p.gold -= c.gold;
+  const it = makeItem(p, rng, slot, p.level, c.tier, rollRarity(rng, 1));
+  addToInventory(p, it);
+  bump(p, "gearCraft");
+  return it;
 }
 
 // ---------- промыслы ----------
@@ -577,6 +684,7 @@ export function claimGather(p: Player, now: number): { kind: GatherKind; amount:
   const amount = gatherYield(p, g.kind, hours);
   p.data.mats[g.kind] += amount;
   p.data.gather = null;
+  bump(p, "gather");
   const xp = Math.round(hours * (8 + p.level * 2));
   const levelUps = addXp(p, xp);
   return { kind: g.kind, amount, xp, levelUps };
@@ -621,6 +729,8 @@ export function dice(p: Player, stake: number, rng: Rng): { me: [number, number]
   const a = me[0] + me[1], b = foe[0] + foe[1];
   const delta = a > b ? stake : a < b ? -stake : 0;
   p.gold += delta;
+  bump(p, "dice");
+  if (delta > 0) bump(p, "diceWin");
   return { me, foe, delta };
 }
 
@@ -644,7 +754,7 @@ export function duelSim(a: Player, b: Player, rng: Rng): { winner: 0 | 1; log: s
     if (rng() * 100 < st[foe].dodge) {
       say(`💨 ${P[foe].name} уклоняется`);
     } else if (cd[me] === 0) {
-      cd[me] = CLASSES[P[me].cls].skill.cooldown;
+      cd[me] = skillCooldown(P[me]);
       const k = useSkill(P[me].cls, { ...st[me], atk: st[me].atk * mult }, st[foe].def, hp[me], rng);
       hp[foe] -= k.dmg;
       if (k.heal) hp[me] = Math.min(st[me].maxHp, hp[me] + k.heal);

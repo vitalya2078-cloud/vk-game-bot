@@ -8,6 +8,8 @@
 // GET  /eltar          - «бот работает»
 // GET  /eltar?setup=1  - настроить сообщество: сообщения, кнопки, беседы, Callback-сервер, картинки (идемпотентно)
 // GET  /eltar?setup=1&media=force - то же, но заново загрузить все картинки
+// GET  /eltar?cover=live        - живая обложка (pg_cron, раз в 15 минут)
+// GET  /eltar?tick=1            - расписание: мировой босс, сезон, напоминания (pg_cron, раз в 10 минут)
 // POST /eltar          - события Callback API
 
 import postgres from "npm:postgres@3.4.5";
@@ -54,7 +56,7 @@ async function vkSecret(): Promise<string> {
 
 const isGameAdmin = async (id: number) => ADMIN_IDS.includes(id) || (await store.isAdmin(id).catch(() => false));
 const adminVk = () => userVk(store, VKID_APP);
-const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, groupId: () => myGroupId().catch(() => 0), userVk: adminVk });
+const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, groupId: () => myGroupId().catch(() => 0), userVk: adminVk, rateLimit: 12 });
 
 function safeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
@@ -166,6 +168,15 @@ Deno.serve(async (req) => {
         }
       }
       return text(out.join("\n"));
+    }
+    if (url.searchParams.get("tick") === "1") {
+      // расписание (pg_cron раз в 10 минут): мировой босс, сезон, напоминания
+      try {
+        return text(await bot.tick());
+      } catch (e) {
+        console.error("tick", e);
+        return text(`расписание: ошибка - ${(e as Error).message}`, 500);
+      }
     }
     if (url.searchParams.get("cover") === "live") {
       try {

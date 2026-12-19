@@ -1,0 +1,513 @@
+// Экраны мета-игры: задания дня, достижения и титулы, таланты, питомцы, летопись, арена,
+// мировой босс, рынок, приглашения. Правила - в progress.ts / world.ts, хранение - store.ts.
+
+import { BALANCE, CLASSES, LOCATIONS, RARITIES, SLOT_INFO, Slot } from "./content.ts";
+import { duelSim, GameError, Item, Player, power, Rng, sellPrice, upMult } from "./engine.ts";
+import {
+  AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, MARKET, PETS, QUESTS, REFERRAL, TALENT_RESET_GEMS, TALENT_TIERS, WB,
+} from "./meta.ts";
+import {
+  arenaLeft, arenaRating, arenaReward, arenaUse, availableTitles, chooseTalent, claimQuest, eloDelta, ensureQuests,
+  openTalentTier, QUEST_BONUS_GEMS, questProgress, questReward, resetTalents, selectPet, setTitle, titleOf,
+} from "./progress.ts";
+import type { Store, WbState } from "./store.ts";
+import { bar, btn, Button, fmt, inline, mention, Payload, VkApi } from "./vk.ts";
+import { applyWbReward, bossDef, finalizeBosses, sendTo, wbDamage } from "./world.ts";
+import type { View } from "./bot.ts";
+
+export interface Ctx {
+  store: Store;
+  vk: VkApi;
+  rng: Rng;
+  now: () => number;
+  mutate<R>(id: number, fn: (p: Player) => R): Promise<{ p: Player; r: R; ach: AchDef[] }>;
+  pl(p: Payload, o?: number): Payload;
+  itemLine(it: Item): string;
+  attachment(key: string): string | undefined;
+  groupId(): Promise<number>;
+}
+
+/** Строки о новых достижениях. */
+export function achLines(ach: AchDef[]): string[] {
+  if (!ach.length) return [];
+  const out = ach.map((a) => `🏅 Достижение «${a.name}»: ${a.about}${a.gems ? ` (+${a.gems} 💎)` : ""}`);
+  if (ach.some((a) => a.title)) out.push("🎖 Новый титул! Выбрать: «титулы».");
+  return ["", ...out];
+}
+
+const SLOT_CODES: Record<string, Slot | null> = { "-": null, w: "weapon", a: "armor", m: "amulet" };
+const SLOT_NEXT: Record<string, string> = { "-": "w", w: "a", a: "m", m: "-" };
+const SLOT_LABEL: Record<string, string> = { "-": "все", w: "🗡 оружие", a: "🥋 броня", m: "📿 амулеты" };
+
+export class Features {
+  constructor(private c: Ctx) {}
+
+  private back(o?: number): Button[] {
+    return [btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o)), btn.cb("⚔ В поход", this.c.pl({ a: "map" }, o), "primary")];
+  }
+
+  // ================= задания дня =================
+
+  async quests(u: number, o?: number, prefix: string[] = []): Promise<View> {
+    const { p } = await this.c.mutate(u, (p) => ensureQuests(p, this.c.now()));
+    return this.questsView(p, o, prefix);
+  }
+
+  questsView(p: Player, o?: number, prefix: string[] = []): View {
+    const qs = p.data.q!;
+    const rw = questReward(p.level);
+    const lines = [...prefix, ...(prefix.length ? [""] : []), `📜 Задания дня · ${qs.day.split("-").reverse().join(".")}`, ""];
+    const claim: Button[] = [];
+    qs.list.forEach((q, i) => {
+      const def = QUESTS.find((x) => x.id === q.id);
+      if (!def) return;
+      const n = questProgress(p, q);
+      const mark = q.done ? "✅" : n >= q.need ? "🎁" : "⬜";
+      lines.push(`${mark} ${def.text(q.need)}`, `      ${bar(n, q.need, 8)} ${n}/${q.need}`);
+      if (!q.done && n >= q.need) claim.push(btn.cb(`🎁 Награда ${i + 1}`, this.c.pl({ a: "qc", i }, o), "positive"));
+    });
+    lines.push("", `Награда за задание: ${fmt(rw.gold)} 🪙 и ${fmt(rw.xp)} ✨`, `За все три: ещё +${QUEST_BONUS_GEMS} 💎${qs.bonus ? " (получено)" : ""}`, "Новые задания - каждый день в полночь по Москве.");
+    return { text: lines.join("\n"), kb: inline([claim, this.back(o)]) };
+  }
+
+  async questClaim(u: number, i: number, o?: number): Promise<View> {
+    const { p, r, ach } = await this.c.mutate(u, (p) => claimQuest(p, i, this.c.now()));
+    const pre = [`✅ Выполнено: ${r.text}`, `+${fmt(r.gold)} 🪙 · +${fmt(r.xp)} ✨${r.gems ? ` · +${r.gems} 💎 за все задания!` : ""}`];
+    if (r.levelUps) pre.push(`🎉 Новый уровень: ${p.level}!`);
+    pre.push(...achLines(ach));
+    return { ...this.questsView(p, o, pre), snack: `+${r.gold} 🪙` };
+  }
+
+  // ================= достижения и титулы =================
+
+  achievements(p: Player, o?: number, page = 0): View {
+    const per = 9;
+    const pages = Math.ceil(ACHIEVEMENTS.length / per);
+    page = Math.max(0, Math.min(pages - 1, Number.isFinite(page) ? page : 0));
+    const have = new Set(p.data.ach ?? []);
+    const lines = [
+      `🏅 Достижения: ${have.size}/${ACHIEVEMENTS.length}${pages > 1 ? ` · стр. ${page + 1}/${pages}` : ""}`,
+      "",
+      ...ACHIEVEMENTS.slice(page * per, page * per + per).map((a) =>
+        `${have.has(a.id) ? "✅" : "▫"} ${a.name} - ${a.about}${a.title ? ` · титул «${a.title}»` : ""}${a.gems ? ` · ${a.gems} 💎` : ""}`),
+    ];
+    const nav: Button[] = [];
+    if (page > 0) nav.push(btn.cb("◀", this.c.pl({ a: "ach", pg: page - 1 }, o)));
+    nav.push(btn.cb("🎖 Титулы", this.c.pl({ a: "ttl" }, o), "primary"));
+    if (page < pages - 1) nav.push(btn.cb("▶", this.c.pl({ a: "ach", pg: page + 1 }, o)));
+    return { text: lines.join("\n"), kb: inline([nav, this.back(o)]) };
+  }
+
+  titles(p: Player, o?: number, prefix: string[] = []): View {
+    const list = availableTitles(p);
+    const cur = titleOf(p);
+    const lines = [...prefix, ...(prefix.length ? [""] : []), "🎖 Титулы", `Сейчас: ${cur ? `«${cur}»` : "без титула"}`, ""];
+    if (!list.length) lines.push("Титулов пока нет. Их дают достижения и места в сезоне.");
+    else lines.push(...list.map(([, t], i) => `${i + 1}. ${t}`), "", "Титул виден в профиле и в топе. Выбрать: кнопкой или «титул 3».");
+    const btns = list.slice(0, 7).map(([code], i) => btn.cb(`${i + 1}`, this.c.pl({ a: "ts", c: code }, o), "primary"));
+    const rows: Button[][] = [btns.slice(0, 4), btns.slice(4, 7)];
+    rows.push([...(cur ? [btn.cb("✖ Снять", this.c.pl({ a: "ts", c: "-" }, o))] : []), btn.cb("🏅 Достижения", this.c.pl({ a: "ach" }, o))]);
+    return { text: lines.join("\n"), kb: inline(rows) };
+  }
+
+  async setTitle(u: number, code: string, o?: number): Promise<View> {
+    const { p, r } = await this.c.mutate(u, (p) => setTitle(p, code));
+    return { ...this.titles(p, o, [r ? `🎖 Теперь вы - «${r}»` : "Титул снят."]), snack: r ? `Титул: ${r}` : "Титул снят" };
+  }
+
+  async titleByNumber(u: number, n: number, o?: number): Promise<View> {
+    const p = await this.c.store.getPlayer(u);
+    if (!p) throw new GameError("Сначала создайте героя - напишите «начать».");
+    const t = availableTitles(p)[n - 1];
+    if (!t) return this.titles(p, o, ["Такого номера нет."]);
+    return this.setTitle(u, t[0], o);
+  }
+
+  // ================= таланты =================
+
+  talents(p: Player, o?: number, prefix: string[] = []): View {
+    const tal = p.data.tal ?? [];
+    const open = openTalentTier(p);
+    const lines = [...prefix, ...(prefix.length ? [""] : []), "🌟 Таланты", "Каждые 5 уровней - выбор одного из двух.", ""];
+    TALENT_TIERS.forEach((t, i) => {
+      const chosen = t.opts.find((x) => tal.includes(x.id));
+      if (chosen) lines.push(`✅ ${t.level} ур.: ${chosen.name} - ${chosen.about}`);
+      else if (i === open) lines.push(`❗ ${t.level} ур.: выберите`, ...t.opts.map((x) => `      ${x.name} - ${x.about}`));
+      else lines.push(`🔒 ${t.level} ур.: ${t.opts.map((x) => x.name).join(" или ")}`);
+    });
+    const rows: Button[][] = [];
+    if (open !== null) rows.push(TALENT_TIERS[open].opts.map((x) => btn.cb(x.name, this.c.pl({ a: "tp", t: x.id }, o), "positive")));
+    if (tal.length) {
+      lines.push("", `Сброс всех талантов: ${TALENT_RESET_GEMS} 💎`);
+      rows.push([btn.cb(`♻ Сбросить · ${TALENT_RESET_GEMS} 💎`, this.c.pl({ a: "tr" }, o), "negative")]);
+    }
+    rows.push(this.back(o));
+    return { text: lines.join("\n"), kb: inline(rows) };
+  }
+
+  async talentPick(u: number, id: string, o?: number): Promise<View> {
+    const { p, r, ach } = await this.c.mutate(u, (p) => chooseTalent(p, id));
+    return { ...this.talents(p, o, [`🌟 Изучен талант «${r}»!`, ...achLines(ach)]), snack: `Талант: ${r}` };
+  }
+
+  async talentReset(u: number, o?: number): Promise<View> {
+    const { p } = await this.c.mutate(u, (p) => resetTalents(p));
+    return { ...this.talents(p, o, ["♻ Таланты сброшены - выбирайте заново."]), snack: "Таланты сброшены" };
+  }
+
+  // ================= питомцы =================
+
+  pets(p: Player, o?: number, prefix: string[] = []): View {
+    const own = new Set(p.data.pets ?? []);
+    const lines = [...prefix, ...(prefix.length ? [""] : []), `🐾 Питомцы: ${own.size}/${PETS.length}`, "Активный питомец даёт бонус. Питомцы иногда остаются после побед над боссами.", ""];
+    for (const pet of PETS) {
+      if (own.has(pet.id)) lines.push(`${p.data.pet === pet.id ? "⭐" : pet.emoji} ${pet.name} - ${pet.about}${p.data.pet === pet.id ? " (с вами)" : ""}`);
+      else lines.push(`❔ ??? - где искать: ${pet.source}`);
+    }
+    const btns = PETS.filter((x) => own.has(x.id) && p.data.pet !== x.id).map((x) => btn.cb(`${x.emoji} ${x.name}`, this.c.pl({ a: "pp", t: x.id }, o)));
+    const rows: Button[][] = [btns.slice(0, 2), btns.slice(2, 4), btns.slice(4, 6)];
+    rows.push([...(p.data.pet ? [btn.cb("✖ Без питомца", this.c.pl({ a: "pp", t: "-" }, o))] : []), btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o))]);
+    return { text: lines.join("\n"), kb: inline(rows) };
+  }
+
+  async petPick(u: number, id: string, o?: number): Promise<View> {
+    const { p, r } = await this.c.mutate(u, (p) => selectPet(p, id));
+    return { ...this.pets(p, o, [r ? `⭐ Теперь с вами: ${r}` : "Питомец отдыхает дома."]), snack: r || "Без питомца" };
+  }
+
+  // ================= летопись =================
+
+  story(p: Player, o?: number): View {
+    const open = this.openChapters(p);
+    const lines = ["📖 Летопись Эльтара", "Главы открываются после первой победы над боссом каждой земли.", ""];
+    const btns: Button[] = [];
+    CHAPTERS.forEach((ch, i) => {
+      if (open.has(i)) {
+        lines.push(`📖 ${ch.title}`);
+        btns.push(btn.cb(i === 0 ? "Пролог" : `Глава ${i}`, this.c.pl({ a: "ch", i }, o), "primary"));
+      } else {
+        const loc = LOCATIONS.find((l) => l.boss.key === ch.boss);
+        lines.push(`🔒 ${ch.title.split(".")[0]} · откроет победа над боссом: ${loc ? `${loc.boss.emoji} ${loc.boss.name}` : "?"}`);
+      }
+    });
+    return { text: lines.join("\n"), kb: inline([btns.slice(0, 3), btns.slice(3, 6), this.back(o)]) };
+  }
+
+  openChapters(p: Player): Set<number> {
+    const s = new Set<number>([0]);
+    CHAPTERS.forEach((ch, i) => {
+      if (ch.boss && (p.data.bk?.[ch.boss] ?? 0) > 0) s.add(i);
+    });
+    return s;
+  }
+
+  chapter(p: Player, i: number, o?: number): View {
+    if (!this.openChapters(p).has(i)) throw new GameError("Эта глава ещё закрыта.");
+    const ch = CHAPTERS[i];
+    const nav: Button[] = [btn.cb("📖 Все главы", this.c.pl({ a: "story" }, o))];
+    if (this.openChapters(p).has(i + 1)) nav.push(btn.cb("Дальше ▶", this.c.pl({ a: "ch", i: i + 1 }, o), "primary"));
+    return { text: `📖 ${ch.title}\n\n${ch.text}`, kb: inline([nav]) };
+  }
+
+  // ================= арена =================
+
+  async arena(p: Player, o?: number, prefix: string[] = []): Promise<View> {
+    const now = this.c.now();
+    if (p.level < ARENA.minLevel) {
+      return { text: `🏟 Арена открывается с ${ARENA.minLevel} уровня. Пока - в поход!`, kb: inline([this.back(o)]) };
+    }
+    const rating = arenaRating(p);
+    const left = arenaLeft(p, now);
+    const pool = await this.c.store.arenaPick(p.id, rating, ARENA.minLevel, 12);
+    const foes: Player[] = [];
+    const copy = [...pool];
+    while (foes.length < 3 && copy.length) foes.push(copy.splice(Math.floor(this.c.rng() * copy.length), 1)[0]);
+    const lines = [
+      ...prefix, ...(prefix.length ? ["", "━━━━━━━━━━━━"] : []),
+      "🏟 Арена Эльтара",
+      "Бой с отражением героя другого игрока: ждать его не нужно.",
+      "",
+      `⭐ Ваш рейтинг: ${rating} · попыток сегодня: ${left}/${ARENA.perDay}`,
+      `Победа: +${arenaReward(p.level)} 🪙 и рейтинг.`,
+      "",
+    ];
+    if (!foes.length) lines.push("Соперников пока нет: позовите друзей в игру!");
+    foes.forEach((f, i) => lines.push(`${i + 1}. ${CLASSES[f.cls].emoji} ${mention(f.id, f.name)} · ${f.level} ур. · 💪 ${fmt(power(f))} · ⭐ ${arenaRating(f)}`));
+    const rows: Button[][] = [];
+    if (left > 0 && foes.length) rows.push(foes.map((f, i) => btn.cb(`⚔ ${i + 1}`, this.c.pl({ a: "arF", t: f.id }, o), "primary")));
+    rows.push([btn.cb("🔄 Другие", this.c.pl({ a: "arena" }, o)), btn.cb("🏆 Топ арены", this.c.pl({ a: "top", t: "arena" }, o))]);
+    rows.push([btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o))]);
+    return { text: lines.join("\n"), kb: inline(rows) };
+  }
+
+  async arenaFight(u: number, target: number, o?: number): Promise<View> {
+    if (target === u) throw new GameError("С собой не сразиться.");
+    const foe = await this.c.store.getPlayer(target);
+    if (!foe || foe.banned || foe.level < ARENA.minLevel) throw new GameError("Этот соперник недоступен.");
+    const foeR = arenaRating(foe);
+    const { p, r, ach } = await this.c.mutate(u, (p) => {
+      if (p.data.battle) throw new GameError("Сначала закончите бой в походе.");
+      arenaUse(p, this.c.now());
+      const myR = arenaRating(p);
+      const sim = duelSim(p, foe, this.c.rng);
+      const win = sim.winner === 0;
+      const delta = win ? eloDelta(myR, foeR) : eloDelta(foeR, myR);
+      p.data.ar = Math.max(0, myR + (win ? delta : -delta));
+      p.data.c = { ...(p.data.c ?? {}), arena: (p.data.c?.arena ?? 0) + 1 };
+      let gold = 0;
+      if (win) {
+        gold = arenaReward(p.level);
+        p.gold += gold;
+        p.data.c.arenaWin = (p.data.c.arenaWin ?? 0) + 1;
+      }
+      return { win, delta, gold, log: sim.log };
+    });
+    await this.c.store.arenaAdjust(foe.id, r.win ? -r.delta : r.delta).catch((e) => console.error("arenaAdjust", e));
+    const log = r.log.length > 6 ? [...r.log.slice(0, 2), "…", ...r.log.slice(-3)] : r.log;
+    const pre = [
+      `⚔ Арена: ${p.name} против ${foe.name}`,
+      ...log,
+      "━━━━━━━━━━━━",
+      r.win ? `🏆 Победа! +${r.gold} 🪙 · рейтинг +${r.delta} → ${arenaRating(p)}` : `💢 Поражение. Рейтинг −${r.delta} → ${arenaRating(p)}`,
+      ...achLines(ach),
+    ];
+    return { ...(await this.arena(p, o, pre)), snack: r.win ? "Победа на арене!" : "Поражение…" };
+  }
+
+  // ================= мировой босс =================
+
+  async boss(p: Player, o?: number, prefix: string[] = []): Promise<View> {
+    const st = await this.c.store.wbState(p.id);
+    const pending = (await this.c.store.wbPending(p.id)).filter((x) => !(p.data.wbc ?? []).includes(x.boss));
+    const lines = [...prefix, ...(prefix.length ? ["", "━━━━━━━━━━━━"] : [])];
+    const rows: Button[][] = [];
+    let photo: string | undefined;
+    if (st?.active) {
+      const def = bossDef(st.key);
+      photo = this.c.attachment(def.img);
+      lines.push(...this.bossLines(st, def.emoji, def.about));
+      rows.push([btn.cb(`⚔ Атаковать (−${WB.energy} ⚡)`, this.c.pl({ a: "wbH" }, o), "negative"), btn.cb("🔄", this.c.pl({ a: "wb" }, o))]);
+    } else {
+      lines.push("🐲 Мировой босс", "");
+      if (st) lines.push(`Последний: ${st.name} - ${st.killed ? "повержен" : "ушёл"}.`);
+      lines.push(
+        "Новый появится днём по Москве (каждые 2-3 дня). Пришлю сообщение, когда он покажется.",
+        "Бить его будут все игроки сразу, награда каждому по вкладу.",
+      );
+    }
+    if (pending.length) rows.push([btn.cb(`🎁 Забрать награду (${pending.length})`, this.c.pl({ a: "wbC" }, o), "positive")]);
+    rows.push(this.back(o));
+    return { text: lines.join("\n"), kb: inline(rows), photo };
+  }
+
+  private bossLines(st: WbState, emoji: string, about: string): string[] {
+    const left = Math.max(0, Date.parse(st.ends_at) - this.c.now());
+    const h = Math.floor(left / 3_600_000), m = Math.floor((left % 3_600_000) / 60_000);
+    const pct = Math.max(0, Math.round((st.hp / st.max_hp) * 100));
+    return [
+      `${emoji} МИРОВОЙ БОСС: ${st.name}`,
+      about,
+      "",
+      `❤ ${bar(st.hp, st.max_hp, 12)} ${pct}%`,
+      `${fmt(st.hp)} / ${fmt(st.max_hp)} · уйдёт через ${h} ч ${m} мин`,
+      `⚔ Сражаются: ${st.fighters}`,
+      "",
+      ...(st.top.length ? ["Лучшие:", ...st.top.map((t, i) => `${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${mention(t.id, t.name)} - ${fmt(t.dmg)}`), ""] : []),
+      st.my_dmg ? `Ваш урон: ${fmt(st.my_dmg)} (место ${st.my_rank})` : "Вы ещё не вступали в бой.",
+    ];
+  }
+
+  async bossHit(u: number, o?: number): Promise<View> {
+    const st = await this.c.store.wbState(u);
+    if (!st?.active) throw new GameError("Мирового босса сейчас нет.");
+    const { r } = await this.c.mutate(u, (p) => {
+      if (p.data.battle) throw new GameError("Сначала закончите бой в походе.");
+      if (p.data.energy < WB.energy) throw new GameError(`Нужно ${WB.energy} ⚡ энергии.`);
+      p.data.energy -= WB.energy;
+      p.data.c = { ...(p.data.c ?? {}), wb: (p.data.c?.wb ?? 0) + 1 };
+      return wbDamage(p, this.c.rng);
+    });
+    let hit;
+    try {
+      hit = await this.c.store.wbHit(u, r.dmg);
+    } catch (e) {
+      // босс ушёл между проверкой и ударом - вернуть энергию
+      await this.c.mutate(u, (p) => {
+        p.data.energy += WB.energy;
+        p.data.c = { ...(p.data.c ?? {}), wb: Math.max(0, (p.data.c?.wb ?? 1) - 1) };
+      });
+      throw e;
+    }
+    const pre = [...r.lines, `Итого: −${fmt(hit.dealt)} ❤ боссу`];
+    if (hit.killed_now) {
+      pre.push("", "💀 ПОСЛЕДНИЙ УДАР! Босс повержен вашей рукой!");
+      await finalizeBosses({ store: this.c.store, vk: this.c.vk, rng: this.c.rng, now: this.c.now }).catch((e) => console.error("finalize", e));
+    }
+    const p = (await this.c.store.getPlayer(u))!;
+    return { ...(await this.boss(p, o, pre)), snack: hit.killed_now ? "Босс повержен!" : `−${hit.dealt} боссу` };
+  }
+
+  async bossClaim(u: number, o?: number): Promise<View> {
+    const pending = await this.c.store.wbPending(u);
+    if (!pending.length) throw new GameError("Наград нет.");
+    const { p, r, ach } = await this.c.mutate(u, (p) => {
+      const lines: string[] = [];
+      const ids: number[] = [];
+      for (const x of pending) {
+        if ((p.data.wbc ?? []).includes(x.boss)) continue;
+        lines.push(`${x.killed ? "🏆" : "🌫"} ${x.name}`, ...applyWbReward(p, x.boss, x.reward, this.c.rng), "");
+        ids.push(x.boss);
+      }
+      return { lines, ids };
+    });
+    await this.c.store.wbMarkClaimed(u, pending.map((x) => x.boss)).catch((e) => console.error("wbMark", e));
+    return { ...(await this.boss(p, o, [...(r.lines.length ? r.lines : ["Награды уже получены."]), ...achLines(ach)])), snack: "Награда получена!" };
+  }
+
+  // ================= рынок =================
+
+  async market(p: Player, o?: number, slot = "-", page = 0, prefix: string[] = []): Promise<View> {
+    if (!(slot in SLOT_CODES)) slot = "-";
+    page = Math.max(0, Number.isFinite(page) ? page : 0);
+    const r = await this.c.store.marketPage(SLOT_CODES[slot], page * MARKET.page, MARKET.page);
+    const pages = Math.max(1, Math.ceil(r.total / MARKET.page));
+    const lines = [
+      ...prefix, ...(prefix.length ? [""] : []),
+      "⚖ Рынок Эльтара",
+      `Вещи от игроков. Показ: ${SLOT_LABEL[slot]} · лотов ${r.total}${pages > 1 ? ` · стр. ${page + 1}/${pages}` : ""}`,
+      `Продать свою вещь: сумка → вещь → «На рынок». Комиссия ${Math.round(MARKET.fee * 100)}%.`,
+      "",
+      ...(r.lots.length
+        ? r.lots.map((l, i) => `${i + 1}. ${SLOT_INFO[l.item.slot].emoji} ${this.c.itemLine(l.item)} · ${l.item.ilvl} ур.\n      💰 ${fmt(l.price)} 🪙 · ${l.name}`)
+        : ["Пока пусто. Будьте первым продавцом!"]),
+      "",
+      `У вас: 🪙 ${fmt(p.gold)}`,
+    ];
+    const rows: Button[][] = [r.lots.map((l, i) => btn.cb(`${i + 1}`, this.c.pl({ a: "lot", i: l.id }, o)))];
+    const nav: Button[] = [];
+    if (page > 0) nav.push(btn.cb("◀", this.c.pl({ a: "mkt", s: slot, pg: page - 1 }, o)));
+    nav.push(btn.cb(`🔎 ${SLOT_LABEL[SLOT_NEXT[slot]]}`, this.c.pl({ a: "mkt", s: SLOT_NEXT[slot] }, o)));
+    if (page < pages - 1) nav.push(btn.cb("▶", this.c.pl({ a: "mkt", s: slot, pg: page + 1 }, o)));
+    rows.push(nav);
+    rows.push([btn.cb("📦 Мои лоты", this.c.pl({ a: "my" }, o)), btn.cb("🎒 Сумка", this.c.pl({ a: "bag" }, o))]);
+    return { text: lines.join("\n"), kb: inline(rows) };
+  }
+
+  async lotView(p: Player, id: number, o?: number): Promise<View> {
+    const l = await this.c.store.marketLot(id);
+    if (!l || l.status !== "open") return { ...(await this.market(p, o)), snack: "Лот уже продан или снят." };
+    const it = l.item;
+    const worn = p.data.eq[it.slot];
+    const m = upMult(it), wm = worn ? upMult(worn) : 1;
+    const diff = (k: "atk" | "def" | "hp" | "crit", e: string) => {
+      const d = Math.round(it[k] * m - (worn ? worn[k] * wm : 0));
+      return d ? `${e}${d > 0 ? "+" : ""}${d}` : "";
+    };
+    const cmp = [diff("atk", "⚔"), diff("def", "🛡"), diff("hp", "❤"), diff("crit", "🎯")].filter(Boolean).join(" ");
+    const mine = l.seller === p.id;
+    const text = [
+      `⚖ Лот №${l.id}`,
+      `${SLOT_INFO[it.slot].emoji} ${this.c.itemLine(it)}`,
+      `Редкость: ${RARITIES[it.rarity].name} · уровень предмета ${it.ilvl}`,
+      `Продавец: ${mention(l.seller, l.name)}`,
+      "",
+      `Надето у вас: ${worn ? this.c.itemLine(worn) : "ничего"}`,
+      cmp ? `Если надеть: ${cmp}` : "Разницы почти нет.",
+      "",
+      `💰 Цена: ${fmt(l.price)} 🪙 · у вас ${fmt(p.gold)} 🪙`,
+    ].join("\n");
+    const row: Button[] = mine
+      ? [btn.cb("✖ Снять с продажи", this.c.pl({ a: "cnl", i: l.id }, o), "negative")]
+      : [btn.cb(`💰 Купить · ${fmt(l.price)}`, this.c.pl({ a: "buy", i: l.id }, o), "positive")];
+    return { text, kb: inline([row, [btn.cb("◀ К рынку", this.c.pl({ a: "mkt" }, o))]]) };
+  }
+
+  async lotBuy(u: number, id: number, o?: number): Promise<View> {
+    const r = await this.c.store.marketBuy(u, id, BALANCE.inventoryMax, MARKET.fee);
+    const seller = await this.c.store.getPlayer(r.seller);
+    if (seller && !seller.data.noN && !seller.data.nb) {
+      await sendTo(this.c.vk, this.c.store, [seller.id], `⚖ Ваш лот продан: ${r.item.name} за ${fmt(r.price)} 🪙.\nВам: +${fmt(r.pay)} 🪙 (комиссия рынка ${Math.round(MARKET.fee * 100)}%).`);
+    }
+    const p = (await this.c.store.getPlayer(u))!;
+    return { ...(await this.market(p, o, "-", 0, [`✅ Куплено: ${this.c.itemLine(r.item)} за ${fmt(r.price)} 🪙. Вещь в сумке.`])), snack: "Покупка в сумке!" };
+  }
+
+  sellMenu(p: Player, itemId: number, o?: number): View {
+    const it = p.data.inv.find((x) => x.id === itemId);
+    if (!it) throw new GameError("Этой вещи уже нет в сумке.");
+    const base = sellPrice(it);
+    const mults = [2, 4, 8, 15, 30];
+    const text = [
+      `🏷 На рынок: ${this.c.itemLine(it)}`,
+      `Лавка дала бы ${fmt(base)} 🪙. На рынке цену назначаете вы.`,
+      `Комиссия при продаже ${Math.round(MARKET.fee * 100)}%. Лотов на одного - до ${MARKET.maxLots}.`,
+      "",
+      "Выберите цену:",
+    ].join("\n");
+    const btns = mults.map((k) => btn.cb(`${fmt(base * k)} 🪙`, this.c.pl({ a: "slp", i: it.id, m: k }, o), "primary"));
+    return { text, kb: inline([btns.slice(0, 3), btns.slice(3), [btn.cb("◀ К вещи", this.c.pl({ a: "it", i: it.id }, o))]]) };
+  }
+
+  async sellList(u: number, itemId: number, mult: number, o?: number): Promise<View> {
+    if (![2, 4, 8, 15, 30].includes(mult)) throw new GameError("Неверная цена.");
+    const p0 = await this.c.store.getPlayer(u);
+    const it = p0?.data.inv.find((x) => x.id === itemId);
+    if (!p0 || !it) throw new GameError("Этой вещи уже нет в сумке.");
+    if (p0.data.battle) throw new GameError("Сначала закончите бой.");
+    const price = Math.min(MARKET.maxPrice, Math.max(MARKET.minPrice, sellPrice(it) * mult));
+    await this.c.store.marketList(u, itemId, price, MARKET.maxLots);
+    const p = (await this.c.store.getPlayer(u))!;
+    return { ...(await this.myLots(p, o, [`🏷 Выставлено: ${this.c.itemLine(it)} за ${fmt(price)} 🪙`])), snack: "Лот выставлен!" };
+  }
+
+  async myLots(p: Player, o?: number, prefix: string[] = []): Promise<View> {
+    const lots = await this.c.store.marketMine(p.id);
+    const lines = [...prefix, ...(prefix.length ? [""] : []), `📦 Мои лоты: ${lots.length}/${MARKET.maxLots}`, ""];
+    if (!lots.length) lines.push("Лотов нет. Выставить: сумка → вещь → «На рынок».");
+    lots.forEach((l, i) => lines.push(`${i + 1}. ${this.c.itemLine(l.item)} - ${fmt(l.price)} 🪙`));
+    if (lots.length) lines.push("", "Снять лот: кнопка с его номером (вещь вернётся в сумку).");
+    const btns = lots.map((l, i) => btn.cb(`✖ ${i + 1}`, this.c.pl({ a: "cnl", i: l.id }, o), "negative"));
+    return { text: lines.join("\n"), kb: inline([btns, [btn.cb("⚖ Рынок", this.c.pl({ a: "mkt" }, o)), btn.cb("🎒 Сумка", this.c.pl({ a: "bag" }, o))]]) };
+  }
+
+  async lotCancel(u: number, id: number, o?: number): Promise<View> {
+    const r = await this.c.store.marketCancel(u, id, BALANCE.inventoryMax);
+    const p = (await this.c.store.getPlayer(u))!;
+    return { ...(await this.myLots(p, o, [`↩ Снято с продажи: ${r.item.name}. Вещь в сумке.`])), snack: "Лот снят" };
+  }
+
+  // ================= приглашения =================
+
+  async invite(p: Player, o?: number): Promise<View> {
+    const gid = await this.c.groupId();
+    const n = await this.c.store.refCount(p.id);
+    const link = `https://vk.me/club${gid}?ref=r${p.num ?? ""}`;
+    return {
+      text: [
+        "🤝 Позовите друзей в Эльтар",
+        "",
+        `Когда друг дойдёт до ${REFERRAL.level} уровня, вы оба получите по ${REFERRAL.gems} 💎.`,
+        "",
+        `Ваша ссылка: ${link}`,
+        `Если друг пришёл без ссылки, пусть напишет боту: «меня пригласил ${p.num ?? ""}» (до ${REFERRAL.level} уровня).`,
+        "",
+        `Приглашено: ${n.all} · дошли до ${REFERRAL.level} ур.: ${n.rewarded}`,
+      ].join("\n"),
+      kb: inline([this.back(o)]),
+    };
+  }
+}
+
+/** Текстовые команды новых разделов → действие. */
+export const FEATURE_WORDS: Record<string, string> = {
+  "задания": "q", "задание": "q", "квесты": "q", "квест": "q",
+  "достижения": "ach", "ачивки": "ach",
+  "титулы": "ttl",
+  "таланты": "tal", "талант": "tal",
+  "питомцы": "pets", "питомец": "pets",
+  "летопись": "story", "сюжет": "story", "история": "story",
+  "арена": "arena",
+  "босс": "wb", "мировой": "wb",
+  "рынок": "mkt", "аукцион": "mkt", "торг": "mkt",
+  "пригласить": "inv", "приглашение": "inv", "друзья": "inv",
+};

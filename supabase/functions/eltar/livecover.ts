@@ -34,15 +34,18 @@ export interface CoverData {
   activeDay: number;
   guilds: number;
   time: string; // ЧЧ:ММ по Москве
+  /** мировой босс, если сейчас идёт охота */
+  boss?: { name: string; pct: number } | null;
 }
 
 /** Строки, которые попадут на обложку (по ним же решаем, перезаливать ли). */
-export function coverLines(d: CoverData): { left: string[]; right: string[] } {
+export function coverLines(d: CoverData): { left: string[]; right: string[]; boss: string | null } {
   const left = d.top.length
     ? d.top.slice(0, 3).map((t, i) => `${i + 1}. ${coverName(t.name)} · ${t.level} ур.`)
     : ["Пока пусто.", "Стань первым!"];
   const right = [`Героев: ${d.players}`, `Новых за день: ${d.newDay}`, `Играли сегодня: ${d.activeDay}`, `Гильдий: ${d.guilds}`];
-  return { left, right };
+  const boss = d.boss ? `Мировой босс: ${d.boss.name.replace(/[^\p{L}\p{N} '\-]/gu, "")} · ${d.boss.pct}%` : null;
+  return { left, right, boss };
 }
 
 function panel(w: number, h: number): Image {
@@ -56,7 +59,7 @@ export async function renderCover(d: CoverData): Promise<Uint8Array> {
   baseCache ??= await bytes(`${RAW}/cover.jpg`);
   const img = await decode(baseCache) as Image;
   const [bold, regular] = await Promise.all([font("Philosopher-Bold.ttf"), font("Philosopher-Regular.ttf")]);
-  const { left, right } = coverLines(d);
+  const { left, right, boss } = coverLines(d);
 
   const draw = (x: number, y: number, title: string, rows: string[]) => {
     img.composite(panel(345, 64 + rows.length * 44 + 18), x, y);
@@ -66,6 +69,16 @@ export async function renderCover(d: CoverData): Promise<Uint8Array> {
   draw(28, 250, "Топ героев", left);
   draw(1547, 250, "Эльтар сегодня", right);
   img.composite(Image.renderText(regular, 20, `обновлено ${d.time} мск`, DIM), 1572, 250 + 64 + right.length * 44 + 30);
+  if (boss && d.boss) {
+    // полоса здоровья мирового босса - внизу по центру, на тёмных горах
+    const x = 560, y = 664, w = 800;
+    img.composite(panel(w, 88), x, y);
+    img.composite(Image.renderText(bold, 26, boss, GOLD), x + 24, y + 12);
+    const bw = w - 48;
+    img.composite(new Image(bw, 16).fill(0x2a2340ff).roundCorners(8), x + 24, y + 56);
+    const fw = Math.max(16, Math.round(bw * Math.max(0, Math.min(100, d.boss.pct)) / 100));
+    img.composite(new Image(fw, 16).fill(0xc0392bff).roundCorners(8), x + 24, y + 56);
+  }
   return await img.encodeJPEG(88);
 }
 
@@ -75,12 +88,13 @@ async function sha(text: string): Promise<string> {
 }
 
 export async function refreshLiveCover(vk: VkApi, store: Store, gid: number, force = false): Promise<string> {
-  const [top, stats] = await Promise.all([store.top("level", 3), store.stats()]);
+  const [top, stats, wb] = await Promise.all([store.top("level", 3), store.stats(), store.wbState(0).catch(() => null)]);
   const time = new Date(Date.now() + 3 * 3600_000).toISOString().slice(11, 16);
   const data: CoverData = {
     top: top.map((t) => ({ name: t.name, level: t.level })),
     players: Number(stats.players ?? 0), newDay: Number(stats.new_day ?? 0),
     activeDay: Number(stats.active_day ?? 0), guilds: Number(stats.guilds ?? 0), time,
+    boss: wb?.active ? { name: wb.name, pct: Math.max(1, Math.round((wb.hp / wb.max_hp) * 100)) } : null,
   };
   const key = await sha(JSON.stringify(coverLines(data)));
   const prev = (await store.mediaList())["cover_live"]?.p;

@@ -1,0 +1,170 @@
+// Мировой босс: один на всех, общий запас здоровья, награда по вкладу.
+// Появляется по расписанию (notify.ts → tick), бьют его из экрана «босс», награды забирают там же.
+
+import { CLASSES } from "./content.ts";
+import {
+  addToInventory, addXp, bump, hitDamage, makeItem, Player, randInt, Rng, rollRarity, sellPrice, stats, tierForLevel,
+  useSkill,
+} from "./engine.ts";
+import { WB, WB_PET_CHANCE, WORLD_BOSSES, WorldBossDef } from "./meta.ts";
+import { givePet, mskHour } from "./progress.ts";
+import type { Store, WbReward } from "./store.ts";
+import type { VkApi } from "./vk.ts";
+
+export function bossDef(key: string): WorldBossDef {
+  return WORLD_BOSSES.find((b) => b.key === key) ?? WORLD_BOSSES[0];
+}
+
+/** Урон одной атаки по мировому боссу: умение + два удара (броня босса - как у врага того же уровня). */
+export function wbDamage(p: Player, rng: Rng): { dmg: number; lines: string[] } {
+  const s = stats(p);
+  const def = Math.round(2 + p.level * 1.5);
+  const k = useSkill(p.cls, s, def, p.data.hp, rng);
+  let dmg = k.dmg;
+  const lines = [k.text];
+  for (let i = 0; i < 2; i++) {
+    const crit = rng() * 100 < s.crit;
+    const d = hitDamage(s.atk, def, rng, crit ? 1.8 : 1);
+    dmg += d;
+    lines.push(crit ? `⚡ КРИТ! −${d}` : `🗡 Удар: −${d}`);
+  }
+  return { dmg, lines };
+}
+
+/** Ожидаемый урон атаки (для расчёта здоровья босса). */
+export function expectedDamage(p: Player): number {
+  const s = stats(p);
+  return Math.max(10, Math.round(s.atk * 3.6 - p.level * 1.5));
+}
+
+export function bossHp(players: Player[]): number {
+  const sum = players.reduce((a, p) => a + expectedDamage(p), 0);
+  return Math.max(WB.minHp, Math.round(sum * WB.hitsPerPlayer / 500) * 500);
+}
+
+/** Награды по вкладу. rank с 1. */
+export function wbRewards(
+  hitters: { id: number; dmg: number; level: number }[], killed: boolean, killer: number | null, rng: Rng,
+): { id: number; reward: WbReward }[] {
+  const total = hitters.reduce((a, h) => a + h.dmg, 0) || 1;
+  const sorted = [...hitters].sort((a, b) => b.dmg - a.dmg);
+  return sorted.map((h, i) => {
+    const share = h.dmg / total;
+    const rank = i + 1;
+    const k = killed ? 1 : 0.3;
+    const reward: WbReward = {
+      gold: Math.round((150 + h.level * 25) * (1 + 4 * share) * k),
+      xp: Math.round((80 + h.level * 20) * (1 + 4 * share) * k),
+      gems: killed ? 1 + (rank <= 3 ? 3 : 0) + (h.id === killer ? 2 : 0) : 0,
+      rank, share: Math.round(share * 1000) / 1000, killed,
+      ...(killed && rank <= 3 ? { item: true } : {}),
+      ...(killed && rank <= 3 && rng() < WB_PET_CHANCE ? { pet: true } : {}),
+      ...(killed && h.id === killer ? { killer: true } : {}),
+    };
+    return { id: h.id, reward };
+  });
+}
+
+/** Применить награду к герою (внутри mutate). Возвращает строки для экрана. */
+export function applyWbReward(p: Player, bossId: number, r: WbReward, rng: Rng): string[] {
+  p.data.wbc = [...(p.data.wbc ?? []), bossId].slice(-30);
+  const lines = [`🏅 Место: ${r.rank} · вклад ${Math.round(r.share * 100)}%`, `+${r.gold} 🪙 · +${r.xp} ✨${r.gems ? ` · +${r.gems} 💎` : ""}`];
+  p.gold += r.gold;
+  p.gems += r.gems;
+  if (r.killed) bump(p, "wbWin");
+  if (r.killer) bump(p, "wbKill");
+  if (r.item) {
+    const slots = ["weapon", "armor", "amulet"] as const;
+    const it = makeItem(p, rng, slots[randInt(rng, 0, 2)], p.level + 2, tierForLevel(p.level), rollRarity(rng, 3));
+    if (addToInventory(p, it)) lines.push(`🎁 Трофей: ${it.name}`);
+    else {
+      const g = sellPrice(it) * 2;
+      p.gold += g;
+      lines.push(`🎁 Трофей не влез в сумку, выкуплен за ${g} 🪙`);
+    }
+  }
+  if (r.pet && givePet(p, "drake")) lines.push("🐉 С вами увязался Пеплокрылый дракончик! (питомцы)");
+  const ups = addXp(p, r.xp);
+  if (ups) lines.push(`🎉 Новый уровень: ${p.level}!`);
+  return lines;
+}
+
+export interface TickDeps {
+  store: Store;
+  vk: VkApi;
+  rng: Rng;
+  now: () => number;
+}
+
+export async function sendTo(vk: VkApi, store: Store, ids: number[], text: string): Promise<number> {
+  let sent = 0;
+  for (const id of ids) {
+    try {
+      await vk.call("messages.send", { peer_id: id, random_id: Math.floor(Math.random() * 2e9), message: text, dont_parse_links: 1 });
+      sent++;
+    } catch (e) {
+      // 901: пользователь запретил сообщения от сообщества
+      if (/VK 901/.test(String((e as Error).message))) await markBlocked(store, id).catch(() => {});
+      else console.error("sendTo", id, e);
+    }
+  }
+  return sent;
+}
+
+async function markBlocked(store: Store, id: number): Promise<void> {
+  for (let i = 0; i < 3; i++) {
+    const p = await store.getPlayer(id);
+    if (!p) return;
+    p.data.nb = true;
+    if (await store.playerMark(p)) return;
+  }
+}
+
+/** Раздать награды закончившимся боссам и сообщить участникам. */
+export async function finalizeBosses(d: TickDeps): Promise<string[]> {
+  const log: string[] = [];
+  for (const b of await d.store.wbUnrewarded()) {
+    const rewards = wbRewards(b.hitters, b.killed, b.killer, d.rng);
+    if (!(await d.store.wbSetRewards(b.id, rewards))) continue;
+    log.push(`босс «${b.name}»: ${b.killed ? "повержен" : "ушёл"}, участников ${b.hitters.length}`);
+    if (!b.hitters.length) continue;
+    const players = await Promise.all(b.hitters.map((h) => d.store.getPlayer(h.id)));
+    const ids = players.filter((p): p is Player => !!p && !p.data.noN && !p.data.nb).map((p) => p.id);
+    const def = bossDef(b.key);
+    const text = b.killed
+      ? `${def.emoji} ${b.name} повержен! Эльтар празднует.\nВаша награда ждёт: «босс» → «Забрать награду».\n\nОтключить напоминания: «уведомления выкл».`
+      : `${def.emoji} ${b.name} ушёл, не дождавшись последнего удара.\nЗа участие положена небольшая награда: «босс».\n\nОтключить напоминания: «уведомления выкл».`;
+    await sendTo(d.vk, d.store, ids, text);
+  }
+  return log;
+}
+
+/** Появление нового босса (днём по Москве) с объявлением активным игрокам. */
+export async function maybeSpawn(d: TickDeps, force = false): Promise<string | null> {
+  const h = mskHour(d.now());
+  if (!force && (h < 10 || h >= 21)) return null;
+  const st = await d.store.wbState(0);
+  if (st && !st.ended_at) return null;
+  const active = await d.store.activePlayers(3);
+  if (!force && active.length === 0) return null;
+  const idx = st ? (WORLD_BOSSES.findIndex((b) => b.key === st.key) + 1) % WORLD_BOSSES.length : randInt(d.rng, 0, WORLD_BOSSES.length - 1);
+  const def = WORLD_BOSSES[idx];
+  const hp = bossHp(active);
+  const b = await d.store.wbSpawn(def.key, def.name, hp, WB.hours, force ? 0 : WB.pause);
+  if (!b) return null;
+  const ids = active.filter((p) => !p.data.noN && !p.data.nb).map((p) => p.id);
+  await sendTo(d.vk, d.store, ids, [
+    `${def.emoji} МИРОВОЙ БОСС: ${def.name}!`,
+    def.about,
+    "",
+    `Здоровье: ${hp.toLocaleString("ru-RU")}. Бить его можно вместе со всеми ${WB.hours} ч.`,
+    "Награда каждому по вкладу, тройке лучших - трофеи. В бой: «босс».",
+    "",
+    "Отключить напоминания: «уведомления выкл».",
+  ].join("\n"));
+  return `новый мировой босс: ${def.name}, ${hp} ❤, объявлено ${ids.length}`;
+}
+
+export function classEmoji(p: Player): string {
+  return CLASSES[p.cls]?.emoji ?? "";
+}
