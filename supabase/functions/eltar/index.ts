@@ -195,6 +195,20 @@ Deno.serve(async (req) => {
         return text(`расписание: ошибка - ${(e as Error).message}`, 500);
       }
     }
+    // обновить клавиатуру игрокам из eltar.kv «kb_reset» (id через запятую; ставится только из базы), список очищается
+    if (url.searchParams.get("kb") === "1") {
+      try {
+        const ids = ((await store.kvGet("kb_reset")) ?? "").split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => n > 0).slice(0, 20);
+        if (!ids.length) return text("клавиатура: список пуст");
+        await store.kvSet("kb_reset", "");
+        const out: string[] = [];
+        for (const id of ids) out.push(await bot.resetKeyboard(id).catch((e) => `${id}: ошибка - ${(e as Error).message}`));
+        return text(`клавиатура: ${out.join("; ")}`);
+      } catch (e) {
+        console.error("kb", e);
+        return text(`ошибка: ${(e as Error).message}`, 500);
+      }
+    }
     if (url.searchParams.get("captcha") === "1") {
       // капча бесед (pg_cron каждую минуту, только если есть просроченные проверки)
       try {

@@ -174,3 +174,15 @@ Deno.test("фонд виден только владельцу: кнопка в 
   await t.press(A, { a: "fund" });
   assertMatch(String(t.vk.last("messages.sendMessageEventAnswer").event_data?.text ?? ""), /только для владельца/);
 });
+
+Deno.test("обновление клавиатуры: без героя - «Начать» и выбор класса, с героем - главное меню", async () => {
+  const t = await setup();
+  t.vk.reset();
+  assertMatch(await t.bot.resetKeyboard(9999), /выбор класса/);
+  const sent = t.vk.calls.filter((c) => c.method === "messages.send" && c.params.peer_id === 9999);
+  assert(sent.some((c) => JSON.stringify(c.params.keyboard ?? "").includes("Начать")));
+  assert(sent.some((c) => /Выберите путь героя/.test(String(c.params.message)) || c.params.template));
+  t.vk.reset();
+  assertMatch(await t.bot.resetKeyboard(A), /главное меню/);
+  assert(JSON.stringify(t.vk.last().keyboard).includes("Поход"));
+});

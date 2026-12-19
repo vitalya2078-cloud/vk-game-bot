@@ -206,6 +206,21 @@ export class Bot {
     });
   }
 
+  /**
+   * Обновить клавиатуру игроку (по просьбе админа: id ставятся в eltar.kv «kb_reset» только из базы).
+   * Есть герой - главное меню; нет - кнопка «Начать» и выбор класса.
+   */
+  async resetKeyboard(u: number): Promise<string> {
+    const p = await this.store.getPlayer(u);
+    if (p) {
+      await this.send(u, { text: "⌨ Клавиатура обновлена.", kb: this.mainKeyboard() });
+      return `${u}: главное меню`;
+    }
+    await this.send(u, { text: "⌨ Клавиатура обновлена. Начнём заново!", kb: persistent([[btn.text("▶ Начать", { a: "start" }, "primary")]]) });
+    await this.send(u, this.welcome(u));
+    return `${u}: выбор класса`;
+  }
+
   /** Событие VK Доната из Callback API. */
   onDonut(type: string, obj: any): Promise<void> {
     return this.donut.onEvent(type, obj);
