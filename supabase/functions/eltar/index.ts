@@ -14,7 +14,7 @@ import postgres from "npm:postgres@3.4.5";
 import { Bot } from "./bot.ts";
 import { sqlRpc, Store } from "./store.ts";
 import { VkClient } from "./vk.ts";
-import { uploadMedia } from "./media.ts";
+import { uploadCover, uploadMedia } from "./media.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 
@@ -80,6 +80,11 @@ async function setup(force: boolean): Promise<string> {
     log.push(...(await uploadMedia(vk, store, force)));
   } catch (e) {
     log.push(`картинки: ошибка — ${(e as Error).message}`);
+  }
+  try {
+    log.push(await uploadCover(vk, store, gid, force));
+  } catch (e) {
+    log.push(`обложка: ошибка — ${(e as Error).message}`);
   }
   const secret = await vkSecret();
   const servers = (await vk.call<any>("groups.getCallbackServers", { group_id: gid })).items ?? [];

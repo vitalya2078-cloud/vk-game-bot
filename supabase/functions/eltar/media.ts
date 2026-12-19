@@ -53,3 +53,25 @@ export async function uploadMedia(vk: VkApi, store: Store, force = false): Promi
   }
   return [`картинки: загружено ${ok} из ${todo.length}`, ...errors.slice(0, 5)];
 }
+
+/** Версия обложки: поменять, чтобы ?setup=1 загрузил новую assets/cover.jpg. */
+export const COVER_KEY = "cover_v1";
+const COVER_URL = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets/cover.jpg";
+
+/** Ставит обложку сообщества (1920×768), если эта версия ещё не стоит. */
+export async function uploadCover(vk: VkApi, store: Store, gid: number, force = false): Promise<string> {
+  if (!force && (await store.mediaList())[COVER_KEY]) return "обложка: уже стоит";
+  const img = await fetch(COVER_URL);
+  if (!img.ok) throw new Error(`cover.jpg: HTTP ${img.status}`);
+  const bytes = await img.arrayBuffer();
+  const server = await vk.call<{ upload_url: string }>("photos.getOwnerCoverPhotoUploadServer", {
+    group_id: gid, crop_x: 0, crop_y: 0, crop_x2: 1920, crop_y2: 768,
+  });
+  const form = new FormData();
+  form.append("photo", new Blob([bytes], { type: "image/jpeg" }), "cover.jpg");
+  const up = await (await fetch(server.upload_url, { method: "POST", body: form })).json();
+  if (!up?.hash || !up?.photo) throw new Error("ВК не принял обложку");
+  await vk.call("photos.saveOwnerCoverPhoto", { hash: up.hash, photo: up.photo });
+  await store.mediaSet(COVER_KEY, "cover", null);
+  return "обложка: установлена";
+}
