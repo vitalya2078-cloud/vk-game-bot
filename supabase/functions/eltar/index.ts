@@ -2,6 +2,7 @@
 // Секреты функции (Supabase → Edge Functions → Secrets), с префиксом ELTAR_, чтобы не путаться
 // с секретами других функций проекта:
 //   ELTAR_VK_TOKEN  - ключ доступа сообщества (права: сообщения, управление сообществом)
+//   ELTAR_OWNER_ID - необязательно: id ВК владельца бота (фонд комиссий); по умолчанию первый из ELTAR_ADMIN_IDS
 //   ELTAR_ADMIN_IDS - необязательно: id ВК админов игры через запятую (ещё можно в таблицу eltar.bot_admins)
 // SUPABASE_DB_URL и SUPABASE_URL Supabase подставляет сам. База - схема eltar, прямое подключение.
 //
@@ -25,6 +26,8 @@ const env = (k: string) => Deno.env.get(k) ?? "";
 
 const VK_TOKEN = env("ELTAR_VK_TOKEN");
 const ADMIN_IDS = env("ELTAR_ADMIN_IDS").split(",").map((s) => parseInt(s.trim(), 10)).filter((n) => n > 0);
+// владелец бота: только ему доступен фонд комиссий (по умолчанию - первый из ELTAR_ADMIN_IDS)
+const OWNER_ID = parseInt(env("ELTAR_OWNER_ID"), 10) || ADMIN_IDS[0] || 0;
 const SELF_URL = `${env("SUPABASE_URL").replace(/\/$/, "")}/functions/v1/eltar`;
 const VKID_APP = env("ELTAR_VKID_APP") || DEFAULT_APP_ID;
 const AUTH_REDIRECT = `${SELF_URL}/auth`;
@@ -57,7 +60,7 @@ async function vkSecret(): Promise<string> {
 
 const isGameAdmin = async (id: number) => ADMIN_IDS.includes(id) || (await store.isAdmin(id).catch(() => false));
 const adminVk = () => userVk(store, VKID_APP);
-const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, groupId: () => myGroupId().catch(() => 0), userVk: adminVk, rateLimit: 12 });
+const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, ownerId: OWNER_ID, groupId: () => myGroupId().catch(() => 0), userVk: adminVk, rateLimit: 12 });
 
 function safeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;

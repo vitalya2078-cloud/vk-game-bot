@@ -22,6 +22,7 @@ import { bar, btn, Button, carousel, fmt, inline, Keyboard, mention, Payload, pe
 import { awakenOpen, addToys, eventActive, eventWinDrop, weekId } from "./event.ts";
 import { AWAKEN_LEVEL, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
+import { Treasury } from "./treasury.ts";
 import { Donut, giftReady, passDue, passLine, passRefill, passRefillsLeft, passRename, passTick } from "./donut.ts";
 import { PartyModule } from "./party.ts";
 import { PhotoUploader, vkUploader } from "./images.ts";
@@ -58,6 +59,8 @@ export interface BotDeps {
   rateLimit?: number;
   /** загрузка картинок в сообщения (в тестах - подделка) */
   upload?: PhotoUploader;
+  /** id ВК владельца бота: только ему доступен фонд комиссий */
+  ownerId?: number;
 }
 
 export interface IncomingMessage {
@@ -144,6 +147,7 @@ export class Bot {
   readonly extra: Extra;
   readonly party: PartyModule;
   readonly donut: Donut;
+  readonly treasury: Treasury;
   private upload: PhotoUploader;
 
   constructor(deps: BotDeps) {
@@ -183,6 +187,18 @@ export class Bot {
       attachment: (k) => this.attachment(k),
       groupId: () => this.groupIdFn(),
       admins: () => [...this.admins],
+      send: async (peer, text) => {
+        await sendTo(this.vk, this.store, [peer], text);
+      },
+    });
+    this.treasury = new Treasury({
+      store: this.store, vk: this.vk, rng: this.rng, now: this.now,
+      mutate: (id, fn) => this.mutate(id, fn),
+      pl: (p, o) => this.pl(p, o),
+      itemLine: (it) => this.itemLine(it),
+      attachment: (k) => this.attachment(k),
+      groupId: () => this.groupIdFn(),
+      owner: deps.ownerId ?? 0,
       send: async (peer, text) => {
         await sendTo(this.vk, this.store, [peer], text);
       },
@@ -366,8 +382,38 @@ export class Bot {
     const inChat = peer >= CHAT_PEER;
     if (inChat && !addressed) {
       const short = rest.length === 0 && (clean in map || PARTY_WORDS.has(clean));
-      const withArgs = ["кости", "дуэль", "гильдия", "ник", "титул", "турнир", "подарить"].includes(clean) && rest.length > 0 && rest.length <= 4;
+      const withArgs = ["кости", "дуэль", "гильдия", "ник", "титул", "турнир", "подарить", "перевести", "фонд"].includes(clean) && rest.length > 0 && rest.length <= 4;
       if (!short && !withArgs) return { text: "" };
+    }
+
+    // Перевод золота: «перевести 12 500», в беседе ответом: «перевести 500». Сначала - подтверждение кнопкой.
+    if (clean === "перевести" || clean === "перевод") {
+      const args = restRaw.trim().split(/\s+/).filter(Boolean);
+      const amountArg = hasRef ? args[0] : args[1];
+      const target = await this.resolveTarget(m, hasRef ? "" : args[0] ?? "");
+      if (!target) throw new GameError("Кому перевести? «перевести 12 500» - 500 🪙 игроку с ID 12 (в беседе можно ответом: «перевести 500»).");
+      if (!amountArg || !/^\d{1,9}$/.test(amountArg)) throw new GameError("Сколько перевести? Пример: «перевести 12 500».");
+      return this.treasury.prompt(u, target, Number(amountArg), peer >= CHAT_PEER ? u : undefined);
+    }
+
+    // Фонд владельца (комиссия переводов): «фонд», «фонд вывести 1000|все», «фонд выдать 12 500».
+    if (clean === "фонд") {
+      const args = restRaw.trim().split(/\s+/).filter(Boolean);
+      const sub = (args[0] ?? "").toLowerCase();
+      if (!sub) return this.treasury.view(u);
+      if (sub === "вывести") {
+        const a = (args[1] ?? "все").toLowerCase().replace(/ё/g, "е");
+        if (a !== "все" && !/^\d{1,12}$/.test(a)) throw new GameError("Сколько вывести? «фонд вывести 1000» или «фонд вывести все».");
+        return this.treasury.withdraw(u, a === "все" ? 0 : Number(a));
+      }
+      if (sub === "выдать") {
+        const amountArg = hasRef ? args[1] : args[2];
+        const target = await this.resolveTarget(m, hasRef ? "" : args[1] ?? "");
+        if (!target) throw new GameError("Кому выдать? «фонд выдать 12 500».");
+        if (!amountArg || !/^\d{1,12}$/.test(amountArg)) throw new GameError("Сколько выдать? «фонд выдать 12 500».");
+        return this.treasury.give(u, target, Number(amountArg));
+      }
+      throw new GameError("Фонд: «фонд», «фонд вывести 1000», «фонд выдать 12 500».");
     }
 
     // Подарок другу: «подарить 12» - подарок дня, «подарить 12 50» - кристаллы; в беседе можно ответом: «подарить 50».
@@ -427,6 +473,9 @@ export class Bot {
     if (a === "pio") return this.extra.pioneers(o);
     if (a === "pass") return this.donut.view(u, o);
     if (a === "pgf") return this.donut.gift(u, o);
+    if (a === "gsY") return this.treasury.confirm(u, Number(p.t), Number(p.n), String(p.k ?? ""));
+    if (a === "gsN") return { text: "Перевод отменён." };
+    if (a === "trW") return this.treasury.withdraw(u, 0);
 
     let player = await this.store.getPlayer(u);
     if (!player) return this.welcome(u, o);
@@ -1432,6 +1481,7 @@ export class Bot {
         "adm-find имя - найти героя",
         "adm-errors - последние ошибки бота",
         "adm-boss - вызвать мирового босса сейчас",
+        "фонд - комиссия переводов (только владелец): фонд вывести 1000 · фонд выдать 12 500",
         "adm-tick - прогнать расписание (босс, сезон, напоминания)",
         "",
         "ID: игровой ID, id ВК, @упоминание или перешлите сообщение игрока.",
@@ -1454,6 +1504,7 @@ export class Bot {
         `✨ пробуждение - путь класса с ${AWAKEN_LEVEL} уровня · 📚 бестиарий - изучай чудищ, получай бонусы`,
         "🖼 карточка - герой картинкой · 🏁 конкурс - Первопроходцы",
         "💳 пропуск - подписка VK Донат · 🎀 подарок - подарок дня · 🎁 подарить 12 (или «подарить 12 50») - другу",
+        "💰 перевести 12 500 - золото другу (с 10 уровня, комиссия 5%, лимит в день: уровень × 200)",
         "",
         "🎒 Снаряжение и торговля",
         "сумка · лавка · кузница (заточка до +10 и ковка из руды) · алхимик",

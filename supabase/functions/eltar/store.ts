@@ -72,6 +72,10 @@ export interface DonorRow {
   /** последняя выплата, уже выданная герою этого аккаунта */
   credited: number;
 }
+export interface TreasuryState {
+  gold: number; feeToday: number; feeTotal: number; sendsToday: number;
+  log: { kind: string; amount: number; player: number | null; name: string | null; at: string }[];
+}
 export interface Lot { id: number; seller: number; name: string; item: Item; price: number }
 export interface GuildRow { id: number; name: string; leader: number; treasury: number; level: number; peer_id?: number | null }
 export interface GuildInfo extends GuildRow {
@@ -527,6 +531,26 @@ export class Store {
   /** Сверка со списком донов ВК: возвращает id, у кого что-то поменялось. */
   async donutReconcile(ids: number[]): Promise<number[]> {
     return ((await this.rpc("g_donut_reconcile", { p_ids: ids })) ?? []).map(Number);
+  }
+
+  // ---------- перевод золота и фонд владельца ----------
+  async goldSentToday(from: number): Promise<number> {
+    return Number((await this.rpc("g_gold_sent_today", { p_from: from }))?.sent ?? 0);
+  }
+  async goldSend(from: number, to: number, amount: number, fee: number, limit: number): Promise<{ ok: boolean; reason?: string; left?: number; gold?: number }> {
+    const r = await this.rpc("g_gold_send", { p_from: from, p_to: to, p_amount: amount, p_fee: fee, p_limit: limit });
+    return { ok: !!r?.ok, reason: r?.reason, left: r?.left === undefined ? undefined : Number(r.left), gold: r?.gold === undefined ? undefined : Number(r.gold) };
+  }
+  async treasury(): Promise<TreasuryState> {
+    const r = await this.rpc("g_treasury_get", {});
+    return {
+      gold: Number(r?.gold ?? 0), feeToday: Number(r?.fee_today ?? 0), feeTotal: Number(r?.fee_total ?? 0), sendsToday: Number(r?.sends_today ?? 0),
+      log: (r?.log ?? []).map((x: any) => ({ kind: String(x.kind), amount: Number(x.amount), player: x.player ? Number(x.player) : null, name: x.name ?? null, at: String(x.at) })),
+    };
+  }
+  async treasuryPay(to: number, amount: number, kind: "withdraw" | "give"): Promise<{ ok: boolean; reason?: string; gold?: number }> {
+    const r = await this.rpc("g_treasury_pay", { p_to: to, p_amount: amount, p_kind: kind });
+    return { ok: !!r?.ok, reason: r?.reason, gold: r?.gold === undefined ? undefined : Number(r.gold) };
   }
 }
 

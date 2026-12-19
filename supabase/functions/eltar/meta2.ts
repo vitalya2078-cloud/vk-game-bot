@@ -221,3 +221,23 @@ export function passTier(t: number | undefined): PassTier | undefined {
   return t ? PASS.find((x) => x.t === t) : undefined;
 }
 
+
+// ---------------- перевод золота ----------------
+// Пороги по уровню и лимит дня - против перекачки золота с фейковых аккаунтов; комиссия идёт в фонд владельца.
+
+export const GOLD_SEND = {
+  /** с какого уровня можно отправлять и получать */
+  fromLevel: 10,
+  toLevel: 5,
+  /** лимит отправки в день: уровень × столько; с пропуском Эльтара - ×passMul */
+  perLevel: 200,
+  passMul: 2,
+  /** комиссия (доля), не меньше 1 🪙 */
+  fee: 0.05,
+  /** самый маленький перевод */
+  min: 10,
+};
+
+export function goldFee(amount: number): number {
+  return Math.max(1, Math.ceil(amount * GOLD_SEND.fee));
+}
