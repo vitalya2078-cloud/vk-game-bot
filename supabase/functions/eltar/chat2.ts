@@ -12,6 +12,10 @@ import { CHAT_PEER, ChatModule, humanMinutes, parseDuration } from "./chat.ts";
 /** Ранги: 0-4 хранит бот, 5 - создатель и администраторы беседы ВК. */
 export const RANK_NAME = ["участник", "помощник", "модератор", "старший модератор", "администратор бота", "админ беседы"];
 export const RANK_EMOJI = ["👤", "🔰", "🛡", "⚔", "👑", "🏛"];
+/** Название ранга с учётом своих названий беседы («назвать ранг 2 Страж»). */
+export function rankName(n: number, custom?: Record<string, string> | null): string {
+  return custom?.[String(n)] ?? RANK_NAME[n] ?? String(n);
+}
 
 /** Минимальный ранг для команд по умолчанию; беседа меняет: «доступ кик 3». */
 export const ACCESS: Record<string, { d: number; name: string; what: string }> = {
@@ -34,7 +38,7 @@ export const ACCESS: Record<string, { d: number; name: string; what: string }> =
   amnesty: { d: 4, name: "амнистия", what: "разбанить всех" },
   masskick: { d: 4, name: "чистка участников", what: "массовый кик" },
 };
-const ACCESS_ALIAS: Record<string, string> = Object.fromEntries([
+export const ACCESS_ALIAS: Record<string, string> = Object.fromEntries([
   ...Object.entries(ACCESS).map(([k, v]) => [v.name, k]),
   ["массовый", "masskick"], ["масскик", "masskick"], ["опрос", "poll"], ["заметка", "notes"], ["триггер", "trig"],
   ["награда", "award"], ["ранг", "ranks"], ["удаление", "clean"], ["приглашение", "invite"],
@@ -58,7 +62,7 @@ export function msk(t: string | number): string {
 }
 
 /** Текст пользователя без разметки ВК, ссылок и переносов (для прозвищ, названий кнопок). */
-function plain(s: string, max: number): string {
+export function plain(s: string, max: number): string {
   return s.replace(/\[(?:id|club|public)\d+\|([^\]]*)\]/gi, "$1").replace(/https?:\/\/\S+/gi, "").replace(/[\[\]|@*#\n\r]/g, " ")
     .replace(/\s+/g, " ").trim().slice(0, max);
 }
@@ -85,7 +89,7 @@ export function parseWhen(arg: string, now: number): { at: number; body: string 
   return body ? { at: now + min * 60_000, body } : null;
 }
 
-interface VkMember { id: number; admin: boolean; join: number; online: boolean; deact: boolean; name: string }
+export interface VkMember { id: number; admin: boolean; join: number; online: boolean; deact: boolean; name: string }
 
 export class ChatTools {
   private callTs = new Map<number, number>();
@@ -119,7 +123,7 @@ export class ChatTools {
 
     // --- состав, ранги, доступ ---
     if (w0 === "модеры" || w0 === "персонал" || w0 === "администрация" || w0 === "состав") return this.staff(peer);
-    if (w0 === "ранги" && words.length === 1) return this.ranksHelp();
+    if (w0 === "ранги" && words.length === 1) return this.ranksHelp(peer);
     if (w0 === "доступ") return this.access(peer, u, words.slice(1));
 
     // --- списки ---
@@ -374,23 +378,26 @@ export class ChatTools {
     if (!ids.length) return { text: "🛡 Модерации бота пока нет. Ранги выдаёт админ беседы: «ранг 2» ответом на сообщение." };
     const n = await this.c.names(ids);
     const lines = ["🛡 Состав модерации", ""];
-    if (chat.admins.length) lines.push(`${RANK_EMOJI[5]} Админы беседы: ${chat.admins.map((id) => `[id${id}|${n.get(id)}]`).join(", ")}`);
+    const rn = chat.ext?.rnames;
+    if (chat.admins.length) lines.push(`${RANK_EMOJI[5]} ${rn?.["5"] ?? "Админы беседы"}: ${chat.admins.map((id) => `[id${id}|${n.get(id)}]`).join(", ")}`);
     for (let r = 4; r >= 1; r--) {
       const list = rows.filter((x) => Math.min(4, x.role) === r && !chat.admins.includes(x.user_id));
-      if (list.length) lines.push(`${RANK_EMOJI[r]} ${RANK_NAME[r]} (${r}): ${list.map((x) => `[id${x.user_id}|${n.get(x.user_id)}]`).join(", ")}`);
+      if (list.length) lines.push(`${RANK_EMOJI[r]} ${rankName(r, rn)} (${r}): ${list.map((x) => `[id${x.user_id}|${n.get(x.user_id)}]`).join(", ")}`);
     }
     return { text: lines.join("\n") };
   }
 
-  private ranksHelp(): View {
+  private async ranksHelp(peer: number): Promise<View> {
+    const rn = (await this.store.chat(peer)).ext?.rnames;
     return {
       text: [
         "🎖 Ранги беседы",
         "",
-        ...RANK_NAME.map((name, i) => `${RANK_EMOJI[i]} ${i} - ${name}`),
+        ...RANK_NAME.map((_, i) => `${RANK_EMOJI[i]} ${i} - ${rankName(i, rn)}`),
         "",
         "Выдать: «ранг 2» ответом на сообщение (только ниже своего ранга).",
         "Снять: «снять ранг». Кто что может: «доступ».",
+        "Свои названия: «назвать ранг 2 Страж». Защита: «иммунитет 3» ответом.",
       ].join("\n"),
     };
   }
@@ -484,7 +491,7 @@ export class ChatTools {
 
   // ---------- участники из ВК ----------
 
-  private async members(peer: number): Promise<VkMember[]> {
+  async members(peer: number): Promise<VkMember[]> {
     const r = await this.vk.call<{
       items?: { member_id: number; is_admin?: boolean; is_owner?: boolean; join_date?: number }[];
       profiles?: { id: number; first_name: string; deactivated?: string; online?: number }[];
@@ -521,7 +528,8 @@ export class ChatTools {
     } catch {
       throw new GameError("Чтобы созвать всех, сделайте бота администратором беседы.");
     }
-    const ids = list.filter((x) => x.id > 0 && x.id !== u && !x.deact);
+    const quiet = new Set((await this.store.extList(peer, "quiet", 1000)).map((r) => r.user_id));
+    const ids = list.filter((x) => x.id > 0 && x.id !== u && !x.deact && !quiet.has(x.id));
     if (!ids.length) throw new GameError("Созывать некого.");
     this.callTs.set(peer, Date.now());
     const head = `📣 ${await this.c.link(u)} созывает беседу${what ? `:\n${plain(what, 300)}` : "!"}`;
@@ -543,6 +551,19 @@ export class ChatTools {
     }
     const users = list.filter((x) => x.id > 0 && !x.admin);
     if (kind === "dogs") return users.filter((x) => x.deact).slice(0, MASS_MAX);
+    if (kind === "new" || kind === "inv") {
+      // новички за N минут или приглашённые участником; модерацию и иммунитет не трогаем
+      const inv = kind === "inv" ? new Set(await this.store.invited(peer, days)) : null;
+      const edge = Date.now() - days * 60_000;
+      const pick = users.filter((x) => (inv ? inv.has(x.id) : x.join > edge));
+      const out: VkMember[] = [];
+      for (const x of pick) {
+        const p = await this.c.perms(peer, x.id);
+        if (p.rank < 1 && p.immune < 1) out.push(x);
+        if (out.length >= MASS_MAX) break;
+      }
+      return out;
+    }
     const known = new Map((await this.store.chatList(peer, "all", 0, 1000)).map((r) => [r.user_id, r]));
     const edge = Date.now() - days * 86_400_000;
     return users.filter((x) => {
@@ -553,15 +574,23 @@ export class ChatTools {
     }).slice(0, MASS_MAX);
   }
 
-  private async massKickAsk(peer: number, u: number, kind: "dogs" | "silent", days: number): Promise<View> {
+  async massKickAsk(peer: number, u: number, kind: "dogs" | "silent" | "new" | "inv", days: number): Promise<View> {
     const me = await this.c.need(peer, u, "masskick");
     if (!me.botAdmin) throw new GameError("Исключать я смогу, когда стану администратором беседы.");
     const list = await this.massList(peer, kind, days);
-    if (!list.length) return { text: kind === "dogs" ? "🐶 Удалённых и заблокированных страниц в беседе нет." : `🤐 Нет тех, кто молчит дольше ${days} дн.` };
+    const empty: Record<string, string> = {
+      dogs: "🐶 Удалённых и заблокированных страниц в беседе нет.", silent: `🤐 Нет тех, кто молчит дольше ${days} дн.`,
+      new: `🌱 За последние ${humanMinutes(days)} новых участников нет.`, inv: "🤝 Из приглашённых им в беседе никого нет (или бот этого не видел).",
+    };
+    if (!list.length) return { text: empty[kind] };
+    const ask: Record<string, string> = {
+      dogs: `🐶 Найдено удалённых и заблокированных страниц: ${list.length}. Исключить?`,
+      silent: `🤐 Молчат дольше ${days} дн.: ${list.length} (модерацию и новичков не трогаю). Исключить?`,
+      new: `🌱 Вошли за последние ${humanMinutes(days)}: ${list.length} (модерацию не трогаю). Исключить?`,
+      inv: `🤝 Приглашённых ${await this.c.link(days, "ins")}: ${list.length} в беседе. Исключить?`,
+    };
     return {
-      text: kind === "dogs"
-        ? `🐶 Найдено удалённых и заблокированных страниц: ${list.length}. Исключить?`
-        : `🤐 Молчат дольше ${days} дн.: ${list.length} (модерацию и новичков не трогаю). Исключить?`,
+      text: ask[kind],
       kb: inline([[btn.cb("✅ Исключить", { a: "mk", k: kind, d: days, o: u }, "negative"), btn.cb("❌ Отмена", { a: "mkN", o: u })]]),
     };
   }
@@ -569,10 +598,12 @@ export class ChatTools {
   async massKickRun(u: number, peer: number, kind: string, days: number): Promise<View> {
     if (peer < CHAT_PEER) throw new GameError("Это для бесед.");
     await this.c.need(peer, u, "masskick");
-    const list = await this.massList(peer, kind === "dogs" ? "dogs" : "silent", days);
+    const k = ["dogs", "silent", "new", "inv"].includes(kind) ? kind : "silent";
+    const list = await this.massList(peer, k, days);
     let n = 0;
     for (const x of list) if (await this.c.kick(peer, x.id).then(() => true).catch(() => false)) n++;
-    this.c.log(peer, u, 0, "masskick", `${kind === "dogs" ? "удалённые" : `молчуны ${days} дн.`}: ${n}`);
+    const what: Record<string, string> = { dogs: "удалённые", silent: `молчуны ${days} дн.`, new: `новички за ${humanMinutes(days)}`, inv: `приглашённые id${days}` };
+    this.c.log(peer, u, 0, "masskick", `${what[k]}: ${n}`);
     return { text: `👢 Исключено: ${n}${n < list.length ? ` из ${list.length}` : ""}.`, snack: `Исключено: ${n}` };
   }
 
@@ -616,7 +647,7 @@ export class ChatTools {
       const text = r.peer_id >= CHAT_PEER ? `⏰ ${await this.c.link(r.user_id)}, напоминание:\n${r.body}` : `⏰ Напоминание:\n${r.body}`;
       await this.c.say(r.peer_id, text, true);
     }
-    return rows.length;
+    return rows.length + (await this.c.extra.autonoteSweep());
   }
 
   // ---------- опросы ----------

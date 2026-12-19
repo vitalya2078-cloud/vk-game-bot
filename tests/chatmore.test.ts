@@ -1,0 +1,301 @@
+import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { kbPayloads, makeBot } from "./harness.ts";
+import { daysUntil, parseBd, wordHit } from "../supabase/functions/eltar/chat3.ts";
+
+const CHAT = 2_000_000_030;
+const CHAT2 = 2_000_000_031;
+const ADMIN = 501, A = 601, B = 602, C = 603, D = 604;
+type T = Awaited<ReturnType<typeof makeBot>>;
+const say = (t: T, from: number, text: string, extra: Record<string, unknown> = {}, peer = CHAT) =>
+  t.msg(from, text, { peer_id: peer, conversation_message_id: Math.floor(Math.random() * 1e6) + 100, ...extra });
+const reply = (to: number, cmid = 50) => ({ reply_message: { from_id: to, conversation_message_id: cmid } });
+const lastText = (t: T) => t.vk.last().message as string;
+const snack = (t: T) => t.vk.last("messages.sendMessageEventAnswer").event_data.text as string;
+
+Deno.test("помощники: слова, дни рождения", () => {
+  assertEquals(wordHit("Купи РЕКЛАМУ тут", [{ w: "реклам" }]), "реклам");
+  assertEquals(wordHit("котлета", [{ w: "кот", x: true }]), null);
+  assertEquals(wordHit("мой кот спит", [{ w: "кот", x: true }]), "кот");
+  assertEquals(parseBd("12.05"), "05-12");
+  assertEquals(parseBd("31.02"), null);
+  assertEquals(parseBd("1/1/2001"), "01-01");
+  assertEquals(daysUntil("12-30", "01-02", 2026), 3);
+  assertEquals(daysUntil("05-12", "05-12", 2026), 0);
+});
+
+Deno.test("статистика за N дней и топ", async () => {
+  const t = await makeBot();
+  for (let i = 0; i < 3; i++) await say(t, A, "привет");
+  await say(t, B, "привет");
+  await t.db.query("insert into eltar.chat_activity (peer_id, user_id, day, msgs) values ($1, $2, current_date - 20, 10)", [CHAT, B]);
+  await say(t, C, "актив 30");
+  assertMatch(lastText(t), /активные за 30 дн\.[\s\S]*🥇 \[id602[\s\S]*11 сообщ[\s\S]*🥈 \[id601/);
+  await say(t, C, "актив 7");
+  assertMatch(lastText(t), /🥇 \[id601/);
+  await say(t, C, "стата 30", reply(B));
+  assertMatch(lastText(t), /за 30 дн\.[\s\S]*Сообщений: 11 \(#1[\s\S]*Дней с сообщениями: 2 из 30/);
+  await t.db.close();
+});
+
+Deno.test("названия рангов, иммунитет и особые доступы", async () => {
+  const t = await makeBot();
+  t.vk.chatAdmins = [ADMIN];
+  await say(t, ADMIN, "назвать ранг 2 Страж ворот");
+  assertMatch(lastText(t), /Ранг 2 теперь зовётся «Страж ворот»/);
+  await say(t, ADMIN, "ранг 2", reply(A));
+  assertMatch(lastText(t), /теперь Страж ворот \(ранг 2\)/);
+  await say(t, C, "ранги");
+  assertMatch(lastText(t), /2 - Страж ворот/);
+  // иммунитет: модератор ранга 2 не может наказать участника с иммунитетом 2
+  await say(t, ADMIN, "иммунитет 2", reply(B));
+  assertMatch(lastText(t), /под защитой: наказать его может только ранг 3/);
+  await say(t, A, "мут 10м", reply(B));
+  assertMatch(lastText(t), /под иммунитетом до ранга 2/);
+  await say(t, ADMIN, "снять иммунитет", reply(B));
+  await say(t, A, "мут 10м", reply(B));
+  assertMatch(lastText(t), /в муте на 10 мин/);
+  // особый доступ: обычный участник может мутить обычных, запрет отдельному модератору
+  await say(t, ADMIN, "разрешить мут", reply(C));
+  assertMatch(lastText(t), /отдельно разрешено: мут и размут/);
+  await say(t, C, "мут 5м", reply(D));
+  assertMatch(lastText(t), /в муте на 5 мин/);
+  await say(t, C, "мут 5м", reply(A));
+  assertMatch(lastText(t), /ранг 2 \(Страж ворот\): трогать его может только тот/);
+  await say(t, ADMIN, "запретить варн", reply(A));
+  await say(t, A, "варн", reply(D));
+  assertMatch(lastText(t), /запрещена отдельно/);
+  await say(t, A, "доступы", reply(A));
+  await say(t, A, "доступы");
+  assertMatch(lastText(t), /🔒 варны/);
+  await say(t, ADMIN, "сбросить доступы", reply(A));
+  await say(t, A, "варн", reply(D));
+  assertMatch(lastText(t), /варн 1\//);
+  await t.db.close();
+});
+
+Deno.test("отключение команд и алиасы", async () => {
+  const t = await makeBot();
+  t.vk.chatAdmins = [ADMIN];
+  await say(t, ADMIN, "алиас ку = кто я");
+  assertMatch(lastText(t), /«ку» работает как «кто я»/);
+  await say(t, A, "ку");
+  assertMatch(lastText(t), /📇 \[id601/);
+  await say(t, ADMIN, "отключить команду рулетка");
+  assertMatch(lastText(t), /отключена/);
+  t.vk.reset();
+  await say(t, A, "рулетка");
+  assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, 0, "на отключённую команду бот молчит");
+  await say(t, A, "отключить команду монетка");
+  assertMatch(lastText(t), /для администраторов/);
+  await say(t, ADMIN, "отключить команду включить команду");
+  assertMatch(lastText(t), /отключить нельзя/);
+  await say(t, ADMIN, "отключенные команды");
+  assertMatch(lastText(t), /• рулетка/);
+  await say(t, ADMIN, "включить команду рулетка");
+  await say(t, A, "рулетка");
+  assertMatch(lastText(t), /барабан|Бах/);
+  await say(t, ADMIN, "-алиас ку");
+  await say(t, ADMIN, "алиасы");
+  assertMatch(lastText(t), /Алиасов нет/);
+  await t.db.close();
+});
+
+Deno.test("запретные слова и игнор", async () => {
+  const t = await makeBot();
+  t.vk.chatAdmins = [ADMIN];
+  await say(t, ADMIN, "запретить слово казино");
+  assertMatch(lastText(t), /«казино» под запретом/);
+  await say(t, ADMIN, "запретить точное слово кот");
+  t.vk.reset();
+  await say(t, A, "Лучшее КАЗИНО тут");
+  assertEquals(t.vk.calls.filter((c) => c.method === "messages.delete").length, 1);
+  t.vk.reset();
+  await say(t, A, "котлета вкусная");
+  assertEquals(t.vk.calls.filter((c) => c.method === "messages.delete").length, 0);
+  await say(t, ADMIN, "запреты");
+  assertMatch(lastText(t), /казино[\s\S]*кот \(целым словом\)/);
+  await say(t, ADMIN, "разрешить слово казино");
+  t.vk.reset();
+  await say(t, A, "казино");
+  assertEquals(t.vk.calls.filter((c) => c.method === "messages.delete").length, 0);
+  // игнор
+  await say(t, ADMIN, "игнор 1ч", reply(B));
+  assertMatch(lastText(t), /не слушает/);
+  t.vk.reset();
+  await say(t, B, "стата");
+  assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, 0);
+  await say(t, ADMIN, "игнорлист");
+  assertMatch(lastText(t), /\[id602/);
+  await say(t, ADMIN, "снять игнор", reply(B));
+  await say(t, B, "стата");
+  assertMatch(lastText(t), /📇 \[id602/);
+  await t.db.close();
+});
+
+Deno.test("рандом-наказания, масскик, кик новых и приглашённых, вышедшие, очистки", async () => {
+  const t = await makeBot();
+  t.vk.chatAdmins = [ADMIN];
+  await say(t, A, "я тут");
+  await say(t, ADMIN, "мут рандом 5м");
+  assertMatch(lastText(t), /Жребий брошен[\s\S]*\[id601[\s\S]*молчит 5 мин/);
+  await say(t, ADMIN, "масскик [id602|Б] [id603|В]");
+  assertMatch(lastText(t), /Исключено: 2 из 2/);
+  // кик новых
+  const now = Math.floor(Date.now() / 1000);
+  t.vk.members = [{ id: B, join: now - 600 }, { id: C, join: now - 86_400 * 5 }];
+  await say(t, ADMIN, "кик новых 1ч");
+  assertMatch(lastText(t), /Вошли за последние 1 ч\.?: 1/);
+  const p = kbPayloads(t.vk.last()).find((x) => x.a === "mk")!;
+  t.vk.reset();
+  await t.press(ADMIN, p, CHAT);
+  assertEquals(t.vk.calls.filter((c) => c.method === "messages.removeChatUser").map((c) => c.params.member_id), [B]);
+  // приглашённые
+  await t.msg(D, "", { peer_id: CHAT, action: { type: "chat_invite_user", member_id: C } });
+  await say(t, ADMIN, "кик приглашенных", reply(D));
+  assertMatch(lastText(t), /Приглашённых[\s\S]*: 1 в беседе/);
+  // вышедшие
+  await t.msg(B, "", { peer_id: CHAT, action: { type: "chat_kick_user", member_id: B } });
+  await say(t, ADMIN, "вышедшие");
+  assertMatch(lastText(t), /Вышли сами[\s\S]*\[id602/);
+  await say(t, ADMIN, "варн", reply(A));
+  await say(t, ADMIN, "очистить варны");
+  assertMatch(lastText(t), /Очищено \(варны\): 1/);
+  await say(t, ADMIN, "очистить муты");
+  assertMatch(lastText(t), /Очищено \(муты\): 1/);
+  await t.db.close();
+});
+
+Deno.test("привязка событий в личку, «не оповещать» и позвать", async () => {
+  const t = await makeBot();
+  t.vk.chatAdmins = [ADMIN];
+  await say(t, A, "привязать");
+  assertMatch(lastText(t), /ранг 3 и выше/);
+  await say(t, ADMIN, "привязать");
+  assertMatch(lastText(t), /буду присылать вам в личные/);
+  await say(t, ADMIN, "ранг 3", reply(A));
+  await say(t, A, "мут 10м спам", reply(B));
+  await new Promise((r) => setTimeout(r, 50));
+  const dm = t.vk.calls.filter((c) => c.method === "messages.send" && c.params.peer_id === ADMIN).map((c) => String(c.params.message));
+  assert(dm.some((x) => /мут[\s\S]*Игрок602[\s\S]*Игрок601[\s\S]*спам/.test(x)), dm.join("\n---\n"));
+  // не оповещать: созыв пропускает
+  t.vk.members = [{ id: B }, { id: C }];
+  await say(t, C, "не оповещать");
+  assertMatch(lastText(t), /больше не будут/);
+  await say(t, ADMIN, "созыв сбор");
+  const call = t.vk.calls.filter((c) => c.method === "messages.send" && /созывает/.test(String(c.params.message))).at(-1)!;
+  assert(String(call.params.message).includes("id602") && !String(call.params.message).includes("id603"));
+  await say(t, A, "позвать [id602|Б] на рейд");
+  assertMatch(lastText(t), /\[id602\|[^\]]+\], вас зовёт \[id601[\s\S]*на рейд/);
+  assertEquals(t.vk.last().disable_mentions, 0);
+  await say(t, A, "позвать [id602|Б]");
+  assertMatch(lastText(t), /раз в минуту/);
+  await t.db.close();
+});
+
+Deno.test("крестики-нолики: вызов, ходы, победа, чужие кнопки", async () => {
+  const t = await makeBot();
+  await say(t, A, "крестики", reply(B));
+  assertMatch(lastText(t), /вас вызывают на партию/);
+  const acc = kbPayloads(t.vk.last()).find((x) => x.a === "tA")!;
+  await t.press(A, acc, CHAT);
+  assertEquals(snack(t), "Это не ваша партия");
+  await t.press(B, acc, CHAT);
+  const mv = (c: number) => ({ a: "tM", i: acc.i, c });
+  await t.press(B, mv(1), CHAT);
+  assertEquals(snack(t), "Сейчас ход соперника");
+  await t.press(A, mv(1), CHAT);
+  await t.press(B, mv(1), CHAT);
+  assertEquals(snack(t), "Клетка занята");
+  await t.press(B, mv(4), CHAT);
+  await t.press(A, mv(2), CHAT);
+  await t.press(B, mv(5), CHAT);
+  await t.press(A, mv(3), CHAT);
+  const fin = t.vk.last("messages.edit").message as string;
+  assertMatch(fin, /❌❌❌[\s\S]*Победа: \[id601/);
+  await t.press(B, mv(9), CHAT);
+  assertEquals(snack(t), "Партия окончена");
+  await say(t, A, "кн", reply(C));
+  assertMatch(lastText(t), /вас вызывают/);
+  await say(t, C, "крестики", reply(A));
+  assertMatch(lastText(t), /уже в партии/);
+  await t.db.close();
+});
+
+Deno.test("дни рождения, значки, случай, айди, праздники", async () => {
+  const t = await makeBot();
+  t.vk.chatAdmins = [ADMIN];
+  await say(t, A, "мой др 12.05");
+  assertMatch(lastText(t), /Записал: 12\.05/);
+  await say(t, B, "мой др 31.02");
+  assertMatch(lastText(t), /дату/);
+  await say(t, B, "дни рождения");
+  assertMatch(lastText(t), /\[id601[\s\S]*12\.05/);
+  await say(t, ADMIN, "значок 🐉", reply(A));
+  assertMatch(lastText(t), /🐉 \[id601[\s\S]*получает значок/);
+  await say(t, A, "стата");
+  assertMatch(lastText(t), /📇 \[id601\|[^\]]+\] 🐉[\s\S]*День рождения: 12\.05/);
+  await say(t, A, "выбери от 5 до 5");
+  assertMatch(lastText(t), /от 5 до 5: 5/);
+  await say(t, A, "кубики 3d6");
+  assertMatch(lastText(t), /3d6: \d \+ \d \+ \d = \d+/);
+  await say(t, A, "айди", reply(B));
+  assertMatch(lastText(t), /id602/);
+  await say(t, A, "праздники");
+  assertMatch(lastText(t), /Праздники[\s\S]*Скоро:/);
+  t.vk.members = [{ id: B, online: true }];
+  await say(t, A, "выбери онлайн");
+  assertMatch(lastText(t), /\[id(602|501)/);
+  await t.db.close();
+});
+
+Deno.test("погода и курс (подменённый интернет)", async () => {
+  const t = await makeBot();
+  t.bot.chat.extra.fetchFn = (url: string) => {
+    const body = url.includes("geocoding") ? { results: [{ name: "Казань", country: "Россия", latitude: 55.8, longitude: 49.1 }] }
+      : url.includes("forecast") ? { current: { temperature_2m: -3.4, apparent_temperature: -8, relative_humidity_2m: 80, wind_speed_10m: 4.2, weather_code: 73 }, daily: { temperature_2m_min: [-6], temperature_2m_max: [-2] } }
+      : { Date: "2026-12-19T11:30:00+03:00", Valute: { USD: { Nominal: 1, Value: 80.5, Previous: 81 }, EUR: { Nominal: 1, Value: 90, Previous: 89 } } };
+    return Promise.resolve(new Response(JSON.stringify(body)));
+  };
+  await say(t, A, "погода Казань");
+  assertMatch(lastText(t), /Казань, Россия[\s\S]*снег[\s\S]*-3°[\s\S]*-8°[\s\S]*4\.2 м\/с/);
+  await say(t, A, "курс");
+  assertMatch(lastText(t), /USD: 80\.50 ₽ ▼ 0\.50[\s\S]*EUR: 90\.00 ₽ ▲ 1\.00/);
+  t.bot.chat.extra.fetchFn = () => Promise.reject(new Error("сеть"));
+  await say(t, A, "погода Москва");
+  assertMatch(lastText(t), /не отвечает/);
+  await t.db.close();
+});
+
+Deno.test("автозаметки и почта между беседами", async () => {
+  const t = await makeBot();
+  t.vk.chatAdmins = [ADMIN];
+  await say(t, ADMIN, "+заметка правила Не ругаться");
+  await say(t, ADMIN, "автозаметка правила 10");
+  assertMatch(lastText(t), /от 30 минут/);
+  await say(t, ADMIN, "автозаметка правила 1ч");
+  assertMatch(lastText(t), /каждые 1 ч/);
+  await say(t, ADMIN, "автозаметка нет 1ч");
+  assertMatch(lastText(t), /Заметки #нет нет/);
+  await t.db.query("update eltar.chat_notes set next_at = now() - interval '1 minute'");
+  t.vk.reset();
+  assertEquals(await t.bot.remindSweep(), 1);
+  assertMatch(lastText(t), /#правила[\s\S]*Не ругаться/);
+  assertEquals(await t.bot.remindSweep(), 0, "следующая - через час");
+  // почта
+  await say(t, A, "письмо беседе 31 привет");
+  assertMatch(lastText(t), /почта этой беседы закрыта/i);
+  await say(t, ADMIN, "почта вкл");
+  assertMatch(lastText(t), /Номер этой беседы: 30/);
+  await say(t, A, "письмо беседе 31 привет");
+  assertMatch(lastText(t), /У той беседы почта закрыта/);
+  await say(t, ADMIN, "почта вкл", {}, CHAT2);
+  await say(t, A, "почта");
+  assertMatch(lastText(t), /• 31 -/);
+  await say(t, A, "письмо беседе 31 Привет, заходите vk.cc/abc в гости");
+  assertMatch(lastText(t), /отправлено/);
+  const sent = t.vk.calls.filter((c) => c.method === "messages.send" && c.params.peer_id === CHAT2).at(-1)!;
+  assertMatch(String(sent.params.message), /Письмо из беседы[\s\S]*№30[\s\S]*Привет, заходите в гости/);
+  await say(t, A, "письмо беседе 31 ещё");
+  assertMatch(lastText(t), /раза в 3 минуты/);
+  await t.db.close();
+});

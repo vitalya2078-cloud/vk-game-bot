@@ -401,6 +401,12 @@ export class Bot {
       } else if (payload && typeof payload.a === "string") {
         view = await this.route(m.from_id, m.peer_id, payload);
       } else {
+        if (inChat) {
+          // алиасы беседы и отключённые команды
+          const pr = await this.chat.extra.prepare(m.peer_id, text);
+          if (pr.off) return;
+          text = pr.text;
+        }
         view = (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
       }
     } catch (e) {
@@ -638,6 +644,9 @@ export class Bot {
     if (a === "pc") return this.chat.tools.closePoll(u, peer, Number(p.i));
     if (a === "mk") return this.chat.tools.massKickRun(u, peer, String(p.k), Number(p.d ?? 0));
     if (a === "mkN") return { text: "Массовый кик отменён." };
+    if (a === "tA") return this.chat.extra.tttAction(u, peer, "accept", Number(p.i));
+    if (a === "tM") return this.chat.extra.tttAction(u, peer, "move", Number(p.i), Number(p.c));
+    if (a === "tQ") return this.chat.extra.tttAction(u, peer, "quit", Number(p.i));
     if (a === "pj") return this.party.join(u, Number(p.i));
     if (a === "pq") return this.party.leave(u, Number(p.i));
     if (a === "ps") return this.party.start(u, Number(p.i));

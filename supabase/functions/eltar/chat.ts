@@ -12,7 +12,8 @@ import { ChatMember, ChatRatingRow, Store } from "./store.ts";
 import { btn, Button, fmt, inline, VkApi } from "./vk.ts";
 import { PhotoUploader, renderChart } from "./images.ts";
 import type { IncomingMessage, View } from "./bot.ts";
-import { ACCESS, ChatTools, norm, RANK_EMOJI, RANK_NAME } from "./chat2.ts";
+import { ACCESS, ChatTools, norm, RANK_EMOJI, rankName } from "./chat2.ts";
+import { ChatExtra, wordHit } from "./chat3.ts";
 
 export const CHAT_PEER = 2_000_000_000;
 const REP_COOLDOWN_MIN = 60;
@@ -29,6 +30,9 @@ const ACTION_NAME: Record<string, string> = {
   moder: "🛡 ранг", unmoder: "🛡 снят ранг", flood: "🌊 флуд", captcha: "🤖 капча", warnkick: "⛔ лимит варнов",
   leave: "🚪 автокик вышедшего", antibot: "🤖 антиботы", amnesty: "🕊 амнистия", clean: "🧹 чистка", access: "🔐 доступ",
   masskick: "👢 массовый кик", votekick: "🗳 кик голосованием",
+  word: "🚫 запретное слово", wordban: "🚫 слово под запрет", wordok: "✅ слово разрешено", ignore: "🙈 игнор", unignore: "🙉 снят игнор",
+  immune: "🛡 иммунитет", unimmune: "🛡 снят иммунитет", allow: "🔓 особый доступ", deny: "🔒 особый запрет", clear: "🧽 очистка",
+  cmdoff: "🚫 команда отключена", cmdon: "✅ команда включена", rname: "🎖 название ранга",
 };
 
 /** Ответ викторины: строчные, ё→е, только буквы, цифры и пробелы. */
@@ -75,10 +79,13 @@ export interface Perms {
   vkAdmin: boolean; moder: boolean; botAdmin: boolean;
   /** 0-4 - ранг бота, 5 - админ беседы ВК */
   rank: number; access: Record<string, number>;
+  /** иммунитет участника, особые доступы и свои названия рангов беседы */
+  immune: number; allow: string[]; deny: string[]; rnames: Record<string, string>;
 }
 
 export class ChatModule {
   readonly tools: ChatTools;
+  readonly extra: ChatExtra;
 
   constructor(
     private store: Store,
@@ -88,10 +95,12 @@ export class ChatModule {
     private upload: PhotoUploader = () => Promise.reject(new Error("загрузка картинок не настроена")),
   ) {
     this.tools = new ChatTools(this, store, vk, rng);
+    this.extra = new ChatExtra(this, store, vk, rng);
   }
 
   log(peer: number, actor: number, target: number, action: string, detail = ""): void {
     this.store.modLog(peer, actor, target, action, detail.slice(0, 200)).catch((e) => console.error("modlog", e));
+    this.extra.relay(peer, ACTION_NAME[action] ?? action, actor, target, detail.slice(0, 200)).catch((e) => console.error("relay", e));
   }
 
   // ---------- имена ----------
@@ -145,19 +154,25 @@ export class ChatModule {
     const member = await this.store.chatMember(peer, user);
     const vkAdmin = chat.admins.includes(user);
     const rank = vkAdmin ? 5 : Math.max(0, Math.min(4, member.role));
-    return { vkAdmin, moder: rank >= 1, botAdmin: chat.bot_admin, rank, access: chat.access ?? {} };
+    const ext = member.ext ?? {};
+    this.extra.remember(peer, chat.ext);
+    return {
+      vkAdmin, moder: rank >= 1, botAdmin: chat.bot_admin, rank, access: chat.access ?? {},
+      immune: Number(ext.immune ?? 0), allow: ext.allow ?? [], deny: ext.deny ?? [], rnames: chat.ext?.rnames ?? {},
+    };
   }
 
   /** Проверка доступа к команде по рангу (см. «доступ»). */
   async need(peer: number, user: number, key: string): Promise<Perms> {
     const p = await this.perms(peer, user);
     const n = p.access[key] ?? ACCESS[key]?.d ?? 2;
-    if (p.rank >= n) return p;
+    if (!p.vkAdmin && p.deny.includes(key)) throw new GameError("Вам эта команда в беседе запрещена отдельно.");
+    if (p.rank >= n || p.allow.includes(key)) return p;
     if (p.rank === 0) {
       if (!p.botAdmin) throw new GameError("Чтобы работала модерация, сделайте меня администратором беседы: без этого я не вижу, кто здесь админ.");
       throw new GameError("Эта команда - для администраторов и модераторов беседы.");
     }
-    throw new GameError(`Нужен ранг ${n} (${RANK_NAME[n]}), у вас ${p.rank} (${RANK_NAME[p.rank]}).`);
+    throw new GameError(`Нужен ранг ${n} (${rankName(n, p.rnames)}), у вас ${p.rank} (${rankName(p.rank, p.rnames)}).`);
   }
 
   // ---------- поток сообщений беседы ----------
@@ -165,6 +180,7 @@ export class ChatModule {
   /** Вызывается для каждого сообщения в беседе. true - сообщение удалено/обработано, дальше не разбирать. */
   async guard(m: IncomingMessage & { conversation_message_id?: number }, text: string): Promise<boolean> {
     const st = await this.store.chatOnMessage(m.peer_id, m.from_id);
+    this.extra.remember(m.peer_id, st.cext);
     if (st.banned) {
       await this.kick(m.peer_id, m.from_id).catch(() => {});
       return true;
@@ -200,6 +216,16 @@ export class ChatModule {
         return true;
       }
     }
+    const words = st.cext?.words ?? [];
+    if (words.length && !staff && !(st.immune ?? 0) && wordHit(text, words)) {
+      const p = await this.perms(m.peer_id, m.from_id);
+      if (!p.vkAdmin && p.botAdmin && !p.allow.includes("settings")) {
+        await this.deleteMsg(m.peer_id, m.conversation_message_id);
+        this.log(m.peer_id, 0, m.from_id, "word", wordHit(text, words) ?? "");
+        return true;
+      }
+    }
+    if (st.ignore) return true; // бот не слушает этого участника
     if (st.quiz && text.length <= 60) {
       const r = await this.store.quizAnswer(m.peer_id, m.from_id, normAnswer(text), QUIZ_SECONDS);
       if (r) {
@@ -242,6 +268,7 @@ export class ChatModule {
       // вышел сам: при «автокике вышедших» исключаем, чтобы вернуться можно было только по приглашению
       const member = Number(a.member_id ?? 0);
       if (member <= 0 || member !== m.from_id) return null;
+      await this.store.memberExt(m.peer_id, member, { left_at: new Date().toISOString() }).catch((e) => console.error("left_at", e));
       const chat = await this.store.chat(m.peer_id);
       if (!chat.leave_kick) return null;
       const ok = await this.kick(m.peer_id, member).then(() => true).catch(() => false);
@@ -279,6 +306,7 @@ export class ChatModule {
       return { text: ok ? "🤖 Сторонние боты здесь запрещены: сообщество исключено." : "🤖 Сторонние боты здесь запрещены, но исключить не вышло: сделайте меня администратором." };
     }
     if (member === 0) return null;
+    await this.store.memberExt(m.peer_id, member, { left_at: null }).catch((e) => console.error("left_at", e));
     if (m.from_id > 0 && m.from_id !== member) {
       await this.store.memberSet(m.peer_id, member, "invited_by", String(m.from_id)).catch((e) => console.error("invited_by", e));
     }
@@ -320,6 +348,9 @@ export class ChatModule {
 
     if (w01 === "команды беседы") return this.help();
     if (w01 === "команды модерации") return this.helpMod();
+    if (w01 === "команды еще" || w01 === "команды ещё") return this.helpMore();
+    const ex = await this.extra.command(m, text);
+    if (ex) return ex;
     const tool = await this.tools.command(m, text);
     if (tool) return tool;
     if (w01 === "рейтинг бесед" || w01 === "топ бесед" || w01 === "рейтинг беседы") {
@@ -504,8 +535,13 @@ export class ChatModule {
     if (gid && target === -gid) throw new GameError("Летописца не наказать - он записывает историю 😏");
     const them = await this.perms(peer, target);
     if (them.vkAdmin) throw new GameError("Это администратор беседы - его не трогаем.");
-    if (them.rank >= me.rank) {
-      throw new GameError(`У ${await this.link(target, "gen")} ранг ${them.rank} (${RANK_NAME[them.rank]}): трогать его может только тот, чей ранг выше.`);
+    // особый доступ даёт силу ранга 1: можно трогать только обычных участников
+    const power = Math.max(me.rank, me.allow.includes(key) ? 1 : 0);
+    if (them.rank >= power) {
+      throw new GameError(`У ${await this.link(target, "gen")} ранг ${them.rank} (${rankName(them.rank, me.rnames)}): трогать его может только тот, чей ранг выше.`);
+    }
+    if (them.immune >= power && key !== "ranks") {
+      throw new GameError(`${await this.link(target)} под иммунитетом до ранга ${them.immune}: наказать может только ранг выше.`);
     }
     const who = await this.link(target);
     const reason = (s: string) => (s ? `\nПричина: ${s.slice(0, 200)}` : "");
@@ -517,12 +553,12 @@ export class ChatModule {
         n = parseInt(words[1] ?? "", 10);
         if (!(n >= 0 && n <= 4)) throw new GameError("Ранг - от 0 до 4: «ранг 2» ответом на сообщение. Список: «ранги».");
       }
-      if (n >= me.rank) throw new GameError(`Выдать можно только ранг ниже своего: до ${me.rank - 1}.`);
+      if (n >= power) throw new GameError(`Выдать можно только ранг ниже своего: до ${power - 1}.`);
       await this.store.chatRole(peer, target, n);
-      this.log(peer, u, target, n > 0 ? "moder" : "unmoder", `${n} - ${RANK_NAME[n]}`);
+      this.log(peer, u, target, n > 0 ? "moder" : "unmoder", `${n} - ${rankName(n, me.rnames)}`);
       return {
         text: n > 0
-          ? `${RANK_EMOJI[n]} ${who} теперь ${RANK_NAME[n]} (ранг ${n}). Что доступно: «доступ».`
+          ? `${RANK_EMOJI[n]} ${who} теперь ${rankName(n, me.rnames)} (ранг ${n}). Что доступно: «доступ».`
           : `🛡 ${who} больше не в составе модерации.`,
       };
     }
@@ -865,7 +901,10 @@ export class ChatModule {
       `💍 ${m.partner ? `В браке с ${await this.link(m.partner, "ins")} - ${Math.floor((Date.now() - Date.parse(m.since!)) / 86_400_000)} дн.` : "Не в браке"}`,
     ];
     const rank = c.admins.includes(who) ? 5 : Math.min(4, m.role);
-    if (rank >= 1) lines.push(`${RANK_EMOJI[rank]} Ранг ${rank}: ${RANK_NAME[rank]}`);
+    if (rank >= 1) lines.push(`${RANK_EMOJI[rank]} Ранг ${rank}: ${rankName(rank, c.ext?.rnames)}`);
+    if (m.ext?.badge) lines[0] = `${lines[0]} ${m.ext.badge}`;
+    if (m.ext?.immune) lines.push(`🛡 Иммунитет до ранга ${m.ext.immune}`);
+    if (m.ext?.bd) lines.push(`🎂 День рождения: ${m.ext.bd.slice(3)}.${m.ext.bd.slice(0, 2)}`);
     if (m.nick) lines.splice(1, 0, `🏷 Прозвище: ${m.nick}`);
     if (m.about) lines.push(`📝 О себе: ${m.about}`);
     if (m.awards?.length) lines.push(`🏅 Награды (${m.awards.length}): ${m.awards.slice(-3).map((a) => a.n).join(", ")}${m.awards.length > 3 ? "…" : ""}`);
@@ -923,6 +962,7 @@ export class ChatModule {
         "• состав, ранги, монетка, шар <вопрос>",
         "",
         "🛡 Модерация: «команды модерации»",
+        "🧭 Ещё команды (погода, крестики, почта бесед): «команды ещё»",
         "",
         "⚔ Игра",
         "• /меню - кнопки беседы, /герой - карточка героя, /топ",
@@ -934,6 +974,35 @@ export class ChatModule {
         "• профиль - ответом на сообщение",
         "",
         "Для мута, кика и бана бот должен быть администратором беседы.",
+      ].join("\n"),
+    };
+  }
+
+  helpMore(): View {
+    return {
+      text: [
+        "🧭 Ещё команды беседы",
+        "",
+        "📊 Статистика",
+        "• актив 30 - топ за 30 дней, стата 30 - ваша (или ответом)",
+        "",
+        "🎲 Случай",
+        "• выбери от 1 до 100, кубики 2d6, кубик",
+        "• выбери онлайн - случайный из тех, кто в сети",
+        "• крестики - ответом на сообщение соперника",
+        "",
+        "🎂 Люди",
+        "• мой др 12.05, дни рождения",
+        "• позвать @ник текст - позвать одного",
+        "• не оповещать / оповещать - созывы без уведомления",
+        "• айди - ваш или ответом",
+        "",
+        "🌍 Мир",
+        "• погода Казань, курс, праздники",
+        "",
+        "📮 Почта бесед",
+        "• почта - открытые беседы и их номера",
+        "• письмо беседе 5 Привет из таверны!",
       ].join("\n"),
     };
   }
@@ -971,6 +1040,22 @@ export class ChatModule {
         "• +триггер фраза = ответ, -триггер фраза",
         "• +заметка имя текст, -заметка имя",
         "• наградить <название>, снять награду 2",
+        "",
+        "🧩 Тонкая настройка",
+        "• назвать ранг 2 Страж, иммунитет 3 и снять иммунитет - ответом",
+        "• разрешить кик / запретить мут - ответом: особый доступ одному",
+        "• доступы, сбросить доступы - ответом",
+        "• отключить команду рулетка, включить команду …, отключенные команды",
+        "• алиас ку = кто я, -алиас ку, алиасы",
+        "• запретить слово …, запретить точное слово …, разрешить слово …, запреты",
+        "• игнор 1д и снять игнор - ответом: бот не слушает, игнорлист",
+        "• мут рандом 5м, варн рандом, кик рандом",
+        "• масскик @один @два, кик новых 1ч, кик приглашённых - ответом",
+        "• вышедшие, иммунитеты, значки",
+        "• очистить баны / муты / варны / прозвища / значки / иммунитеты / игнор / доступы / ранги",
+        "• привязать, отвязать - события модерации в личку (ранг 3+)",
+        "• автозаметка имя 3ч - заметка сама приходит в беседу",
+        "• почта вкл, почта блок 5 - письма между беседами",
         "",
         "Для удаления, кика и закрепа бот должен быть администратором беседы.",
       ].join("\n"),

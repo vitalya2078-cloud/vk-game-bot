@@ -102,7 +102,19 @@ export interface ChatMember {
   /** бан на срок, причина и кто забанил; профиль участника в беседе */
   ban_until?: string | null; ban_reason?: string | null; ban_by?: number | null;
   invited_by?: number | null; nick?: string | null; about?: string | null; awards?: { n: string; at: string }[];
+  /** иммунитет, значок, «не оповещать», игнор ботом, особые доступы, день рождения, когда вышел */
+  ext?: MemberExt;
 }
+export interface MemberExt {
+  immune?: number; badge?: string; quiet?: boolean; ignore_until?: string; allow?: string[]; deny?: string[];
+  bd?: string; left_at?: string;
+}
+/** Доп. настройки беседы: алиасы, отключённые команды, запретные слова, названия рангов, привязки, переписка. */
+export interface ChatExt {
+  aliases?: Record<string, string>; off?: string[]; words?: { w: string; x?: boolean }[];
+  rnames?: Record<string, string>; linked?: number[]; letters?: boolean; lblock?: number[]; lts?: number;
+}
+export interface Ttt { id: number; peer_id: number; x: number; o: number; board: string; turn: number; status: string; winner: number | null }
 export interface ChatListRow {
   user_id: number; role: number; msgs: number; first_seen: string | null; last_msg_at: string | null;
   ban_until: string | null; ban_reason: string | null; ban_by: number | null; muted_until: string | null;
@@ -120,6 +132,7 @@ export interface ChatRow {
   title?: string | null; title_ts?: string | null; hidden?: boolean;
   /** минимальный ранг для команд, антиботы, автокик вышедших, есть ли триггеры */
   access?: Record<string, number>; antibots?: boolean; leave_kick?: boolean; trig_n?: number;
+  ext?: ChatExt;
 }
 export interface ChatRatingRow {
   peer_id: number; title: string | null; title_ts: string | null;
@@ -415,6 +428,7 @@ export class Store {
   chatOnMessage(peer: number, user: number): Promise<{
     muted: boolean; muted_until: string | null; banned: boolean; role: number; antilink: boolean;
     antimat?: boolean; antiflood?: boolean; flood_n?: number; quiz?: boolean; captcha?: boolean; trig?: boolean;
+    cext?: ChatExt; immune?: number; ignore?: boolean;
   }> {
     return this.rpc("c_on_message", { p_peer: peer, p_user: user });
   }
@@ -423,12 +437,45 @@ export class Store {
     return {
       ...m, user_id: Number(m.user_id), partner: m.partner == null ? null : Number(m.partner),
       ban_by: m.ban_by == null ? null : Number(m.ban_by), invited_by: m.invited_by == null ? null : Number(m.invited_by),
-      awards: m.awards ?? [],
+      awards: m.awards ?? [], ext: m.ext ?? {},
     };
   }
   async chat(peer: number): Promise<ChatRow> {
     const c = await this.rpc("c_chat", { p_peer: peer });
-    return { ...c, admins: (c.admins ?? []).map(Number) };
+    return { ...c, admins: (c.admins ?? []).map(Number), ext: c.ext ?? {} };
+  }
+  // беседы, часть 3
+  async chatExt(peer: number, patch: Record<string, unknown>): Promise<ChatExt> {
+    return (await this.rpc("c_chat_ext", { p_peer: peer, p_patch: patch })) ?? {};
+  }
+  async memberExt(peer: number, user: number, patch: Record<string, unknown>): Promise<MemberExt> {
+    return (await this.rpc("c_member_ext", { p_peer: peer, p_user: user, p_patch: patch })) ?? {};
+  }
+  async extList(peer: number, key: string, limit = 50): Promise<{ user_id: number; v: any; role: number; nick: string | null }[]> {
+    return ((await this.rpc("c_ext_list", { p_peer: peer, p_key: key, p_limit: limit })) ?? []).map((r: any) => ({ ...r, user_id: Number(r.user_id) }));
+  }
+  async userDays(peer: number, user: number, days: number): Promise<{ msgs: number; place: number; total: number; days: number }> {
+    const r = await this.rpc("c_user_days", { p_peer: peer, p_user: user, p_days: days });
+    return { msgs: Number(r?.msgs ?? 0), place: Number(r?.place ?? 1), total: Number(r?.total ?? 0), days: Number(r?.days ?? 0) };
+  }
+  async chatClear(peer: number, kind: string, below = 5): Promise<number> {
+    return Number(await this.rpc("c_clear", { p_peer: peer, p_kind: kind, p_below: below }));
+  }
+  autonote(peer: number, name: string, every: number): Promise<unknown> {
+    return this.rpc("c_autonote", { p_peer: peer, p_name: name, p_every: every });
+  }
+  async autonoteDue(limit = 50): Promise<{ peer_id: number; name: string; body: string }[]> {
+    return ((await this.rpc("c_autonote_due", { p_limit: limit })) ?? []).map((r: any) => ({ ...r, peer_id: Number(r.peer_id) }));
+  }
+  async letterChats(limit = 30): Promise<{ peer_id: number; title: string | null }[]> {
+    return ((await this.rpc("c_letter_chats", { p_limit: limit })) ?? []).map((r: any) => ({ ...r, peer_id: Number(r.peer_id) }));
+  }
+  async invited(peer: number, by: number): Promise<number[]> {
+    return ((await this.rpc("c_invited", { p_peer: peer, p_by: by })) ?? []).map(Number);
+  }
+  async ttt(op: "new" | "accept" | "move" | "quit", peer: number, id: number, user: number, other = 0, cell = 0): Promise<Ttt> {
+    const r = await this.rpc("c_ttt", { p_op: op, p_peer: peer, p_id: id, p_user: user, p_other: other, p_cell: cell });
+    return { ...r, id: Number(r.id), peer_id: Number(r.peer_id), x: Number(r.x), o: Number(r.o), turn: Number(r.turn), winner: r.winner == null ? null : Number(r.winner) };
   }
   async chatRating(limit: number, peer: number | null): Promise<ChatRating> {
     const r = await this.rpc("c_chat_rating", { p_limit: limit, p_peer: peer ?? 0 });
