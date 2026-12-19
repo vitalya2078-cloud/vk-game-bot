@@ -233,24 +233,52 @@ Deno.test("зелья в бою: лимит на бой, у босса боль�
   await t.db.close();
 });
 
-Deno.test("босс земли: не раньше BALANCE.bossAfter побед над обычными врагами этой земли", () => {
-  // rng 0 всегда «выбрасывает» босса - но в новой земле его быть не должно
-  const zero = () => 0;
+Deno.test("босс земли - по вызову после BALANCE.bossAfter побед; мини-боссы случайно, но не в первых боях", () => {
+  const zero = () => 0; // 0 всегда «выбрасывает» мини-босса, если он разрешён
   const p = hero(70);
   p.data.hp = 1e9;
   p.data.energy = 1000;
+  const win = (key: string) => (p.data.bst = { ...(p.data.bst ?? {}), [key]: (p.data.bst?.[key] ?? 0) + 1 });
   for (let i = 0; i < BALANCE.bossAfter; i++) {
+    assertThrows(() => startBattle(p, 7, zero, true), GameError, `${i}/${BALANCE.bossAfter}`);
     const b = startBattle(p, 7, zero);
-    assert(!b.mob.boss, `бой ${i + 1}: сначала обычные враги`);
+    assert(!b.mob.boss, "сам босс не выходит");
+    assertEquals(!!b.mob.elite, i >= BALANCE.elite.after, `бой ${i + 1}: мини-босс только после ${BALANCE.elite.after} побед`);
     p.data.battle = null;
-    p.data.bst = { ...(p.data.bst ?? {}), [b.mob.key]: (p.data.bst?.[b.mob.key] ?? 0) + 1 };
+    win(b.mob.key);
   }
-  assert(startBattle(p, 7, zero).mob.boss, "после нужного числа побед босс может выйти");
+  const b = startBattle(p, 7, zero, true);
+  assert(b.mob.boss && !b.mob.elite);
+  assertEquals(b.mob.key, LOCATIONS[6].boss.key);
+  assertMatch(b.log[0], /Вы бросаете вызов/);
   // победы в другой земле не считаются
   const q = hero(70);
   q.data.hp = 1e9;
   q.data.bst = { varg: 50 };
-  assert(!startBattle(q, 7, zero).mob.boss);
+  assertThrows(() => startBattle(q, 7, zero, true), GameError, "0/");
+});
+
+Deno.test("кнопка «Босс» после боя, вызов, завершение главы", async () => {
+  const t = await makeBot();
+  const U = 1001;
+  await t.press(U, { a: "cls", c: "warrior" });
+  await t.press(U, { a: "map" });
+  assertMatch(t.vk.last("messages.edit").message, /До босса: 0\/15 побед/);
+  await t.db.query(`update eltar.players set data = jsonb_set(data, '{bst}', '{"wolf":14}') where id = ${U}`);
+  await t.press(U, { a: "go", l: 1, b: 1 });
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /14\/15/);
+  await t.db.query(`update eltar.players set data = jsonb_set(data, '{bst}', '{"wolf":15}') where id = ${U}`);
+  await t.press(U, { a: "map" });
+  assertMatch(t.vk.last("messages.edit").message, /ждёт вызова/);
+  await t.press(U, { a: "go", l: 1, b: 1 });
+  assertMatch(t.vk.last("messages.edit").message, /👑 БОСС/);
+  // победа: глава завершена
+  await t.db.query(`update eltar.players set data = jsonb_set(data, '{battle,mob,hp}', '1') where id = ${U}`);
+  await t.press(U, { a: "act", x: "hit" });
+  const m = t.vk.last("messages.edit");
+  assertMatch(m.message, /Глава «Шепчущий лес» завершена![\s\S]*Открыта глава летописи/);
+  assert(kbPayloads(m).some((p) => p.a === "go" && p.b === 1), "можно вызвать снова");
+  await t.db.close();
 });
 
 Deno.test("летопись: глава за босса каждой из 10 земель, две страницы", async () => {

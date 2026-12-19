@@ -279,9 +279,12 @@ export const BALANCE = {
   energyRegenMin: 4, // минут на 1 энергию
   hpRegenFullMin: 40, // за сколько минут полностью восстанавливается здоровье
   fightEnergy: 1,
-  bossChance: 0.07,
-  /** босс земли может выйти только после стольких побед над обычными врагами этой земли */
+  /** босс земли: вызов по кнопке после стольких побед над обычными врагами этой земли */
   bossAfter: 15,
+  /** сила босса земли относительно обычного врага: здоровье, атака, защита, + уровни */
+  boss: { hp: 3.2, atk: 1.4, def: 1.3, lvl: 2, reward: 5 },
+  /** мини-босс: случайный усиленный враг земли (после нескольких побед в ней), награда и добыча лучше */
+  elite: { chance: 0.07, after: 3, hp: 1.8, atk: 1.2, def: 1.15, lvl: 1, reward: 2 },
   lootChance: 0.22,
   gemFromBossChance: 0.35,
   deathGoldLoss: 0.1,
@@ -290,7 +293,7 @@ export const BALANCE = {
   potionSmall: { heal: 0.35, price: 25, herbs: 3, craftGold: 5 },
   potionBig: { heal: 0.7, price: 70, herbs: 7, craftGold: 15 },
   /** зелий за один бой: обычный враг, босс, волна Башни Испытаний */
-  potionLimit: { mob: 3, boss: 5, trialWave: 2 },
+  potionLimit: { mob: 3, elite: 4, boss: 5, trialWave: 2 },
   energyRefillGems: 5,
   diceMin: 10,
   diceMax: 5000,

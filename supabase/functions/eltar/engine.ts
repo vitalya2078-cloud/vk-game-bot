@@ -34,6 +34,8 @@ export interface Mob {
   atk: number;
   def: number;
   boss: boolean;
+  /** мини-босс: случайный усиленный враг земли */
+  elite?: boolean;
   /** во сколько раз враг усилен под силу героя (нет - обычный) */
   pw?: number;
 }
@@ -512,19 +514,26 @@ export function landKills(p: Player, loc: LocationDef): number {
   return loc.mobs.reduce((n, m) => n + (p.data.bst?.[m.key] ?? 0), 0);
 }
 
-export function spawnMob(loc: LocationDef, playerLevel: number, rng: Rng, canBoss = true): Mob {
+/** boss - босс земли по вызову; иначе обычный враг, изредка мини-босс (если canElite). */
+export function spawnMob(loc: LocationDef, playerLevel: number, rng: Rng, boss = false, canElite = true): Mob {
   const roll = rng();
-  const boss = canBoss && roll < BALANCE.bossChance;
+  const elite = !boss && canElite && roll < BALANCE.elite.chance;
+  const M = boss ? BALANCE.boss : elite ? BALANCE.elite : { hp: 1, atk: 1, def: 1, lvl: 0 };
   const [lo, hi] = loc.mobLevel;
-  const lvl = Math.max(lo, Math.min(hi, playerLevel + randInt(rng, -1, 1))) + (boss ? 2 : 0);
+  const lvl = Math.max(lo, Math.min(hi, playerLevel + randInt(rng, -1, 1))) + M.lvl;
   const def = boss ? loc.boss : loc.mobs[randInt(rng, 0, loc.mobs.length - 1)];
-  const hp = Math.round((34 + lvl * 21) * (boss ? 2.6 : 1));
+  const hp = Math.round((34 + lvl * 21) * M.hp);
   return {
-    key: def.key, name: def.name, emoji: def.emoji, lvl, boss,
+    key: def.key, name: def.name, emoji: def.emoji, lvl, boss, ...(elite ? { elite: true } : {}),
     hp, maxHp: hp,
-    atk: Math.round((6 + lvl * 3.3) * (boss ? 1.35 : 1)),
-    def: Math.round((2 + lvl * 1.5) * (boss ? 1.3 : 1)),
+    atk: Math.round((6 + lvl * 3.3) * M.atk),
+    def: Math.round((2 + lvl * 1.5) * M.def),
   };
+}
+
+/** Можно ли вызвать босса земли (побед над обычными врагами хватает). */
+export function bossReady(p: Player, loc: LocationDef): boolean {
+  return landKills(p, loc) >= BALANCE.bossAfter;
 }
 
 /**
@@ -564,21 +573,28 @@ export function scaleReward(k: number | undefined): number {
   return k && k > 1 ? 1 + (k - 1) * SCALE.reward : 1;
 }
 
-export function startBattle(p: Player, locId: number, rng: Rng): Battle {
+/** boss - вызов босса земли (по кнопке, когда герой готов). */
+export function startBattle(p: Player, locId: number, rng: Rng, boss = false): Battle {
   const d = p.data;
   if (d.battle) throw new GameError("Вы уже в бою!");
   if (locId === TRIAL.id) throw new GameError("В башню входят через «Испытание».");
   const loc = locationById(locId);
   if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
+  if (boss && !bossReady(p, loc)) {
+    throw new GameError(`${loc.boss.emoji} ${loc.boss.name} примет вызов после ${BALANCE.bossAfter} побед в этой земле: пока ${landKills(p, loc)}/${BALANCE.bossAfter}.`);
+  }
   if (d.energy < BALANCE.fightEnergy) throw new GameError("Нет сил для вылазки - отдохните или выпейте эликсир энергии.");
   const max = stats(p).maxHp;
   if (d.hp < max * 0.15) throw new GameError("Вы едва стоите на ногах. Подлечитесь зельем или отдохните.");
   d.energy -= BALANCE.fightEnergy; // отсчёт восстановления уже выставил tick()
-  // в новой земле сначала обычные враги: босс - только после BALANCE.bossAfter побед
-  const mob = scaleMob(spawnMob(loc, p.level, rng, landKills(p, loc) >= BALANCE.bossAfter), mobScale(p));
+  const mob = scaleMob(spawnMob(loc, p.level, rng, boss, landKills(p, loc) >= BALANCE.elite.after), mobScale(p));
   d.battle = {
     loc: locId, mob, turn: 1, cd: 0, stun: false,
-    log: [mob.boss ? `‼ Из тьмы выходит БОСС - ${mob.emoji} ${mob.name}!` : `На пути - ${mob.emoji} ${mob.name}.`],
+    log: [
+      mob.boss
+        ? `‼ Вы бросаете вызов: БОСС ${mob.emoji} ${mob.name}!`
+        : mob.elite ? `💢 Дорогу преграждает мини-босс - ${mob.emoji} ${mob.name}!` : `На пути - ${mob.emoji} ${mob.name}.`,
+    ],
   };
   return d.battle;
 }
@@ -586,7 +602,7 @@ export function startBattle(p: Player, locId: number, rng: Rng): Battle {
 /** Сколько зелий можно выпить в этом бою (в Башне - за волну). */
 export function potionLimit(b: Battle): number {
   const l = BALANCE.potionLimit;
-  return b.tw ? l.trialWave : b.mob.boss ? l.boss : l.mob;
+  return b.tw ? l.trialWave : b.mob.boss ? l.boss : b.mob.elite ? l.elite : l.mob;
 }
 
 export type BattleAction = "hit" | "skill" | "potion" | "flee" | "leave";
@@ -781,7 +797,7 @@ function winRewards(p: Player, rng: Rng, bonus: number): Rewards {
   const b = p.data.battle!;
   const mob = b.mob;
   const loc = locationById(b.loc);
-  const k = (mob.boss ? 4 : 1) * scaleReward(mob.pw);
+  const k = (mob.boss ? BALANCE.boss.reward : mob.elite ? BALANCE.elite.reward : 1) * scaleReward(mob.pw);
   const md = mods(p);
   const xp = Math.round((12 + mob.lvl * 7) * k * (1 + bonus + md.xp));
   const gold = Math.round((6 + mob.lvl * 4.5) * k * (0.75 + rng() * 0.5) * (1 + bonus + md.gold));
@@ -806,10 +822,10 @@ function winRewards(p: Player, rng: Rng, bonus: number): Rewards {
       r.pet = pet;
     }
   }
-  if (mob.boss || rng() < BALANCE.lootChance) {
+  if (mob.boss || mob.elite || rng() < BALANCE.lootChance) {
     const slots: Slot[] = ["weapon", "armor", "amulet"];
     const slot = slots[randInt(rng, 0, 2)];
-    const item = makeItem(p, rng, slot, mob.lvl, loc.tier, rollRarity(rng, mob.boss ? 2 : 0));
+    const item = makeItem(p, rng, slot, mob.lvl, loc.tier, rollRarity(rng, mob.boss ? 2 : mob.elite ? 1 : 0));
     if (addToInventory(p, item)) r.item = item;
     else {
       r.item = item;

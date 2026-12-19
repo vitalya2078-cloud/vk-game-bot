@@ -3,13 +3,13 @@
 // не засоряют чат. Payload кнопок проверяется: пользователь может подменить его вручную.
 
 import {
-  BALANCE, CLASSES, ClassId, GAME_NAME, GATHER, GATHER_HOURS, GatherKind, LOCATIONS, RARITIES, SCALE, SLOT_INFO, Slot,
+  BALANCE, CLASSES, ClassId, GAME_NAME, GATHER, GATHER_HOURS, GatherKind, LocationDef, LOCATIONS, RARITIES, SCALE, SLOT_INFO, Slot,
   TRIAL,
 } from "./content.ts";
 import {
   Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
   autoEquip, bestGear, drinkPotion, duelSim, free, invMax, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, locationById, minutesToEnergy,
-  mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
+  bossReady, landKills, mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
   startGather, stats, tick, TurnResult, upMult, xpToNext,
 } from "./engine.ts";
 import { DbError, Store, TopBy } from "./store.ts";
@@ -725,7 +725,7 @@ export class Bot {
       case "tri": return this.trialView(player, o);
       case "trS": return this.trialGo(u, o);
       case "lock": return { text: "", snack: `Откроется с ${locationById(Number(p.l)).minLevel} уровня.` };
-      case "go": return this.fight(u, Number(p.l), o);
+      case "go": return this.fight(u, Number(p.l), o, Number(p.b ?? 0) === 1);
       case "act": return this.act(u, String(p.x) as BattleAction, o);
       case "bag": return this.bag(player, Number(p.pg ?? 0), o);
       case "it": return this.itemView(player, Number(p.i), o);
@@ -1514,7 +1514,7 @@ export class Bot {
       `🎒 Вылазка стоит: ${BALANCE.fightEnergy} ⚡`,
       ...(k > 1 ? [`⚖ Ваше снаряжение сильнее обычного: враги крепче в ${fmt2(k)} раза, награда ×${fmt2(scaleReward(k))}`] : []),
       "",
-      ...shown.flatMap((l) => [`${l.emoji} ${l.name}`, `      👹 враги ${l.mobLevel[0]}-${l.mobLevel[1]} ур.`, `      ${l.about}`]),
+      ...shown.flatMap((l) => [`${l.emoji} ${l.name}`, `      👹 враги ${l.mobLevel[0]}-${l.mobLevel[1]} ур.`, `      ${l.about}`, `      ${this.bossLine(p, l)}`]),
       ...(next && pg === pages - 1 ? ["", `🔒 ${next.name} - откроется на ${next.minLevel} уровне`] : []),
     ].join("\n");
     const rows: Button[][] = shown.map((l) => [btn.cb(`${l.emoji} ${l.name}`, this.pl({ a: "go", l: l.id }, o), "primary")]);
@@ -1528,6 +1528,14 @@ export class Bot {
     rows.push([btn.cb(`${TRIAL.emoji} Испытание`, this.pl({ a: "tri" }, o), "positive"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]);
     if (drinkM) rows.push([drinkM]);
     return { text, kb: inline(rows) };
+  }
+
+  /** Строка о боссе земли: сколько побед до вызова, готов, глава пройдена. */
+  private bossLine(p: Player, l: LocationDef): string {
+    const n = landKills(p, l);
+    if ((p.data.bk?.[l.boss.key] ?? 0) > 0) return `✅ Глава пройдена: ${l.boss.emoji} ${l.boss.name} повержен`;
+    if (n >= BALANCE.bossAfter) return `👑 ${l.boss.name} ждёт вызова: кнопка «Босс» после боя`;
+    return `👑 До босса: ${n}/${BALANCE.bossAfter} побед`;
   }
 
   // ================= Испытание =================
@@ -1572,10 +1580,10 @@ export class Bot {
     return this.battleView(p, r, [], o);
   }
 
-  private async fight(u: number, locId: number, o?: number): Promise<View> {
+  private async fight(u: number, locId: number, o?: number, boss = false): Promise<View> {
     const { p, r } = await this.mutate(u, (p) => {
       if (p.data.battle) return p.data.battle;
-      return startBattle(p, locId, this.rng);
+      return startBattle(p, locId, this.rng, boss);
     });
     return this.battleView(p, r, [], o);
   }
@@ -1608,7 +1616,7 @@ export class Bot {
       trial ? `🌊 Волна ${b.tw}   ⏱ Ход ${b.turn}` : `⏱ Ход ${b.turn}`,
       ...(trial ? [`💰 Копилка: ${fmt(b.tb?.xp ?? 0)} ✨  ${fmt(b.tb?.gold ?? 0)} 🪙`] : []),
       "",
-      `${m.boss ? "👑 БОСС " : ""}${m.emoji} ${m.name} (ур. ${m.lvl})`,
+      `${m.boss ? "👑 БОСС " : m.elite ? "💢 МИНИ-БОСС " : ""}${m.emoji} ${m.name} (ур. ${m.lvl})`,
       ...(m.pw && m.pw > 1 ? [`⚖ Сила врага ×${fmt2(m.pw)}${trial ? "" : `, награда ×${fmt2(scaleReward(m.pw))}`}`] : []),
       `❤ ${bar(m.hp, m.maxHp)} ${fmt(m.hp)}/${fmt(m.maxHp)}`,
       "",
@@ -1659,8 +1667,16 @@ export class Bot {
         if (pet) lines.push(`${pet.emoji} За вами увязался питомец: ${pet.name}! (${pet.about})`);
       }
       if (w.firstBoss) {
+        const land = locationById(loc);
         const ch = CHAPTERS.find((c) => c.boss === w.firstBoss);
+        const next = LOCATIONS.find((l) => l.id === land.id + 1);
+        lines.push("", `🏁 Глава «${land.name}» завершена!`);
         if (ch) lines.push(`📖 Открыта глава летописи: «${ch.title}»`);
+        if (next) lines.push(p.level >= next.minLevel ? `🗺 Дальше: ${next.emoji} ${next.name}` : `🗺 Дальше: ${next.emoji} ${next.name} с ${next.minLevel} уровня`);
+      } else if (loc !== TRIAL.id && !(p.data.bk?.[locationById(loc).boss.key])) {
+        const land = locationById(loc);
+        const n = landKills(p, land);
+        lines.push(n >= BALANCE.bossAfter ? `👑 ${land.boss.emoji} ${land.boss.name} готов принять вызов. Идите, когда будете готовы.` : `👑 До босса земли: ${n}/${BALANCE.bossAfter} побед`);
       }
     } else if (r.end === "lose") {
       lines.push("Летописец записывает: «Пал, но поднимется». Отдохните или выпейте зелье.");
@@ -1670,8 +1686,11 @@ export class Bot {
     lines.push("", `❤ Здоровье: ${fmt(p.data.hp)}/${fmt(s.maxHp)}`, `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`, `🪙 Золото: ${fmt(p.gold)}`);
     const rows: Button[][] = [];
     const drinkR = this.drinkButton(p, "map", o);
-    if (r.end !== "lose") rows.push([btn.cb("⚔ Ещё бой", this.pl({ a: "go", l: loc }, o), "primary"), ...(drinkR ? [drinkR] : [])]);
-    else if (drinkR) rows.push([drinkR]);
+    const land = loc !== TRIAL.id ? locationById(loc) : null;
+    const bossB = land && bossReady(p, land) ? btn.cb("👑 Босс", this.pl({ a: "go", l: loc, b: 1 }, o), "negative") : null;
+    if (r.end !== "lose") rows.push([btn.cb("⚔ Ещё бой", this.pl({ a: "go", l: loc }, o), "primary"), ...(bossB ? [bossB] : [])]);
+    else if (bossB) rows.push([bossB]);
+    if (drinkR) rows.push([drinkR]);
     const row2: Button[] = [btn.cb("🗺 Карта", this.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))];
     if (r.rewards?.item && !r.rewards.itemLost) row2.push(btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o)));
     rows.push(row2);
@@ -2568,7 +2587,8 @@ export class Bot {
         `• испытание - башня с волнами врагов, ${TRIAL.perDay} попытки в день`,
         "• герой - профиль и игровой ID",
         "• зелье - выпить вне боя",
-        `• в бою: до ${BALANCE.potionLimit.mob} зелий, с боссом до ${BALANCE.potionLimit.boss}, в башне ${BALANCE.potionLimit.trialWave} на волну`,
+        `• в бою: до ${BALANCE.potionLimit.mob} зелий, с мини-боссом ${BALANCE.potionLimit.elite}, с боссом ${BALANCE.potionLimit.boss}, в башне ${BALANCE.potionLimit.trialWave} на волну`,
+        `• босс земли - по кнопке «👑 Босс» после ${BALANCE.bossAfter} побед в земле, победа завершает главу`,
         "• задания - три задания дня",
         "• дар - награда дня, серия 7 дней",
         `• босс - мировой босс для всех (−${WB.energy} ⚡ за атаку)`,
