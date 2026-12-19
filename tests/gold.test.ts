@@ -142,3 +142,15 @@ Deno.test("фонд: только владелец, вывод себе, выд�
   assertEquals(log.rows.map((r) => r.kind), ["fee", "give", "withdraw", "withdraw", "give"]);
   assert((await t.store.treasury()).feeTotal === 100);
 });
+
+Deno.test("фонд: владелец из записи owner_id в базе, если секрет не задан", async () => {
+  const t = await makeBot({ start: Date.now() });
+  await t.press(OWNER, { a: "cls", c: "warrior" });
+  await t.msg(OWNER, "фонд");
+  assertMatch(msg(t), /только для владельца/, "без владельца фонд закрыт для всех");
+  await t.store.kvSet("owner_id", String(OWNER));
+  await t.msg(OWNER, "фонд");
+  assertMatch(msg(t), /Фонд владельца/);
+  await t.msg(A, "фонд");
+  assertMatch(msg(t), /только для владельца/);
+});

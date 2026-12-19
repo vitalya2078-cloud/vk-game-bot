@@ -198,7 +198,8 @@ export class Bot {
       itemLine: (it) => this.itemLine(it),
       attachment: (k) => this.attachment(k),
       groupId: () => this.groupIdFn(),
-      owner: deps.ownerId ?? 0,
+      // владелец: ELTAR_OWNER_ID → запись owner_id в eltar.kv → первый из админов
+      owner: async () => deps.ownerId || Number(await this.store.kvGet("owner_id").catch(() => null)) || [...this.admins][0] || 0,
       send: async (peer, text) => {
         await sendTo(this.vk, this.store, [peer], text);
       },

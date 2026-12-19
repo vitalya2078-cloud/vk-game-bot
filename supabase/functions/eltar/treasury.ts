@@ -10,7 +10,7 @@ import type { View } from "./bot.ts";
 
 export interface TreasuryCtx extends Ctx {
   /** id ВК владельца бота (0 - не задан) */
-  owner: number;
+  owner: () => Promise<number>;
   send(peer: number, text: string): Promise<void>;
 }
 
@@ -24,8 +24,9 @@ const KIND: Record<string, string> = { fee: "комиссия", withdraw: "вы�
 export class Treasury {
   constructor(private c: TreasuryCtx) {}
 
-  isOwner(u: number): boolean {
-    return this.c.owner > 0 && u === this.c.owner;
+  async isOwner(u: number): Promise<boolean> {
+    const o = await this.c.owner().catch(() => 0);
+    return o > 0 && u === o;
   }
 
   private async check(u: number, to: number, amount: number): Promise<{ me: Player; friend: Player; fee: number; limit: number; left: number }> {
@@ -91,13 +92,13 @@ export class Treasury {
 
   // ================= фонд владельца =================
 
-  private own(u: number): void {
-    if (!this.isOwner(u)) throw new GameError("Эта команда только для владельца бота.");
+  private async own(u: number): Promise<void> {
+    if (!(await this.isOwner(u))) throw new GameError("Эта команда только для владельца бота.");
   }
 
   /** Экран фонда. */
   async view(u: number, prefix: string[] = []): Promise<View> {
-    this.own(u);
+    await this.own(u);
     const t = await this.c.store.treasury();
     const lines = [
       ...prefix, ...(prefix.length ? ["", "━━━━━━━━━━━━"] : []),
@@ -121,7 +122,7 @@ export class Treasury {
 
   /** Вывести из фонда себе на героя. amount = 0 - всё. */
   async withdraw(u: number, amount: number): Promise<View> {
-    this.own(u);
+    await this.own(u);
     if (!(await this.c.store.getPlayer(u))) throw new GameError("Сначала создайте героя: вывод идёт на его счёт.");
     const t = await this.c.store.treasury();
     const n = amount > 0 ? amount : t.gold;
@@ -133,7 +134,7 @@ export class Treasury {
 
   /** Выдать из фонда игроку. */
   async give(u: number, to: number, amount: number): Promise<View> {
-    this.own(u);
+    await this.own(u);
     if (!Number.isInteger(amount) || amount <= 0) throw new GameError("Сколько выдать? Пример: «фонд выдать 12 500».");
     const p = await this.c.store.getPlayer(to);
     if (!p) throw new GameError("У этого игрока ещё нет героя.");

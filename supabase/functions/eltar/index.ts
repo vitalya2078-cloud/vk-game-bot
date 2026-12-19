@@ -2,7 +2,7 @@
 // Секреты функции (Supabase → Edge Functions → Secrets), с префиксом ELTAR_, чтобы не путаться
 // с секретами других функций проекта:
 //   ELTAR_VK_TOKEN  - ключ доступа сообщества (права: сообщения, управление сообществом)
-//   ELTAR_OWNER_ID - необязательно: id ВК владельца бота (фонд комиссий); по умолчанию первый из ELTAR_ADMIN_IDS
+//   ELTAR_OWNER_ID - необязательно: id ВК владельца бота (фонд комиссий); иначе eltar.kv owner_id, иначе первый админ
 //   ELTAR_ADMIN_IDS - необязательно: id ВК админов игры через запятую (ещё можно в таблицу eltar.bot_admins)
 // SUPABASE_DB_URL и SUPABASE_URL Supabase подставляет сам. База - схема eltar, прямое подключение.
 //
@@ -26,8 +26,8 @@ const env = (k: string) => Deno.env.get(k) ?? "";
 
 const VK_TOKEN = env("ELTAR_VK_TOKEN");
 const ADMIN_IDS = env("ELTAR_ADMIN_IDS").split(",").map((s) => parseInt(s.trim(), 10)).filter((n) => n > 0);
-// владелец бота: только ему доступен фонд комиссий (по умолчанию - первый из ELTAR_ADMIN_IDS)
-const OWNER_ID = parseInt(env("ELTAR_OWNER_ID"), 10) || ADMIN_IDS[0] || 0;
+// владелец бота (фонд комиссий): секрет ELTAR_OWNER_ID, иначе запись owner_id в eltar.kv, иначе первый админ
+const OWNER_ID = parseInt(env("ELTAR_OWNER_ID"), 10) || 0;
 const SELF_URL = `${env("SUPABASE_URL").replace(/\/$/, "")}/functions/v1/eltar`;
 const VKID_APP = env("ELTAR_VKID_APP") || DEFAULT_APP_ID;
 const AUTH_REDIRECT = `${SELF_URL}/auth`;
