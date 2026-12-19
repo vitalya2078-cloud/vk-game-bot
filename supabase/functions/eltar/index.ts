@@ -166,7 +166,6 @@ Deno.serve(async (req) => {
       }
       return text(out.join("\n"));
     }
-    }
     if (url.searchParams.get("setup") === "1") {
       try {
         return text(await setup(url.searchParams.get("media") === "force"));
