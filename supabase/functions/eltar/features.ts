@@ -13,6 +13,7 @@ import {
 import type { Store, WbState } from "./store.ts";
 import { bar, btn, Button, fmt, inline, mention, Payload, VkApi } from "./vk.ts";
 import { applyWbReward, bossDef, finalizeBosses, sendTo, wbDamage } from "./world.ts";
+import { EXTRA_TITLES } from "./meta2.ts";
 import type { View } from "./bot.ts";
 
 export interface Ctx {
@@ -480,18 +481,33 @@ export class Features {
 
   async invite(p: Player, o?: number): Promise<View> {
     const gid = await this.c.groupId();
-    const n = await this.c.store.refCount(p.id);
+    const tree = await this.c.store.refTree(p.id);
+    const lvl = (n: number) => tree.find((x) => x.lvl === n) ?? { lvl: n, all: 0, rewarded: 0 };
     const link = `https://vk.me/club${gid}?ref=r${p.num ?? ""}`;
+    const got = new Set(p.data.refM ?? []);
+    const done = lvl(1).rewarded;
+    const steps = REFERRAL.steps.map((st) => {
+      const prize = `${st.gems} 💎${st.title ? ` и титул «${EXTRA_TITLES[st.title]}»` : ""}`;
+      return `${got.has(st.n) ? "✅" : done >= st.n ? "🎁" : "▫"} ${st.n} друзей → ${prize}${got.has(st.n) ? "" : ` (${Math.min(done, st.n)}/${st.n})`}`;
+    });
+    const pct = (x: number) => `${Math.round(x * 100)}%`;
     return {
       text: [
-        "🤝 Позовите друзей в Эльтар",
-        "",
-        `Когда друг дойдёт до ${REFERRAL.level} уровня, вы оба получите по ${REFERRAL.gems} 💎.`,
+        "🤝 Приглашения",
         "",
         `Ваша ссылка: ${link}`,
-        `Если друг пришёл без ссылки, пусть напишет боту: «меня пригласил ${p.num ?? ""}» (до ${REFERRAL.level} уровня).`,
+        `Пришёл без ссылки - пусть напишет боту: «меня пригласил ${p.num ?? ""}» (до ${REFERRAL.level} уровня).`,
         "",
-        `Приглашено: ${n.all} · дошли до ${REFERRAL.level} ур.: ${n.rewarded}`,
+        "🎁 Награды:",
+        `· друг дошёл до ${REFERRAL.level} ур.: вам и ему по ${REFERRAL.gems} 💎`,
+        `· его друзья (2-й уровень): вам ${REFERRAL.chain[0]} 💎 · их друзья (3-й): ${REFERRAL.chain[1]} 💎`,
+        `· оформили пропуск: вам ${REFERRAL.passShare.map(pct).join(" / ")} кристаллов их сундука (1-й / 2-й / 3-й уровень)`,
+        "",
+        "👥 Ваша сеть (в скобках - дошли до награды):",
+        ...[1, 2, 3].map((n) => `${n}-й уровень: ${lvl(n).all} (${lvl(n).rewarded})`),
+        "",
+        "🏅 Ступени (друзья 1-го уровня):",
+        ...steps,
       ].join("\n"),
       kb: inline([
         // «Поделиться» открывает окно ВК: отправить ссылку другу или на стену

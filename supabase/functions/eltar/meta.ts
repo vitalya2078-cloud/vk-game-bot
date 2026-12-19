@@ -260,7 +260,21 @@ export function seasonName(sid: number): string {
 export const MARKET = { fee: 0.05, maxLots: 5, minPrice: 10, maxPrice: 10_000_000, page: 5 };
 
 // ---------------- приглашения ----------------
-export const REFERRAL = { level: 5, gems: 10 };
+export const REFERRAL = {
+  level: 5,
+  /** другу и пригласившему (1-й уровень), когда друг дошёл до level */
+  gems: 10,
+  /** пригласившим 2-го и 3-го уровня за того же друга */
+  chain: [5, 3],
+  /** доля кристаллов из сундука пропуска друга: 1-й, 2-й, 3-й уровень */
+  passShare: [0.10, 0.05, 0.03],
+  /** ступени: столько друзей 1-го уровня дошли до level → награда один раз */
+  steps: [
+    { n: 3, gems: 30 },
+    { n: 5, gems: 50, title: "ref5" },
+    { n: 10, gems: 100, title: "ref10" },
+  ] as { n: number; gems: number; title?: string }[],
+};
 
 // ---------------- крафт снаряжения ----------------
 export const GEAR_CRAFT = { ore: (tier: number) => 15 + tier * 10, goldMult: 2 };

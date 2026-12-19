@@ -102,6 +102,8 @@ export interface TickDeps {
   captcha?: () => Promise<number>;
   /** сверка подписок VK Доната (раз в сутки) */
   donut?: () => Promise<string>;
+  /** утренняя сводка владельцу (раз в день после 9:00 МСК) */
+  report?: () => Promise<string>;
 }
 
 export async function sendTo(vk: VkApi, store: Store, ids: number[], text: string): Promise<number> {

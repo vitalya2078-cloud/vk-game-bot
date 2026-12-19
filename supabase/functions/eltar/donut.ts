@@ -214,6 +214,8 @@ const until = (ms: number) => new Date(ms + 3 * 3_600_000).toISOString().slice(0
 
 export interface DonutCtx extends Ctx {
   admins: () => number[];
+  /** доля сундука пригласившим (один раз на выплату) */
+  refShare?: (u: number, grantId: number, chest: number) => Promise<void>;
   send(peer: number, text: string): Promise<void>;
 }
 
@@ -271,6 +273,7 @@ export class Donut {
       text = "Пропуск Эльтара закончился. Титулы и питомец остаются с вами. Вернуть бонусы: «пропуск».";
     }
     if (text) await this.c.send(u, text);
+    if (grant && this.c.refShare) await this.c.refShare(u, grant.id, grant.amount).catch((e) => console.error("ref share", e));
     if (type === "donut_subscription_create") {
       const p = await this.c.store.getPlayer(u).catch(() => null);
       const who = p ? `${mention(u, p.name)} (${p.level} ур.)` : `id${u} (без героя)`;

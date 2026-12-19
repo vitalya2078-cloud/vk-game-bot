@@ -4,7 +4,7 @@
 import { SEASON_GEMS, seasonName } from "./meta.ts";
 import { GUILD_WAR } from "./meta2.ts";
 import { weekId } from "./event.ts";
-import { dueNotices, markNotices, mskDay, noticeText, quietHours, seasonId } from "./progress.ts";
+import { dueNotices, markNotices, mskDay, mskHour, noticeText, quietHours, seasonId } from "./progress.ts";
 import { finalizeBosses, maybeSpawn, sendTo, TickDeps } from "./world.ts";
 
 const MAX_NOTICES = 150;
@@ -105,6 +105,14 @@ export async function runTick(d: TickDeps): Promise<string> {
     if ((await d.store.kvGet("donut_rec")) === day) return;
     await d.store.kvSet("donut_rec", day);
     log.push(await d.donut());
+  });
+
+  await step("сводка", async () => {
+    if (!d.report || mskHour(d.now()) < 9) return;
+    const day = mskDay(d.now());
+    if ((await d.store.kvGet("report_day")) === day) return;
+    await d.store.kvSet("report_day", day);
+    log.push(await d.report());
   });
 
   if (Math.random() < 0.2) await d.store.cleanup().catch(() => {});

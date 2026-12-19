@@ -110,6 +110,7 @@ const ERRORS: Record<string, string> = {
   BAD_AMOUNT: "Неверная сумма.",
   SELF: "Себя не выгнать - можно только покинуть гильдию.",
   BANNED: "Ваш герой заблокирован.",
+  CYCLE: "Нельзя: этот игрок сам в вашей цепочке приглашённых.",
   COOLDOWN: "Слишком часто - попробуйте позже.",
   MARRIED_SELF: "Вы уже в браке в этой беседе. Сначала «развод».",
   MARRIED_TARGET: "Этот участник уже в браке.",
@@ -137,6 +138,7 @@ export class Bot {
   private store: Store;
   private vk: VkApi;
   private rng: Rng;
+  private ownerId: number;
   private now: () => number;
   private admins: Set<number>;
   readonly chat: ChatModule;
@@ -159,6 +161,7 @@ export class Bot {
     this.store = deps.store;
     this.vk = deps.vk;
     this.rng = deps.rng ?? Math.random;
+    this.ownerId = deps.ownerId ?? 0;
     this.now = deps.now ?? Date.now;
     this.admins = new Set(deps.adminIds ?? []);
     this.upload = deps.upload ?? vkUploader(this.vk);
@@ -195,6 +198,7 @@ export class Bot {
       send: async (peer, text) => {
         await sendTo(this.vk, this.store, [peer], text);
       },
+      refShare: (u, grantId, chest) => this.refShare(u, grantId, chest),
     });
     this.treasury = new Treasury({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
@@ -204,7 +208,7 @@ export class Bot {
       attachment: (k) => this.attachment(k),
       groupId: () => this.groupIdFn(),
       // владелец: ELTAR_OWNER_ID → запись owner_id в eltar.kv → первый из админов
-      owner: async () => deps.ownerId || Number(await this.store.kvGet("owner_id").catch(() => null)) || [...this.admins][0] || 0,
+      owner: () => this.ownerIdFn(),
       send: async (peer, text) => {
         await sendTo(this.vk, this.store, [peer], text);
       },
@@ -248,6 +252,31 @@ export class Bot {
     return this.donut.onEvent(type, obj);
   }
 
+  /** Владелец бота: ELTAR_OWNER_ID → запись owner_id в eltar.kv → первый из админов. */
+  private async ownerIdFn(): Promise<number> {
+    return this.ownerId || Number(await this.store.kvGet("owner_id").catch(() => null)) || [...this.admins][0] || 0;
+  }
+
+  /** Утренняя сводка владельцу за последние сутки. */
+  async dailyReport(): Promise<string> {
+    const r = await this.store.dailyReport();
+    const n = (k: string) => fmt(Number(r[k] ?? 0));
+    const day = new Date(this.now()).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit" });
+    const newbies: { name: string; num: number; level: number }[] = r.newbies ?? [];
+    return [
+      `☀ Сводка Эльтара за сутки (${day})`,
+      "",
+      `👥 Новых героев: ${n("new_day")} · всего ${n("players")}`,
+      ...(newbies.length ? [`   ${newbies.map((x) => `${x.name} (ID ${x.num})`).join(", ")}`] : []),
+      `📈 Играли за сутки: ${n("active_day")} · за неделю ${n("active_week")}`,
+      `💳 Доны: активных ${n("donors")} · платежей за сутки ${n("pays_day")} на ${n("rub_day")} ₽${Number(r.cancel_day) ? ` · отмен ${n("cancel_day")}` : ""}`,
+      `🤝 Новых приглашений: ${n("refs_day")}`,
+      `🏦 Фонд: ${n("treasury")} 🪙`,
+      ...(r.top ? [`🏆 Сильнейший: ${r.top.name} (ID ${r.top.num}), ${r.top.level} ур.`] : []),
+      `⚠ Ошибок за сутки: ${n("errors_day")}${Number(r.errors_day) ? " - подробно: «adm-errors»" : ""}`,
+    ].join("\n");
+  }
+
   /** Исключить не прошедших капчу (расписание каждую минуту). */
   captchaSweep(): Promise<number> {
     return this.chat.captchaSweep();
@@ -259,6 +288,12 @@ export class Bot {
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
       admins: [...this.admins], captcha: () => this.chat.captchaSweep(),
       donut: () => this.donut.reconcile(),
+      report: async () => {
+        const owner = await this.ownerIdFn();
+        if (!owner) return "сводка: владелец не задан";
+        await sendTo(this.vk, this.store, [owner], await this.dailyReport());
+        return "сводка: отправлена владельцу";
+      },
     });
   }
 
@@ -404,6 +439,7 @@ export class Bot {
       "герой": "hero", "профиль": "hero", "проф": "hero",
       "поход": "map", "бой": "map", "охота": "map", "карта": "map",
       "сумка": "bag", "инвентарь": "bag", "инв": "bag",
+      "снаряжение": "cat:gear", "состязания": "cat:pvp", "еще": "cat:more", "☰": "cat:more",
       "зелье": "drink", "выпить": "drink", "лечиться": "drink", "хил": "drink",
       "надеть": "eqB", "автоэкип": "eqB", "экип": "eqB",
       "лавка": "shop", "магазин": "shop",
@@ -527,6 +563,7 @@ export class Bot {
     }
 
     const action = map[clean];
+    if (action?.startsWith("cat:")) return go("cat", { c: action.slice(4) });
     if (action) return go(action);
     if (m.peer_id >= CHAT_PEER) return { text: "" }; // в беседе молчим на незнакомое
     // ждём ник после создания героя: незнакомый текст в личке - это ник
@@ -579,6 +616,18 @@ export class Bot {
       if (!key.includes(".") || !(born > 0) || this.now() - born > 86_400_000) throw new GameError("Кнопка устарела. Напишите подарок заново.");
       if (!(await this.store.claimEvent(`gg:${u}:${key}`))) throw new GameError("Этот подарок уже отправлен.");
       return this.donut.giftFriend(u, Number(p.t), Number(p.n));
+    }
+    if (a === "bcY" || a === "bcN") {
+      if (!(await this.isAdminUser(u))) throw new GameError("Только для админов.");
+      const pend = JSON.parse((await this.store.kvGet("bc_pending")) || "null") as { by: number; k: string; text: string } | null;
+      if (!pend || pend.k !== String(p.k ?? pend.k) || (a === "bcY" && pend.k !== String(p.k))) {
+        return { text: "Эта рассылка уже отправлена или отменена.", kb: NO_KB };
+      }
+      await this.store.kvSet("bc_pending", "");
+      if (a === "bcN") return { text: "Рассылка отменена.", kb: NO_KB, snack: "Отменено" };
+      const ids = await this.store.broadcastIds();
+      const sent = await sendTo(this.vk, this.store, ids, pend.text);
+      return { text: `📣 Рассылка отправлена: ${sent} из ${ids.length}.${sent < ids.length ? "\nОстальные закрыли сообщения сообществу." : ""}`, kb: NO_KB, snack: "Разослано" };
     }
     if (a === "ggN") return { text: "Подарок отменён.", kb: NO_KB, snack: "Отменено" };
     if (a === "trW") return this.treasury.withdraw(u, 0);
@@ -669,6 +718,7 @@ export class Bot {
       case "cnl": return this.features.lotCancel(u, Number(p.i), o);
       case "cg": return this.doCraftGear(u, String(p.s) as Slot, o);
       case "inv": return this.features.invite(player, o);
+      case "cat": return this.menuCat(player, String(p.c ?? "more"), u, o);
       case "more": return this.extra.more(player, o, await this.treasury.isOwner(u));
       case "ev": return this.extra.event(player, o);
       case "evB": return this.extra.eventBuy(u, String(p.i), o);
@@ -754,12 +804,84 @@ export class Bot {
     }
   }
 
+  /**
+   * Друг дошёл до REFERRAL.level: ему и пригласившему по REFERRAL.gems (один раз, атомарно в базе),
+   * пригласившим 2-го и 3-го уровня - REFERRAL.chain, пригласившему - проверка ступеней.
+   */
   private async referralReward(u: number): Promise<void> {
     const inviter = await this.store.refReward(u, REFERRAL.gems);
     if (!inviter) return;
     const [a, b] = await Promise.all([this.store.getPlayer(inviter), this.store.getPlayer(u)]);
-    await sendTo(this.vk, this.store, [inviter], `🤝 Ваш друг ${b?.name ?? ""} дошёл до ${REFERRAL.level} уровня! Вам +${REFERRAL.gems} 💎.`);
+    const name = b ? `${b.name} (ID ${b.num ?? "?"})` : "Ваш друг";
+    await sendTo(this.vk, this.store, [inviter], `🤝 ${name} дошёл до ${REFERRAL.level} уровня! Вам +${REFERRAL.gems} 💎.`);
     await sendTo(this.vk, this.store, [u], `🤝 Вы дошли до ${REFERRAL.level} уровня! Вам и ${a?.name ?? "пригласившему"} по +${REFERRAL.gems} 💎.`);
+    const chain = await this.store.refChain(u);
+    for (let i = 1; i < chain.length && i <= REFERRAL.chain.length; i++) {
+      const gems = REFERRAL.chain[i - 1];
+      if (!(await this.store.adminGive(chain[i], 0, gems).catch(() => null))) continue;
+      await sendTo(this.vk, this.store, [chain[i]], `🤝 Ваш приглашённый ${i + 1}-го уровня ${name} дошёл до ${REFERRAL.level} уровня! Вам +${gems} 💎.`);
+    }
+    await this.refSteps(inviter).catch((e) => console.error("ref steps", e));
+  }
+
+  /** Ступени за число друзей 1-го уровня, дошедших до награды: каждая выдаётся один раз. */
+  private async refSteps(inviter: number): Promise<string[]> {
+    const { rewarded } = await this.store.refCount(inviter);
+    const due = REFERRAL.steps.filter((st) => st.n <= rewarded);
+    if (!due.length) return [];
+    const { r: got } = await this.mutate(inviter, (p) => {
+      const have = new Set(p.data.refM ?? []);
+      const fresh = due.filter((st) => !have.has(st.n));
+      for (const st of fresh) {
+        p.gems += st.gems;
+        if (st.title) p.data.xt = [...new Set([...(p.data.xt ?? []), st.title])];
+        have.add(st.n);
+      }
+      if (fresh.length) p.data.refM = [...have].sort((x, y) => x - y);
+      return fresh;
+    });
+    const lines = got.map((st) => `🏅 ${st.n} друзей дошли до ${REFERRAL.level} уровня: +${st.gems} 💎${st.title ? ` и титул «${EXTRA_TITLES[st.title]}»` : ""}!`);
+    if (lines.length) await sendTo(this.vk, this.store, [inviter], [...lines, ...(got.some((st) => st.title) ? ["Выбрать титул: «титулы»."] : [])].join("\n"));
+    return lines;
+  }
+
+  /** Доля сундука пропуска пригласившим трёх уровней (один раз на выплату). */
+  private async refShare(u: number, grantId: number, chest: number): Promise<void> {
+    if (!(await this.store.claimEvent(`rs:${grantId}`))) return;
+    const chain = await this.store.refChain(u);
+    if (!chain.length) return;
+    const me = await this.store.getPlayer(u);
+    const name = me ? `${me.name} (ID ${me.num ?? "?"})` : "Ваш приглашённый";
+    for (let i = 0; i < chain.length && i < REFERRAL.passShare.length; i++) {
+      const gems = Math.max(1, Math.round(chest * REFERRAL.passShare[i]));
+      if (!(await this.store.adminGive(chain[i], 0, gems).catch(() => null))) continue;
+      await sendTo(this.vk, this.store, [chain[i]], `💳 ${i === 0 ? "Ваш друг" : `Ваш приглашённый ${i + 1}-го уровня`} ${name} оформил пропуск Эльтара! Ваша доля: +${gems} 💎.`);
+    }
+  }
+
+  /** Админ: записать приглашение (с проверкой цикла); если друг уже дорос до награды - выдать сразу. */
+  private async adminReferral(invitee: number, inviter: number): Promise<string> {
+    const [a, b] = await Promise.all([this.store.getPlayer(invitee), this.store.getPlayer(inviter)]);
+    if (!a || !b) return "У одного из игроков нет героя.";
+    const prev = await this.store.refGet(invitee);
+    if (prev && prev.inviter !== inviter) return `У ${a.name} уже записан пригласивший (id${prev.inviter}).`;
+    if (!prev) {
+      try {
+        await this.store.refSet(invitee, inviter);
+      } catch (e) {
+        if (e instanceof DbError && e.code === "CYCLE") return `Нельзя: ${b.name} сам в цепочке приглашённых ${a.name}.`;
+        throw e;
+      }
+    }
+    const lines = [`🤝 ${a.name} (ID ${a.num}) записан приглашённым ${b.name} (ID ${b.num}).`];
+    if (a.level >= REFERRAL.level) {
+      const before = (await this.store.refGet(invitee))?.rewarded;
+      await this.referralReward(invitee);
+      lines.push(before ? "Награда за этого друга уже была выдана раньше." : `Он уже ${a.level} уровня: награды выданы (по ${REFERRAL.gems} 💎 обоим и цепочке выше), сообщения отправлены.`);
+    } else {
+      lines.push(`Награда придёт, когда он дойдёт до ${REFERRAL.level} уровня.`);
+    }
+    return lines.join("\n");
   }
 
   private async setNotify(u: number, arg: string, _o?: number): Promise<View> {
@@ -955,17 +1077,107 @@ export class Bot {
     return { text: `${this.startText(p.name, p.cls)}\n\nСменить ник потом: «ник Новое имя».`, kb: this.mainKeyboard(), fresh: true };
   }
 
+  /**
+   * Главное меню: 4 ряда по 2 широкие кнопки, чтобы подписи помещались на телефоне.
+   * Остальные разделы - в категориях (встроенные меню, сообщение правится на месте).
+   */
   mainKeyboard(): Keyboard {
+    const ev = eventActive(this.now());
     return persistent([
-      [btn.text("⚔ Поход", { a: "map" }, "primary"), btn.text("👤 Герой", { a: "hero" }), btn.text("🤝 Пригласить", { a: "inv" }, "positive")],
-      [btn.text("📜 Задания", { a: "q" }, "positive"), btn.text("🐲 Босс", { a: "wb" }, "negative"), btn.text("🏟 Арена", { a: "arena" })],
-      [btn.text("🎒 Сумка", { a: "bag" }), btn.text("🏪 Лавка", { a: "shop" }), btn.text("⚖ Рынок", { a: "mkt" })],
-      [btn.text("⛏ Промыслы", { a: "gather" }), btn.text("🏰 Гильдия", { a: "guild" }), btn.text("🍺 Таверна", { a: "tavern" })],
-      [
-        ...(eventActive(this.now()) ? [btn.text(`${EVENT.emoji} Ёлка`, { a: "ev" }, "positive")] : []),
-        btn.text("🎁 Дар", { a: "daily" }, "positive"), btn.text("🏆 Топ", { a: "top" }), btn.text("❓ Команды", { a: "help" }),
-      ],
+      [btn.text("⚔ Поход", { a: "map" }, "primary"), btn.text("👤 Герой", { a: "hero" })],
+      [btn.text("📜 Задания", { a: "q" }, "positive"), btn.text("🎁 Дар", { a: "daily" }, "positive"), ...(ev ? [btn.text(`${EVENT.emoji} Ёлка`, { a: "ev" }, "positive")] : [])],
+      [btn.text("🎒 Снаряжение", { a: "cat", c: "gear" }), btn.text("🏆 Состязания", { a: "cat", c: "pvp" })],
+      [btn.text("👥 Друзья", { a: "cat", c: "soc" }), btn.text("☰ Ещё", { a: "cat", c: "more" })],
     ]);
+  }
+
+  /** Категории главного меню. */
+  private async menuCat(p: Player, c: string, u: number, o?: number): Promise<View> {
+    const b = (label: string, a: Payload, color?: "primary" | "positive" | "negative" | "secondary") => btn.cb(label, this.pl(a, o), color);
+    const wallet = `🪙 ${fmt(p.gold)} · 💎 ${fmt(p.gems)} · 🧪 ${p.data.potions.small} · ⚗ ${p.data.potions.big}`;
+    if (c === "gear") {
+      return {
+        text: [
+          "🎒 Снаряжение и хозяйство",
+          wallet,
+          "",
+          "🎒 Сумка - вещи, «надеть лучшее», продажа",
+          "🏪 Лавка - зелья и снаряжение",
+          "⚒ Кузница - заточка до +10 и ковка из руды",
+          "⚗ Алхимик - зелья из трав дешевле",
+          "⚖ Рынок - торговля вещами между игроками",
+          "⛏ Промыслы - руда и травы по таймеру",
+        ].join("\n"),
+        kb: inline([
+          [b("🎒 Сумка", { a: "bag" }, "primary"), b("🏪 Лавка", { a: "shop" })],
+          [b("⚒ Кузница", { a: "forge" }), b("⚗ Алхимик", { a: "alch" })],
+          [b("⚖ Рынок", { a: "mkt" }), b("⛏ Промыслы", { a: "gather" })],
+        ]),
+      };
+    }
+    if (c === "pvp") {
+      const ev = eventActive(this.now());
+      return {
+        text: [
+          "🏆 Состязания",
+          "",
+          `🐲 Мировой босс - бьём всем миром (−${WB.energy} ⚡ за атаку)`,
+          "🏟 Арена - бои с героями по рейтингу",
+          "🏆 Топ - рейтинги по уровню, золоту, арене",
+          "🍺 Таверна - кости на золото",
+          "🏰 Гильдия - союз героев, война гильдий",
+          ...(ev ? [`${EVENT.emoji} ${EVENT.name} - праздничная ярмарка`] : []),
+          "",
+          "В беседах: дуэли, подземелья и турниры («/команды»).",
+        ].join("\n"),
+        kb: inline([
+          [b("🐲 Мировой босс", { a: "wb" }, "negative"), b("🏟 Арена", { a: "arena" })],
+          [b("🏆 Топ", { a: "top" }), b("🍺 Таверна", { a: "tavern" })],
+          [b("🏰 Гильдия", { a: "guild" }), ...(ev ? [b(`${EVENT.emoji} Ярмарка`, { a: "ev" }, "positive")] : [])],
+        ]),
+      };
+    }
+    if (c === "soc") {
+      const fr = p.data.fr?.length ?? 0, inc = p.data.frIn?.length ?? 0;
+      return {
+        text: [
+          "👥 Друзья и приглашения",
+          `Ваш ID: ${p.num ?? "?"} · друзей: ${fr}${inc ? ` · заявок: ${inc} ❗` : ""}`,
+          "",
+          "👥 Мои друзья - список, заявки, письма",
+          "🤝 Пригласить - ссылка и награды за друзей (3 уровня)",
+          "🖼 Карточка - герой картинкой, чтобы показать друзьям",
+          "",
+          "✉ «лс 12 текст» - письмо игроку с ID 12",
+          "🤝 «дружить 12» · 🎁 «подарить 12» · 💰 «перевести 12 500»",
+        ].join("\n"),
+        kb: inline([
+          [b(`👥 Мои друзья${inc ? " ❗" : ""}`, { a: "fr" }, inc ? "positive" : "primary"), b("🤝 Пригласить", { a: "inv" }, "positive")],
+          [b("🖼 Карточка", { a: "card" }), b("🏁 Конкурс", { a: "pio" })],
+        ]),
+      };
+    }
+    // «Ещё»: развитие героя, пропуск, справка
+    const owner = await this.treasury.isOwner(u);
+    const talOpen = openTalentTier(p) !== null, awOpen = awakenOpen(p);
+    return {
+      text: [
+        "☰ Ещё",
+        "",
+        `🌟 Таланты${talOpen ? " ❗ доступен новый" : ""} · 🐾 Питомцы · 🏅 Достижения · 🎖 Титулы`,
+        "📖 Летопись - сюжет · 📚 Бестиарий - бонусы за изученных чудищ",
+        `✨ Пробуждение - путь класса с ${AWAKEN_LEVEL} уровня${awOpen ? " ❗" : ""}`,
+        "💳 Пропуск Эльтара - подписка VK Донат",
+        `🔔 Напоминания: ${p.data.noN ? "выключены" : "включены"} («уведомления вкл/выкл»)`,
+      ].join("\n"),
+      kb: inline([
+        [b(`🌟 Таланты${talOpen ? " ❗" : ""}`, { a: "tal" }, talOpen ? "positive" : undefined), b("🐾 Питомцы", { a: "pets" })],
+        [b("🏅 Достижения", { a: "ach" }), b("🎖 Титулы", { a: "ttl" })],
+        [b("📖 Летопись", { a: "story" }), b("📚 Бестиарий", { a: "bst" })],
+        [b(`✨ Пробуждение${awOpen ? " ❗" : ""}`, { a: "aw" }, awOpen ? "positive" : undefined), b("💳 Пропуск", { a: "pass" }, "primary")],
+        [b("❓ Команды", { a: "help" }), ...(owner ? [b("🏦 Фонд", { a: "fund" })] : [])],
+      ]),
+    };
   }
 
   private itemLine(it: Item): string {
@@ -1797,6 +2009,10 @@ export class Bot {
         "adm-errors - последние ошибки бота",
         "adm-boss - вызвать мирового босса сейчас",
         "adm-tick - прогнать расписание (босс, сезон, напоминания)",
+        "adm-рассылка текст - сообщение всем игрокам (с предпросмотром и подтверждением)",
+        "adm-реферал 2 1 - записать, что ID 2 пригласил ID 1 (награды - сразу, если уже 5 ур.)",
+        "adm-номер 5 3 - поменять игроку ID 5 номер на 3 (только свободный)",
+        "adm-сводка - сводка за сутки сейчас (сама приходит владельцу каждое утро в 9:00)",
         "",
         "ID: игровой ID, id ВК, @упоминание или перешлите сообщение игрока.",
       ].join("\n");
@@ -1934,6 +2150,7 @@ export class Bot {
           "",
           "adm-give ЦЕЛЬ золото [кристаллы] · adm-ban ЦЕЛЬ · adm-unban ЦЕЛЬ",
           "adm-find имя · adm-errors · adm-boss · adm-tick",
+          "adm-рассылка текст · adm-реферал КОГО КТО · adm-номер ЦЕЛЬ N · adm-сводка",
           "ЦЕЛЬ: игровой ID (12 или #12), id ВК, @упоминание или перешлите сообщение игрока.",
         ].join("\n"),
       };
@@ -1970,6 +2187,46 @@ export class Bot {
       }
       const r = await uvk.call<{ post_id: number }>("wall.post", { owner_id: -gid, from_group: 1, message: body });
       return { text: `Пост опубликован: vk.com/wall-${gid}_${r.post_id}` };
+    }
+    if (op === "adm-сводка" || op === "adm-report") {
+      return { text: await this.dailyReport() };
+    }
+    if (op === "adm-рассылка" || op === "adm-broadcast") {
+      // текст - как написан (регистр и переносы), без самой команды
+      const raw = (m.text ?? "").replace(/^\[(club|public)\d+\|[^\]]*\]\s*[,:]?\s*/i, "").replace(/^[\/!]\s*/, "").trim();
+      const body = raw.slice(raw.split(/\s+/)[0].length).trim();
+      if (!body) return { text: "Напишите текст рассылки: «adm-рассылка Текст сообщения». Можно в несколько строк." };
+      if (body.length > 4000) return { text: "Слишком длинно: не больше 4000 символов." };
+      const ids = await this.store.broadcastIds();
+      const k = `${Math.floor(this.now() / 1000).toString(36)}.${Math.floor(this.rng() * 2 ** 31).toString(36)}`;
+      await this.store.kvSet("bc_pending", JSON.stringify({ by: m.from_id, k, text: body }));
+      return {
+        text: [`📣 Рассылка: получат ${ids.length} игроков. Так будет выглядеть сообщение:`, "", "────────", body, "────────", "", "Отправить?"].join("\n"),
+        kb: inline([[btn.cb(`✅ Разослать (${ids.length})`, { a: "bcY", k }, "positive"), btn.cb("✖ Отмена", { a: "bcN" }, "negative")]]),
+      };
+    }
+    if (op === "adm-реферал" || op === "adm-ref") {
+      const args = parts.slice(1);
+      if (args.length < 2) return { text: "Кого и кто пригласил: «adm-реферал 2 1» - игрок с ID 2 приглашён игроком с ID 1." };
+      const [inv, by] = await Promise.all([this.resolveTarget(m, args[0]), this.resolveTarget(m, args[1])]);
+      if (!inv || !by) return { text: "Не нашёл игроков. Пример: «adm-реферал 2 1»." };
+      if (inv === by) return { text: "Сам себя пригласить не может." };
+      return { text: await this.adminReferral(inv, by) };
+    }
+    if (op === "adm-номер" || op === "adm-num") {
+      const args = parts.slice(1);
+      const target = await this.resolveTarget(m, args[0] ?? "");
+      const num = parseInt(args[1] ?? "", 10);
+      if (!target || !(num > 0)) return { text: "Кому и какой номер: «adm-номер 5 3» - игроку с ID 5 поставить ID 3." };
+      try {
+        const r = await this.store.adminNum(target, num);
+        if (!r) return { text: "У этого игрока нет героя." };
+        if (r.old !== r.num) await sendTo(this.vk, this.store, [target], `🆔 Ваш номер героя теперь №${r.num}. Прогресс, золото и вещи на месте, изменился только номер.`);
+        return { text: `Готово: №${r.old} → №${r.num}. Игроку отправлено уведомление.` };
+      } catch (e) {
+        if (e instanceof DbError && e.code === "NUM_TAKEN") return { text: `Номер ${num} уже занят.` };
+        throw e;
+      }
     }
     // цель из ответа/пересылки - тогда все числа после команды это суммы; иначе первое слово цель
     const byRef = !!(m.reply_message?.from_id ?? m.fwd_messages?.[0]?.from_id);

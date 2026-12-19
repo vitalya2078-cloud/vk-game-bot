@@ -490,7 +490,9 @@ Deno.test("справка: кнопка в меню, вкладки игра/б�
   await t.press(U, { a: "cls", c: "mage" });
   await t.press(U, { a: "nmK" });
   const created = t.vk.last();
-  assert(kbPayloads(created).some((p) => p.a === "help"), "кнопка «Команды» в главном меню");
+  assert(kbPayloads(created).some((p) => p.a === "cat" && p.c === "more"), "кнопка «Ещё» в главном меню");
+  await t.press(U, { a: "cat", c: "more" });
+  assert(kbPayloads(t.vk.last("messages.edit")).some((p) => p.a === "help"), "«Команды» - в разделе «Ещё»");
   await t.msg(U, "помощь");
   let v = t.vk.last();
   assertMatch(v.message, /Приключения/);

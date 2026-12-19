@@ -161,17 +161,29 @@ Deno.test("в беседе письма и друзья не работают - 
   await t.db.close();
 });
 
-Deno.test("главное меню: кнопка «Пригласить» - экран со ссылкой, «Поделиться» и друзьями", async () => {
+Deno.test("главное меню: 4 ряда по 2 кнопки, категории правят сообщение на месте, «Пригласить» в «Друзьях»", async () => {
   const t = await setup();
   const menu = t.bot.mainKeyboard();
-  const inv = menu.buttons.flat().find((b: any) => JSON.parse(b.action.payload ?? "{}").a === "inv");
-  assert(inv, "кнопка в главном меню");
-  assertEquals(inv!.action.label, "🤝 Пригласить");
-  await t.msg(A, "🤝 Пригласить", { payload: JSON.stringify({ a: "inv" }) });
-  const v = lastTo(t, A);
+  const rows = menu.buttons.map((r: any[]) => r.length);
+  assert(rows.length <= 4 && rows.every((n: number) => n <= 3), `ряды: ${rows}`);
+  assert(menu.buttons.flat().every((b: any) => [...b.action.label].length <= 14), "короткие подписи");
+  const cats = menu.buttons.flat().map((b: any) => JSON.parse(b.action.payload)).filter((p: any) => p.a === "cat").map((p: any) => p.c);
+  assertEquals(cats, ["gear", "pvp", "soc", "more"]);
+  // кнопка нижнего меню - новое сообщение с категорией
+  await t.msg(A, "👥 Друзья", { payload: JSON.stringify({ a: "cat", c: "soc" }) });
+  const soc = lastTo(t, A);
+  assertMatch(soc.message, /Друзья и приглашения/);
+  assert(kbPayloads(soc).some((p) => p.a === "inv") && kbPayloads(soc).some((p) => p.a === "fr"));
+  // внутри категории - правка того же сообщения
+  await t.press(A, { a: "inv" });
+  const v = t.vk.last("messages.edit");
   assertMatch(v.message, /Ваша ссылка: https:\/\/vk\.me\/club\d+\?ref=r1/);
-  const btns = v.keyboard.buttons.flat();
-  assert(btns.some((b: any) => b.action.type === "open_link" && /share\.php\?url=/.test(b.action.link)), "кнопка «Поделиться»");
-  assert(kbPayloads(v).some((p) => p.a === "fr"));
+  assertMatch(v.message, /1-й уровень: 0 \(0\)[\s\S]*3-й уровень: 0/);
+  assert(v.keyboard.buttons.flat().some((b: any) => b.action.type === "open_link" && /share\.php\?url=/.test(b.action.link)), "«Поделиться»");
+  // текстом тоже
+  for (const [w, re] of [["снаряжение", /Снаряжение и хозяйство/], ["состязания", /Состязания/], ["еще", /☰ Ещё/]] as const) {
+    await t.msg(A, w);
+    assertMatch(lastTo(t, A).message, re);
+  }
   await t.db.close();
 });

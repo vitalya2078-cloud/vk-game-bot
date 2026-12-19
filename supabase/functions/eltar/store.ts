@@ -285,6 +285,25 @@ export class Store {
     const r = await this.rpc("g_ref_reward", { p_invitee: invitee, p_gems: gems });
     return r ? Number(r.inviter) : null;
   }
+  /** Цепочка пригласивших: [1-й уровень, 2-й, 3-й]. */
+  async refChain(invitee: number): Promise<number[]> {
+    return ((await this.rpc("g_ref_chain", { p_invitee: invitee })) ?? []).map(Number);
+  }
+  /** Сеть по уровням 1-3: всего и дошедших до награды. */
+  async refTree(inviter: number): Promise<{ lvl: number; all: number; rewarded: number }[]> {
+    return ((await this.rpc("g_ref_tree", { p_inviter: inviter })) ?? []).map((r: any) => ({ lvl: Number(r.lvl), all: Number(r.all), rewarded: Number(r.rewarded) }));
+  }
+  /** Номер героя (админ). null - нет героя. */
+  async adminNum(id: number, num: number): Promise<{ old: number; num: number } | null> {
+    const r = await this.rpc("g_admin_num", { p_id: id, p_num: num });
+    return r ? { old: Number(r.old), num: Number(r.num) } : null;
+  }
+  async broadcastIds(): Promise<number[]> {
+    return ((await this.rpc("g_broadcast_ids", {})) ?? []).map(Number);
+  }
+  dailyReport(): Promise<Record<string, any>> {
+    return this.rpc("g_daily_report", {});
+  }
   async refCount(inviter: number): Promise<{ all: number; rewarded: number }> {
     const r = await this.rpc("g_ref_count", { p_inviter: inviter });
     return { all: Number(r?.all ?? 0), rewarded: Number(r?.rewarded ?? 0) };
