@@ -192,12 +192,12 @@ Deno.test("команды бесед в личке - подсказка доба
   await t.db.close();
 });
 
-Deno.test("8 классов: выбор каруселью", async () => {
+Deno.test("8 классов: выбор кнопками, без карусели", async () => {
   const t = await makeBot();
   await t.msg(A, "начать");
   const w = t.vk.last();
-  assertEquals(w.template.elements.length, 8);
-  assert(w.template.elements.every((e: any) => e.description.length <= 80 && e.title.length <= 80));
+  assert(!w.template);
+  assertEquals(kbPayloads(w).filter((p) => p.a === "cls").length, 8);
   await t.press(A, { a: "cls", c: "necro" });
   assertEquals((await t.store.getPlayer(A))!.cls, "necro");
   await t.db.close();

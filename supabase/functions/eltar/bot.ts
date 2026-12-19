@@ -18,7 +18,7 @@ import { achLines, FEATURE_WORDS, Features } from "./features.ts";
 import { maybeSpawn, sendTo } from "./world.ts";
 import { runTick } from "./notify.ts";
 import { CHAT_PEER, ChatModule } from "./chat.ts";
-import { bar, btn, Button, carousel, fmt, HIDE_KB, inline, Keyboard, mention, Payload, persistent, VkApi } from "./vk.ts";
+import { bar, btn, Button, fmt, HIDE_KB, inline, Keyboard, mention, Payload, persistent, VkApi } from "./vk.ts";
 import { awakenOpen, addToys, eventActive, eventWinDrop, weekId } from "./event.ts";
 import { AWAKEN_LEVEL, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
@@ -695,16 +695,8 @@ export class Bot {
       "Я - Летописец. Запишу вашу историю, если решитесь.",
     ].join("\n");
     return {
-      text: [pre, "", "Выберите путь героя:", "", ...Object.values(CLASSES).map((c) => `${c.emoji} ${c.name} - ${c.about}`)].join("\n"),
+      text: [pre, "", "⚔ Выберите путь героя:", "", Object.values(CLASSES).map((c) => `${c.emoji} ${c.name} - ${c.about} Умение: ${c.skill.name}.`).join("\n\n")].join("\n"),
       pre,
-      tplText: "⚔ Выберите путь героя ➡",
-      tplBlank: true,
-      tpl: carousel(Object.values(CLASSES).map((c) => ({
-        title: `${c.emoji} ${c.name}`,
-        description: `${c.about} Умение: ${c.skill.name}.`,
-        photo_id: this.photoId(`cls_${c.id}`),
-        buttons: [btn.cb("Выбрать", this.pl({ a: "cls", c: c.id }, o), "primary")],
-      }))),
       kb: inline(this.classButtons(o)),
       // в личке убираем нижнюю клавиатуру: героя нет - кнопки меню и «Начать» не нужны
       clearKb: o === undefined,

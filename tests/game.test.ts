@@ -146,8 +146,10 @@ Deno.test("новичок: приветствие, выбор класса, пр
   const t = await makeBot();
   await t.msg(U, "Начать");
   const hello = t.vk.last();
-  assertEquals(hello.message, "\u3164", "над каруселью - почти пустой текст");
-  assert(hello.template, "приветствие - каруселью");
+  assert(!hello.template, "приветствие без карусели");
+  assertMatch(hello.message, /Выберите путь героя/);
+  assertMatch(hello.message, /Маг/);
+  assertEquals(kbPayloads(hello).filter((p) => p.a === "cls").length, 8, "8 кнопок классов");
   // нижняя клавиатура убрана: «Начать» нельзя жать повторно, пока не выбран класс
   const intro = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
   assertMatch(intro.message, /Летописец/);
@@ -217,22 +219,17 @@ Deno.test("поход: карта кнопками, бой на месте, по
   await t.db.close();
 });
 
-Deno.test("приветствие: ВК не принял пустой текст - короткая строка; не принял карусель - кнопки без повтора вступления", async () => {
+Deno.test("приветствие: без карусели, вступление один раз, классы кнопками", async () => {
   const t = await makeBot();
-  t.vk.rejectBlank = true;
+  t.vk.failTemplate = true;
   await t.msg(U, "Начать");
   const sent = t.vk.calls.filter((c: any) => c.method === "messages.send").map((c: any) => c.params);
+  assertEquals(sent.length, 2);
+  assert(sent.every((p: any) => !p.template), "карусели нет");
   assertEquals(sent.filter((p: any) => /Королевство/.test(p.message)).length, 1, "вступление один раз");
-  assertEquals(sent.at(-1).message, "⚔ Выберите путь героя ➡");
-  assert(sent.at(-1).template);
-
-  const t2 = await makeBot();
-  t2.vk.failTemplate = true;
-  await t2.msg(U, "Начать");
-  const s2 = t2.vk.calls.filter((c: any) => c.method === "messages.send").map((c: any) => c.params);
-  assertEquals(s2.filter((p: any) => /Королевство/.test(p.message)).length, 1, "вступление не дублируется");
-  assertMatch(s2.at(-1).message, /Берсерк/);
-  assert(kbPayloads(s2.at(-1)).some((p) => p.a === "cls"));
+  assertMatch(sent[1].message, /Берсерк/);
+  assert(kbPayloads(sent[1]).some((p) => p.a === "cls"));
+  await t.db.close();
 });
 
 Deno.test("запасной вариант, если карусель не принята", async () => {
@@ -452,17 +449,13 @@ Deno.test("SQL: строки с кавычками и попытки инъек�
   await db.close();
 });
 
-Deno.test("картинки: фото в карусели классов и в таверне, отдельное сообщение перед каруселью", async () => {
+Deno.test("картинки: приветствие без карусели, фото в таверне и в профиле", async () => {
   const t = await makeBot();
   await t.db.query("select eltar.g_media_set('cls_mage', '-777_11', null), eltar.g_media_set('tavern', '-777_12', 'abc')");
   await t.msg(U, "Начать");
   const sent = t.vk.calls.filter((c: any) => c.method === "messages.send");
-  const hello = sent.at(-1)!.params;
   assertMatch(sent.at(-2)!.params.message, /Королевство Эльтар пало/);
-  assertEquals(sent.at(-2)!.params.template, undefined);
-  const mage = hello.template.elements.find((e: any) => /Маг/.test(e.title));
-  assertEquals(mage.photo_id, "-777_11");
-  assertEquals(mage.action, { type: "open_photo" });
+  assertEquals(sent.at(-1)!.params.template, undefined);
   await t.press(U, { a: "cls", c: "mage" });
   await t.msg(U, "таверна");
   assertEquals(t.vk.last().attachment, "photo-777_12_abc");
