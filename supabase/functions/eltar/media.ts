@@ -1,14 +1,14 @@
 // Картинки бота: файлы лежат в репозитории (assets/media), при GET ?setup=1 загружаются в ВК
 // как фото сообщений сообщества, id сохраняются в eltar.media. Карусели ВК требуют 13:8 - файлы 650×400.
 
-import { CLASSES, LOCATIONS } from "./content.ts";
+import { CLASSES, LOCATIONS, TRIAL } from "./content.ts";
 import type { Store } from "./store.ts";
 import type { VkApi } from "./vk.ts";
 
 export const MEDIA_KEYS: string[] = [
   ...Object.keys(CLASSES).map((c) => `cls_${c}`),
-  // картинки есть у первых пяти земель; дальние земли пока без них
-  ...LOCATIONS.filter((l) => l.id <= 5).map((l) => `loc_${l.id}`),
+  ...LOCATIONS.map((l) => `loc_${l.id}`),
+  `loc_${TRIAL.id}`, // Башня Испытаний
   "tavern",
 ];
 

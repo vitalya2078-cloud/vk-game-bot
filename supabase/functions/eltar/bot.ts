@@ -1561,7 +1561,7 @@ export class Bot {
     if (left > 0) rows.push([btn.cb(`${TRIAL.emoji} Войти (${TRIAL.energy} ⚡)`, this.pl({ a: "trS" }, o), "positive")]);
     rows.push([btn.cb("🏆 Топ башни", this.pl({ a: "top", t: "trial" }, o)), btn.cb("🗺 Карта", this.pl({ a: "map" }, o))]);
     rows.push([btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]);
-    return { text: lines.join("\n"), kb: inline(rows) };
+    return { text: lines.join("\n"), kb: inline(rows), photo: this.attachment(`loc_${TRIAL.id}`) };
   }
 
   private async trialGo(u: number, o?: number): Promise<View> {
