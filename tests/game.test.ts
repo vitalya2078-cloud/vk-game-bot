@@ -592,3 +592,43 @@ Deno.test("надеть лучшее: по силе героя во все сл�
   assertEquals((await t.store.getPlayer(U))!.data.eq.weapon?.id, 2);
   await t.db.close();
 });
+
+Deno.test("зелье вне боя: экономный выбор, кнопки в профиле и на карте, полное здоровье и бой - отказ", async () => {
+  const t = await makeBot();
+  await t.press(U, { a: "cls", c: "warrior" });
+  let p = (await t.store.getPlayer(U))!;
+  const max = stats(p).maxHp;
+  // мало потеряно - малое зелье
+  p.data.hp = max - 10;
+  p.data.hpTs = t.now();
+  p.data.potions = { small: 2, big: 1 };
+  await t.store.savePlayer(p);
+  await t.press(U, { a: "hero" });
+  assert(kbPayloads(t.vk.last("messages.edit")).some((x) => x.a === "drink"), "кнопка «Выпить» в профиле");
+  await t.press(U, { a: "drink", r: "hero" });
+  p = (await t.store.getPlayer(U))!;
+  assertEquals(p.data.hp, max);
+  assertEquals(p.data.potions, { small: 1, big: 1 });
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /Зелье: \+10 ❤/);
+  assert(!kbPayloads(t.vk.last("messages.edit")).some((x) => x.a === "drink"), "здоровье полное - кнопки нет");
+  // полное здоровье - отказ, зелье не тратится
+  await t.msg(U, "зелье");
+  assertMatch(t.vk.last().message, /Здоровье и так полное/);
+  assertEquals((await t.store.getPlayer(U))!.data.potions.small, 1);
+  // много потеряно - большое, на карте кнопка ведёт обратно на карту
+  p = (await t.store.getPlayer(U))!;
+  p.data.hp = 5;
+  p.data.hpTs = t.now();
+  await t.store.savePlayer(p);
+  await t.press(U, { a: "map" });
+  assert(kbPayloads(t.vk.last("messages.edit")).some((x) => x.a === "drink" && x.r === "map"));
+  await t.press(U, { a: "drink", r: "map" });
+  p = (await t.store.getPlayer(U))!;
+  assertEquals(p.data.potions, { small: 1, big: 0 });
+  assertMatch(t.vk.last("messages.edit").message, /⚗ Большое зелье[\s\S]*Карта Эльтара/);
+  // в бою - только кнопкой боя
+  await t.press(U, { a: "go", l: 1 });
+  await t.msg(U, "выпить");
+  assertMatch(t.vk.last().message, /Вы в бою/);
+  await t.db.close();
+});

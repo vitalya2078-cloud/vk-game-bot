@@ -409,6 +409,28 @@ export function autoEquip(p: Player): { changed: { slot: Slot; item: Item; old?:
   return { changed, before, after: power(p) };
 }
 
+/**
+ * Зелье вне боя. Без выбора - самое экономное: малое, если его хватает до полного здоровья (или большого нет),
+ * иначе большое. В бою пьют кнопкой боя.
+ */
+export function drinkPotion(p: Player, want?: "small" | "big"): { kind: "small" | "big"; heal: number; hp: number; max: number } {
+  const d = p.data;
+  if (d.battle) throw new GameError("Вы в бою: пейте зелье кнопкой «🧪 Зелье» в бою.");
+  const max = stats(p).maxHp;
+  if (d.hp >= max) throw new GameError("Здоровье и так полное ❤");
+  const mult = 1 + mods(p).potion;
+  const healOf = (k: "small" | "big") => Math.round(max * (k === "big" ? BALANCE.potionBig.heal : BALANCE.potionSmall.heal) * mult);
+  let kind: "small" | "big" | null;
+  if (want) kind = d.potions[want] > 0 ? want : null;
+  else if (d.potions.small > 0 && (healOf("small") >= max - d.hp || d.potions.big <= 0)) kind = "small";
+  else kind = d.potions.big > 0 ? "big" : d.potions.small > 0 ? "small" : null;
+  if (!kind) throw new GameError(want === "big" ? "Больших зелий нет. Купите в лавке или сварите у алхимика." : "Зелий нет. Купите в лавке или сварите у алхимика.");
+  d.potions[kind]--;
+  const before = d.hp;
+  d.hp = Math.min(max, d.hp + healOf(kind));
+  return { kind, heal: d.hp - before, hp: d.hp, max };
+}
+
 export function sellItem(p: Player, itemId: number): { item: Item; price: number } {
   const idx = p.data.inv.findIndex((i) => i.id === itemId);
   if (idx < 0) throw new GameError("Такого предмета нет в сумке.");

@@ -7,7 +7,7 @@ import {
 } from "./content.ts";
 import {
   Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
-  autoEquip, bestGear, duelSim, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, locationById, minutesToEnergy,
+  autoEquip, bestGear, drinkPotion, duelSim, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, locationById, minutesToEnergy,
   newPlayerData, Player, power, refillEnergy, Rng, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
   startGather, stats, tick, TurnResult, upMult, xpToNext,
 } from "./engine.ts";
@@ -404,6 +404,7 @@ export class Bot {
       "герой": "hero", "профиль": "hero", "проф": "hero",
       "поход": "map", "бой": "map", "охота": "map", "карта": "map",
       "сумка": "bag", "инвентарь": "bag", "инв": "bag",
+      "зелье": "drink", "выпить": "drink", "лечиться": "drink", "хил": "drink",
       "надеть": "eqB", "автоэкип": "eqB", "экип": "eqB",
       "лавка": "shop", "магазин": "shop",
       "кузница": "forge", "алхимик": "alch", "алхимия": "alch",
@@ -604,6 +605,7 @@ export class Bot {
       case "it": return this.itemView(player, Number(p.i), o);
       case "eq": return this.doEquip(u, Number(p.i), o);
       case "eqB": return this.doAutoEquip(u, o);
+      case "drink": return this.doDrink(u, p.k === "big" || p.k === "small" ? p.k : undefined, String(p.r ?? "hero"), o);
       case "sell": return this.doSell(u, Number(p.i), o);
       case "junk": return this.doJunk(u, o);
       case "shop": return this.shop(player, o);
@@ -1003,6 +1005,8 @@ export class Bot {
       quick.push(btn.cb(`⚡ Энергия за ${BALANCE.energyRefillGems} 💎`, this.pl({ a: "refill" }, o), "positive"));
     }
     if (giftReady(p, this.now())) quick.push(btn.cb("🎀 Подарок", this.pl({ a: "pgf" }, o), "positive"));
+    const drinkH = this.drinkButton(p, "hero", o);
+    if (drinkH && quick.length < 2) quick.unshift(drinkH);
     if (quick.length) rows.push(quick);
     const talOpen = openTalentTier(p) !== null;
     if (talOpen) lines.push("", "🌟 Доступен новый талант!");
@@ -1036,7 +1040,8 @@ export class Bot {
       ...(next ? ["", `🔒 ${next.name} - откроется на ${next.minLevel} уровне`] : []),
     ].join("\n");
     const rows: Button[][] = open.map((l) => [btn.cb(`${l.emoji} ${l.name}`, this.pl({ a: "go", l: l.id }, o), "primary")]);
-    rows.push([btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]);
+    const drinkM = this.drinkButton(p, "map", o);
+    rows.push([btn.cb("👤 Герой", this.pl({ a: "hero" }, o)), ...(drinkM ? [drinkM] : [])]);
     return { text, kb: inline(rows) };
   }
 
@@ -1129,7 +1134,9 @@ export class Bot {
     const s = stats(p);
     lines.push("", `❤ ${fmt(p.data.hp)}/${fmt(s.maxHp)} · ⚡ ${p.data.energy}/${BALANCE.energyMax} · 🪙 ${fmt(p.gold)}`);
     const rows: Button[][] = [];
-    if (r.end !== "lose") rows.push([btn.cb("⚔ Ещё бой", this.pl({ a: "go", l: loc }, o), "primary")]);
+    const drinkR = this.drinkButton(p, "map", o);
+    if (r.end !== "lose") rows.push([btn.cb("⚔ Ещё бой", this.pl({ a: "go", l: loc }, o), "primary"), ...(drinkR ? [drinkR] : [])]);
+    else if (drinkR) rows.push([drinkR]);
     const row2: Button[] = [btn.cb("🗺 Карта", this.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))];
     if (r.rewards?.item && !r.rewards.itemLost) row2.push(btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o)));
     rows.push(row2);
@@ -1199,6 +1206,20 @@ export class Bot {
   private async doEquip(u: number, id: number, o?: number): Promise<View> {
     const { p, r } = await this.mutate(u, (p) => equip(p, id));
     return { ...this.bag(p, 0, o), snack: `Надето: ${r.item.name}` };
+  }
+
+  /** Кнопка «🧪 Выпить» вне боя: есть зелья и здоровье не полное. */
+  private drinkButton(p: Player, back: string, o?: number): Button | null {
+    const pots = p.data.potions.small + p.data.potions.big;
+    if (p.data.battle || !pots || p.data.hp >= stats(p).maxHp) return null;
+    return btn.cb(`🧪 Выпить (${pots})`, this.pl({ a: "drink", r: back }, o), "positive");
+  }
+
+  private async doDrink(u: number, kind: "small" | "big" | undefined, back: string, o?: number): Promise<View> {
+    const { p, r } = await this.mutate(u, (p) => drinkPotion(p, kind));
+    const snack = `${r.kind === "big" ? "⚗ Большое зелье" : "🧪 Зелье"}: +${fmt(r.heal)} ❤ (${fmt(r.hp)}/${fmt(r.max)})`;
+    const view = back === "map" ? await this.mapView(p, o) : await this.hero(p, o);
+    return { ...view, text: `${snack}\nОсталось: 🧪 ${p.data.potions.small} · ⚗ ${p.data.potions.big}\n\n${view.text}`, snack };
   }
 
   private async doAutoEquip(u: number, o?: number): Promise<View> {
@@ -1704,6 +1725,7 @@ export class Bot {
         "",
         "⚔ Приключения",
         "поход - карта и бои · герой - профиль и игровой ID",
+        "🧪 зелье - выпить вне боя (кнопка «Выпить» в профиле, на карте и после боя)",
         "«профиль 12» - чужой профиль по ID (или ответом на сообщение)",
         "📜 задания - три задания дня · 🎁 дар - награда, серия 7 дней",
         `🐲 босс - мировой босс для всех (−${WB.energy} ⚡ за атаку)`,
