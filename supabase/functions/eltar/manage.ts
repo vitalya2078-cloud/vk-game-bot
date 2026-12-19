@@ -97,18 +97,21 @@ export async function authFinish(
   return `Готово: доступ к управлению сообществом подключён (права: ${t.scope ?? pending.scope}). Вкладку можно закрыть.`;
 }
 
-/** Клиент VK API с ключом админа (продлевает ключ, если истекает). null — ключа нет. */
+/**
+ * Клиент VK API с ключом админа. null - ключа нет.
+ * VK ID привязывает ключ к IP, с которого его получили, а функции Supabase выходят в сеть с разных адресов.
+ * Поэтому перед работой ключ всегда продлевается: новый ключ выдаётся на текущий адрес.
+ */
 export async function userVk(store: Store, appId: string): Promise<VkApi | null> {
   const tok = await store.tokenGet();
   if (!tok) return null;
-  if (!tok.need_refresh) return new VkClient(tok.access_token);
-  const claim = await store.tokenClaim(tok.user_id);
-  if (!claim) {
-    // ключ обновляет параллельный запрос — подождём и возьмём свежий
-    await new Promise((r) => setTimeout(r, 2500));
-    const again = await store.tokenGet();
-    return again ? new VkClient(again.access_token) : null;
+  let claim = await store.tokenClaim(tok.user_id);
+  for (let i = 0; !claim && i < 4; i++) {
+    // ключ сейчас продлевает параллельный запрос - ждём своей очереди
+    await new Promise((r) => setTimeout(r, 1500));
+    claim = await store.tokenClaim(tok.user_id);
   }
+  if (!claim) throw new Error("ключ админа занят другим запросом, повторите через минуту");
   const t = await tokenRequest({
     grant_type: "refresh_token", refresh_token: claim.refresh_token, client_id: appId,
     device_id: claim.device_id, state: randomToken(32),
