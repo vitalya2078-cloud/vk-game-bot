@@ -97,6 +97,13 @@ const BAG_PAGE = 6;
 const DUEL_DM = { perDay: 20, ttlMin: 30, stakes: [0, 100, 500, 1000, 5000, 10000] };
 const NO_KB = inline([]); // правка сообщения без кнопок: старые кнопки исчезают
 
+/**
+ * Что из игры доступно в беседе: всё, что удобно делать вместе. Походы, сумка, лавка, босс, арена,
+ * задания и прочая полная игра - в сообщениях сообщества (кнопка-ссылка «Играть в личке»).
+ * Дуэли, подземелья, турниры, переводы и подарки в беседе идут своими командами и кнопками.
+ */
+const CHAT_GAME = new Set(["start", "hero", "top", "dice", "card", "cm", "cmA"]);
+
 /** Число с двумя знаками после запятой без лишних нулей: 2,4 / 1,15 / 3. */
 function fmt2(x: number): string {
   return String(Math.round(x * 100) / 100).replace(".", ",");
@@ -488,7 +495,8 @@ export class Bot {
     // В беседе без «/» откликаемся только на точные игровые команды, чтобы не мешать разговору.
     const inChat = peer >= CHAT_PEER;
     if (inChat && !addressed) {
-      const short = rest.length === 0 && (clean in map || PARTY_WORDS.has(clean));
+      // без обращения откликаемся только на то, что работает в беседе; остальная игра - по «/»
+      const short = rest.length === 0 && (CHAT_GAME.has(map[clean] ?? "") || PARTY_WORDS.has(clean));
       const withArgs = ["кости", "дуэль", "гильдия", "ник", "титул", "турнир", "подарить", "перевести", "фонд"].includes(clean) && rest.length > 0 && rest.length <= 4;
       if (!short && !withArgs) return { text: "" };
     }
@@ -600,6 +608,12 @@ export class Bot {
     const inChat = peer >= CHAT_PEER;
     const o = inChat ? u : undefined; // в беседе кнопки привязаны к владельцу
 
+    if (inChat && (a === "cls" || a === "clsV" || a === "about")) {
+      return this.toDm("🎮 Героя создают в сообщениях сообщества: там вся игра. А в беседе потом можно звать друзей на дуэли, подземелья и турниры.");
+    }
+    if (inChat && a === "help") return this.chatMenu(peer, String(p.t ?? "act"));
+    if (a === "cm") return this.chatMenu(peer, String(p.t ?? "act"));
+    if (a === "cmA") return this.chatMenuAction(u, peer, String(p.t ?? "act"), String(p.k ?? ""));
     if (a === "cls") return this.createHero(u, String(p.c), inChat);
     if (a === "clsV") return this.classCard(String(p.c), o);
     if (a === "about") {
@@ -659,6 +673,7 @@ export class Bot {
     if (a === "fund") return this.treasury.view(u);
 
     let player = await this.store.getPlayer(u);
+    if (!player && inChat) return this.toDm("🎮 У вас ещё нет героя. Создайте его в сообщениях сообщества - это минута.");
     if (!player) return this.welcome(u, o);
     // кристаллы пропуска за прошедшие дни - начислить до показа экрана
     if (!player.banned && passDue(player, this.now()) > 0) player = (await this.mutate(u, () => {})).p;
@@ -683,6 +698,12 @@ export class Bot {
     if (!p.ok) {
       const ask = this.gemConfirm(player, a, p, o);
       if (ask) return ask;
+    }
+
+    if (inChat) {
+      if (a === "start") return this.chatMenu(peer, "act");
+      if (a === "hero") return this.chatHero(player);
+      if (!CHAT_GAME.has(a)) return { ...(await this.toDm()), snack: "Вся игра - в личке сообщества" };
     }
 
     switch (a) {
@@ -1388,6 +1409,78 @@ export class Bot {
     // в ВК не больше 10 кнопок: событие уступает место энергии и подарку (оно есть в главном меню)
     if (eventActive(this.now()) && rows.length < 5 && !quick.length && rows.flat().length < 10) rows.push([btn.cb(`${EVENT.emoji} ${EVENT.name}`, this.pl({ a: "ev" }, o), "positive")]);
     return { text: lines.join("\n"), kb: inline(rows), photo: this.attachment(`cls_${p.cls}`) };
+  }
+
+  // ================= беседы: карточка героя, меню, переход в личку =================
+
+  private dmLink(): Promise<Button> {
+    return this.chat.dmLink();
+  }
+
+  /** Ответ в беседе на полную игру: она в сообщениях сообщества. */
+  private async toDm(text?: string): Promise<View> {
+    return {
+      text: text ?? [
+        "🎮 Полная игра - в сообщениях сообщества:",
+        "походы и башня, сумка и лавка, кузница, мировой босс, арена, задания, гильдии.",
+        "",
+        "А здесь, в беседе: «/меню» - дуэли, подземелья, турниры, топы.",
+      ].join("\n"),
+      kb: inline([[await this.dmLink()]]),
+    };
+  }
+
+  /** Короткая карточка героя для беседы. */
+  private async chatHero(p: Player): Promise<View> {
+    const c = CLASSES[p.cls];
+    const tt = titleOf(p);
+    const guild = p.guild_id ? await this.store.guildInfo(p.guild_id).catch(() => null) : null;
+    const lines = [
+      `${c.emoji} ${p.name} (ID ${p.num ?? "?"})${tt ? ` «${tt}»` : ""}`,
+      `${c.name}, ${p.level} ур.`,
+      "",
+      `💪 Сила: ${fmt(power(p))}`,
+      `🏟 Арена: ⭐ ${arenaRating(p)}`,
+      `🤺 Дуэлей выиграно: ${p.pvp}`,
+      `👑 Боссов повержено: ${p.data.bosses}`,
+      ...(p.data.trB ? [`${TRIAL.emoji} Рекорд башни: ${p.data.trB} волн`] : []),
+      ...(guild ? [`🏰 Гильдия: ${guild.name}`] : []),
+      "",
+      "Позвать на дуэль: ответьте игроку «/дуэль 100».",
+    ];
+    return {
+      text: lines.join("\n"),
+      kb: inline([[await this.dmLink(), btn.cb("🖼 Карточка", { a: "card", o: p.id })]]),
+    };
+  }
+
+  /** Меню беседы: вкладки правят одно сообщение, нажимать может любой участник. */
+  private async chatMenu(peer: number, tab: string, body?: string[]): Promise<View> {
+    return { text: (body ?? this.chat.menuText(tab)).join("\n"), kb: inline(this.chat.menuRows(tab, await this.dmLink())), fresh: false };
+  }
+
+  private async chatMenuAction(u: number, peer: number, tab: string, k: string): Promise<View> {
+    if (peer < CHAT_PEER) return this.route(u, peer, { a: "start" });
+    // игра
+    if (k === "hero") {
+      const p = await this.store.getPlayer(u);
+      // общее меню не затираем: только всплывающая подсказка
+      if (!p) return { text: "", snack: "У вас нет героя: создайте его в личке сообщества" };
+      return { ...(await this.chatHero(p)), fresh: true };
+    }
+    if (k === "top") return { ...(await this.top("level", undefined, peer)), fresh: true };
+    if (k === "dun" || k === "tour") return { ...(await this.party.open(u, peer, k === "tour" ? "tour" : "dungeon")), fresh: true };
+    // команды беседы: списки правятся на месте под меню, события приходят отдельным сообщением
+    const cmd = ChatModule.MENU_CMD[k];
+    if (!cmd) throw new GameError("Кнопка устарела.");
+    const r = await this.chat.command({ from_id: u, peer_id: peer, text: cmd.text } as IncomingMessage, cmd.text);
+    if (!r) return this.chatMenu(peer, tab);
+    if (cmd.fresh || r.photo || r.fresh) return { ...r, fresh: true };
+    if (r.kb) {
+      const rows = (r.kb as Keyboard).buttons ?? [];
+      return { ...r, kb: inline([...rows, [btn.cb("⬅ Меню", { a: "cm", t: tab })]]), fresh: false };
+    }
+    return this.chatMenu(peer, tab, [r.text, "", "━━━━━━━━━━━━", ...this.chat.menuText(tab).slice(0, 1)]);
   }
 
   // ================= поход и бой =================
@@ -2481,7 +2574,8 @@ export class Bot {
         "• /подземелье - поход группой 2-4 героя",
         "• /турнир 100 - сетка дуэлей 4-8 героев",
         "• /дуэль 100 - ответом на сообщение игрока",
-        "• остальные команды тоже через /: /герой, /поход",
+        "• /меню - кнопки беседы, /герой - карточка героя",
+        "• походы, сумка, лавка, босс - только здесь, в личке",
         "",
         "Остальное - во вкладках ниже.",
       ].join("\n");
