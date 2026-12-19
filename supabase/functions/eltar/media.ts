@@ -18,22 +18,35 @@ export async function uploadMedia(vk: VkApi, store: Store, force = false): Promi
   const have = force ? {} : await store.mediaList();
   const todo = MEDIA_KEYS.filter((k) => !have[k]);
   if (!todo.length) return [`картинки: все ${MEDIA_KEYS.length} уже загружены`];
-  const server = await vk.call<{ upload_url: string }>("photos.getMessagesUploadServer", { peer_id: 0 });
   let ok = 0;
   const errors: string[] = [];
   for (const key of todo) {
     try {
       const img = await fetch(`${MEDIA_BASE}/${key}.jpg`);
       if (!img.ok) throw new Error(`файл ${key}.jpg: HTTP ${img.status}`);
-      const form = new FormData();
-      form.append("photo", new Blob([await img.arrayBuffer()], { type: "image/jpeg" }), `${key}.jpg`);
-      const up = await (await fetch(server.upload_url, { method: "POST", body: form })).json();
-      if (!up?.photo || up.photo === "[]") throw new Error(`ВК не принял ${key}.jpg`);
-      const saved = await vk.call<any[]>("photos.saveMessagesPhoto", { photo: up.photo, server: up.server, hash: up.hash });
-      const ph = saved?.[0];
-      if (!ph?.id) throw new Error(`saveMessagesPhoto без id для ${key}`);
-      await store.mediaSet(key, `${ph.owner_id}_${ph.id}`, ph.access_key ?? null);
-      ok++;
+      const bytes = await img.arrayBuffer();
+      let last: unknown = null;
+      // Адрес загрузки — на каждый файл свой; ВК иногда отвечает photo: "[]" — пробуем ещё раз.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const server = await vk.call<{ upload_url: string }>("photos.getMessagesUploadServer", { peer_id: 0 });
+          const form = new FormData();
+          form.append("photo", new Blob([bytes], { type: "image/jpeg" }), `${key}.jpg`);
+          const up = await (await fetch(server.upload_url, { method: "POST", body: form })).json();
+          if (!up?.photo || up.photo === "[]") throw new Error(`ВК не принял ${key}.jpg`);
+          const saved = await vk.call<any[]>("photos.saveMessagesPhoto", { photo: up.photo, server: up.server, hash: up.hash });
+          const ph = saved?.[0];
+          if (!ph?.id) throw new Error(`saveMessagesPhoto без id для ${key}`);
+          await store.mediaSet(key, `${ph.owner_id}_${ph.id}`, ph.access_key ?? null);
+          ok++;
+          last = null;
+          break;
+        } catch (e) {
+          last = e;
+          await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+        }
+      }
+      if (last) throw last;
     } catch (e) {
       errors.push(`${key}: ${(e as Error).message}`);
     }

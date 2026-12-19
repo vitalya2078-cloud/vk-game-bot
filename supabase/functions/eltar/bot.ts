@@ -471,34 +471,25 @@ export class Bot {
     if (d.energy < BALANCE.energyMax && p.gems >= BALANCE.energyRefillGems) {
       rows.push([btn.cb(`⚡ Энергия за ${BALANCE.energyRefillGems} 💎`, this.pl({ a: "refill" }, o), "positive")]);
     }
-    return { text: lines.join("\n"), kb: inline(rows) };
+    return { text: lines.join("\n"), kb: inline(rows), photo: this.attachment(`cls_${p.cls}`) };
   }
 
   // ================= поход и бой =================
 
   private async mapView(p: Player, o?: number): Promise<View> {
     if (p.data.battle) return this.battleView(p, p.data.battle, [], o);
-    const els = LOCATIONS.map((l) => {
-      const open = p.level >= l.minLevel;
-      return {
-        title: `${l.emoji} ${l.name}`,
-        photo_id: this.photoId(`loc_${l.id}`),
-        description: `${open ? `Ур. врагов ${l.mobLevel[0]}–${l.mobLevel[1]}` : `🔒 С ${l.minLevel} уровня`}. ${l.about}`,
-        buttons: [open
-          ? btn.cb("⚔ В бой", this.pl({ a: "go", l: l.id }, o), "primary")
-          : btn.cb(`🔒 С ${l.minLevel} ур.`, this.pl({ a: "lock", l: l.id }, o))],
-      };
-    });
+    const open = LOCATIONS.filter((l) => p.level >= l.minLevel);
+    const next = LOCATIONS.find((l) => p.level < l.minLevel);
     const text = [
       "🗺 Карта Эльтара",
-      `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax} — вылазка стоит ${BALANCE.fightEnergy}.`,
+      `⚡ Энергия ${p.data.energy}/${BALANCE.energyMax} · вылазка −${BALANCE.fightEnergy}`,
       "",
-      ...LOCATIONS.map((l) => `${p.level >= l.minLevel ? l.emoji : "🔒"} ${l.name} — ур. ${l.mobLevel[0]}–${l.mobLevel[1]}`),
+      ...open.flatMap((l) => [`${l.emoji} ${l.name} · враги ${l.mobLevel[0]}–${l.mobLevel[1]} ур.`, `      ${l.about}`]),
+      ...(next ? ["", `🔒 ${next.name} — откроется на ${next.minLevel} уровне`] : []),
     ].join("\n");
-    const kbRows = LOCATIONS.filter((l) => p.level >= l.minLevel).map((l) => [btn.cb(`${l.emoji} ${l.name}`, this.pl({ a: "go", l: l.id }, o), "primary")]);
-    kbRows.push([btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]);
-    const tplText = `🗺 Карта Эльтара · ⚡ ${p.data.energy}/${BALANCE.energyMax} · листайте ➡`;
-    return { text, tplText, tpl: carousel(els), kb: inline(kbRows) };
+    const rows: Button[][] = open.map((l) => [btn.cb(`${l.emoji} ${l.name}`, this.pl({ a: "go", l: l.id }, o), "primary")]);
+    rows.push([btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]);
+    return { text, kb: inline(rows) };
   }
 
   private async fight(u: number, locId: number, o?: number): Promise<View> {
@@ -541,6 +532,7 @@ export class Bot {
     const pots = p.data.potions.small + p.data.potions.big;
     return {
       text,
+      photo: this.attachment(`loc_${b.loc}`),
       kb: inline([
         [
           btn.cb("🗡 Удар", this.pl({ a: "act", x: "hit" }, o), "primary"),
@@ -578,7 +570,7 @@ export class Bot {
     if (r.rewards?.item && !r.rewards.itemLost) row2.push(btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o)));
     rows.push(row2);
     if (r.end === "lose") rows.push([btn.cb("🏪 Лавка", this.pl({ a: "shop" }, o))]);
-    return { text: lines.join("\n"), kb: inline(rows), snack: r.end === "win" ? "Победа!" : r.end === "fled" ? "Вы сбежали" : "Поражение…" };
+    return { text: lines.join("\n"), kb: inline(rows), photo: this.attachment(`loc_${loc}`), snack: r.end === "win" ? "Победа!" : r.end === "fled" ? "Вы сбежали" : "Поражение…" };
   }
 
   // ================= сумка =================

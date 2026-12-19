@@ -163,13 +163,15 @@ Deno.test("новичок: приветствие, выбор класса, пр
   await t.db.close();
 });
 
-Deno.test("поход: карусель, бой на месте, победа и награда", async () => {
+Deno.test("поход: карта кнопками, бой на месте, победа и награда", async () => {
   const t = await makeBot({ seed: 5 });
   await t.press(U, { a: "cls", c: "warrior" });
   await t.msg(U, "поход");
   const map = t.vk.last();
-  assertEquals(map.template.type, "carousel");
-  assertEquals(map.template.elements.length, LOCATIONS.length);
+  assertEquals(map.template, undefined, "карта — без карусели");
+  assertMatch(map.message, /Шепчущий лес/);
+  assertMatch(map.message, new RegExp(`🔒 ${LOCATIONS[1].name}`));
+  assert(kbPayloads(map).some((p) => p.a === "go" && p.l === 1));
   t.vk.reset();
   await t.press(U, { a: "go", l: 1 });
   const edit = t.vk.last("messages.edit");
@@ -322,8 +324,7 @@ Deno.test("кнопки в беседе привязаны к владельцу
   const CHAT = 2_000_000_007;
   await t.press(U, { a: "cls", c: "warrior" }, CHAT);
   await t.msg(U, "/поход", { peer_id: CHAT });
-  const card = t.vk.last().template.elements[0].buttons[0];
-  const go = JSON.parse(card.action.payload);
+  const go = kbPayloads(t.vk.last()).find((p) => p.a === "go");
   assertEquals(go?.o, U);
   t.vk.reset();
   await t.press(V, go!, CHAT);
@@ -425,4 +426,6 @@ Deno.test("картинки: фото в карусели классов и в �
   await t.press(U, { a: "cls", c: "mage" });
   await t.msg(U, "таверна");
   assertEquals(t.vk.last().attachment, "photo-777_12_abc");
+  await t.msg(U, "герой");
+  assertEquals(t.vk.last().attachment, "photo-777_11", "в профиле — портрет класса");
 });
