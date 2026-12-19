@@ -450,7 +450,8 @@ export class Bot {
       "герой": "hero", "профиль": "hero", "проф": "hero",
       "поход": "map", "бой": "map", "охота": "map", "карта": "map",
       "сумка": "bag", "инвентарь": "bag", "инв": "bag",
-      "снаряжение": "cat:gear", "состязания": "cat:pvp", "еще": "cat:more", "☰": "cat:more",
+      "снаряжение": "cat:gear", "состязания": "cat:pvp", "еще": "cat:more", "ещё": "cat:more", "☰": "cat:more", "⚙": "cat:more",
+      "развитие": "cat:dev",
       "зелье": "drink", "выпить": "drink", "лечиться": "drink", "хил": "drink",
       "надеть": "eqB", "автоэкип": "eqB", "экип": "eqB",
       "лавка": "shop", "магазин": "shop",
@@ -593,7 +594,11 @@ export class Bot {
     if (a === "cls") return this.createHero(u, String(p.c), inChat);
     if (a === "clsV") return this.classCard(String(p.c), o);
     if (a === "about") {
-      return { text: this.aboutText(), fresh: false, kb: inline([[btn.cb("⬅ К выбору класса", this.pl({ a: "clsV", c: String(p.c ?? "warrior") }, o), "primary")]]) };
+      // у кого герой уже есть - назад в «Ещё», у новичка - к выбору класса
+      const back = p.c === undefined && (await this.store.getPlayer(u))
+        ? btn.cb("⬅ Назад", this.pl({ a: "cat", c: "more" }, o))
+        : btn.cb("⬅ К выбору класса", this.pl({ a: "clsV", c: String(p.c ?? "warrior") }, o), "primary");
+      return { text: this.aboutText(), fresh: false, kb: inline([[back]]) };
     }
     if (a === "help") return this.help(o, String(p.t ?? "game"), await this.isAdminUser(u), await this.treasury.isOwner(u));
     if (a === "duelA" || a === "duelD") return this.duelAnswer(u, Number(p.d), a === "duelA");
@@ -736,6 +741,11 @@ export class Bot {
       case "cg": return this.doCraftGear(u, String(p.s) as Slot, o);
       case "inv": return this.features.invite(player, o);
       case "cat": return this.menuCat(player, String(p.c ?? "more"), u, o);
+      case "how": return this.howTo(player, String(p.k ?? "pm"), o);
+      case "ntf": {
+        const v = await this.setNotify(u, Number(p.v) ? "вкл" : "выкл");
+        return this.menuCat((await this.store.getPlayer(u))!, "more", u, o, v.text);
+      }
       case "more": return this.extra.more(player, o, await this.treasury.isOwner(u));
       case "ev": return this.extra.event(player, o);
       case "evB": return this.extra.eventBuy(u, String(p.i), o);
@@ -1099,8 +1109,8 @@ export class Bot {
   }
 
   /**
-   * Главное меню: 4 ряда по 2 широкие кнопки, чтобы подписи помещались на телефоне.
-   * Остальные разделы - в категориях (встроенные меню, сообщение правится на месте).
+   * Главное меню: широкие кнопки по 2 (3 в праздник), чтобы подписи помещались на телефоне.
+   * Остальное - в разделах (встроенные меню, сообщение правится на месте). В разделах есть все функции игры.
    */
   mainKeyboard(): Keyboard {
     const ev = eventActive(this.now());
@@ -1108,113 +1118,171 @@ export class Bot {
       [btn.text("⚔ Поход", { a: "map" }, "primary"), btn.text("👤 Герой", { a: "hero" })],
       [btn.text("📜 Задания", { a: "q" }, "positive"), btn.text("🎁 Дар", { a: "daily" }, "positive"), ...(ev ? [btn.text(`${EVENT.emoji} Ёлка`, { a: "ev" }, "positive")] : [])],
       [btn.text("🎒 Снаряжение", { a: "cat", c: "gear" }), btn.text("🏆 Состязания", { a: "cat", c: "pvp" })],
-      [btn.text("👥 Друзья", { a: "cat", c: "soc" }), btn.text("☰ Ещё", { a: "cat", c: "more" })],
+      [btn.text("🌟 Развитие", { a: "cat", c: "dev" }), btn.text("👥 Друзья", { a: "cat", c: "soc" })],
+      [btn.text("⚙ Ещё", { a: "cat", c: "more" })],
     ]);
   }
 
-  /** Категории главного меню. */
-  private async menuCat(p: Player, c: string, u: number, o?: number): Promise<View> {
+  /** Разделы главного меню. Каждая функция игры доступна отсюда кнопкой. */
+  private async menuCat(p: Player, c: string, u: number, o?: number, note = ""): Promise<View> {
     const b = (label: string, a: Payload, color?: "primary" | "positive" | "negative" | "secondary") => btn.cb(label, this.pl(a, o), color);
-    const wallet = [
-      `🪙 Золото: ${fmt(p.gold)}`,
-      `💎 Кристаллы: ${fmt(p.gems)}`,
-      `🧪 Зелья: ${p.data.potions.small} малых, ${p.data.potions.big} больших`,
-    ];
+    const pairs = (list: Button[]) => {
+      const rows: Button[][] = [];
+      for (let i = 0; i < list.length; i += 2) rows.push(list.slice(i, i + 2));
+      return rows;
+    };
+    const head = (title: string) => [...(note ? [note, "", "━━━━━━━━━━━━"] : []), title, ""];
+    const dm = o === undefined;
     if (c === "gear") {
+      const s = stats(p);
+      const best = bestGear(p).length > 0;
+      const canDrink = p.data.hp < s.maxHp && (p.data.potions.small + p.data.potions.big) > 0 && !p.data.battle;
+      const canRefill = p.data.energy < BALANCE.energyMax;
       return {
         text: [
-          "🎒 Снаряжение и хозяйство",
+          ...head("🎒 Снаряжение и хозяйство"),
+          `🪙 Золото: ${fmt(p.gold)}`,
+          `💎 Кристаллы: ${fmt(p.gems)}`,
+          `❤ Здоровье: ${fmt(p.data.hp)}/${fmt(s.maxHp)}`,
+          `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`,
+          `🧪 Зелья: ${p.data.potions.small} малых, ${p.data.potions.big} больших`,
           "",
-          ...wallet,
-          "",
-          "🎒 Сумка - вещи, «надеть лучшее», продажа",
+          "🎒 Сумка - вещи, продажа",
+          ...(best ? ["⚡ Надеть лучшее - есть вещи сильнее надетых"] : []),
           "🏪 Лавка - зелья и снаряжение",
           "⚒ Кузница - заточка до +10 и ковка из руды",
           "⚗ Алхимик - зелья из трав дешевле",
           "⚖ Рынок - торговля вещами между игроками",
           "⛏ Промыслы - руда и травы по таймеру",
+          ...(canDrink ? ["🧪 Выпить - зелье вне боя"] : []),
+          ...(canRefill ? ["🔋 Энергия - восполнить сразу"] : []),
         ].join("\n"),
-        kb: inline([
-          [b("🎒 Сумка", { a: "bag" }, "primary"), b("🏪 Лавка", { a: "shop" })],
-          [b("⚒ Кузница", { a: "forge" }), b("⚗ Алхимик", { a: "alch" })],
-          [b("⚖ Рынок", { a: "mkt" }), b("⛏ Промыслы", { a: "gather" })],
-        ]),
+        kb: inline(pairs([
+          b("🎒 Сумка", { a: "bag" }, "primary"),
+          ...(best ? [b("⚡ Надеть лучшее", { a: "eqB" }, "positive")] : []),
+          b("🏪 Лавка", { a: "shop" }), b("⚒ Кузница", { a: "forge" }),
+          b("⚗ Алхимик", { a: "alch" }), b("⚖ Рынок", { a: "mkt" }),
+          b("⛏ Промыслы", { a: "gather" }),
+          ...(canDrink ? [b("🧪 Выпить", { a: "drink", r: "hero" }, "positive")] : []),
+          ...(canRefill ? [b("🔋 Энергия", { a: "refill" })] : []),
+        ])),
       };
     }
     if (c === "pvp") {
       const ev = eventActive(this.now());
+      const g = !!p.guild_id;
       return {
         text: [
-          "🏆 Состязания",
-          "",
+          ...head("🏆 Состязания"),
           `🐲 Мировой босс - бьём всем миром (−${WB.energy} ⚡ за атаку)`,
+          "📜 Охоты - история мировых боссов",
           "🏟 Арена - бои с героями по рейтингу",
-          "🏆 Топ - рейтинги по уровню, золоту, арене",
+          ...(dm ? ["🤺 Дуэль - вызов игроку по ID"] : []),
+          "🏆 Топ - рейтинги и сезон месяца",
           "🍺 Таверна - кости на золото",
-          "🏰 Гильдия - союз героев, война гильдий",
-          ...(o === undefined ? ["🤺 Дуэль - вызов игроку по ID: «дуэль 12 100»"] : []),
+          "🏰 Гильдия - союз героев",
+          ...(g ? ["🐉 Страж - недельный босс гильдии", "⚔ Война - рейтинг гильдий недели"] : []),
           ...(ev ? [`${EVENT.emoji} ${EVENT.name} - праздничная ярмарка`] : []),
           "",
-          "В беседах: дуэли, подземелья и турниры («/команды»).",
+          "В беседах: подземелья и турниры («/команды»).",
         ].join("\n"),
-        kb: inline([
-          [b("🐲 Мировой босс", { a: "wb" }, "negative"), b("🏟 Арена", { a: "arena" })],
-          [b("🏆 Топ", { a: "top" }), b("🍺 Таверна", { a: "tavern" })],
-          [b("🏰 Гильдия", { a: "guild" }), ...(o === undefined ? [b("🤺 Дуэль", { a: "dlF" }, "negative")] : [])],
-          ...(ev ? [[b(`${EVENT.emoji} Ярмарка`, { a: "ev" }, "positive")]] : []),
-        ]),
+        kb: inline(pairs([
+          b("🐲 Босс", { a: "wb" }, "negative"), b("📜 Охоты", { a: "wbL" }),
+          b("🏟 Арена", { a: "arena" }), ...(dm ? [b("🤺 Дуэль", { a: "dlF" }, "negative")] : []),
+          b("🏆 Топ", { a: "top" }), b("🍺 Таверна", { a: "tavern" }),
+          b("🏰 Гильдия", { a: "guild" }),
+          ...(g ? [b("🐉 Страж", { a: "gb" }), b("⚔ Война", { a: "gw" })] : []),
+          ...(ev ? [b(`${EVENT.emoji} Ярмарка`, { a: "ev" }, "positive")] : []),
+        ].slice(0, 10))),
+      };
+    }
+    if (c === "dev") {
+      const talOpen = openTalentTier(p) !== null, awOpen = awakenOpen(p);
+      return {
+        text: [
+          ...head("🌟 Развитие героя"),
+          `🌟 Таланты - бонус каждые 5 уровней${talOpen ? " ❗ доступен новый" : ""}`,
+          `✨ Пробуждение - путь класса с ${AWAKEN_LEVEL} уровня${awOpen ? " ❗" : ""}`,
+          "🐾 Питомцы - спутники с бонусами",
+          "📚 Бестиарий - бонусы за изученных чудищ",
+          "🏅 Достижения - награды за подвиги",
+          "🎖 Титулы - звание рядом с именем",
+          "📖 Летопись - сюжет",
+          "🖼 Карточка - герой картинкой",
+        ].join("\n"),
+        kb: inline(pairs([
+          b(`🌟 Таланты${talOpen ? " ❗" : ""}`, { a: "tal" }, talOpen ? "positive" : undefined),
+          b(`✨ Пробуждение${awOpen ? " ❗" : ""}`, { a: "aw" }, awOpen ? "positive" : undefined),
+          b("🐾 Питомцы", { a: "pets" }), b("📚 Бестиарий", { a: "bst" }),
+          b("🏅 Достижения", { a: "ach" }), b("🎖 Титулы", { a: "ttl" }),
+          b("📖 Летопись", { a: "story" }), b("🖼 Карточка", { a: "card" }),
+        ])),
       };
     }
     if (c === "soc") {
       const fr = p.data.fr?.length ?? 0, inc = p.data.frIn?.length ?? 0;
       return {
         text: [
-          "👥 Друзья и приглашения",
-          "",
+          ...head("👥 Друзья и общение"),
           `🆔 Ваш ID: ${p.num ?? "?"}`,
           `👥 Друзей: ${fr}`,
           ...(inc ? [`📨 Заявок: ${inc} ❗`] : []),
           "",
           "👥 Мои друзья - список, заявки, письма",
-          "🤝 Пригласить - ссылка и награды за друзей (3 уровня)",
-          "🖼 Карточка - герой картинкой, чтобы показать друзьям",
-          "",
-          "Команды (12 - ID игрока):",
-          "✉ «лс 12 текст» - письмо",
-          "🤝 «дружить 12» - заявка в друзья",
-          "🎁 «подарить 12» - подарок дня",
-          "💰 «перевести 12 500» - золото",
+          "🤝 Пригласить - ссылка и награды за друзей",
+          "✉ Письмо - написать игроку по ID",
+          "🎁 Подарок - кристаллы или подарок дня другу",
+          "💰 Перевод - золото другу",
+          "🔎 Найти - профиль героя по ID",
+          "🏁 Конкурс - Первопроходцы",
         ].join("\n"),
-        kb: inline([
-          [b(`👥 Мои друзья${inc ? " ❗" : ""}`, { a: "fr" }, inc ? "positive" : "primary"), b("🤝 Пригласить", { a: "inv" }, "positive")],
-          [b("🖼 Карточка", { a: "card" }), b("🏁 Конкурс", { a: "pio" })],
-        ]),
+        kb: inline(pairs([
+          b(`👥 Мои друзья${inc ? " ❗" : ""}`, { a: "fr" }, inc ? "positive" : "primary"), b("🤝 Пригласить", { a: "inv" }, "positive"),
+          b("✉ Письмо", { a: "how", k: "pm" }), b("🎁 Подарок", { a: "how", k: "gift" }),
+          b("💰 Перевод", { a: "how", k: "send" }), b("🔎 Найти", { a: "how", k: "find" }),
+          b("🏁 Конкурс", { a: "pio" }),
+        ])),
       };
     }
-    // «Ещё»: развитие героя, пропуск, справка
+    // «Ещё»: пропуск, настройки, справка
     const owner = await this.treasury.isOwner(u);
-    const talOpen = openTalentTier(p) !== null, awOpen = awakenOpen(p);
+    const gift = giftReady(p, this.now());
     return {
       text: [
-        "☰ Ещё",
-        "",
-        `🌟 Таланты - бонус каждые 5 уровней${talOpen ? " ❗ доступен новый" : ""}`,
-        "🐾 Питомцы - спутники с бонусами",
-        "🏅 Достижения - награды за подвиги",
-        "🎖 Титулы - звание рядом с именем",
-        "📖 Летопись - сюжет",
-        "📚 Бестиарий - бонусы за изученных чудищ",
-        `✨ Пробуждение - путь класса с ${AWAKEN_LEVEL} уровня${awOpen ? " ❗" : ""}`,
+        ...head("⚙ Ещё"),
         "💳 Пропуск Эльтара - подписка VK Донат",
-        `🔔 Напоминания: ${p.data.noN ? "выключены" : "включены"} («уведомления вкл/выкл»)`,
+        ...(gift ? ["🎀 Подарок покровителя ждёт!"] : []),
+        `🔔 Напоминания: ${p.data.noN ? "выключены" : "включены"}`,
+        "✏ Ник - сменить имя героя",
+        "❓ Команды - все команды по разделам",
+        "📖 Об игре - что это за мир",
+        ...(owner ? ["🏦 Фонд - ваша комиссия с переводов"] : []),
       ].join("\n"),
-      kb: inline([
-        [b(`🌟 Таланты${talOpen ? " ❗" : ""}`, { a: "tal" }, talOpen ? "positive" : undefined), b("🐾 Питомцы", { a: "pets" })],
-        [b("🏅 Достижения", { a: "ach" }), b("🎖 Титулы", { a: "ttl" })],
-        [b("📖 Летопись", { a: "story" }), b("📚 Бестиарий", { a: "bst" })],
-        [b(`✨ Пробуждение${awOpen ? " ❗" : ""}`, { a: "aw" }, awOpen ? "positive" : undefined), b("💳 Пропуск", { a: "pass" }, "primary")],
-        [b("❓ Команды", { a: "help" }), ...(owner ? [b("🏦 Фонд", { a: "fund" })] : [])],
-      ]),
+      kb: inline(pairs([
+        b("💳 Пропуск", { a: "pass" }, "primary"),
+        ...(gift ? [b("🎀 Подарок", { a: "pgf" }, "positive")] : []),
+        b(p.data.noN ? "🔔 Включить" : "🔕 Выключить", { a: "ntf", v: p.data.noN ? 1 : 0 }),
+        b("✏ Ник", { a: "how", k: "nick" }),
+        b("❓ Команды", { a: "help" }), b("📖 Об игре", { a: "about" }),
+        ...(owner ? [b("🏦 Фонд", { a: "fund" })] : []),
+      ])),
+    };
+  }
+
+  /** Подсказки для действий, где нужно вписать ID или текст. */
+  private howTo(p: Player, k: string, o?: number): View {
+    const n = "12";
+    const texts: Record<string, string[]> = {
+      pm: ["✉ Письмо игроку", "", "Напишите боту:", `«лс ${n} Привет!»`, "", `${n} - ID игрока (есть в его профиле).`, "Друзьям можно писать кнопкой «✉» в «Мои друзья»."],
+      gift: ["🎁 Подарок другу", "", "Кристаллы:", `«подарить ${n} 50»`, "", "Подарок дня по пропуску:", `«подарить ${n}»`, "", `${n} - ID игрока.`],
+      send: ["💰 Перевод золота", "", "Напишите боту:", `«перевести ${n} 500»`, "", "• с 10 уровня", "• комиссия 5%", "• в день: ваш уровень × 200 🪙", "", `${n} - ID игрока.`],
+      find: ["🔎 Найти героя", "", "Напишите боту:", `«профиль ${n}»`, "", `${n} - ID игрока.`, `Ваш ID: ${p.num ?? "?"}`],
+      nick: ["✏ Сменить ник", "", "Напишите боту:", "«ник Новое имя»", "", "• 3-20 символов: буквы, цифры, пробел, дефис", `• первый раз бесплатно, потом ${fmt(BALANCE.renameCost)} 🪙`],
+    };
+    const back = k === "nick" ? "more" : "soc";
+    return {
+      text: (texts[k] ?? texts.pm).join("\n"),
+      kb: inline([[btn.cb("⬅ Назад", this.pl({ a: "cat", c: back }, o))]]),
     };
   }
 
