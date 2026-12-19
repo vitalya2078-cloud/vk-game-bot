@@ -163,7 +163,7 @@ def main():
     d.text(((w - cw) / 2, by0 + 12 * S), cta, font=cf, fill=(255, 245, 225))
 
     out = img.resize((W, H), Image.LANCZOS)
-    out.save(ROOT / "assets" / "cover.jpg", quality=90, optimize=True, progressive=True)
+    out.save(ROOT / "assets" / "cover.jpg", quality=90)  # без progressive: ВК отклоняет такие обложки (ошибка 129)
     print("assets/cover.jpg", out.size)
 
 

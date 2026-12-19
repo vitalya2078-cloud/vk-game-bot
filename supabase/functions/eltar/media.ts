@@ -55,7 +55,7 @@ export async function uploadMedia(vk: VkApi, store: Store, force = false): Promi
 }
 
 /** Версия обложки: поменять, чтобы ?setup=1 загрузил новую assets/cover.jpg. */
-export const COVER_KEY = "cover_v1";
+export const COVER_KEY = "cover_v2";
 const COVER_URL = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets/cover.jpg";
 
 /** Ставит обложку сообщества (1920×768), если эта версия ещё не стоит. */
