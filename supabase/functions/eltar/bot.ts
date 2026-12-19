@@ -612,7 +612,7 @@ export class Bot {
     if (a === "help") return this.help(o, String(p.t ?? "game"), await this.isAdminUser(u), await this.treasury.isOwner(u));
     if (a === "duelA" || a === "duelD") return this.duelAnswer(u, Number(p.d), a === "duelA");
     if (a === "mA" || a === "mD") return this.chat.answerProposal(u, Number(p.p), a === "mA");
-    if (a === "top") return this.top(String(p.t ?? "level"), o);
+    if (a === "top") return this.top(String(p.t ?? "level"), o, peer);
     if (a === "cap") return this.chat.captchaPass(u, peer);
     if (a === "cs") return this.chat.settingsToggle(u, peer, String(p.k));
     if (a === "pj") return this.party.join(u, Number(p.i));
@@ -1999,7 +1999,7 @@ export class Bot {
 
   // ================= рейтинги =================
 
-  private async top(t: string, o?: number): Promise<View> {
+  private async top(t: string, o?: number, peer = 0): Promise<View> {
     const tabs: Button[] = [
       btn.cb("⚔ Сильнейшие", this.pl({ a: "top", t: "level" }, o), t === "level" ? "primary" : "secondary"),
       btn.cb("🪙 Богачи", this.pl({ a: "top", t: "gold" }, o), t === "gold" ? "primary" : "secondary"),
@@ -2014,10 +2014,13 @@ export class Bot {
     ];
     const tabs4: Button[] = [
       btn.cb(`${TRIAL.emoji} Башня`, this.pl({ a: "top", t: "trial" }, o), t === "trial" ? "primary" : "secondary"),
+      btn.cb("💬 Беседы", this.pl({ a: "top", t: "chats" }, o), t === "chats" ? "primary" : "secondary"),
     ];
     const medal = (i: number) => ["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`;
     let lines: string[];
-    if (t === "guild") {
+    if (t === "chats") {
+      lines = await this.chat.ratingLines(peer >= CHAT_PEER ? peer : null);
+    } else if (t === "guild") {
       const rows = await this.store.guildTop(10);
       lines = ["🏰 Сильнейшие гильдии", "", ...(rows.length ? rows.map((g, i) => `${medal(i)} ${g.name}\n      ⭐ ур. ${g.level}   👥 ${g.members}   💪 ${fmt(g.power)}`) : ["Гильдий пока нет - станьте первым!"])];
     } else {

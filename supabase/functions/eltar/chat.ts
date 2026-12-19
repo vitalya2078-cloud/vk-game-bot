@@ -8,7 +8,7 @@
 import { CLASSES } from "./content.ts";
 import { QUIZ, QUIZ_GOLD, QUIZ_SECONDS, SWEAR_RE } from "./meta.ts";
 import { GameError, Rng } from "./engine.ts";
-import { ChatMember, Store } from "./store.ts";
+import { ChatMember, ChatRatingRow, Store } from "./store.ts";
 import { btn, fmt, inline, VkApi } from "./vk.ts";
 import { PhotoUploader, renderChart } from "./images.ts";
 import type { IncomingMessage, View } from "./bot.ts";
@@ -259,6 +259,9 @@ export class ChatModule {
     const target = this.target(m, text);
 
     if (w01 === "команды беседы") return this.help();
+    if (w01 === "рейтинг бесед" || w01 === "топ бесед" || w01 === "рейтинг беседы") {
+      return { text: (await this.ratingLines(inChat ? m.peer_id : null)).join("\n") };
+    }
     const isChatCmd = REP_PLUS.has(lower) || REP_MINUS.has(lower) || CHAT_WORDS.has(w0) || CHAT_WORDS.has(w01) || w0 in RP;
     if (!isChatCmd) return null;
     if (!inChat) {
@@ -540,6 +543,7 @@ export class ChatModule {
       `${on(c.antimat)} Антимат`,
       `${on(c.antiflood)} Антифлуд`,
       `${on(c.captcha)} Капча`,
+      `${on(!c.hidden)} В рейтинге бесед`,
       "",
       `⚠ Лимит варнов: ${c.warn_limit}`,
       `👋 Приветствие: ${c.welcome ? "задано" : "нет"}`,
@@ -554,6 +558,7 @@ export class ChatModule {
         [t("antilink", "Ссылки", c.antilink), t("antimat", "Мат", c.antimat)],
         [t("antiflood", "Флуд", c.antiflood), t("captcha", "Капча", c.captcha)],
         [btn.cb("⚠ −1", { a: "cs", k: "w-", o: u }), btn.cb("⚠ +1", { a: "cs", k: "w+", o: u })],
+        [t("rating", "Рейтинг", !c.hidden)],
       ]),
     };
   }
@@ -567,6 +572,10 @@ export class ChatModule {
       const n = Math.max(1, Math.min(10, c.warn_limit + (k === "w+" ? 1 : -1)));
       await this.store.chatSet(peer, "warn_limit", String(n));
       return { ...(await this.settingsView(peer, u)), snack: `Лимит варнов: ${n}` };
+    }
+    if (k === "rating") {
+      await this.store.chatSet(peer, "hidden", c.hidden ? "off" : "on");
+      return { ...(await this.settingsView(peer, u)), snack: c.hidden ? "Беседа снова в рейтинге" : "Беседа скрыта из рейтинга" };
     }
     const keys = ["antilink", "antimat", "antiflood", "captcha"] as const;
     const key = keys.find((x) => x === k);
@@ -613,6 +622,57 @@ export class ChatModule {
       text: `💒 Летописец торжественно записывает: ${await this.link(r.from_id)} и ${await this.link(r.to_id)} теперь в браке! 🎉\nГорько! 🥂`,
       snack: "Поздравляем!",
     };
+  }
+
+  // ---------- рейтинг бесед ----------
+
+  /** Название беседы для показа: без разметки ВК, упоминаний и ссылок. */
+  static safeTitle(t: string | null | undefined): string {
+    const s = (t ?? "").replace(/\[(?:id|club|public)\d+\|([^\]]*)\]/gi, "$1").replace(/https?:\/\/\S+/gi, "").replace(/[\[\]|@*#]/g, "").replace(/\s+/g, " ").trim();
+    return s ? (s.length > 40 ? `${s.slice(0, 39)}…` : s) : "Беседа без названия";
+  }
+
+  /** Подтянуть из ВК названия бесед, которых нет или они старше суток. */
+  private async freshTitles(rows: ChatRatingRow[]): Promise<void> {
+    const day = 86_400_000;
+    const need = rows.filter((r) => !r.title || !r.title_ts || Date.now() - Date.parse(r.title_ts) > day);
+    if (!need.length) return;
+    const got = new Map<number, string>();
+    try {
+      const res = await this.vk.call<{ items?: { peer?: { id: number }; chat_settings?: { title?: string } }[] }>(
+        "messages.getConversationsById", { peer_ids: need.map((r) => r.peer_id).join(",") },
+      );
+      for (const it of res?.items ?? []) if (it.peer?.id && it.chat_settings?.title) got.set(Number(it.peer.id), it.chat_settings.title);
+    } catch (e) {
+      console.error("getConversationsById", e);
+    }
+    for (const r of need) if (got.has(r.peer_id)) r.title = got.get(r.peer_id)!;
+    await this.store.chatTitles(need.map((r) => ({ peer_id: r.peer_id, title: got.get(r.peer_id) ?? "" }))).catch((e) => console.error("chatTitles", e));
+  }
+
+  /** Рейтинг бесед за 7 дней; peer - беседа, из которой смотрят (её место внизу). */
+  async ratingLines(peer: number | null, limit = 10): Promise<string[]> {
+    const r = await this.store.chatRating(limit, peer);
+    await this.freshTitles([...r.list, ...(r.me && !r.list.some((x) => x.peer_id === r.me!.peer_id) ? [r.me] : [])]);
+    const medal = (i: number) => ["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`;
+    const lines = [
+      "🏆 Рейтинг бесед за 7 дней",
+      "Очки: сообщения + 50 за каждого, кто писал, + 100 за каждого героя игры.",
+      "",
+      ...(r.list.length
+        ? r.list.flatMap((x, i) => [
+          `${medal(i)} ${ChatModule.safeTitle(x.title)}${x.peer_id === peer ? " ⬅" : ""}`,
+          `      ⭐ ${fmt(x.score)} очк.   💬 ${fmt(x.msgs)}   👥 ${x.active}   ⚔ ${x.heroes}`,
+        ])
+        : ["Пока пусто: в рейтинг попадают беседы, где за неделю писали хотя бы двое."]),
+    ];
+    if (peer) {
+      lines.push("");
+      if (r.hidden) lines.push("🙈 Эта беседа скрыта из рейтинга. Вернуть: «настройки» → «🏆 Рейтинг».");
+      else if (r.me) lines.push(`📍 Эта беседа: ${r.me.place} место из ${r.total}, ⭐ ${fmt(r.me.score)} очк.`);
+      else lines.push("📍 Эта беседа пока не в рейтинге: нужно, чтобы за неделю писали хотя бы двое.");
+    }
+    return lines;
   }
 
   private async top(peer: number, by: "rep" | "msgs"): Promise<View> {
@@ -672,6 +732,7 @@ export class ChatModule {
         "• реп, стата, кто я",
         "• топ реп",
         "• актив, актив день, актив неделя",
+        "• рейтинг бесед - топ бесед за неделю",
         "",
         "💍 Браки",
         "• брак - ответом на сообщение",

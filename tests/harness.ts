@@ -18,6 +18,8 @@ export class FakeVk implements VkApi {
   groupId = 777;
   /** доны сообщества (groups.getMembers filter=donut) */
   donuts: number[] = [];
+  /** названия бесед (messages.getConversationsById) */
+  titles = new Map<number, string>();
 
   call<T = any>(method: string, params: Record<string, unknown>): Promise<T> {
     this.calls.push({ method, params: params as Record<string, any> });
@@ -26,6 +28,12 @@ export class FakeVk implements VkApi {
     }
     if (method === "groups.getMembers" && params.filter === "donut") {
       return Promise.resolve({ count: this.donuts.length, items: this.donuts } as T);
+    }
+    if (method === "messages.getConversationsById") {
+      const ids = String(params.peer_ids).split(",").map(Number);
+      return Promise.resolve({
+        items: ids.filter((id) => this.titles.has(id)).map((id) => ({ peer: { id }, chat_settings: { title: this.titles.get(id) } })),
+      } as T);
     }
     if (method === "messages.getConversationMembers") {
       if (!this.botIsAdmin) return Promise.reject(new Error("VK 917: You don't have access to this chat"));

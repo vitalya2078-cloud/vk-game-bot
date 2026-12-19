@@ -1,0 +1,62 @@
+// Рейтинг бесед: очки за неделю, названия из ВК, скрытие беседы, вкладка в общем топе.
+
+import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { kbPayloads, makeBot } from "./harness.ts";
+import { ChatModule } from "../supabase/functions/eltar/chat.ts";
+
+const C1 = 2000000001, C2 = 2000000002, C3 = 2000000003;
+
+Deno.test("рейтинг бесед: очки, места, названия без разметки, скрытие и вкладка в топе", async () => {
+  const t = await makeBot({ start: Date.now() });
+  t.vk.chatAdmins = [101];
+  t.vk.titles.set(C1, "Клан [id1|Волков] @all https://vk.com/x");
+  t.vk.titles.set(C2, "Таверна");
+  // у 101 есть герой
+  await t.press(101, { a: "cls", c: "warrior" });
+  await t.press(101, { a: "nmK" });
+  // C1: трое пишут, C2: двое, C3: один (не попадает)
+  for (const u of [101, 102, 103]) for (let i = 0; i < 3; i++) await t.msg(u, `привет ${i}`, { peer_id: C1 });
+  for (const u of [104, 105]) await t.msg(u, "йо", { peer_id: C2 });
+  await t.msg(106, "я один", { peer_id: C3 });
+
+  await t.msg(102, "/рейтинг бесед", { peer_id: C2 });
+  let m = t.vk.last("messages.send");
+  assertEquals(m.peer_id, C2);
+  assertMatch(m.message, /Рейтинг бесед за 7 дней/);
+  // C1: 9 сообщений + 3×50 + 1×100 = 259; C2: 3 (с самой командой) + 3×50 = 153
+  assertMatch(m.message, /🥇 Клан Волков all\n\s+⭐ 259 очк\.\s+💬 9\s+👥 3\s+⚔ 1/);
+  assertMatch(m.message, /🥈 Таверна ⬅\n\s+⭐ 153 очк\.\s+💬 3\s+👥 3\s+⚔ 0/);
+  assert(!/\[id|@all|https/.test(m.message), "без разметки, упоминаний и ссылок");
+  assertMatch(m.message, /Эта беседа: 2 место из 2/);
+
+  // скрытие из рейтинга кнопкой в настройках (админ беседы)
+  t.vk.chatAdmins = [101, 104];
+  await t.msg(104, "/настройки", { peer_id: C2 });
+  const set = t.vk.last("messages.send");
+  assertMatch(set.message, /✅ В рейтинге бесед/);
+  assert(kbPayloads(set).some((p) => p.a === "cs" && p.k === "rating"));
+  await t.press(104, { a: "cs", k: "rating" }, C2);
+  assertMatch(t.vk.last("messages.edit").message, /❌ В рейтинге бесед/);
+  await t.msg(105, "/топ бесед", { peer_id: C2 });
+  m = t.vk.last("messages.send");
+  assert(!/Таверна/.test(m.message));
+  assertMatch(m.message, /скрыта из рейтинга/);
+
+  // в личке: вкладка общего топа
+  await t.press(101, { a: "top", t: "chats" });
+  const e = t.vk.last("messages.edit");
+  assertMatch(e.message, /🥇 Клан Волков/);
+  assert(!/Эта беседа/.test(e.message));
+  assert(kbPayloads(e).some((p) => p.a === "top" && p.t === "chats"));
+  // название запрошено один раз и сохранено
+  const asked = t.vk.calls.filter((c) => c.method === "messages.getConversationsById").length;
+  await t.press(101, { a: "top", t: "chats" });
+  assertEquals(t.vk.calls.filter((c) => c.method === "messages.getConversationsById").length, asked);
+  await t.db.close();
+});
+
+Deno.test("рейтинг бесед: название беседы безопасно и коротко", () => {
+  assertEquals(ChatModule.safeTitle(null), "Беседа без названия");
+  assertEquals(ChatModule.safeTitle("[club1|x] *bold* #tag"), "x bold tag");
+  assert(ChatModule.safeTitle("а".repeat(100)).length <= 40);
+});

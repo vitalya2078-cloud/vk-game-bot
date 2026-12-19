@@ -103,7 +103,14 @@ export interface ChatRow {
   peer_id: number; welcome: string | null; rules: string | null; antilink: boolean; warn_limit: number;
   antimat?: boolean; antiflood?: boolean; captcha?: boolean;
   admins: number[]; admins_fresh: boolean; bot_admin: boolean;
+  /** название из ВК, когда обновлено; скрыта ли беседа из рейтинга */
+  title?: string | null; title_ts?: string | null; hidden?: boolean;
 }
+export interface ChatRatingRow {
+  peer_id: number; title: string | null; title_ts: string | null;
+  msgs: number; active: number; heroes: number; score: number; place: number;
+}
+export interface ChatRating { total: number; list: ChatRatingRow[]; me: ChatRatingRow | null; hidden: boolean }
 export interface Duel { id: number; peer_id: number; challenger: number; target: number; stake: number; status: string }
 
 export function toPlayer(r: any): Player | null {
@@ -397,7 +404,15 @@ export class Store {
     const c = await this.rpc("c_chat", { p_peer: peer });
     return { ...c, admins: (c.admins ?? []).map(Number) };
   }
-  chatSet(peer: number, key: "welcome" | "rules" | "antilink" | "antimat" | "antiflood" | "captcha" | "warn_limit", value: string): Promise<unknown> {
+  async chatRating(limit: number, peer: number | null): Promise<ChatRating> {
+    const r = await this.rpc("c_chat_rating", { p_limit: limit, p_peer: peer ?? 0 });
+    const row = (x: any): ChatRatingRow => ({ ...x, peer_id: Number(x.peer_id), place: Number(x.place) });
+    return { total: Number(r?.total ?? 0), list: (r?.list ?? []).map(row), me: r?.me ? row(r.me) : null, hidden: !!r?.hidden };
+  }
+  chatTitles(rows: { peer_id: number; title: string }[]): Promise<unknown> {
+    return this.rpc("c_chat_titles", { p_rows: rows });
+  }
+  chatSet(peer: number, key: "welcome" | "rules" | "antilink" | "antimat" | "antiflood" | "captcha" | "hidden" | "warn_limit", value: string): Promise<unknown> {
     return this.rpc("c_chat_set", { p_peer: peer, p_key: key, p_value: value });
   }
   chatSetAdmins(peer: number, admins: number[], botAdmin: boolean): Promise<unknown> {
