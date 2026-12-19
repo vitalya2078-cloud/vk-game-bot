@@ -108,9 +108,9 @@ Deno.test("фонд: только владелец, вывод себе, выд�
   assertEquals((await t.store.treasury()).gold, 100);
   // чужим недоступно
   await t.msg(A, "фонд");
-  assertMatch(msg(t), /только для владельца/);
+  assertMatch(msg(t), /не понял/);
   await t.msg(A, "фонд вывести все");
-  assertMatch(msg(t), /только для владельца/);
+  assertMatch(msg(t), /не понял/);
   await t.press(A, { a: "trW" });
   assertEquals((await t.store.treasury()).gold, 100);
   // владелец видит фонд
@@ -147,10 +147,30 @@ Deno.test("фонд: владелец из записи owner_id в базе, е
   const t = await makeBot({ start: Date.now() });
   await t.press(OWNER, { a: "cls", c: "warrior" });
   await t.msg(OWNER, "фонд");
-  assertMatch(msg(t), /только для владельца/, "без владельца фонд закрыт для всех");
+  assertMatch(msg(t), /не понял/, "без владельца фонд закрыт для всех");
   await t.store.kvSet("owner_id", String(OWNER));
   await t.msg(OWNER, "фонд");
   assertMatch(msg(t), /Фонд владельца/);
   await t.msg(A, "фонд");
-  assertMatch(msg(t), /только для владельца/);
+  assertMatch(msg(t), /не понял/);
+});
+
+Deno.test("фонд виден только владельцу: кнопка в «Ещё», помощь, команда", async () => {
+  const t = await setup();
+  await t.press(A, { a: "more" });
+  assert(!JSON.stringify(t.vk.last("messages.edit").keyboard).includes("Фонд"), "у игрока нет кнопки фонда");
+  await t.press(OWNER, { a: "more" });
+  const fund = kbPayloads(t.vk.last("messages.edit")).find((x) => x.a === "fund");
+  assert(fund, "у владельца есть кнопка фонда");
+  await t.press(OWNER, fund!);
+  assertMatch(String(t.vk.last("messages.edit").message), /Фонд владельца/);
+  await t.press(A, { a: "help" });
+  assert(!/фонд/i.test(String(t.vk.last("messages.edit").message)), "в помощи игрока фонда нет");
+  await t.press(OWNER, { a: "help" });
+  assertMatch(String(t.vk.last("messages.edit").message), /🏦 фонд/);
+  // чужому - как незнакомое слово, без упоминания фонда
+  await t.msg(A, "фонд");
+  assert(!/фонд|владельц/i.test(msg(t)), "игрок не узнаёт о фонде");
+  await t.press(A, { a: "fund" });
+  assertMatch(String(t.vk.last("messages.sendMessageEventAnswer").event_data?.text ?? ""), /только для владельца/);
 });

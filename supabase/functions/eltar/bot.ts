@@ -398,7 +398,7 @@ export class Bot {
     }
 
     // Фонд владельца (комиссия переводов): «фонд», «фонд вывести 1000|все», «фонд выдать 12 500».
-    if (clean === "фонд") {
+    if (clean === "фонд" && (await this.treasury.isOwner(u))) {
       const args = restRaw.trim().split(/\s+/).filter(Boolean);
       const sub = (args[0] ?? "").toLowerCase();
       if (!sub) return this.treasury.view(u);
@@ -462,7 +462,7 @@ export class Bot {
 
     if (a === "cls") return this.createHero(u, String(p.c), inChat);
     if (a === "about") return { text: this.aboutText(), fresh: false, kb: inline(this.classButtons(o)) };
-    if (a === "help") return this.help(o, String(p.t ?? "game"), await this.isAdminUser(u));
+    if (a === "help") return this.help(o, String(p.t ?? "game"), await this.isAdminUser(u), await this.treasury.isOwner(u));
     if (a === "duelA" || a === "duelD") return this.duelAnswer(u, Number(p.d), a === "duelA");
     if (a === "mA" || a === "mD") return this.chat.answerProposal(u, Number(p.p), a === "mA");
     if (a === "top") return this.top(String(p.t ?? "level"), o);
@@ -477,6 +477,7 @@ export class Bot {
     if (a === "gsY") return this.treasury.confirm(u, Number(p.t), Number(p.n), String(p.k ?? ""));
     if (a === "gsN") return { text: "Перевод отменён." };
     if (a === "trW") return this.treasury.withdraw(u, 0);
+    if (a === "fund") return this.treasury.view(u);
 
     let player = await this.store.getPlayer(u);
     if (!player) return this.welcome(u, o);
@@ -544,7 +545,7 @@ export class Bot {
       case "cnl": return this.features.lotCancel(u, Number(p.i), o);
       case "cg": return this.doCraftGear(u, String(p.s) as Slot, o);
       case "inv": return this.features.invite(player, o);
-      case "more": return this.extra.more(player, o);
+      case "more": return this.extra.more(player, o, await this.treasury.isOwner(u));
       case "ev": return this.extra.event(player, o);
       case "evB": return this.extra.eventBuy(u, String(p.i), o);
       case "aw": return this.extra.awaken(player, o);
@@ -1466,7 +1467,7 @@ export class Bot {
   }
 
   /** Справка с вкладками: игра, беседы, админ (только для админов игры). */
-  private help(o?: number, tab = "game", admin = false): View {
+  private help(o?: number, tab = "game", admin = false, owner = false): View {
     const tabs: [string, string][] = [["game", "⚔ Игра"], ["chat", "💬 Беседы"], ...(admin ? [["adm", "🛠 Админ"] as [string, string]] : [])];
     const t = tabs.some(([k]) => k === tab) ? tab : "game";
     let text: string;
@@ -1482,7 +1483,6 @@ export class Bot {
         "adm-find имя - найти героя",
         "adm-errors - последние ошибки бота",
         "adm-boss - вызвать мирового босса сейчас",
-        "фонд - комиссия переводов (только владелец): фонд вывести 1000 · фонд выдать 12 500",
         "adm-tick - прогнать расписание (босс, сезон, напоминания)",
         "",
         "ID: игровой ID, id ВК, @упоминание или перешлите сообщение игрока.",
@@ -1506,6 +1506,7 @@ export class Bot {
         "🖼 карточка - герой картинкой · 🏁 конкурс - Первопроходцы",
         "💳 пропуск - подписка VK Донат · 🎀 подарок - подарок дня · 🎁 подарить 12 (или «подарить 12 50») - другу",
         "💰 перевести 12 500 - золото другу (с 10 уровня, комиссия 5%, лимит в день: уровень × 200)",
+        ...(owner ? ["🏦 фонд - ваша комиссия с переводов (видно только вам): фонд вывести 1000 · фонд выдать 12 500"] : []),
         "",
         "🎒 Снаряжение и торговля",
         "сумка · лавка · кузница (заточка до +10 и ковка из руды) · алхимик",

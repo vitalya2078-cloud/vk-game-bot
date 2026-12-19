@@ -42,7 +42,8 @@ export class Extra {
 
   // ================= меню «Ещё» =================
 
-  more(p: Player, o?: number): View {
+  /** owner - владелец бота: только ему видна кнопка фонда. */
+  more(p: Player, o?: number, owner = false): View {
     const ev = eventActive(this.c.now());
     const lines = [
       "📚 Ещё разделы",
@@ -59,7 +60,11 @@ export class Extra {
       [btn.cb(`✨ Пробуждение${awakenOpen(p) ? " ❗" : ""}`, this.c.pl({ a: "aw" }, o), awakenOpen(p) ? "positive" : "secondary"), btn.cb("🏁 Конкурс", this.c.pl({ a: "pio" }, o))],
     ];
     if (ev) rows.push([btn.cb(`${EVENT.emoji} Ярмарка`, this.c.pl({ a: "ev" }, o), "positive")]);
-    rows.push([btn.cb(passOf(p, this.c.now()) ? "💳 Мой пропуск" : "💳 Пропуск Эльтара", this.c.pl({ a: "pass" }, o), "primary"), this.hero(o)]);
+    rows.push([
+      btn.cb(passOf(p, this.c.now()) ? "💳 Мой пропуск" : "💳 Пропуск Эльтара", this.c.pl({ a: "pass" }, o), "primary"),
+      ...(owner ? [btn.cb("🏦 Фонд", this.c.pl({ a: "fund" }, o))] : []),
+      this.hero(o),
+    ]);
     return { text: lines.join("\n"), kb: inline(rows) };
   }
 
