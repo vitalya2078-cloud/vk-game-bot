@@ -102,6 +102,8 @@ export interface PlayerData {
     rf?: { d: string; n: number }; rn?: string;
     /** день, когда забран подарок покровителя */
     dg?: string;
+    /** подарено друзьям кристаллами за день */
+    gs?: { d: string; n: number };
   };
   /** награды мировых боссов, уже полученные (id боссов) */
   wbc?: number[];

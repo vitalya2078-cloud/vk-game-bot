@@ -69,6 +69,8 @@ export interface DonorRow {
   until: string | null; chest_total: number; payments: number; total: number;
   /** выплаты по дням: id, кристаллы, начало, за сколько дней */
   grants: { id: number; amount: number; start: string; days: number }[];
+  /** последняя выплата, уже выданная герою этого аккаунта */
+  credited: number;
 }
 export interface Lot { id: number; seller: number; name: string; item: Item; price: number }
 export interface GuildRow { id: number; name: string; leader: number; treasury: number; level: number; peer_id?: number | null }
@@ -516,6 +518,12 @@ export class Store {
   async donutGet(id: number): Promise<DonorRow | null> {
     return toDonor(await this.rpc("g_donut_get", { p_id: id }));
   }
+  donutCredit(id: number, grant: number): Promise<unknown> {
+    return this.rpc("g_donut_credit", { p_id: id, p_grant: grant });
+  }
+  donutGiftLog(from: number, to: number, kind: "gift" | "gems", gems: number): Promise<unknown> {
+    return this.rpc("g_donut_gift_log", { p_from: from, p_to: to, p_kind: kind, p_gems: gems });
+  }
   /** Сверка со списком донов ВК: возвращает id, у кого что-то поменялось. */
   async donutReconcile(ids: number[]): Promise<number[]> {
     return ((await this.rpc("g_donut_reconcile", { p_ids: ids })) ?? []).map(Number);
@@ -527,6 +535,7 @@ function toDonor(r: any): DonorRow | null {
   return {
     vk_id: Number(r.vk_id), amount: Number(r.amount), tier: Number(r.tier), active: !!r.active, cancelled: !!r.cancelled,
     until: r.until ?? null, chest_total: Number(r.chest_total), payments: Number(r.payments), total: Number(r.total),
+    credited: Number(r.credited ?? 0),
     grants: (r.grants ?? []).map((g: any) => ({ id: Number(g.id), amount: Number(g.amount), start: String(g.start), days: Number(g.days) })),
   };
 }

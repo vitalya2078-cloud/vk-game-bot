@@ -87,7 +87,9 @@ export function applyDonor(p: Player, row: DonorRow, now: number): { gems: numbe
   const d = p.data.don ?? { t: 0, until: 0 };
   d.t = tier;
   d.until = until;
-  const gl = d.gl ?? 0;
+  // выданное считается по аккаунту: новый герой не получит прошлые платежи повторно
+  const gl = Math.max(d.gl ?? 0, row.credited ?? 0);
+  d.gl = gl;
   const fresh = row.grants.filter((g) => g.id > gl);
   d.gr = [...(d.gr ?? []), ...fresh.map((g) => ({ i: g.id, a: g.amount, s: Date.parse(g.start), d: g.days, c: 0 }))];
   if (fresh.length) d.gl = Math.max(gl, ...fresh.map((g) => g.id));
@@ -124,21 +126,52 @@ export function giftText(g: PassTier["gift"]): string {
   ].join(", ");
 }
 
-/** Забрать подарок покровителя (раз в день по Москве). */
-export function claimGift(p: Player, now: number): PassTier["gift"] {
+/** Отметить подарок дня как отданный (себе или другу) и вернуть его состав. */
+export function takeGift(p: Player, now: number): PassTier["gift"] {
   const t = passOf(p, now);
   if (!t) throw new GameError("Подарок покровителя - для владельцев пропуска Эльтара: «пропуск».");
   const day = mskDay(now);
   if (p.data.don!.dg === day) throw new GameError("Сегодняшний подарок уже забран. Новый - завтра!");
   p.data.don!.dg = day;
-  const g = t.gift;
+  return t.gift;
+}
+
+/** Положить подарок в сумку героя. */
+export function addGift(p: Player, g: PassTier["gift"]): void {
   p.gems += g.gems;
   p.gold += g.gold;
   p.data.potions.small += g.small;
   p.data.potions.big += g.big;
   p.data.mats.ore += g.ore;
   p.data.mats.herb += g.herb;
+}
+
+/** Забрать подарок покровителя себе (раз в день по Москве). */
+export function claimGift(p: Player, now: number): PassTier["gift"] {
+  const g = takeGift(p, now);
+  addGift(p, g);
   return g;
+}
+
+/** Сколько кристаллов покровитель может перевести друзьям сегодня (не больше сундука своего уровня в день). */
+export function gemsGiftLeft(p: Player, now: number): number {
+  const t = passOf(p, now);
+  if (!t) return 0;
+  const gs = p.data.don!.gs;
+  return Math.max(0, t.chest - (gs?.d === mskDay(now) ? gs.n : 0));
+}
+
+/** Списать кристаллы на подарок другу. */
+export function takeGems(p: Player, n: number, now: number): void {
+  if (!passOf(p, now)) throw new GameError("Дарить кристаллы могут владельцы пропуска Эльтара: «пропуск».");
+  if (!Number.isInteger(n) || n < 1) throw new GameError("Сколько кристаллов подарить? Пример: «подарить 12 50».");
+  const left = gemsGiftLeft(p, now);
+  if (n > left) throw new GameError(left ? `Сегодня можно подарить ещё ${left} 💎.` : "Сегодняшний лимит подарков кристаллами исчерпан. Завтра - снова.");
+  if (p.gems < n) throw new GameError(`У вас ${p.gems} 💎.`);
+  const day = mskDay(now);
+  const gs = p.data.don!.gs?.d === day ? p.data.don!.gs! : { d: day, n: 0 };
+  p.data.don!.gs = { d: day, n: gs.n + n };
+  p.gems -= n;
 }
 
 /** Бесплатное восполнение энергии по пропуску. true - использовано, false - бесплатных нет. */
@@ -250,8 +283,58 @@ export class Donut {
     const row = await this.c.store.donutGet(u);
     if (!row) return null;
     if (!(await this.c.store.getPlayer(u))) return null;
-    const { r } = await this.c.mutate(u, (p) => applyDonor(p, row, this.c.now()));
+    const { p, r } = await this.c.mutate(u, (p) => applyDonor(p, row, this.c.now()));
+    const gl = p.data.don?.gl ?? 0;
+    if (gl > row.credited) await this.c.store.donutCredit(u, gl);
     return r;
+  }
+
+  /** Подарок другу: подарок дня (gems не задано) или кристаллы со своего счёта. */
+  async giftFriend(u: number, to: number, gems?: number): Promise<View> {
+    if (to === u) throw new GameError("Себе подарок забирается кнопкой «🎀 Подарок» или командой «подарок».");
+    const friend = await this.c.store.getPlayer(to);
+    if (!friend) throw new GameError("У этого игрока ещё нет героя.");
+    if (friend.banned) throw new GameError("Этот герой заблокирован.");
+    const now = this.c.now();
+    const me = await this.c.store.getPlayer(u);
+    if (!me) throw new GameError("Сначала создайте героя - напишите «начать».");
+    let gift: PassTier["gift"] | undefined;
+    if (gems === undefined) {
+      gift = (await this.c.mutate(u, (p) => takeGift(p, now))).r;
+      try {
+        await this.c.mutate(to, (p) => addGift(p, gift!));
+      } catch (e) {
+        // не дошло - подарок дня возвращается дарителю
+        await this.c.mutate(u, (p) => {
+          if (p.data.don?.dg === mskDay(now)) delete p.data.don.dg;
+        }).catch((x) => console.error("gift refund", x));
+        throw e;
+      }
+    } else {
+      await this.c.mutate(u, (p) => takeGems(p, gems, now));
+      try {
+        await this.c.mutate(to, (p) => {
+          p.gems += gems;
+        });
+      } catch (e) {
+        await this.c.mutate(u, (p) => {
+          p.gems += gems;
+          if (p.data.don?.gs?.d === mskDay(now)) p.data.don.gs.n = Math.max(0, p.data.don.gs.n - gems);
+        }).catch((x) => console.error("gems refund", x));
+        throw e;
+      }
+    }
+    await this.c.store.donutGiftLog(u, to, gift ? "gift" : "gems", gift ? gift.gems : gems!).catch((e) => console.error("gift log", e));
+    const what = gift ? `подарок покровителя: ${giftText(gift)}` : `${gems} 💎`;
+    await this.c.send(to, `🎁 ${me.name} (ID ${me.num ?? "?"}) дарит вам ${what}!\nСпасибо можно сказать в ответ. Свой пропуск: «пропуск».`);
+    const left = gemsGiftLeft((await this.c.store.getPlayer(u))!, now);
+    return {
+      text: [
+        `🎁 Отправлено: ${friend.name} получает ${what}.`,
+        gift ? "Свой подарок дня вы отдали другу, новый - завтра." : `Сегодня можно подарить ещё ${left} 💎.`,
+      ].join("\n"),
+      snack: "Подарок отправлен!",
+    };
   }
 
   /** Забрать подарок покровителя. */
@@ -282,6 +365,9 @@ export class Donut {
       ...(cur ? [giftReady(p, now) ? "🎀 Подарок покровителя ждёт вас!" : "🎀 Сегодняшний подарок забран, новый - завтра."] : []),
       ...(s?.got.length ? [`Открыто: ${s.got.join(", ")}`] : []),
       ...(cur?.refills ? [`⚡ Бесплатных восполнений сегодня: ${passRefillsLeft(p, now)}`] : []),
+      ...(cur ? [
+        `🎁 Подарить другу: «подарить ID» - свой подарок дня, «подарить ID 50» - кристаллы (сегодня до ${gemsGiftLeft(p, now)} 💎).`,
+      ] : []),
       "",
     ];
     for (const t of PASS) {

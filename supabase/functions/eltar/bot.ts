@@ -366,8 +366,18 @@ export class Bot {
     const inChat = peer >= CHAT_PEER;
     if (inChat && !addressed) {
       const short = rest.length === 0 && (clean in map || PARTY_WORDS.has(clean));
-      const withArgs = ["кости", "дуэль", "гильдия", "ник", "титул", "турнир"].includes(clean) && rest.length > 0 && rest.length <= 4;
+      const withArgs = ["кости", "дуэль", "гильдия", "ник", "титул", "турнир", "подарить"].includes(clean) && rest.length > 0 && rest.length <= 4;
       if (!short && !withArgs) return { text: "" };
+    }
+
+    // Подарок другу: «подарить 12» - подарок дня, «подарить 12 50» - кристаллы; в беседе можно ответом: «подарить 50».
+    if (clean === "подарить") {
+      const args = restRaw.trim().split(/\s+/).filter(Boolean);
+      const amountArg = hasRef ? args[0] : args[1];
+      const target = await this.resolveTarget(m, hasRef ? "" : args[0] ?? "");
+      if (!target) throw new GameError("Кому подарить? «подарить 12» - ваш подарок дня игроку с ID 12, «подарить 12 50» - 50 💎.");
+      if (amountArg !== undefined && !/^\d{1,6}$/.test(amountArg)) throw new GameError("Сколько кристаллов? Пример: «подарить 12 50».");
+      return this.donut.giftFriend(u, target, amountArg === undefined ? undefined : Number(amountArg));
     }
     if (clean.startsWith("adm") && (await this.isAdminUser(u))) {
       return this.admin(m, lower);
@@ -1443,6 +1453,7 @@ export class Bot {
         "достижения · титулы (или «титул 3»)",
         `✨ пробуждение - путь класса с ${AWAKEN_LEVEL} уровня · 📚 бестиарий - изучай чудищ, получай бонусы`,
         "🖼 карточка - герой картинкой · 🏁 конкурс - Первопроходцы",
+        "💳 пропуск - подписка VK Донат · 🎀 подарок - подарок дня · 🎁 подарить 12 (или «подарить 12 50») - другу",
         "",
         "🎒 Снаряжение и торговля",
         "сумка · лавка · кузница (заточка до +10 и ковка из руды) · алхимик",

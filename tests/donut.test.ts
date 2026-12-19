@@ -21,7 +21,7 @@ function fake(): Player {
   return p;
 }
 const row = (x: Partial<DonorRow>): DonorRow => ({
-  vk_id: 1, amount: 0, tier: 0, active: false, cancelled: false, until: null, chest_total: 0, payments: 0, total: 0, grants: [], ...x,
+  vk_id: 1, amount: 0, tier: 0, active: false, cancelled: false, until: null, chest_total: 0, payments: 0, total: 0, grants: [], credited: 0, ...x,
 });
 const grant = (id: number, amount: number, start = NOW, days = PASS_GRANT_DAYS) => ({ id, amount, start: new Date(start).toISOString(), days });
 type T = Awaited<ReturnType<typeof makeBot>>;
@@ -213,4 +213,75 @@ Deno.test("пропуск: сверка со списком донов ВК", as
   await t.bot.donut.reconcile();
   assertEquals((await t.store.donutGet(U))?.active, false);
   assertEquals((await t.store.getPlayer(U))!.data.don?.t, 0);
+});
+
+Deno.test("пропуск: новый герой на том же аккаунте не получает прошлые платежи повторно", async () => {
+  const t = await makeBot({ start: Date.now() });
+  await t.press(U, { a: "cls", c: "warrior" });
+  await t.bot.onDonut("donut_subscription_create", { user_id: U, amount: 199, amount_without_fee: 179 });
+  assertEquals(await gems(t, U), 90);
+  assertEquals((await t.store.donutGet(U))?.credited, (await t.store.donutGet(U))?.grants.at(-1)?.id);
+  // героя удалили вручную, игрок создал нового
+  await t.db.query("delete from eltar.players where id = $1", [U]);
+  await t.press(U, { a: "cls", c: "mage" });
+  const p = (await t.store.getPlayer(U))!;
+  assertEquals(p.gems, 0, "сундук не выдан второй раз");
+  assertEquals(p.data.don?.t, 2, "а пропуск и бонусы - на месте");
+  await t.press(U, { a: "pass" });
+  assertEquals(await gems(t, U), 0);
+  // следующий платёж приходит новому герою как обычно
+  await t.bot.onDonut("donut_subscription_prolonged", { user_id: U, amount: 199, amount_without_fee: 179 });
+  assertEquals(await gems(t, U), 90);
+});
+
+Deno.test("подарок другу: подарок дня, кристаллы с лимитом, проверки, ответом в беседе", async () => {
+  const t = await makeBot({ start: Date.now() });
+  const W = 2003, CHAT = 2_000_000_050;
+  await t.press(U, { a: "cls", c: "warrior" });
+  await t.press(V, { a: "cls", c: "mage" });
+  const v = (await t.store.getPlayer(V))!;
+  const vGold = v.gold;
+  // без пропуска дарить нельзя
+  await t.msg(U, `подарить ${v.num}`);
+  assertMatch(String(t.vk.last().message), /для владельцев пропуска/);
+  await t.bot.onDonut("donut_subscription_create", { user_id: U, amount: 199, amount_without_fee: 179 });
+  // подарок дня - другу по игровому ID
+  await t.msg(U, `подарить ${v.num}`);
+  assertMatch(String(t.vk.last().message), /Отправлено: Игрок2002 получает подарок покровителя: 3 💎, 200 🪙/);
+  let got = (await t.store.getPlayer(V))!;
+  assertEquals(got.gems, 3);
+  assertEquals(got.gold - vGold, 200);
+  assertMatch(sendsTo(t, V).at(-1)!, /Игрок2001 \(ID \d+\) дарит вам подарок покровителя/);
+  // себе сегодня уже нельзя - подарок дня отдан
+  await t.msg(U, "подарок");
+  assertMatch(String(t.vk.last().message), /уже забран/);
+  // кристаллы со своего счёта: лимит - сундук своего уровня в день (90)
+  await t.msg(U, `подарить ${v.num} 50`);
+  assertMatch(String(t.vk.last().message), /получает 50 💎[\s\S]*ещё 40 💎/);
+  assertEquals(await gems(t, U), 40);
+  assertEquals(await gems(t, V), 53);
+  await t.msg(U, `подарить ${v.num} 41`);
+  assertMatch(String(t.vk.last().message), /ещё 40 💎/);
+  await t.msg(U, `подарить ${v.num} 0`);
+  assertMatch(String(t.vk.last().message), /Сколько кристаллов/);
+  await t.msg(U, `подарить ${v.num} пять`);
+  assertMatch(String(t.vk.last().message), /Сколько кристаллов/);
+  assertEquals(await gems(t, U), 40, "ничего не списано");
+  // себе, без героя, неизвестный
+  await t.msg(U, `подарить ${(await t.store.getPlayer(U))!.num}`);
+  assertMatch(String(t.vk.last().message), /Себе подарок/);
+  await t.msg(U, "подарить 99999");
+  assertMatch(String(t.vk.last().message), /Кому подарить|нет героя/);
+  await t.msg(U, `подарить ${W}`);
+  assertMatch(String(t.vk.last().message), /Кому подарить|нет героя/);
+  // в беседе - ответом на сообщение друга, назавтра лимит снова полный
+  t.advance(86_400_000);
+  await t.msg(U, "подарить 30", { peer_id: CHAT, reply_message: { from_id: V } });
+  assertEquals(await gems(t, V), 83);
+  const log = await t.db.query<{ n: number }>("select count(*)::int as n from eltar.donut_gifts where from_id = $1", [U]);
+  assertEquals(log.rows[0].n, 3);
+  // в беседе без «/» и без числа - не мешаем разговору
+  const before = t.vk.calls.length;
+  await t.msg(U, "подарить", { peer_id: CHAT });
+  assertEquals(t.vk.calls.filter((c, i) => i >= before && c.method === "messages.send").length, 0);
 });
