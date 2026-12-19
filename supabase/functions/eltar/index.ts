@@ -112,12 +112,21 @@ async function setup(force: boolean): Promise<string> {
     const r = await vk.call<any>("groups.addCallbackServer", { group_id: gid, url: SELF_URL, title: "eltar", secret_key: secret });
     server = { id: r.server_id };
   }
-  await vk.call("groups.setCallbackSettings", {
-    group_id: gid, server_id: server.id, api_version: "5.199",
+  const events = {
+    group_id: gid, server_id: server.id,
     message_new: 1, message_event: 1, message_reply: 0, message_allow: 0, message_deny: 0,
     // VK Донат: пропуск Эльтара
     ...Object.fromEntries(DONUT_EVENTS.map((e) => [e, 1])),
-  });
+  };
+  try {
+    await vk.call("groups.setCallbackSettings", { ...events, api_version: "5.199" });
+  } catch (e) {
+    // ВК иногда отвергает api_version у уже настроенного сервера - тогда версия остаётся прежней
+    if (!/invalid api version/i.test(String((e as Error).message))) throw e;
+    log.push("события: версия API сервера оставлена прежней");
+    await vk.call("groups.setCallbackSettings", events);
+  }
+  log.push("события: сообщения, кнопки, VK Донат - включены");
   for (let i = 0; i < 8; i++) {
     const s = ((await vk.call<any>("groups.getCallbackServers", { group_id: gid, server_ids: server.id })).items ?? [])[0];
     if (s?.status === "ok") {
