@@ -61,7 +61,7 @@ const COVER_URL = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-b
 /** Ставит обложку сообщества (1920×768), если эта версия ещё не стоит. */
 export async function uploadCover(vk: VkApi, store: Store, gid: number, force = false): Promise<string> {
   if (!force && (await store.mediaList())[COVER_KEY]) return "обложка: уже стоит";
-  const img = await fetch(COVER_URL);
+  const img = await fetch(`${COVER_URL}?${COVER_KEY}`); // параметр — мимо кеша raw.githubusercontent
   if (!img.ok) throw new Error(`cover.jpg: HTTP ${img.status}`);
   const bytes = await img.arrayBuffer();
   const server = await vk.call<{ upload_url: string }>("photos.getOwnerCoverPhotoUploadServer", {
