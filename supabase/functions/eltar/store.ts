@@ -1,5 +1,5 @@
-// Доступ к базе: все операции — SQL-функции g_* (см. supabase/migrations).
-// В бою используется supabase.rpc, в тестах — PGlite с той же схемой.
+// Доступ к базе: все операции - SQL-функции g_* (см. supabase/migrations).
+// В бою используется supabase.rpc, в тестах - PGlite с той же схемой.
 
 import type { Player, PlayerData } from "./engine.ts";
 import type { ClassId } from "./content.ts";
@@ -26,7 +26,7 @@ function literal(v: unknown): string {
 
 /**
  * Собирает вызов SQL-функции схемы eltar: select eltar.fn(p_a => 1, p_b => 'x') as r.
- * Значения встраиваются литералами без типа — Postgres сам подбирает типы по сигнатуре функции
+ * Значения встраиваются литералами без типа - Postgres сам подбирает типы по сигнатуре функции
  * (у параметров драйвера тип иногда «text», и тогда вызов не находит функцию с bigint).
  * Имена функций и аргументов проверяются по шаблону, строки экранируются.
  */
@@ -53,7 +53,7 @@ export class DbError extends Error {
   }
 }
 
-export interface TopRow { id: number; name: string; cls: ClassId; level: number; gold: number; pvp: number }
+export interface TopRow { id: number; num?: number; name: string; cls: ClassId; level: number; gold: number; pvp: number }
 export interface GuildRow { id: number; name: string; leader: number; treasury: number; level: number }
 export interface GuildInfo extends GuildRow {
   members_count: number;
@@ -73,7 +73,7 @@ export interface Duel { id: number; peer_id: number; challenger: number; target:
 function toPlayer(r: any): Player | null {
   if (!r) return null;
   return {
-    id: Number(r.id), name: r.name, cls: r.cls, level: r.level, xp: r.xp,
+    id: Number(r.id), num: r.num == null ? undefined : Number(r.num), name: r.name, cls: r.cls, level: r.level, xp: r.xp,
     gold: Number(r.gold), gems: r.gems, pvp: r.pvp,
     guild_id: r.guild_id == null ? null : Number(r.guild_id),
     guild_level: r.guild_level ?? null,
@@ -105,7 +105,7 @@ export class Store {
     return toPlayer(await this.rpc("g_player_create", { p_id: id, p_name: name, p_cls: cls, p_gold: gold, p_data: data }))!;
   }
 
-  /** null — запись уже изменилась (version), нужно перечитать и повторить. */
+  /** null - запись уже изменилась (version), нужно перечитать и повторить. */
   async savePlayer(p: Player): Promise<Player | null> {
     return toPlayer(await this.rpc("g_player_save", {
       p_id: p.id, p_version: p.version, p_name: p.name, p_level: p.level, p_xp: p.xp,
@@ -114,7 +114,13 @@ export class Store {
   }
 
   async top(by: "level" | "gold" | "pvp", limit = 10): Promise<TopRow[]> {
-    return ((await this.rpc("g_top", { p_by: by, p_limit: limit })) ?? []).map((r: any) => ({ ...r, id: Number(r.id), gold: Number(r.gold) }));
+    return ((await this.rpc("g_top", { p_by: by, p_limit: limit })) ?? []).map((r: any) => ({ ...r, id: Number(r.id), num: r.num == null ? undefined : Number(r.num), gold: Number(r.gold) }));
+  }
+
+  /** VK id героя по игровому ID или null. */
+  async playerByNum(num: number): Promise<number | null> {
+    const r = await this.rpc("g_player_by_num", { p_num: num });
+    return r ? Number(r.id) : null;
   }
 
   async rank(id: number): Promise<number> {

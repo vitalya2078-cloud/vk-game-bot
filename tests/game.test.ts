@@ -31,7 +31,7 @@ Deno.test("баланс: свежий герой любого класса ув�
         if (r.end === "win") wins++;
       }
     }
-    assert(wins >= 150, `${cls}: побед ${wins}/200 — лес слишком сложный`);
+    assert(wins >= 150, `${cls}: побед ${wins}/200 - лес слишком сложный`);
   }
 });
 
@@ -94,7 +94,7 @@ Deno.test("ежедневный дар: серия растёт, на 7-й де�
   let threw = false;
   try { claimDaily(p, t - DAY + 60 * MIN); } catch { threw = true; }
   assert(threw);
-  // пропуск двух дней — серия сначала
+  // пропуск двух дней - серия сначала
   assertEquals(claimDaily(p, t + 3 * DAY).streak, 1);
 });
 
@@ -116,7 +116,7 @@ Deno.test("кости: золото не уходит в минус, ставк�
   p.gold = 100;
   const rng = seeded(3);
   for (let i = 0; i < 50; i++) {
-    try { dice(p, 50, rng); } catch { /* нет денег — ок */ }
+    try { dice(p, 50, rng); } catch { /* нет денег - ок */ }
     assert(p.gold >= 0);
   }
   let threw = false;
@@ -146,15 +146,15 @@ Deno.test("новичок: приветствие, выбор класса, пр
   const t = await makeBot();
   await t.msg(U, "Начать");
   const hello = t.vk.last();
-  assertEquals(hello.message, "\u3164", "над каруселью — почти пустой текст");
-  assert(hello.template, "приветствие — каруселью");
+  assertEquals(hello.message, "\u3164", "над каруселью - почти пустой текст");
+  assert(hello.template, "приветствие - каруселью");
   await t.press(U, { a: "cls", c: "mage" });
   const created = t.vk.last();
   assertMatch(created.message, /Игрок1001, маг/);
-  assertEquals(created.keyboard.inline, false, "в личке после создания — главное меню");
+  assertEquals(created.keyboard.inline, false, "в личке после создания - главное меню");
   await t.msg(U, "👤 Герой", { payload: JSON.stringify({ a: "hero" }) });
   const hero = t.vk.last().message;
-  assertMatch(hero, /Игрок1001 — Маг, 1 ур\./);
+  assertMatch(hero, /Игрок1001 - Маг, 1 ур\./);
   assertMatch(hero, /150/);
   // повторный выбор класса не пересоздаёт героя
   await t.press(U, { a: "cls", c: "warrior" });
@@ -167,7 +167,7 @@ Deno.test("поход: карта кнопками, бой на месте, по
   await t.press(U, { a: "cls", c: "warrior" });
   await t.msg(U, "поход");
   const map = t.vk.last();
-  assertEquals(map.template, undefined, "карта — без карусели");
+  assertEquals(map.template, undefined, "карта - без карусели");
   assertMatch(map.message, /Шепчущий лес/);
   assertMatch(map.message, new RegExp(`🔒 ${LOCATIONS[1].name}`));
   assert(kbPayloads(map).some((p) => p.a === "go" && p.l === 1));
@@ -190,7 +190,7 @@ Deno.test("поход: карта кнопками, бой на месте, по
     assert(p.gold > goldBefore, "за победу дают золото");
     assert(p.xp > 0 || p.level > 1);
   }
-  // устаревшая кнопка боя после окончания — вежливый снекбар, без падения
+  // устаревшая кнопка боя после окончания - вежливый снекбар, без падения
   t.vk.reset();
   await t.press(U, { a: "act", x: "hit" });
   assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /Бой уже закончен/);
@@ -198,7 +198,7 @@ Deno.test("поход: карта кнопками, бой на месте, по
   await t.db.close();
 });
 
-Deno.test("приветствие: ВК не принял пустой текст — короткая строка; не принял карусель — кнопки без повтора вступления", async () => {
+Deno.test("приветствие: ВК не принял пустой текст - короткая строка; не принял карусель - кнопки без повтора вступления", async () => {
   const t = await makeBot();
   t.vk.rejectBlank = true;
   await t.msg(U, "Начать");
@@ -267,7 +267,7 @@ Deno.test("промысел по таймеру и алхимия", async () => 
   await t.db.close();
 });
 
-Deno.test("дар — раз в сутки", async () => {
+Deno.test("дар - раз в сутки", async () => {
   const t = await makeBot();
   await t.press(U, { a: "cls", c: "warrior" });
   await t.msg(U, "дар");
@@ -367,14 +367,14 @@ Deno.test("топ и смена имени", async () => {
   await t.press(V, { a: "cls", c: "mage" });
   await t.db.query("update eltar.players set level = 9 where id = $1", [V]);
   await t.msg(U, "ник Арвен Светлая");
-  assertMatch(t.vk.last().message, /теперь вы — Арвен Светлая/);
+  assertMatch(t.vk.last().message, /теперь вы - Арвен Светлая/);
   await t.msg(U, "топ");
   const top = t.vk.last().message;
   assert(top.indexOf("Игрок1002") < top.indexOf("Арвен"), "сильнейший выше");
   await t.msg(U, "ник [id1|взлом]");
-  assertMatch(t.vk.last().message, /Имя: 3–20 символов/);
+  assertMatch(t.vk.last().message, /Имя: 3-20 символов/);
   await t.msg(U, "ник Арвен");
-  assertMatch(t.vk.last().message, /стоит 500/, "вторая смена — платная");
+  assertMatch(t.vk.last().message, /стоит 500/, "вторая смена - платная");
   await t.db.close();
 });
 
@@ -444,7 +444,7 @@ Deno.test("картинки: фото в карусели классов и в �
   await t.msg(U, "таверна");
   assertEquals(t.vk.last().attachment, "photo-777_12_abc");
   await t.msg(U, "герой");
-  assertEquals(t.vk.last().attachment, "photo-777_11", "в профиле — портрет класса");
+  assertEquals(t.vk.last().attachment, "photo-777_11", "в профиле - портрет класса");
 });
 
 Deno.test("справка: кнопка в меню, вкладки игра/беседы, админ-вкладка только админам", async () => {
@@ -462,4 +462,51 @@ Deno.test("справка: кнопка в меню, вкладки игра/б�
   await t.msg(U, "команды");
   tabs = kbPayloads(t.vk.last()).filter((p) => p.a === "help").map((p) => p.t);
   assertEquals(tabs, ["game", "chat", "adm"]);
+});
+
+Deno.test("игровые ID и публичные профили", async () => {
+  const t = await makeBot();
+  await t.press(U, { a: "cls", c: "mage" });
+  await t.press(V, { a: "cls", c: "warrior" });
+  const nums = (await t.db.query<{ id: number; num: number }>("select id, num from eltar.players order by num")).rows;
+  assertEquals(nums.map((r) => Number(r.num)), [1, 2]);
+  await t.msg(U, "герой");
+  assertMatch(t.vk.last().message, /🆔 ID: 1/);
+  // по игровому ID
+  await t.msg(U, "профиль 2");
+  let v = t.vk.last().message;
+  assertMatch(v, /Воин, 1 ур\./);
+  assertMatch(v, /🆔 ID: 2/);
+  assert(!/🪙/.test(v), "в чужом профиле нет золота");
+  // ответом на сообщение в беседе
+  const CHAT = 2_000_000_009;
+  await t.msg(U, "профиль", { peer_id: CHAT, reply_message: { from_id: V } });
+  assertMatch(t.vk.last().message, /Воин/);
+  // нет героя / не найден
+  await t.msg(U, "профиль 99");
+  assertMatch(t.vk.last().message, /не найден/);
+  // в топе видны ID
+  await t.msg(U, "топ");
+  assertMatch(t.vk.last().message, /#1|#2/);
+});
+
+Deno.test("админ: цель пересланным сообщением, игровым ID или id ВК", async () => {
+  const t = await makeBot();
+  await t.press(V, { a: "cls", c: "rogue" });
+  await t.db.query("insert into eltar.bot_admins (vk_id) values (" + U + ")");
+  const gold = async () => Number((await t.db.query<{ gold: number }>("select gold from eltar.players where id = " + V)).rows[0].gold);
+  const g0 = await gold();
+  await t.msg(U, "adm-give 100", { fwd_messages: [{ from_id: V }] });
+  assertEquals(await gold(), g0 + 100);
+  await t.msg(U, "adm-give #1 50");
+  assertEquals(await gold(), g0 + 150);
+  const W = 123456789;
+  await t.press(W, { a: "cls", c: "druid" });
+  await t.msg(U, `adm-give ${W} 10`);
+  assertEquals(Number((await t.db.query<{ gold: number }>("select gold from eltar.players where id = " + W)).rows[0].gold), g0 + 10, "большое число - id ВК");
+  await t.msg(U, "adm-ban", { reply_message: { from_id: V } });
+  assertEquals(await gold(), g0 + 150);
+  assertMatch(t.vk.last().message, /заблокирован/);
+  await t.msg(V, "adm-give 1 1000");
+  assertEquals(await gold(), g0 + 150, "не админ - команды не работают");
 });

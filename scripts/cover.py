@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Обложка сообщества 1920×768: ночное небо, горы и руины рисуются кодом,
-портреты классов — из assets/media (уменьшаются, без размытия).
-Шрифты (OFL, Google Fonts): CormorantSC-Bold, Philosopher-Regular/Bold — папка в аргументе.
+портреты классов - из assets/media (уменьшаются, без размытия).
+Шрифты (OFL, Google Fonts): CormorantSC-Bold, Philosopher-Regular/Bold - папка в аргументе.
 
     python3 scripts/cover.py <папка_со_шрифтами>   → assets/cover.jpg
 """
@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 ROOT = Path(__file__).resolve().parent.parent
 FONTS = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
 W, H = 1920, 768
-S = 2  # рисуем в 2× и уменьшаем — сглаженные края
+S = 2  # рисуем в 2× и уменьшаем - сглаженные края
 CLASSES = ["warrior", "mage", "ranger", "paladin", "rogue", "necro", "druid", "berserk"]
 GOLD = (233, 196, 120)
 
@@ -167,5 +167,81 @@ def main():
     print("assets/cover.jpg", out.size)
 
 
+
+def mobile():
+    """Вертикальная обложка 1080×1920 (9:16) для приложения ВК: ставится вручную."""
+    MW, MH = 1080, 1920
+    w, h = MW * S, MH * S
+    img = sky(w // 4, h // 4).resize((w, h), Image.BICUBIC)
+    d = ImageDraw.Draw(img)
+    r2 = random.Random(11)
+    for _ in range(520):
+        x, y = r2.uniform(0, w), r2.uniform(0, h * 0.7)
+        r = r2.choice([1, 1, 2, 2, 3]) * S * 0.6
+        a = r2.randint(120, 255)
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(a, a, min(255, a + 20)))
+    # луна
+    mx, my, mr = int(w * 0.78), int(h * 0.12), 60 * S
+    d.ellipse([mx - mr, my - mr, mx + mr, my + mr], fill=(250, 240, 220))
+    d.ellipse([mx - mr + 26 * S, my - mr - 8 * S, mx + mr + 26 * S, my + mr - 8 * S], fill=lerp((8, 10, 28), (30, 22, 66), 0.2))
+    ridge(d, w, h, h * 0.80, 80 * S, 60 * S, (40, 26, 70), 3)
+    ruins(d, w * 0.5, h * 0.88, S * 1.25, (52, 34, 84))
+    ridge(d, w, h, h * 0.93, 40 * S, 40 * S, (16, 11, 30), 4)
+
+    def center(text, f, y, fill, shadow=True):
+        tw = d.textlength(text, font=f)
+        if shadow:
+            d.text(((w - tw) / 2 + 3 * S, y + 4 * S), text, font=f, fill=(20, 10, 10))
+        d.text(((w - tw) / 2, y), text, font=f, fill=fill)
+
+    tf = font("CormorantSC-Bold.ttf", 150)
+    shine = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shine)
+    for i, word in enumerate(["ХРОНИКИ", "ЭЛЬТАРА"]):
+        tw = sd.textlength(word, font=tf)
+        sd.text(((w - tw) / 2, (330 + i * 160) * S), word, font=tf, fill=(255, 170, 60, 200))
+    shine = shine.filter(ImageFilter.GaussianBlur(18 * S))
+    img.paste(shine, (0, 0), shine)
+    d = ImageDraw.Draw(img)
+    for i, word in enumerate(["ХРОНИКИ", "ЭЛЬТАРА"]):
+        center(word, tf, (330 + i * 160) * S, GOLD)
+    sf = font("Philosopher-Regular.ttf", 44)
+    center("фэнтези-RPG", sf, 680 * S, (230, 222, 245), False)
+    center("прямо в сообщениях ВКонтакте", sf, 736 * S, (230, 222, 245), False)
+    cy = 830 * S
+    for sgn in (-1, 1):
+        d.line([(w / 2 + sgn * 40 * S, cy), (w / 2 + sgn * 280 * S, cy)], fill=GOLD, width=2 * S)
+    d.polygon([(w / 2, cy - 12 * S), (w / 2 + 12 * S, cy), (w / 2, cy + 12 * S), (w / 2 - 12 * S, cy)], fill=GOLD)
+
+    size, gap = 170 * S, 30 * S
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).ellipse([0, 0, size - 1, size - 1], fill=255)
+    for i, c in enumerate(CLASSES):
+        row, col = divmod(i, 4)
+        total = 4 * size + 3 * gap
+        x = int((w - total) / 2 + col * (size + gap))
+        y = int((890 + row * 200) * S)
+        src = Image.open(ROOT / "assets" / "media" / f"cls_{c}.jpg").convert("RGB")
+        sw, sh = src.size
+        crop = src.crop(((sw - sh) // 2, 0, (sw - sh) // 2 + sh, sh)).resize((size, size), Image.LANCZOS)
+        ring = 6 * S
+        d.ellipse([x - ring, y - ring, x + size + ring, y + size + ring], fill=GOLD)
+        img.paste(crop, (x, y), mask)
+    d = ImageDraw.Draw(img)
+    ff = font("Philosopher-Bold.ttf", 40)
+    for i, line in enumerate(["8 классов · 5 земель и боссы", "гильдии · дуэли · кости", "бот для бесед"]):
+        center(line, ff, (1320 + i * 58) * S, (245, 236, 210), False)
+    cf = font("Philosopher-Bold.ttf", 46)
+    cta = "Напишите «Начать»"
+    cw = d.textlength(cta, font=cf)
+    bx0, by0, bx1, by1 = (w - cw) / 2 - 44 * S, 1530 * S, (w + cw) / 2 + 44 * S, 1612 * S
+    d.rounded_rectangle([bx0, by0, bx1, by1], radius=41 * S, fill=(150, 40, 40), outline=GOLD, width=3 * S)
+    d.text(((w - cw) / 2, by0 + 16 * S), cta, font=cf, fill=(255, 245, 225))
+    out = img.resize((MW, MH), Image.LANCZOS)
+    out.save(ROOT / "assets" / "cover-mobile.jpg", quality=90)
+    print("assets/cover-mobile.jpg", out.size)
+
+
 if __name__ == "__main__":
     main()
+    mobile()

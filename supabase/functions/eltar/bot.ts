@@ -1,5 +1,5 @@
 // Бот: разбор сообщений и нажатий, экраны, отправка в ВК.
-// Нажатия callback-кнопок (message_event) правят то же сообщение на месте — бой, сумка, лавка
+// Нажатия callback-кнопок (message_event) правят то же сообщение на месте - бой, сумка, лавка
 // не засоряют чат. Payload кнопок проверяется: пользователь может подменить его вручную.
 
 import {
@@ -19,11 +19,11 @@ export interface View {
   text: string;
   kb?: Keyboard;
   tpl?: unknown;
-  /** короткий текст над каруселью; полный text — для запасного варианта с кнопками */
+  /** короткий текст над каруселью; полный text - для запасного варианта с кнопками */
   tplText?: string;
   /** отдельное сообщение перед каруселью (чтобы длинный текст не «слипался» с карточками) */
   pre?: string;
-  /** сначала попробовать карусель почти без текста (невидимый символ), иначе — tplText */
+  /** сначала попробовать карусель почти без текста (невидимый символ), иначе - tplText */
   tplBlank?: boolean;
   /** вложение: фото (photo<owner>_<id>[_<key>]) */
   photo?: string;
@@ -72,7 +72,7 @@ const ERRORS: Record<string, string> = {
   LOW_LEVEL: `Гильдию можно основать с ${BALANCE.guildMinLevel} уровня.`,
   NAME_TAKEN: "Это имя гильдии уже занято.",
   NO_GUILD: "Гильдия не найдена.",
-  GUILD_FULL: "В гильдии нет мест — лидеру стоит её улучшить.",
+  GUILD_FULL: "В гильдии нет мест - лидеру стоит её улучшить.",
   NOT_LEADER: "Это может только лидер гильдии.",
   NOT_MEMBER: "Этот игрок не в вашей гильдии.",
   MAX_LEVEL: "Гильдия уже максимального уровня.",
@@ -82,9 +82,9 @@ const ERRORS: Record<string, string> = {
   EXPIRED: "Вызов устарел (5 минут).",
   NO_DUEL: "Вызов не найден.",
   BAD_AMOUNT: "Неверная сумма.",
-  SELF: "Себя не выгнать — можно только покинуть гильдию.",
+  SELF: "Себя не выгнать - можно только покинуть гильдию.",
   BANNED: "Ваш герой заблокирован.",
-  COOLDOWN: "Слишком часто — попробуйте позже.",
+  COOLDOWN: "Слишком часто - попробуйте позже.",
   MARRIED_SELF: "Вы уже в браке в этой беседе. Сначала «развод».",
   MARRIED_TARGET: "Этот участник уже в браке.",
   NOT_MARRIED: "Вы не в браке.",
@@ -190,7 +190,7 @@ export class Bot {
     let view: View | null = null;
     let snack: string | undefined;
     if (payload.o !== undefined && Number(payload.o) !== ev.user_id) {
-      snack = "Это не ваша кнопка — откройте свою игру 🙂";
+      snack = "Это не ваша кнопка - откройте свою игру 🙂";
     } else if (typeof payload.a !== "string") {
       snack = "Кнопка устарела.";
     } else {
@@ -238,6 +238,16 @@ export class Bot {
     };
     const clean = word?.replace(/^[^\p{L}\p{N}]+/u, "") ?? "";
 
+    // Чужой профиль: ответом/пересылкой, «профиль 12» (игровой ID), «профиль @ник».
+    const hasRef = !!(m.reply_message?.from_id || m.fwd_messages?.length);
+    if (PROFILE_WORDS.has(clean) && (hasRef || (restRaw && rest.length <= 3))) {
+      const target = await this.resolveTarget(m, restRaw);
+      if (target && target !== u) return this.publicProfile(target, peer >= CHAT_PEER ? u : undefined);
+      if (!target && restRaw) {
+        throw new GameError("Игрок не найден. Профиль: «профиль 12» (игровой ID), «профиль @ник» или ответом на сообщение.");
+      }
+    }
+
     // В беседе без «/» откликаемся только на точные игровые команды, чтобы не мешать разговору.
     const inChat = peer >= CHAT_PEER;
     if (inChat && !addressed) {
@@ -246,7 +256,7 @@ export class Bot {
       if (!short && !withArgs) return { text: "" };
     }
     if (clean.startsWith("adm") && (await this.isAdminUser(u))) {
-      return this.admin(lower);
+      return this.admin(m, lower);
     }
 
     if (clean === "кости" || clean === "dice") {
@@ -262,7 +272,7 @@ export class Bot {
     const action = map[clean];
     if (action) return go(action);
     if (m.peer_id >= CHAT_PEER) return { text: "" }; // в беседе молчим на незнакомое
-    return { text: `Летописец не понял вас. Напишите «помощь» — покажу все команды.`, kb: this.mainKeyboard() };
+    return { text: `Летописец не понял вас. Напишите «помощь» - покажу все команды.`, kb: this.mainKeyboard() };
   }
 
   // ================= маршрутизация действий =================
@@ -315,7 +325,7 @@ export class Bot {
       case "guild": return this.guildView(player, o);
       case "gd": return this.guildDonate(u, Number(p.s), o);
       case "gu": return this.guildUpgrade(u, o);
-      case "gl": return { text: "Точно покинуть гильдию? Если вы лидер — лидерство перейдёт сильнейшему.", kb: inline([[btn.cb("🚪 Да, покинуть", this.pl({ a: "glc" }, o), "negative"), btn.cb("◀ Остаться", this.pl({ a: "guild" }, o))]]) };
+      case "gl": return { text: "Точно покинуть гильдию? Если вы лидер - лидерство перейдёт сильнейшему.", kb: inline([[btn.cb("🚪 Да, покинуть", this.pl({ a: "glc" }, o), "negative"), btn.cb("◀ Остаться", this.pl({ a: "guild" }, o))]]) };
       case "glc": return this.guildLeave(u, o);
       default: return { text: "", snack: "Кнопка устарела." };
     }
@@ -330,14 +340,14 @@ export class Bot {
   private async mutate<R>(id: number, fn: (p: Player) => R): Promise<{ p: Player; r: R }> {
     for (let i = 0; i < 4; i++) {
       const p = await this.store.getPlayer(id);
-      if (!p) throw new GameError("Сначала создайте героя — напишите «начать».");
+      if (!p) throw new GameError("Сначала создайте героя - напишите «начать».");
       if (p.banned) throw new GameError("Ваш герой заблокирован.");
       tick(p, this.now());
       const r = fn(p);
       const saved = await this.store.savePlayer(p);
       if (saved) return { p: { ...saved, guild_level: p.guild_level } as Player, r };
     }
-    throw new GameError("Слишком много действий сразу — нажмите ещё раз.");
+    throw new GameError("Слишком много действий сразу - нажмите ещё раз.");
   }
 
   private async look(p: Player): Promise<Player> {
@@ -351,10 +361,10 @@ export class Bot {
       "",
       "Королевство Эльтар пало сто лет назад. Из Бездны ползёт Тьма, а в тавернах шепчутся о героях, что ещё могут её остановить.",
       "",
-      "Я — Летописец. Запишу вашу историю, если решитесь.",
+      "Я - Летописец. Запишу вашу историю, если решитесь.",
     ].join("\n");
     return {
-      text: [pre, "", "Выберите путь героя:", "", ...Object.values(CLASSES).map((c) => `${c.emoji} ${c.name} — ${c.about}`)].join("\n"),
+      text: [pre, "", "Выберите путь героя:", "", ...Object.values(CLASSES).map((c) => `${c.emoji} ${c.name} - ${c.about}`)].join("\n"),
       pre,
       tplText: "⚔ Выберите путь героя ➡",
       tplBlank: true,
@@ -376,7 +386,7 @@ export class Bot {
 
   private aboutText(): string {
     return [
-      `📜 ${GAME_NAME} — ролевая игра прямо в сообщениях.`,
+      `📜 ${GAME_NAME} - ролевая игра прямо в сообщениях.`,
       "",
       "⚔ Походы по пяти землям: от Шепчущего леса до Чертога Бездны, пошаговые бои и боссы.",
       "🎒 Добыча пяти редкостей, заточка в кузнице до +10.",
@@ -452,9 +462,10 @@ export class Bot {
     const enLine = d.energy >= BALANCE.energyMax
       ? `${d.energy}/${BALANCE.energyMax}`
       : `${d.energy}/${BALANCE.energyMax} (+1 через ${minutesToEnergy(p, this.now())} мин.)`;
-    const eq = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => `${SLOT_INFO[sl].emoji} ${d.eq[sl] ? this.itemLine(d.eq[sl]!) : "—"}`);
+    const eq = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => `${SLOT_INFO[sl].emoji} ${d.eq[sl] ? this.itemLine(d.eq[sl]!) : "-"}`);
     const lines = [
-      `${c.emoji} ${p.name} — ${c.name}, ${p.level} ур.`,
+      `${c.emoji} ${p.name} - ${c.name}, ${p.level} ур.`,
+      `🆔 ID: ${p.num ?? "?"} · по нему вас найдут: «профиль ${p.num ?? ""}»`,
       `✨ ${bar(p.xp, xpToNext(p.level))} ${fmt(p.xp)}/${fmt(xpToNext(p.level))}`,
       `❤ ${bar(d.hp, s.maxHp)} ${fmt(d.hp)}/${fmt(s.maxHp)}`,
       `⚡ Энергия: ${enLine}`,
@@ -470,7 +481,7 @@ export class Bot {
       `🏆 Побед: ${d.wins} · 👑 Боссов: ${d.bosses} · 🤺 Дуэлей выиграно: ${p.pvp}`,
     ];
     if (d.battle) lines.push("", "⚔ Вы в бою! Нажмите «В поход», чтобы вернуться к схватке.");
-    if (d.gather) lines.push(this.now() >= d.gather.end ? "📦 Промысел закончен — заберите добычу!" : `${GATHER[d.gather.kind].emoji} На промысле ещё ${Math.ceil((d.gather.end - this.now()) / 60000)} мин.`);
+    if (d.gather) lines.push(this.now() >= d.gather.end ? "📦 Промысел закончен - заберите добычу!" : `${GATHER[d.gather.kind].emoji} На промысле ещё ${Math.ceil((d.gather.end - this.now()) / 60000)} мин.`);
     const rows: Button[][] = [[btn.cb("⚔ В поход", this.pl({ a: "map" }, o), "primary"), btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o))]];
     if (d.energy < BALANCE.energyMax && p.gems >= BALANCE.energyRefillGems) {
       rows.push([btn.cb(`⚡ Энергия за ${BALANCE.energyRefillGems} 💎`, this.pl({ a: "refill" }, o), "positive")]);
@@ -488,8 +499,8 @@ export class Bot {
       "🗺 Карта Эльтара",
       `⚡ Энергия ${p.data.energy}/${BALANCE.energyMax} · вылазка −${BALANCE.fightEnergy}`,
       "",
-      ...open.flatMap((l) => [`${l.emoji} ${l.name} · враги ${l.mobLevel[0]}–${l.mobLevel[1]} ур.`, `      ${l.about}`]),
-      ...(next ? ["", `🔒 ${next.name} — откроется на ${next.minLevel} уровне`] : []),
+      ...open.flatMap((l) => [`${l.emoji} ${l.name} · враги ${l.mobLevel[0]}-${l.mobLevel[1]} ур.`, `      ${l.about}`]),
+      ...(next ? ["", `🔒 ${next.name} - откроется на ${next.minLevel} уровне`] : []),
     ].join("\n");
     const rows: Button[][] = open.map((l) => [btn.cb(`${l.emoji} ${l.name}`, this.pl({ a: "go", l: l.id }, o), "primary")]);
     rows.push([btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]);
@@ -557,7 +568,7 @@ export class Bot {
       lines.push(`Награда: +${fmt(w.xp)} ✨ · +${fmt(w.gold)} 🪙${w.gems ? ` · +${w.gems} 💎` : ""}`);
       if (w.item) {
         lines.push(w.itemLost
-          ? `🎁 ${this.itemLine(w.item)} — сумка полна, добыча потеряна!`
+          ? `🎁 ${this.itemLine(w.item)} - сумка полна, добыча потеряна!`
           : `🎁 Добыча: ${this.itemLine(w.item)}`);
       }
       if (w.levelUps) lines.push("", `🎉 НОВЫЙ УРОВЕНЬ: ${p.level}! Здоровье восстановлено.`);
@@ -584,7 +595,7 @@ export class Bot {
     const pages = Math.max(1, Math.ceil(inv.length / BAG_PAGE));
     page = Math.max(0, Math.min(pages - 1, Number.isFinite(page) ? page : 0));
     const slice = inv.slice(page * BAG_PAGE, page * BAG_PAGE + BAG_PAGE);
-    const eq = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => `${SLOT_INFO[sl].emoji} ${p.data.eq[sl] ? this.itemLine(p.data.eq[sl]!) : "—"}`);
+    const eq = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => `${SLOT_INFO[sl].emoji} ${p.data.eq[sl] ? this.itemLine(p.data.eq[sl]!) : "-"}`);
     const text = [
       `🎒 Сумка: ${inv.length}/${BALANCE.inventoryMax}${pages > 1 ? ` · стр. ${page + 1}/${pages}` : ""}`,
       "",
@@ -651,14 +662,14 @@ export class Bot {
     const gp = shopGearPrice(p.level);
     const text = [
       "🏪 Лавка старого Гримса",
-      `«Заходи, путник. У меня — честные цены… почти.»`,
+      `«Заходи, путник. У меня - честные цены… почти.»`,
       "",
-      `🧪 Зелье лечения (+${BALANCE.potionSmall.heal * 100}% ❤) — ${BALANCE.potionSmall.price} 🪙`,
-      `⚗ Большое зелье (+${BALANCE.potionBig.heal * 100}% ❤) — ${BALANCE.potionBig.price} 🪙`,
-      `🗡🥋📿 Снаряжение ${p.level} ур. (обычное) — ${gp} 🪙`,
+      `🧪 Зелье лечения (+${BALANCE.potionSmall.heal * 100}% ❤) - ${BALANCE.potionSmall.price} 🪙`,
+      `⚗ Большое зелье (+${BALANCE.potionBig.heal * 100}% ❤) - ${BALANCE.potionBig.price} 🪙`,
+      `🗡🥋📿 Снаряжение ${p.level} ур. (обычное) - ${gp} 🪙`,
       "",
-      "⚒ Кузница — заточка надетого за руду.",
-      "🌿 Алхимик — зелья из трав дешевле.",
+      "⚒ Кузница - заточка надетого за руду.",
+      "🌿 Алхимик - зелья из трав дешевле.",
       "",
       `У вас: 🪙 ${fmt(p.gold)} · 🧪 ${p.data.potions.small} · ⚗ ${p.data.potions.big}`,
     ].join("\n");
@@ -685,16 +696,16 @@ export class Bot {
   }
 
   private forgeView(p: Player, o?: number): View {
-    const lines = ["⚒ Кузница Брана", "«Каждый удар молота — шаг к легенде. Или к обломкам.»", "", `У вас: ⛏ ${p.data.mats.ore} руды · 🪙 ${fmt(p.gold)}`, ""];
+    const lines = ["⚒ Кузница Брана", "«Каждый удар молота - шаг к легенде. Или к обломкам.»", "", `У вас: ⛏ ${p.data.mats.ore} руды · 🪙 ${fmt(p.gold)}`, ""];
     const row: Button[] = [];
     for (const sl of Object.keys(SLOT_INFO) as Slot[]) {
       const it = p.data.eq[sl];
       if (!it) {
-        lines.push(`${SLOT_INFO[sl].emoji} —`);
+        lines.push(`${SLOT_INFO[sl].emoji} -`);
         continue;
       }
       if (it.up >= BALANCE.forgeMax) {
-        lines.push(`${SLOT_INFO[sl].emoji} ${this.itemLine(it)} — предел`);
+        lines.push(`${SLOT_INFO[sl].emoji} ${this.itemLine(it)} - предел`);
         continue;
       }
       const c = forgeCost(it);
@@ -716,7 +727,7 @@ export class Bot {
     return {
       text: [
         "🌿 Хижина алхимички Иветты",
-        "«Принеси травы — сварю. Не принесёшь — не сварю.»",
+        "«Принеси травы - сварю. Не принесёшь - не сварю.»",
         "",
         `🧪 Зелье: ${s.herbs} 🌿 + ${s.craftGold} 🪙`,
         `⚗ Большое зелье: ${b.herbs} 🌿 + ${b.craftGold} 🪙`,
@@ -760,10 +771,10 @@ export class Bot {
     return {
       text: [
         "⛏ Промыслы",
-        "Отправьте героя за ресурсами — добыча придёт сама, пока вы заняты.",
+        "Отправьте героя за ресурсами - добыча придёт сама, пока вы заняты.",
         "",
-        `⛏ Рудник — руда для кузницы (~${Math.round(GATHER.ore.perHour * (1 + p.level * 0.04))} в час)`,
-        `🌿 Травничество — травы для зелий (~${Math.round(GATHER.herb.perHour * (1 + p.level * 0.04))} в час)`,
+        `⛏ Рудник - руда для кузницы (~${Math.round(GATHER.ore.perHour * (1 + p.level * 0.04))} в час)`,
+        `🌿 Травничество - травы для зелий (~${Math.round(GATHER.herb.perHour * (1 + p.level * 0.04))} в час)`,
         "",
         `У вас: ⛏ ${p.data.mats.ore} · 🌿 ${p.data.mats.herb}`,
       ].join("\n"),
@@ -801,7 +812,7 @@ export class Bot {
         `День ${r.streak} из 7: ${days}`,
         "",
         `+${fmt(r.gold)} 🪙${r.gems ? ` · +${r.gems} 💎` : ""}${r.energy ? " · ⚡ энергия восполнена!" : ""}`,
-        r.streak < 7 ? "Заходите завтра — награда растёт. На 7-й день — кристаллы!" : "Неделя пройдена! Серия начинается заново.",
+        r.streak < 7 ? "Заходите завтра - награда растёт. На 7-й день - кристаллы!" : "Неделя пройдена! Серия начинается заново.",
         "",
         `🪙 ${fmt(p.gold)} · 💎 ${p.gems}`,
       ].join("\n"),
@@ -824,7 +835,7 @@ export class Bot {
         ...extra,
         ...(extra.length ? [""] : []),
         "🍺 Таверна «Пьяный грифон»",
-        "Одноглазый Борн трясёт кости: «Сыграем? У кого больше — тот и забирает».",
+        "Одноглазый Борн трясёт кости: «Сыграем? У кого больше - тот и забирает».",
         "",
         `Ставка от ${BALANCE.diceMin} до ${fmt(BALANCE.diceMax)} 🪙. Своя ставка: «кости 300».`,
         `У вас: 🪙 ${fmt(p.gold)}`,
@@ -837,7 +848,7 @@ export class Bot {
   private async doDice(u: number, stake: number, o?: number): Promise<View> {
     const { p, r } = await this.mutate(u, (p) => dice(p, stake, this.rng));
     const face = (n: number) => ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"][n];
-    const res = r.delta > 0 ? `🎉 Победа! +${fmt(r.delta)} 🪙` : r.delta < 0 ? `💸 Проигрыш: −${fmt(-r.delta)} 🪙` : "🤝 Ничья — ставка возвращена.";
+    const res = r.delta > 0 ? `🎉 Победа! +${fmt(r.delta)} 🪙` : r.delta < 0 ? `💸 Проигрыш: −${fmt(-r.delta)} 🪙` : "🤝 Ничья - ставка возвращена.";
     return {
       ...this.tavern(p, o, [`🎲 Вы: ${face(r.me[0])} ${face(r.me[1])} = ${r.me[0] + r.me[1]}`, `🎲 Борн: ${face(r.foe[0])} ${face(r.foe[1])} = ${r.foe[0] + r.foe[1]}`, res]),
       snack: res.slice(0, 90),
@@ -859,14 +870,14 @@ export class Bot {
     let lines: string[];
     if (t === "guild") {
       const rows = await this.store.guildTop(10);
-      lines = ["🏰 Сильнейшие гильдии", "", ...(rows.length ? rows.map((g, i) => `${medal(i)} ${g.name} — ур. ${g.level}, ${g.members} чел., сила ${g.power}`) : ["Гильдий пока нет — станьте первым!"])];
+      lines = ["🏰 Сильнейшие гильдии", "", ...(rows.length ? rows.map((g, i) => `${medal(i)} ${g.name} - ур. ${g.level}, ${g.members} чел., сила ${g.power}`) : ["Гильдий пока нет - станьте первым!"])];
     } else {
       const by = t === "gold" ? "gold" : t === "pvp" ? "pvp" : "level";
       const rows = await this.store.top(by, 10);
       const title = by === "gold" ? "🪙 Богачи Эльтара" : by === "pvp" ? "🤺 Лучшие дуэлянты" : "⚔ Сильнейшие герои";
       lines = [title, "", ...(rows.length ? rows.map((r, i) => {
         const v = by === "gold" ? `${fmt(r.gold)} 🪙` : by === "pvp" ? `${r.pvp} побед` : `${r.level} ур.`;
-        return `${medal(i)} ${CLASSES[r.cls]?.emoji ?? ""} ${mention(r.id, r.name)} — ${v}`;
+        return `${medal(i)} ${CLASSES[r.cls]?.emoji ?? ""} ${mention(r.id, r.name)} #${r.num ?? "?"} - ${v}`;
       }) : ["Пока пусто."])];
     }
     return { text: lines.join("\n"), kb: inline([tabs, tabs2]) };
@@ -879,9 +890,9 @@ export class Bot {
       return {
         text: [
           "🏰 Гильдии",
-          "Вместе — сильнее: каждый уровень гильдии даёт всем её членам +3% золота и опыта в походах.",
+          "Вместе - сильнее: каждый уровень гильдии даёт всем её членам +3% золота и опыта в походах.",
           "",
-          `Основать: «гильдия создать Название» — ${fmt(BALANCE.guildCost)} 🪙, с ${BALANCE.guildMinLevel} уровня.`,
+          `Основать: «гильдия создать Название» - ${fmt(BALANCE.guildCost)} 🪙, с ${BALANCE.guildMinLevel} уровня.`,
           "Вступить: «гильдия вступить Название».",
         ].join("\n"),
         kb: inline([[btn.cb("🏆 Топ гильдий", this.pl({ a: "top", t: "guild" }, o), "primary")]]),
@@ -899,7 +910,7 @@ export class Bot {
       g.level < BALANCE.guildMaxLevel ? `Улучшение до ${g.level + 1} ур.: ${fmt(upCost)} 🪙 из казны` : "Максимальный уровень!",
       "",
       "Состав:",
-      ...g.members.map((m, i) => `${i + 1}. ${CLASSES[m.cls]?.emoji ?? ""} ${mention(m.id, m.name)} — ${m.level} ур.${m.id === g.leader ? " 👑" : ""}`),
+      ...g.members.map((m, i) => `${i + 1}. ${CLASSES[m.cls]?.emoji ?? ""} ${mention(m.id, m.name)} - ${m.level} ур.${m.id === g.leader ? " 👑" : ""}`),
     ];
     if (isLeader) lines.push("", "Лидеру: «гильдия выгнать @ник» или ссылкой.");
     const rows: Button[][] = [[btn.cb("💰 +100", this.pl({ a: "gd", s: 100 }, o)), btn.cb("💰 +1000", this.pl({ a: "gd", s: 1000 }, o))]];
@@ -913,9 +924,9 @@ export class Bot {
     const p = await this.store.getPlayer(u);
     if (!p) return this.welcome(u, o);
     if (sub === "создать") {
-      if (!GUILD_RE.test(arg)) throw new GameError("Название гильдии: 3–24 символа, буквы, цифры, пробел, дефис.");
+      if (!GUILD_RE.test(arg)) throw new GameError("Название гильдии: 3-24 символа, буквы, цифры, пробел, дефис.");
       const g = await this.store.guildCreate(u, arg, BALANCE.guildCost, BALANCE.guildMinLevel);
-      return { text: `🏰 Гильдия «${g.name}» основана! Вы — её лидер 👑.\nЗовите друзей: «гильдия вступить ${g.name}».` };
+      return { text: `🏰 Гильдия «${g.name}» основана! Вы - её лидер 👑.\nЗовите друзей: «гильдия вступить ${g.name}».` };
     }
     if (sub === "вступить") {
       if (!arg) throw new GameError("Укажите название: «гильдия вступить Название».");
@@ -962,10 +973,10 @@ export class Bot {
     const stakeStr = rest.find((w) => /^\d+$/.test(w));
     const stake = stakeStr ? parseInt(stakeStr, 10) : 0;
     if (!target || target < 0) {
-      throw new GameError("Кого вызываем? Ответьте на сообщение игрока: «дуэль 100» — или «дуэль @ник 100».");
+      throw new GameError("Кого вызываем? Ответьте на сообщение игрока: «дуэль 100» - или «дуэль @ник 100».");
     }
-    if (target === u) throw new GameError("Сразиться с собой — это к философам.");
-    if (stake < 0 || stake > BALANCE.duelMaxStake) throw new GameError(`Ставка — до ${fmt(BALANCE.duelMaxStake)} 🪙.`);
+    if (target === u) throw new GameError("Сразиться с собой - это к философам.");
+    if (stake < 0 || stake > BALANCE.duelMaxStake) throw new GameError(`Ставка - до ${fmt(BALANCE.duelMaxStake)} 🪙.`);
     const [me, foe] = await Promise.all([this.store.getPlayer(u), this.store.getPlayer(target)]);
     if (!me) return this.welcome(u, m.peer_id >= CHAT_PEER ? u : undefined);
     if (!foe) throw new GameError("У этого игрока ещё нет героя.");
@@ -1013,16 +1024,16 @@ export class Bot {
 
   private async rename(u: number, name: string): Promise<View> {
     name = name.trim().replace(/\s+/g, " ");
-    if (!NAME_RE.test(name)) throw new GameError("Имя: 3–20 символов — буквы, цифры, пробел, дефис. Пример: «ник Арвен».");
+    if (!NAME_RE.test(name)) throw new GameError("Имя: 3-20 символов - буквы, цифры, пробел, дефис. Пример: «ник Арвен».");
     const { p, r: cost } = await this.mutate(u, (p) => {
-      const cost = p.data.renamed ? BALANCE.renameCost : 0; // первая смена имени — бесплатно
+      const cost = p.data.renamed ? BALANCE.renameCost : 0; // первая смена имени - бесплатно
       if (p.gold < cost) throw new GameError(`Смена имени стоит ${BALANCE.renameCost} 🪙.`);
       p.gold -= cost;
       p.name = name;
       p.data.renamed = true;
       return cost;
     });
-    return { text: `✏ Летописец переписал страницу: теперь вы — ${p.name}.${cost ? ` (−${cost} 🪙)` : " Первая смена имени — бесплатно."}` };
+    return { text: `✏ Летописец переписал страницу: теперь вы - ${p.name}.${cost ? ` (−${cost} 🪙)` : " Первая смена имени - бесплатно."}` };
   }
 
   private async isAdminUser(u: number): Promise<boolean> {
@@ -1040,38 +1051,39 @@ export class Bot {
       text = [
         "🛠 Команды админа игры (в личке с ботом)",
         "",
-        "adm — статистика игры",
-        "adm-give ID золото [кристаллы] — выдать (можно с минусом)",
-        "adm-ban ID · adm-unban ID — заблокировать / разблокировать героя",
+        "adm - статистика игры",
+        "adm-give ID золото [кристаллы] - выдать (можно с минусом)",
+        "adm-ban ID · adm-unban ID - заблокировать / разблокировать героя",
         "",
-        "ID — числовой id ВК игрока.",
+        "ID - числовой id ВК игрока.",
       ].join("\n");
     } else {
       text = [
-        `📜 ${GAME_NAME} — команды`,
+        `📜 ${GAME_NAME} - команды`,
         "",
         "⚔ Приключения",
-        "поход — карта и бои · герой — профиль",
-        "промыслы — руда и травы по таймеру",
-        "🎁 дар — ежедневная награда, серия 7 дней",
+        "поход - карта и бои · герой - ваш профиль и игровой ID",
+        "«профиль 12» - чужой профиль по ID (или ответом на сообщение)",
+        "промыслы - руда и травы по таймеру",
+        "🎁 дар - ежедневная награда, серия 7 дней",
         "",
         "🎒 Снаряжение",
-        "сумка — вещи · лавка — зелья и снаряжение",
-        "кузница — заточка до +10 · алхимик — зелья из трав",
+        "сумка - вещи · лавка - зелья и снаряжение",
+        "кузница - заточка до +10 · алхимик - зелья из трав",
         "",
         "🍺 Развлечения",
-        "таверна · «кости 100» — игра в кости",
-        "🤺 «дуэль 100» — ответом на сообщение игрока",
-        "🏆 топ — рейтинги",
+        "таверна · «кости 100» - игра в кости",
+        "🤺 «дуэль 100» - ответом на сообщение игрока",
+        "🏆 топ - рейтинги",
         "",
         "🏰 Гильдии",
         "гильдия · «гильдия создать Имя» · «гильдия вступить Имя» · «гильдия покинуть»",
         "",
         "⚙ Прочее",
-        `«ник Новое имя» — первый раз бесплатно, потом ${BALANCE.renameCost} 🪙`,
-        "энергия — восполнить за 💎",
+        `«ник Новое имя» - первый раз бесплатно, потом ${BALANCE.renameCost} 🪙`,
+        "энергия - восполнить за 💎",
         "",
-        "В беседе — те же команды через /: /герой, /поход, /дуэль 100.",
+        "В беседе - те же команды через /: /герой, /поход, /дуэль 100.",
       ].join("\n");
     }
     return {
@@ -1083,22 +1095,80 @@ export class Bot {
     };
   }
 
-  private async admin(cmd: string): Promise<View> {
+  /**
+   * Цель команды: ответ или пересланное сообщение → его автор; иначе [id…|…] / vk.com/id…,
+   * «#12» или небольшое число → игровой ID, большое число (от 1 000 000) → id ВК.
+   */
+  private async resolveTarget(m: IncomingMessage, arg: string): Promise<number | null> {
+    const ref = m.reply_message?.from_id ?? m.fwd_messages?.[0]?.from_id;
+    if (ref && ref > 0) return ref;
+    const mention = parseMention(arg.trim());
+    if (mention) return mention;
+    const num = arg.trim().match(/^#?(\d+)$/);
+    if (!num) return null;
+    const n = Number(num[1]);
+    if (!arg.trim().startsWith("#") && n >= 1_000_000) return n;
+    const byNum = await this.store.playerByNum(n);
+    if (byNum || arg.trim().startsWith("#")) return byNum;
+    return (await this.store.getPlayer(n)) ? n : null; // маленький id ВК (старые аккаунты)
+  }
+
+  private async publicProfile(id: number, o?: number): Promise<View> {
+    const raw = await this.store.getPlayer(id);
+    if (!raw) throw new GameError("У этого игрока ещё нет героя.");
+    const p = await this.look(raw);
+    const s = stats(p);
+    const c = CLASSES[p.cls];
+    const d = p.data;
+    const rank = await this.store.rank(p.id).catch(() => 0);
+    const guild = p.guild_id ? await this.store.guildInfo(p.guild_id).catch(() => null) : null;
+    const eq = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => `${SLOT_INFO[sl].emoji} ${d.eq[sl] ? this.itemLine(d.eq[sl]!) : "-"}`);
+    const lines = [
+      `${c.emoji} ${mention(p.id, p.name)} · ${c.name}, ${p.level} ур.`,
+      `🆔 ID: ${p.num ?? "?"}${rank ? ` · место в топе: #${rank}` : ""}`,
+      ...(p.banned ? ["⛔ Герой заблокирован"] : []),
+      "",
+      `💪 Сила героя: ${fmt(power(p))}`,
+      `⚔ Атака ${s.atk} · 🛡 Защита ${s.def} · 🎯 Крит ${s.crit}%`,
+      `🏰 Гильдия: ${guild ? `${guild.name} (ур. ${guild.level})` : "нет"}`,
+      "",
+      ...eq,
+      "",
+      `🏆 Побед: ${d.wins} · 👑 Боссов: ${d.bosses} · 🤺 Дуэлей выиграно: ${p.pvp}`,
+    ];
+    return {
+      text: lines.join("\n"),
+      kb: inline([[btn.cb("👤 Мой герой", this.pl({ a: "hero" }, o))]]),
+      photo: this.attachment(`cls_${p.cls}`),
+    };
+  }
+
+  private async admin(m: IncomingMessage, cmd: string): Promise<View> {
     const parts = cmd.split(/\s+/);
     const op = parts[0];
     if (op === "adm" || op === "admin" || op === "adm-stat") {
       const s = await this.store.stats();
-      return { text: ["🛠 Статистика", ...Object.entries(s).map(([k, v]) => `${k}: ${fmt(Number(v))}`), "", "adm-give ID золото [кристаллы] · adm-ban ID · adm-unban ID"].join("\n") };
+      return {
+        text: [
+          "🛠 Статистика", ...Object.entries(s).map(([k, v]) => `${k}: ${fmt(Number(v))}`), "",
+          "adm-give ЦЕЛЬ золото [кристаллы] · adm-ban ЦЕЛЬ · adm-unban ЦЕЛЬ",
+          "ЦЕЛЬ: игровой ID (12 или #12), id ВК, @упоминание или перешлите сообщение игрока.",
+        ].join("\n"),
+      };
     }
-    const id = parseInt(parts[1] ?? "", 10);
-    if (!id) return { text: "Нужен ID игрока." };
+    // цель из ответа/пересылки - тогда все числа после команды это суммы; иначе первое слово цель
+    const byRef = !!(m.reply_message?.from_id ?? m.fwd_messages?.[0]?.from_id);
+    const args = parts.slice(1);
+    const id = await this.resolveTarget(m, byRef ? "" : (args[0] ?? ""));
+    if (!id) return { text: "Не понял, кому. Укажите игровой ID, id ВК, @упоминание или перешлите сообщение игрока." };
+    const nums = (byRef ? args : args.slice(1)).map((x) => parseInt(x, 10)).filter((n) => !Number.isNaN(n));
     if (op === "adm-give") {
-      const r = await this.store.adminGive(id, parseInt(parts[2] ?? "0", 10) || 0, parseInt(parts[3] ?? "0", 10) || 0);
-      return { text: r ? `Готово: 🪙 ${fmt(r.gold)} · 💎 ${r.gems}` : "Игрок не найден." };
+      const r = await this.store.adminGive(id, nums[0] ?? 0, nums[1] ?? 0);
+      return { text: r ? `Готово: 🪙 ${fmt(r.gold)} · 💎 ${r.gems}` : "У этого игрока нет героя." };
     }
     if (op === "adm-ban" || op === "adm-unban") {
       const r = await this.store.adminBan(id, op === "adm-ban");
-      return { text: r ? "Готово." : "Игрок не найден." };
+      return { text: r ? (op === "adm-ban" ? "Герой заблокирован." : "Герой разблокирован.") : "У этого игрока нет героя." };
     }
     return { text: "Неизвестная команда." };
   }
@@ -1142,7 +1212,7 @@ export class Bot {
         }
       }
     }
-    // Вступление уже ушло отдельным сообщением — не повторяем его.
+    // Вступление уже ушло отдельным сообщением - не повторяем его.
     const rest = preSent && v.pre && v.text.startsWith(v.pre) ? v.text.slice(v.pre.length).trim() : v.text;
     base.message = rest.slice(0, 4000);
     await this.vk.call("messages.send", {
@@ -1166,6 +1236,8 @@ export class Bot {
     }
   }
 }
+
+const PROFILE_WORDS = new Set(["герой", "профиль", "проф", "игрок"]);
 
 export function parseMention(text: string): number | null {
   const m = text.match(/\[id(\d+)\|/) ?? text.match(/vk\.(?:com|ru)\/id(\d+)/) ?? text.match(/^@?id(\d+)$/);

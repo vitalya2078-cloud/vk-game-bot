@@ -31,8 +31,8 @@ Deno.test("репутация: ответом «+», не себе, откат �
   assertMatch(lastText(t), /Себе/);
   await say(t, C, "+", reply(A));
   await say(t, B, "топ реп");
-  assertMatch(lastText(t), /🥇 \[id601\|Игрок601\] — \+1/);
-  // «спасибо» без ответа — просто слово, бот молчит
+  assertMatch(lastText(t), /🥇 \[id601\|Игрок601\] - \+1/);
+  // «спасибо» без ответа - просто слово, бот молчит
   t.vk.reset();
   await say(t, A, "спасибо");
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, 0);
@@ -97,7 +97,7 @@ Deno.test("модерация: администратора не наказат�
   await say(t, ADMIN, "модер", reply(A));
   assertMatch(lastText(t), /теперь модератор/);
   await say(t, A, "кик", reply(ADMIN));
-  assertMatch(lastText(t), /администратор беседы — его не трогаем/);
+  assertMatch(lastText(t), /администратор беседы - его не трогаем/);
   await say(t, ADMIN, "модер", reply(B));
   await say(t, A, "мут", reply(B));
   assertMatch(lastText(t), /Модератора может наказать только администратор/);
@@ -110,7 +110,7 @@ Deno.test("модерация: администратора не наказат�
   await t.db.close();
 });
 
-Deno.test("варны: по лимиту — исключение; бан — исключение при возвращении", async () => {
+Deno.test("варны: по лимиту - исключение; бан - исключение при возвращении", async () => {
   const t = await makeBot();
   t.vk.chatAdmins = [ADMIN];
   await say(t, ADMIN, "лимит варнов 2");
@@ -171,11 +171,11 @@ Deno.test("ролевые действия с падежами, развлече
   await say(t, A, "погладить", reply(B));
   assertMatch(lastText(t), /гладит \[id602\|Игрок602\] по голове/);
   await say(t, B, "шанс что завтра будет дождь");
-  assertMatch(lastText(t), /Шанс того, что что завтра будет дождь, — \d+%|Шанс того, что завтра будет дождь, — \d+%/);
+  assertMatch(lastText(t), /Шанс того, что что завтра будет дождь, - \d+%|Шанс того, что завтра будет дождь, - \d+%/);
   await say(t, B, "выбери чай или кофе");
   assertMatch(lastText(t), /выбирает: (чай|кофе)/);
   await say(t, B, "кто сегодня дежурит");
-  assertMatch(lastText(t), /сегодня дежурит — \[id60\d/);
+  assertMatch(lastText(t), /сегодня дежурит - \[id60\d/);
   await say(t, C, "актив");
   assertMatch(lastText(t), /Самые активные/);
   await say(t, A, "кто я");
@@ -183,7 +183,7 @@ Deno.test("ролевые действия с падежами, развлече
   await t.db.close();
 });
 
-Deno.test("команды бесед в личке — подсказка добавить в беседу", async () => {
+Deno.test("команды бесед в личке - подсказка добавить в беседу", async () => {
   const t = await makeBot();
   await t.msg(A, "мут 10м");
   assertMatch(lastText(t), /работает в беседах/);

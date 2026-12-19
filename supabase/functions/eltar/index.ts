@@ -1,14 +1,14 @@
 // Точка входа: Callback API ВКонтакте → Supabase Edge Function «eltar».
 // Секреты функции (Supabase → Edge Functions → Secrets), с префиксом ELTAR_, чтобы не путаться
 // с секретами других функций проекта:
-//   ELTAR_VK_TOKEN  — ключ доступа сообщества (права: сообщения, управление сообществом)
-//   ELTAR_ADMIN_IDS — необязательно: id ВК админов игры через запятую (ещё можно в таблицу eltar.bot_admins)
-// SUPABASE_DB_URL и SUPABASE_URL Supabase подставляет сам. База — схема eltar, прямое подключение.
+//   ELTAR_VK_TOKEN  - ключ доступа сообщества (права: сообщения, управление сообществом)
+//   ELTAR_ADMIN_IDS - необязательно: id ВК админов игры через запятую (ещё можно в таблицу eltar.bot_admins)
+// SUPABASE_DB_URL и SUPABASE_URL Supabase подставляет сам. База - схема eltar, прямое подключение.
 //
-// GET  /eltar          — «бот работает»
-// GET  /eltar?setup=1  — настроить сообщество: сообщения, кнопки, беседы, Callback-сервер, картинки (идемпотентно)
-// GET  /eltar?setup=1&media=force — то же, но заново загрузить все картинки
-// POST /eltar          — события Callback API
+// GET  /eltar          - «бот работает»
+// GET  /eltar?setup=1  - настроить сообщество: сообщения, кнопки, беседы, Callback-сервер, картинки (идемпотентно)
+// GET  /eltar?setup=1&media=force - то же, но заново загрузить все картинки
+// POST /eltar          - события Callback API
 
 import postgres from "npm:postgres@3.4.5";
 import { Bot } from "./bot.ts";
@@ -39,7 +39,7 @@ async function myGroupId(): Promise<number> {
   return groupId;
 }
 
-/** Секрет Callback API выводится из ключа сообщества — отдельно хранить не нужно. */
+/** Секрет Callback API выводится из ключа сообщества - отдельно хранить не нужно. */
 async function vkSecret(): Promise<string> {
   if (!secretCache) {
     const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`eltar-callback:${VK_TOKEN}`)));
@@ -70,21 +70,21 @@ async function process(body: any): Promise<void> {
   if (Math.random() < 0.01) await store.cleanup().catch(() => {});
 }
 
-/** Настройка сообщества: можно вызывать сколько угодно раз — результат одинаковый. */
+/** Настройка сообщества: можно вызывать сколько угодно раз - результат одинаковый. */
 async function setup(force: boolean): Promise<string> {
   const log: string[] = [];
   const gid = await myGroupId();
   await vk.call("groups.setSettings", { group_id: gid, messages: 1, bots_capabilities: 1, bots_start_button: 1, bots_add_to_chat: 1 });
-  log.push(`сообщество ${gid}: сообщения, кнопки, «Начать», беседы — включены`);
+  log.push(`сообщество ${gid}: сообщения, кнопки, «Начать», беседы - включены`);
   try {
     log.push(...(await uploadMedia(vk, store, force)));
   } catch (e) {
-    log.push(`картинки: ошибка — ${(e as Error).message}`);
+    log.push(`картинки: ошибка - ${(e as Error).message}`);
   }
   try {
     log.push(await uploadCover(vk, store, gid, force));
   } catch (e) {
-    log.push(`обложка: ошибка — ${(e as Error).message}`);
+    log.push(`обложка: ошибка - ${(e as Error).message}`);
   }
   const secret = await vkSecret();
   const servers = (await vk.call<any>("groups.getCallbackServers", { group_id: gid })).items ?? [];
@@ -108,7 +108,7 @@ async function setup(force: boolean): Promise<string> {
     if (s?.status === "failed") break;
     await new Promise((r) => setTimeout(r, 1500));
   }
-  log.push("Callback-сервер добавлен, но ВК ещё не подтвердил его — повторите ?setup=1 через минуту");
+  log.push("Callback-сервер добавлен, но ВК ещё не подтвердил его - повторите ?setup=1 через минуту");
   return log.join("\n");
 }
 

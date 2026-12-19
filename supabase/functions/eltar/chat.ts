@@ -1,9 +1,9 @@
 // Управление беседами: репутация, браки, модерация (мут, варны, кик, бан, модераторы),
 // приветствие и правила, антиссылки, статистика активности, ролевые действия и развлечения.
 //
-// Доступ бота в беседе (dev.vk.com): «только упоминания» — видит команды через / и ответы боту;
-// «полный» — видит все сообщения; «администратор» — ещё и участников беседы, может исключать и удалять сообщения.
-// Мут в ВК для ботов не существует как отдельная функция — бот удаляет сообщения нарушителя, пока идёт мут.
+// Доступ бота в беседе (dev.vk.com): «только упоминания» - видит команды через / и ответы боту;
+// «полный» - видит все сообщения; «администратор» - ещё и участников беседы, может исключать и удалять сообщения.
+// Мут в ВК для ботов не существует как отдельная функция - бот удаляет сообщения нарушителя, пока идёт мут.
 
 import { CLASSES } from "./content.ts";
 import { GameError, Rng } from "./engine.ts";
@@ -104,7 +104,7 @@ export class ChatModule {
         }
       } catch {
         admins = [];
-        botAdmin = false; // нет прав администратора — список участников недоступен
+        botAdmin = false; // нет прав администратора - список участников недоступен
       }
       await this.store.chatSetAdmins(peer, admins, botAdmin);
       chat = { ...chat, admins, bot_admin: botAdmin };
@@ -115,7 +115,7 @@ export class ChatModule {
 
   // ---------- поток сообщений беседы ----------
 
-  /** Вызывается для каждого сообщения в беседе. true — сообщение удалено/обработано, дальше не разбирать. */
+  /** Вызывается для каждого сообщения в беседе. true - сообщение удалено/обработано, дальше не разбирать. */
   async guard(m: IncomingMessage & { conversation_message_id?: number }, text: string): Promise<boolean> {
     const st = await this.store.chatOnMessage(m.peer_id, m.from_id);
     if (st.banned) {
@@ -184,7 +184,7 @@ export class ChatModule {
 
   // ---------- команды ----------
 
-  /** null — это не команда беседы. */
+  /** null - это не команда беседы. */
   async command(m: IncomingMessage, text: string): Promise<View | null> {
     const inChat = m.peer_id >= CHAT_PEER;
     const lower = text.toLowerCase().replace(/ё/g, "е").trim();
@@ -198,13 +198,13 @@ export class ChatModule {
     const isChatCmd = REP_PLUS.has(lower) || REP_MINUS.has(lower) || CHAT_WORDS.has(w0) || CHAT_WORDS.has(w01) || w0 in RP;
     if (!isChatCmd) return null;
     if (!inChat) {
-      return { text: "Эта команда работает в беседах. Добавьте меня в беседу с друзьями — там и репутация, и браки, и модерация 🙂" };
+      return { text: "Эта команда работает в беседах. Добавьте меня в беседу с друзьями - там и репутация, и браки, и модерация 🙂" };
     }
     const peer = m.peer_id, u = m.from_id;
 
     // --- репутация ---
     if (REP_PLUS.has(lower) || REP_MINUS.has(lower)) {
-      if (!target) return REP_PLUS.has(lower) && lower.length > 2 ? { text: "" } : null; // «спасибо» без ответа — просто слово
+      if (!target) return REP_PLUS.has(lower) && lower.length > 2 ? { text: "" } : null; // «спасибо» без ответа - просто слово
       const delta = REP_PLUS.has(lower) ? 1 : -1;
       try {
         const rep = await this.store.rep(peer, u, target, delta, REP_COOLDOWN_MIN);
@@ -228,7 +228,7 @@ export class ChatModule {
     // --- браки ---
     if (w0 === "брак" || w0 === "пожениться" || w01 === "сделать предложение") {
       if (!target) throw new GameError("Кому делаем предложение? Ответьте на сообщение: «брак».");
-      if (target === u) throw new GameError("Жениться на себе — смело, но нет 🙂");
+      if (target === u) throw new GameError("Жениться на себе - смело, но нет 🙂");
       const pr = await this.store.propose(peer, u, target);
       return {
         text: `💍 ${await this.link(u)} делает предложение ${await this.link(target, "dat")}!\n${await this.link(target)}, согласны? (10 минут на ответ)`,
@@ -247,7 +247,7 @@ export class ChatModule {
       return {
         text: ["💞 Пары беседы", "", ...list.map((x, i) => {
           const days = Math.floor((now - Date.parse(x.since)) / 86_400_000);
-          return `${i + 1}. [id${x.a}|${n.get(x.a)}] + [id${x.b}|${n.get(x.b)}] — ${days} дн.`;
+          return `${i + 1}. [id${x.a}|${n.get(x.a)}] + [id${x.b}|${n.get(x.b)}] - ${days} дн.`;
         })].join("\n"),
       };
     }
@@ -262,13 +262,13 @@ export class ChatModule {
       const q = argRaw(1).replace(/\?+$/, "");
       if (!q) return null;
       const id = await this.store.randomMember(peer);
-      if (!id) return { text: "🔮 Звёзды молчат — в беседе пока тихо." };
-      return { text: `🔮 Летописец сверился со звёздами: ${q} — ${await this.link(id)}` };
+      if (!id) return { text: "🔮 Звёзды молчат - в беседе пока тихо." };
+      return { text: `🔮 Летописец сверился со звёздами: ${q} - ${await this.link(id)}` };
     }
     if (w0 === "шанс" || w0 === "вероятность") {
       const q = argRaw(1);
       if (!q) return null;
-      return { text: `🎲 Шанс того, что ${q.replace(/\?+$/, "")}, — ${Math.floor(this.rng() * 101)}%` };
+      return { text: `🎲 Шанс того, что ${q.replace(/\?+$/, "")}, - ${Math.floor(this.rng() * 101)}%` };
     }
     if (w0 === "выбери") {
       const parts = argRaw(1).split(/\s+или\s+|\s*,\s*/i).map((s) => s.trim()).filter(Boolean);
@@ -280,19 +280,19 @@ export class ChatModule {
       return { text: `🎲 ${await this.link(u)} бросает d${max}: ${1 + Math.floor(this.rng() * max)}` };
     }
 
-    // --- правила и приветствие (смотреть — всем, менять — модерации) ---
+    // --- правила и приветствие (смотреть - всем, менять - модерации) ---
     if (w0 === "правила" && words.length === 1) {
       const c = await this.store.chat(peer);
       return { text: c.rules ? `📜 Правила беседы\n\n${c.rules}` : "📜 Правила не заданы. Админ может: «правила текст»." };
     }
 
-    // --- всё ниже — только для модерации ---
+    // --- всё ниже - только для модерации ---
     const me = await this.perms(peer, u);
     if (!me.vkAdmin && !me.moder) {
       if (!me.botAdmin) {
         throw new GameError("Чтобы работала модерация, сделайте меня администратором беседы: без этого я не вижу, кто здесь админ.");
       }
-      throw new GameError("Эта команда — для администраторов и модераторов беседы.");
+      throw new GameError("Эта команда - для администраторов и модераторов беседы.");
     }
 
     if (w0 === "правила") {
@@ -314,9 +314,9 @@ export class ChatModule {
     }
     if (w01 === "лимит варнов") {
       const n = parseInt(words[2] ?? "", 10);
-      if (!(n >= 1 && n <= 10)) throw new GameError("Лимит варнов — от 1 до 10.");
+      if (!(n >= 1 && n <= 10)) throw new GameError("Лимит варнов - от 1 до 10.");
       await this.store.chatSet(peer, "warn_limit", String(n));
-      return { text: `⚠ Теперь после ${n} варнов — исключение.` };
+      return { text: `⚠ Теперь после ${n} варнов - исключение.` };
     }
     if (w0 === "модеры") {
       const ids = await this.store.moders(peer);
@@ -326,11 +326,11 @@ export class ChatModule {
     }
 
     if (!target) throw new GameError("Укажите участника: ответьте на его сообщение или упомяните @ним.");
-    if (target === u) throw new GameError("На себя — нельзя 🙂");
+    if (target === u) throw new GameError("На себя - нельзя 🙂");
     const gid = await this.groupId();
-    if (gid && target === -gid) throw new GameError("Летописца не наказать — он записывает историю 😏");
+    if (gid && target === -gid) throw new GameError("Летописца не наказать - он записывает историю 😏");
     const them = await this.perms(peer, target);
-    if (them.vkAdmin) throw new GameError("Это администратор беседы — его не трогаем.");
+    if (them.vkAdmin) throw new GameError("Это администратор беседы - его не трогаем.");
     if (them.moder && !me.vkAdmin) throw new GameError("Модератора может наказать только администратор беседы.");
     const who = await this.link(target);
     const reason = (s: string) => (s ? `\nПричина: ${s.slice(0, 200)}` : "");
@@ -342,14 +342,14 @@ export class ChatModule {
       return { text: on ? `🛡 ${who} теперь модератор бота: может мутить, варнить и исключать.` : `🛡 ${who} больше не модератор.` };
     }
     if (w0 === "мут") {
-      // «мут 30м причина», «мут 2 ч причина», «мут @ник 1д» — упоминания из разбора убираем
+      // «мут 30м причина», «мут 2 ч причина», «мут @ник 1д» - упоминания из разбора убираем
       const args = this.cleanReason(text).split(/\s+/).slice(1);
       let minutes = 60, restFrom = 0;
       const two = args.length > 1 && /^\d+$/.test(args[0]) ? parseDuration(`${args[0]}${args[1]}`) : null;
       const one = parseDuration(args[0]);
       if (two !== null) { minutes = two; restFrom = 2; } else if (one !== null) { minutes = one; restFrom = 1; }
       await this.store.mute(peer, target, minutes);
-      return { text: `🔇 ${who} в муте на ${humanMinutes(minutes)}.${reason(args.slice(restFrom).join(" "))}${me.botAdmin ? "" : "\n⚠ Бот не администратор беседы — удалять сообщения он не сможет."}` };
+      return { text: `🔇 ${who} в муте на ${humanMinutes(minutes)}.${reason(args.slice(restFrom).join(" "))}${me.botAdmin ? "" : "\n⚠ Бот не администратор беседы - удалять сообщения он не сможет."}` };
     }
     if (w0 === "размут") {
       await this.store.mute(peer, target, 0);
@@ -359,7 +359,7 @@ export class ChatModule {
       const r = await this.store.warn(peer, target, 1);
       if (r.kick) {
         const kicked = await this.kick(peer, target).then(() => true).catch(() => false);
-        return { text: `⛔ ${who} получил ${r.limit}/${r.limit} варнов${kicked ? " и исключён из беседы." : ". Исключить не вышло — сделайте бота администратором."}` };
+        return { text: `⛔ ${who} получил ${r.limit}/${r.limit} варнов${kicked ? " и исключён из беседы." : ". Исключить не вышло - сделайте бота администратором."}` };
       }
       return { text: `⚠ ${who}: варн ${r.warns}/${r.limit}.${reason(this.cleanReason(argRaw(1)))}` };
     }
@@ -380,11 +380,11 @@ export class ChatModule {
     if (w0 === "бан") {
       await this.store.chatBan(peer, target, true);
       const kicked = me.botAdmin ? await this.kick(peer, target).then(() => true).catch(() => false) : false;
-      return { text: `⛔ ${who} забанен в беседе${kicked ? " и исключён" : ""}. При возвращении бот исключит снова.${reason(this.cleanReason(argRaw(1)))}${me.botAdmin ? "" : "\n⚠ Бот не администратор — исключить не может."}` };
+      return { text: `⛔ ${who} забанен в беседе${kicked ? " и исключён" : ""}. При возвращении бот исключит снова.${reason(this.cleanReason(argRaw(1)))}${me.botAdmin ? "" : "\n⚠ Бот не администратор - исключить не может."}` };
     }
     if (w0 === "разбан") {
       await this.store.chatBan(peer, target, false);
-      return { text: `✅ ${who} разбанен — можно пригласить обратно.` };
+      return { text: `✅ ${who} разбанен - можно пригласить обратно.` };
     }
     return null;
   }
@@ -411,7 +411,7 @@ export class ChatModule {
     const medal = (i: number) => ["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`;
     return {
       text: [by === "rep" ? "⭐ Топ репутации" : "💬 Самые активные", "", ...rows.map((r, i) =>
-        `${medal(i)} [id${r.user_id}|${n.get(r.user_id)}] — ${by === "rep" ? `${r.rep > 0 ? "+" : ""}${r.rep}` : `${fmt(r.msgs)} сообщ.`}`)].join("\n"),
+        `${medal(i)} [id${r.user_id}|${n.get(r.user_id)}] - ${by === "rep" ? `${r.rep > 0 ? "+" : ""}${r.rep}` : `${fmt(r.msgs)} сообщ.`}`)].join("\n"),
     };
   }
 
@@ -424,7 +424,7 @@ export class ChatModule {
       `💬 Сообщений: ${fmt(m.msgs)} (#${m.rank_msgs} в беседе)`,
       `⭐ Репутация: ${m.rep > 0 ? "+" : ""}${m.rep}`,
       `⚠ Варны: ${m.warns}/${c.warn_limit}${m.muted_until ? ` · 🔇 мут до ${new Date(m.muted_until).toLocaleString("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}` : ""}`,
-      `💍 ${m.partner ? `В браке с ${await this.link(m.partner, "ins")} — ${Math.floor((Date.now() - Date.parse(m.since!)) / 86_400_000)} дн.` : "Не в браке"}`,
+      `💍 ${m.partner ? `В браке с ${await this.link(m.partner, "ins")} - ${Math.floor((Date.now() - Date.parse(m.since!)) / 86_400_000)} дн.` : "Не в браке"}`,
     ];
     if (c.admins.includes(who)) lines.push("👑 Администратор беседы");
     else if (m.role >= 1) lines.push("🛡 Модератор бота");
@@ -446,10 +446,10 @@ export class ChatModule {
       text: [
         "🏛 Команды беседы",
         "",
-        "⭐ «+» / «спасибо» / «-» — ответом на сообщение: репутация",
+        "⭐ «+» / «спасибо» / «-» - ответом на сообщение: репутация",
         "реп · стата · кто я · топ реп · актив",
         "💍 брак (ответом) · развод · браки",
-        "🤗 обнять · поцеловать · погладить · ударить · укусить · пнуть · похвалить · пожать · угостить — ответом",
+        "🤗 обнять · поцеловать · погладить · ударить · укусить · пнуть · похвалить · пожать · угостить - ответом",
         "🔮 кто <…> · шанс <…> · выбери A или B · ролл 100",
         "📜 правила",
         "",
@@ -459,6 +459,7 @@ export class ChatModule {
         "правила <текст> · приветствие <текст с {имя}> · антиссылки вкл/выкл · лимит варнов 3",
         "",
         "⚔ Игра: /герой, /поход, /дуэль 100 (ответом), /топ",
+        "👤 «профиль» ответом на сообщение - герой этого игрока",
         "Для мута, кика и бана бот должен быть администратором беседы.",
       ].join("\n"),
     };

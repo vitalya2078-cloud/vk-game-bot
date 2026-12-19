@@ -1,5 +1,5 @@
 // Картинки бота: файлы лежат в репозитории (assets/media), при GET ?setup=1 загружаются в ВК
-// как фото сообщений сообщества, id сохраняются в eltar.media. Карусели ВК требуют 13:8 — файлы 650×400.
+// как фото сообщений сообщества, id сохраняются в eltar.media. Карусели ВК требуют 13:8 - файлы 650×400.
 
 import { CLASSES, LOCATIONS } from "./content.ts";
 import type { Store } from "./store.ts";
@@ -26,7 +26,7 @@ export async function uploadMedia(vk: VkApi, store: Store, force = false): Promi
       if (!img.ok) throw new Error(`файл ${key}.jpg: HTTP ${img.status}`);
       const bytes = await img.arrayBuffer();
       let last: unknown = null;
-      // Адрес загрузки — на каждый файл свой; ВК иногда отвечает photo: "[]" — пробуем ещё раз.
+      // Адрес загрузки - на каждый файл свой; ВК иногда отвечает photo: "[]" - пробуем ещё раз.
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
           const server = await vk.call<{ upload_url: string }>("photos.getMessagesUploadServer", { peer_id: 0 });
@@ -61,7 +61,7 @@ const COVER_URL = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-b
 /** Ставит обложку сообщества (1920×768), если эта версия ещё не стоит. */
 export async function uploadCover(vk: VkApi, store: Store, gid: number, force = false): Promise<string> {
   if (!force && (await store.mediaList())[COVER_KEY]) return "обложка: уже стоит";
-  const img = await fetch(`${COVER_URL}?${COVER_KEY}`); // параметр — мимо кеша raw.githubusercontent
+  const img = await fetch(`${COVER_URL}?${COVER_KEY}`); // параметр - мимо кеша raw.githubusercontent
   if (!img.ok) throw new Error(`cover.jpg: HTTP ${img.status}`);
   const bytes = await img.arrayBuffer();
   const server = await vk.call<{ upload_url: string }>("photos.getOwnerCoverPhotoUploadServer", {

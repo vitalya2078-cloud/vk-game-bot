@@ -1,4 +1,4 @@
-// Правила игры. Чистые функции над объектом игрока — без сети и базы,
+// Правила игры. Чистые функции над объектом игрока - без сети и базы,
 // поэтому их легко проверять тестами. Случайность передаётся параметром rng.
 
 import {
@@ -67,6 +67,8 @@ export interface PlayerData {
 
 export interface Player {
   id: number;
+  /** игровой ID (короткий номер по порядку регистрации) */
+  num?: number;
   name: string;
   cls: ClassId;
   level: number;
@@ -75,7 +77,7 @@ export interface Player {
   gems: number;
   pvp: number;
   guild_id: number | null;
-  /** уровень гильдии — только для чтения, приходит из g_player_get */
+  /** уровень гильдии - только для чтения, приходит из g_player_get */
   guild_level?: number | null;
   banned: boolean;
   version: number;
@@ -304,14 +306,14 @@ export function startBattle(p: Player, locId: number, rng: Rng): Battle {
   if (d.battle) throw new GameError("Вы уже в бою!");
   const loc = locationById(locId);
   if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
-  if (d.energy < BALANCE.fightEnergy) throw new GameError("Нет сил для вылазки — отдохните или выпейте эликсир энергии.");
+  if (d.energy < BALANCE.fightEnergy) throw new GameError("Нет сил для вылазки - отдохните или выпейте эликсир энергии.");
   const max = stats(p).maxHp;
   if (d.hp < max * 0.15) throw new GameError("Вы едва стоите на ногах. Подлечитесь зельем или отдохните.");
   d.energy -= BALANCE.fightEnergy; // отсчёт восстановления уже выставил tick()
   const mob = spawnMob(loc, p.level, rng);
   d.battle = {
     loc: locId, mob, turn: 1, cd: 0, stun: false,
-    log: [mob.boss ? `‼ Из тьмы выходит БОСС — ${mob.emoji} ${mob.name}!` : `На пути — ${mob.emoji} ${mob.name}.`],
+    log: [mob.boss ? `‼ Из тьмы выходит БОСС - ${mob.emoji} ${mob.name}!` : `На пути - ${mob.emoji} ${mob.name}.`],
   };
   return d.battle;
 }
@@ -335,7 +337,7 @@ function hitDamage(atk: number, def: number, rng: Rng, mult = 1, pierce = false)
 
 export interface SkillOut { dmg: number; heal: number; stun?: boolean; weak?: boolean; text: string }
 
-/** Умение класса — общее для походов и дуэлей. */
+/** Умение класса - общее для походов и дуэлей. */
 export function useSkill(cls: ClassId, s: Stats, foeDef: number, hp: number, rng: Rng): SkillOut {
   const name = CLASSES[cls].skill.name;
   switch (cls) {
@@ -368,7 +370,7 @@ export function useSkill(cls: ClassId, s: Stats, foeDef: number, hp: number, rng
     case "berserk": {
       const lost = 1 - Math.max(0, hp) / s.maxHp;
       const dmg = hitDamage(s.atk, foeDef, rng, 1.8 + 1.6 * lost);
-      return { dmg, heal: 0, text: `🪓 ${name}: −${dmg}${lost > 0.5 ? " — в глазах кровь!" : ""}` };
+      return { dmg, heal: 0, text: `🪓 ${name}: −${dmg}${lost > 0.5 ? " - в глазах кровь!" : ""}` };
     }
     default: {
       let dmg = 0;
@@ -521,7 +523,7 @@ export function shopGearPrice(level: number): number {
 export function buyGear(p: Player, slot: Slot, rng: Rng): Item {
   const price = shopGearPrice(p.level);
   if (p.gold < price) throw new GameError(`Не хватает золота: нужно ${price} 🪙`);
-  if (p.data.inv.length >= BALANCE.inventoryMax) throw new GameError("Сумка полна — продайте лишнее.");
+  if (p.data.inv.length >= BALANCE.inventoryMax) throw new GameError("Сумка полна - продайте лишнее.");
   p.gold -= price;
   const it = makeItem(p, rng, slot, p.level, tierForLevel(p.level), 0);
   p.data.inv.push(it);
@@ -554,7 +556,7 @@ export function forge(p: Player, slot: Slot, rng: Rng): { ok: boolean; item: Ite
 // ---------- промыслы ----------
 
 export function startGather(p: Player, kind: GatherKind, hoursIdx: number, now: number): void {
-  if (p.data.gather) throw new GameError("Вы уже на промысле — заберите добычу.");
+  if (p.data.gather) throw new GameError("Вы уже на промысле - заберите добычу.");
   const h = GATHER_HOURS[hoursIdx];
   if (h === undefined) throw new GameError("Неверный срок.");
   p.data.gather = { kind, start: now, end: now + h * 60 * MIN };
@@ -611,8 +613,8 @@ export function refillEnergy(p: Player, now: number): void {
 // ---------- таверна ----------
 
 export function dice(p: Player, stake: number, rng: Rng): { me: [number, number]; foe: [number, number]; delta: number } {
-  if (!Number.isInteger(stake) || stake < BALANCE.diceMin) throw new GameError(`Ставка — от ${BALANCE.diceMin} 🪙`);
-  if (stake > BALANCE.diceMax) throw new GameError(`Ставка — не больше ${BALANCE.diceMax} 🪙`);
+  if (!Number.isInteger(stake) || stake < BALANCE.diceMin) throw new GameError(`Ставка - от ${BALANCE.diceMin} 🪙`);
+  if (stake > BALANCE.diceMax) throw new GameError(`Ставка - не больше ${BALANCE.diceMax} 🪙`);
   if (p.gold < stake) throw new GameError("Столько золота у вас нет.");
   const me: [number, number] = [randInt(rng, 1, 6), randInt(rng, 1, 6)];
   const foe: [number, number] = [randInt(rng, 1, 6), randInt(rng, 1, 6)];
@@ -628,7 +630,7 @@ export function duelSim(a: Player, b: Player, rng: Rng): { winner: 0 | 1; log: s
   const P = [a, b];
   const st = [stats(a), stats(b)];
   const hp = [st[0].maxHp, st[1].maxHp];
-  // умение готово не сразу: первый ход — обычный удар
+  // умение готово не сразу: первый ход - обычный удар
   const cd = [1, 1];
   const weak = [false, false];
   const log: string[] = [];
@@ -648,7 +650,7 @@ export function duelSim(a: Player, b: Player, rng: Rng): { winner: 0 | 1; log: s
       if (k.heal) hp[me] = Math.min(st[me].maxHp, hp[me] + k.heal);
       // в дуэли оглушение не отнимает ход, а ослабляет следующий удар (иначе Воин слишком силён)
       if (k.stun || k.weak) weak[foe] = true;
-      say(`${P[me].name} — ${k.text}`);
+      say(`${P[me].name} - ${k.text}`);
     } else {
       cd[me]--;
       const crit = rng() * 100 < st[me].crit;
@@ -658,7 +660,7 @@ export function duelSim(a: Player, b: Player, rng: Rng): { winner: 0 | 1; log: s
     }
     if (hp[foe] <= 0) return { winner: me as 0 | 1, log };
   }
-  // затянулось — побеждает тот, у кого больше доля здоровья
+  // затянулось - побеждает тот, у кого больше доля здоровья
   return { winner: hp[0] / st[0].maxHp >= hp[1] / st[1].maxHp ? 0 : 1, log };
 }
 
