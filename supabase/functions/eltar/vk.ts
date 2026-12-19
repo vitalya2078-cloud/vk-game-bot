@@ -79,8 +79,62 @@ export const btn = {
   }),
 };
 
+// ---------- ширина подписей ----------
+// Сколько «знаков» помещается в одну кнопку сообщения на телефоне, если в ряду n кнопок (эмодзи = 2 знака).
+// Подобрано по скриншотам ВК на Android: в ряду из 4 кнопок «🎲 50» влезает, «🎲 100» уже нет.
+const FIT: Record<number, number> = { 1: 28, 2: 13, 3: 8, 4: 5, 5: 3 };
+const EMOJI = /\p{Extended_Pictographic}/u;
+
+/** Видимая ширина подписи в «знаках». */
+export function labelWidth(label: string): number {
+  let w = 0;
+  for (const ch of label) {
+    if (/[\u{FE0F}\u{200D}\u{20E3}]/u.test(ch)) continue;
+    w += EMOJI.test(ch) ? 2 : 1;
+  }
+  return w;
+}
+
+const btnLabel = (b: Button) => String((b.action as { label?: string }).label ?? "");
+/** Ряд помещается без обрезки подписей. */
+export function rowFits(row: Button[]): boolean {
+  return row.every((b) => labelWidth(btnLabel(b)) <= (FIT[row.length] ?? 3));
+}
+
+/** Разбить ряд на ряды поуже, чтобы подписи были видны целиком. */
+function splitRow(row: Button[]): Button[][] {
+  const w = Math.max(...row.map((b) => labelWidth(btnLabel(b))));
+  let k = row.length;
+  while (k > 1 && w > FIT[k]) k--;
+  const parts = Math.ceil(row.length / k);
+  const size = Math.ceil(row.length / parts); // ровнее: 4 → 2+2, а не 3+1
+  const out: Button[][] = [];
+  for (let i = 0; i < row.length; i += size) out.push(row.slice(i, i + size));
+  return out;
+}
+
+/** Ряды, которые не удалось разложить (для проверки в тестах). */
+export const unfitRows: string[][] = [];
+
+/** Переложить ряды с обрезанными подписями, не выходя за 6 рядов ВК. */
+function reflow(rows: Button[][]): Button[][] {
+  const out = rows.map((r) => [r]);
+  let total = rows.length;
+  for (let i = 0; i < rows.length; i++) {
+    if (rowFits(rows[i])) continue;
+    const split = splitRow(rows[i]);
+    if (total - 1 + split.length > 6) continue;
+    out[i] = split;
+    total += split.length - 1;
+  }
+  const flat = out.flat();
+  for (const r of flat) if (!rowFits(r)) unfitRows.push(r.map(btnLabel));
+  if (unfitRows.length && (globalThis as { FIT_DEBUG?: boolean }).FIT_DEBUG) console.warn("UNFIT", JSON.stringify(unfitRows.splice(0)));
+  return flat;
+}
+
 export function inline(rows: Button[][]): Keyboard {
-  const clean = rows.filter((r) => r.length > 0);
+  const clean = reflow(rows.filter((r) => r.length > 0));
   const total = clean.reduce((a, r) => a + r.length, 0);
   if (clean.length > 6 || total > 10 || clean.some((r) => r.length > 5)) {
     throw new Error(`inline keyboard limits: rows=${clean.length} buttons=${total}`);

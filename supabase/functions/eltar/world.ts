@@ -1,7 +1,7 @@
 // Мировой босс: один на всех, общий запас здоровья, награда по вкладу.
 // Появляется по расписанию (notify.ts → tick), бьют его из экрана «босс», награды забирают там же.
 
-import { CLASSES } from "./content.ts";
+import { CLASSES, RARITIES } from "./content.ts";
 import {
   addToInventory, addXp, bump, hitDamage, makeItem, Player, randInt, Rng, rollRarity, sellPrice, skillOut, stats, tierForLevel,
 } from "./engine.ts";
@@ -74,7 +74,7 @@ export function wbRewards(
 }
 
 /** Применить награду к герою (внутри mutate). Возвращает строки для экрана. */
-export function applyWbReward(p: Player, bossId: number, r: WbReward, rng: Rng): string[] {
+export function applyWbReward(p: Player, bossId: number, r: WbReward, rng: Rng, note: Record<string, unknown> = {}): string[] {
   p.data.wbc = [...(p.data.wbc ?? []), bossId].slice(-30);
   const lines = [
     `🏅 Место: ${r.rank}`,
@@ -92,14 +92,19 @@ export function applyWbReward(p: Player, bossId: number, r: WbReward, rng: Rng):
   if (r.item) {
     const slots = ["weapon", "armor", "amulet"] as const;
     const it = makeItem(p, rng, slots[randInt(rng, 0, 2)], p.level + 2, tierForLevel(p.level), rollRarity(rng, 3));
+    note.itemName = `${RARITIES[it.rarity].emoji} ${it.name}`;
     if (addToInventory(p, it)) lines.push(`• трофей: ${it.name}`);
     else {
       const g = sellPrice(it) * 2;
       p.gold += g;
+      note.itemSold = g;
       lines.push(`• трофей не влез в сумку, выкуплен за ${fmt(g)} 🪙`);
     }
   }
-  if (r.pet && givePet(p, "drake")) lines.push("• 🐉 питомец: Пеплокрылый дракончик");
+  if (r.pet && givePet(p, "drake")) {
+    note.petGot = true;
+    lines.push("• 🐉 питомец: Пеплокрылый дракончик");
+  }
   if (r.toys) lines.push(`• ${EVENT.token.emoji} +${addToys(p, r.toys)} ёлочных игрушек`);
   const ups = addXp(p, r.xp);
   if (ups) lines.push(`🎉 Новый уровень: ${p.level}!`);

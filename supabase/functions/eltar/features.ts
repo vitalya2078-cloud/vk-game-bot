@@ -10,7 +10,7 @@ import {
   arenaLeft, arenaRating, arenaReward, arenaUse, availableTitles, chooseTalent, claimQuest, eloDelta, ensureQuests,
   openTalentTier, QUEST_BONUS_GEMS, questProgress, questReward, resetTalents, selectPet, setTitle, titleOf,
 } from "./progress.ts";
-import type { Store, WbState } from "./store.ts";
+import type { Store, WbRow, WbState } from "./store.ts";
 import { bar, btn, Button, fmt, inline, mention, Payload, VkApi } from "./vk.ts";
 import { applyWbReward, bossDef, finalizeBosses, sendTo, wbDamage } from "./world.ts";
 import { EXTRA_TITLES } from "./meta2.ts";
@@ -303,6 +303,7 @@ export class Features {
       );
     }
     if (pending.length) rows.push([btn.cb(`🎁 Забрать награду (${pending.length})`, this.c.pl({ a: "wbC" }, o), "positive")]);
+    if (st) rows.push([btn.cb("📜 История боёв", this.c.pl({ a: "wbL" }, o))]);
     rows.push(this.back(o));
     return { text: lines.join("\n"), kb: inline(rows), photo };
   }
@@ -364,16 +365,92 @@ export class Features {
     const { p, r, ach } = await this.c.mutate(u, (p) => {
       const lines: string[] = [];
       const ids: number[] = [];
+      const notes: Record<number, Record<string, unknown>> = {};
       for (const x of pending) {
         if ((p.data.wbc ?? []).includes(x.boss)) continue;
-        lines.push(`${x.killed ? "🏆" : "🌫"} ${x.name}`, ...applyWbReward(p, x.boss, x.reward, this.c.rng), "");
+        notes[x.boss] = {};
+        lines.push(`${x.killed ? "🏆" : "🌫"} ${x.name}`, ...applyWbReward(p, x.boss, x.reward, this.c.rng, notes[x.boss]), "");
         ids.push(x.boss);
       }
-      return { lines, ids };
+      return { lines, ids, notes };
     });
     await this.c.store.wbMarkClaimed(u, pending.map((x) => x.boss)).catch((e) => console.error("wbMark", e));
+    for (const [b, note] of Object.entries(r.notes)) {
+      if (Object.keys(note).length) await this.c.store.wbNote(Number(b), u, note).catch((e) => console.error("wbNote", e));
+    }
     while (r.lines.at(-1) === "") r.lines.pop();
     return { ...(await this.boss(p, o, [...(r.lines.length ? r.lines : ["Награды уже получены."]), ...achLines(ach)])), snack: "Награда получена!" };
+  }
+
+  // ================= история мировых боссов =================
+
+  async bossHistory(p: Player, page = 0, o?: number): Promise<View> {
+    const per = 4;
+    const h = await this.c.store.wbHistory(per, page * per, p.id);
+    const pages = Math.max(1, Math.ceil(h.total / per));
+    const lines = ["📜 История мировых боссов", "", `🐲 Всего охот: ${h.total}`, ...(pages > 1 ? [`📄 Страница ${page + 1} из ${pages}`] : []), ""];
+    if (!h.list.length) lines.push("Охот ещё не было.");
+    for (const b of h.list) {
+      const def = bossDef(b.key);
+      lines.push(
+        `№${b.id} ${def.emoji} ${b.name}`,
+        `   ${wbOutcome(b, this.c.now())}`,
+        `   📅 ${mskDate(b.started_at)}`,
+        ...(b.killed && b.ended_at ? [`   ⏱ Пал за ${span(Date.parse(b.started_at), Date.parse(b.ended_at))}`] : []),
+        `   ⚔ Бойцов: ${b.fighters}`,
+        ...(b.killer_name ? [`   🗡 Добил: ${b.killer_name}${b.killer_num ? ` (ID ${b.killer_num})` : ""}`] : []),
+        ...(b.my_rank ? [`   🏅 Ваше место: ${b.my_rank}`] : []),
+        "",
+      );
+    }
+    const rows: Button[][] = [];
+    const open = h.list.map((b) => btn.cb(`🔎 №${b.id} ${bossDef(b.key).emoji}`, this.c.pl({ a: "wbD", b: b.id }, o), "primary"));
+    for (let i = 0; i < open.length; i += 2) rows.push(open.slice(i, i + 2));
+    const nav: Button[] = [];
+    if (page > 0) nav.push(btn.cb("◀ Новее", this.c.pl({ a: "wbL", pg: page - 1 }, o)));
+    if (page + 1 < pages) nav.push(btn.cb("Старее ▶", this.c.pl({ a: "wbL", pg: page + 1 }, o)));
+    if (nav.length) rows.push(nav);
+    rows.push([btn.cb("🐲 К боссу", this.c.pl({ a: "wb" }, o))]);
+    return { text: lines.join("\n").trim(), kb: inline(rows) };
+  }
+
+  async bossFight(p: Player, id: number, page = 0, o?: number): Promise<View> {
+    const per = 6;
+    const b = await this.c.store.wbDetail(id, p.id, per, page * per);
+    if (!b) throw new GameError("Такой охоты не было.");
+    const def = bossDef(b.key);
+    const pages = Math.max(1, Math.ceil(b.fighters / per));
+    const total = b.dmg || 1;
+    const end = b.ended_at ? Date.parse(b.ended_at) : null;
+    const lines = [
+      `${def.emoji} ${b.name}`,
+      `Охота №${b.id}`,
+      "",
+      wbOutcome(b, this.c.now()),
+      `📅 Начало: ${mskDate(b.started_at)}`,
+      end ? `🏁 Конец: ${mskDate(b.ended_at!)}` : `⏳ Уйдёт: ${mskDate(b.ends_at)}`,
+      ...(end ? [`⏱ Длилась: ${span(Date.parse(b.started_at), end)}`] : []),
+      "",
+      "📊 Итоги",
+      `❤ Здоровье: ${fmt(b.max_hp)}`,
+      ...(b.hp > 0 ? [`🩸 Осталось: ${fmt(b.hp)} (${Math.round((b.hp / b.max_hp) * 100)}%)`] : []),
+      `💥 Урон всего: ${fmt(b.dmg)}`,
+      `⚔ Бойцов: ${b.fighters}`,
+      `👊 Атак всего: ${fmt(b.hits)}`,
+      ...(b.killer_name ? [`🗡 Последний удар: ${b.killer_name}${b.killer_num ? ` (ID ${b.killer_num})` : ""}`] : []),
+      "",
+      `🏅 Бойцы${pages > 1 ? ` (страница ${page + 1} из ${pages})` : ""}`,
+    ];
+    if (!b.rows.length) lines.push("Никто не вступил в бой.");
+    for (const r of b.rows) lines.push("", ...fighterLines(r, total, r.id === p.id));
+    if (b.me && !b.rows.some((r) => r.id === p.id)) lines.push("", "━━━━━━━━━━━━", "Вы:", ...fighterLines({ ...b.me, name: p.name, num: p.num ?? null, cls: p.cls, level: p.level }, total, true));
+    const rows: Button[][] = [];
+    const nav: Button[] = [];
+    if (page > 0) nav.push(btn.cb("◀ Выше", this.c.pl({ a: "wbD", b: id, pg: page - 1 }, o)));
+    if (page + 1 < pages) nav.push(btn.cb("Ниже ▶", this.c.pl({ a: "wbD", b: id, pg: page + 1 }, o)));
+    if (nav.length) rows.push(nav);
+    rows.push([btn.cb("📜 Все охоты", this.c.pl({ a: "wbL" }, o)), btn.cb("🐲 К боссу", this.c.pl({ a: "wb" }, o))]);
+    return { text: lines.join("\n").slice(0, 3900), kb: inline(rows) };
   }
 
   // ================= рынок =================
@@ -545,7 +622,52 @@ export const FEATURE_WORDS: Record<string, string> = {
   "питомцы": "pets", "питомец": "pets",
   "летопись": "story", "сюжет": "story", "история": "story",
   "арена": "arena",
-  "босс": "wb", "мировой": "wb",
+  "босс": "wb", "мировой": "wb", "охоты": "wbL",
   "рынок": "mkt", "аукцион": "mkt", "торг": "mkt",
   "пригласить": "inv", "приглашение": "inv",
 };
+
+// ---------- история боссов: помощники ----------
+
+const MEDAL = ["🥇", "🥈", "🥉"];
+
+function mskDate(iso: string): string {
+  return new Date(iso).toLocaleString("ru-RU", { timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+}
+
+function span(from: number, to: number): string {
+  const m = Math.max(1, Math.round((to - from) / 60_000));
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+  return [d ? `${d} д` : "", h ? `${h} ч` : "", mm && !d ? `${mm} мин` : ""].filter(Boolean).join(" ");
+}
+
+function wbOutcome(b: { killed: boolean; ended_at: string | null; ends_at: string }, now: number): string {
+  if (b.killed) return "🏆 Повержен";
+  if (b.ended_at || Date.parse(b.ends_at) <= now) return "🌫 Ушёл, не дождавшись последнего удара";
+  return "⚔ Охота идёт";
+}
+
+function plural(n: number, one: string, few: string, many: string): string {
+  const a = n % 10, b = n % 100;
+  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
+}
+
+function fighterLines(r: WbRow, total: number, me: boolean): string[] {
+  const cls = r.cls ? CLASSES[r.cls as keyof typeof CLASSES] : undefined;
+  const out = [
+    `${MEDAL[r.place - 1] ?? `${r.place}.`} ${cls?.emoji ?? ""} ${r.name ?? "герой"}${r.num ? ` (ID ${r.num})` : ""}, ${r.level} ур.${me ? " ⬅ вы" : ""}`.replace("  ", " "),
+    `   💥 Урон: ${fmt(r.dmg)} (${Math.round((r.dmg / total) * 100)}%)`,
+    `   👊 ${r.hits} ${plural(r.hits, "атака", "атаки", "атак")}`,
+  ];
+  const w = r.reward;
+  if (!w) return out;
+  out.push("   🎁 Награда:", `      • +${fmt(w.gold)} 🪙`, `      • +${fmt(w.xp)} ✨`);
+  if (w.gems) out.push(`      • +${w.gems} 💎`);
+  if (w.item) out.push(w.itemName ? `      • трофей: ${w.itemName}` : w.itemSold ? `      • трофей выкуплен за ${fmt(w.itemSold)} 🪙` : "      • трофей (определится при получении)");
+  if (w.petGot) out.push("      • 🐉 Пеплокрылый дракончик");
+  else if (w.pet && !r.claimed) out.push("      • шанс на питомца");
+  if (w.toys) out.push(`      • 🎄 ${w.toys} игрушек`);
+  if (w.killer) out.push("      • 🗡 за последний удар");
+  out.push(r.claimed ? "   ✅ Награда получена" : "   ⏳ Награда ждёт в «Мировой босс»");
+  return out;
+}

@@ -59,15 +59,12 @@ export class Extra {
       `🔔 Напоминания: ${p.data.noN ? "выключены" : "включены"} («уведомления вкл/выкл»)`,
     ];
     const rows: Button[][] = [
-      [btn.cb("🎖 Титулы", this.c.pl({ a: "ttl" }, o)), btn.cb("🤝 Друзья", this.c.pl({ a: "inv" }, o)), btn.cb("🖼 Карточка", this.c.pl({ a: "card" }, o), "primary")],
-      [btn.cb(`✨ Пробуждение${awakenOpen(p) ? " ❗" : ""}`, this.c.pl({ a: "aw" }, o), awakenOpen(p) ? "positive" : "secondary"), btn.cb("🏁 Конкурс", this.c.pl({ a: "pio" }, o))],
+      [btn.cb("🎖 Титулы", this.c.pl({ a: "ttl" }, o)), btn.cb("🤝 Друзья", this.c.pl({ a: "inv" }, o))],
+      [btn.cb("🖼 Карточка", this.c.pl({ a: "card" }, o), "primary"), btn.cb(`✨ Пробуждение${awakenOpen(p) ? " ❗" : ""}`, this.c.pl({ a: "aw" }, o), awakenOpen(p) ? "positive" : "secondary")],
+      [btn.cb("🏁 Конкурс", this.c.pl({ a: "pio" }, o)), ...(ev ? [btn.cb(`${EVENT.emoji} Ярмарка`, this.c.pl({ a: "ev" }, o), "positive")] : [])],
+      [btn.cb("💳 Пропуск", this.c.pl({ a: "pass" }, o), "primary"), ...(owner ? [btn.cb("🏦 Фонд", this.c.pl({ a: "fund" }, o))] : [])],
+      [this.hero(o)],
     ];
-    if (ev) rows.push([btn.cb(`${EVENT.emoji} Ярмарка`, this.c.pl({ a: "ev" }, o), "positive")]);
-    rows.push([
-      btn.cb(passOf(p, this.c.now()) ? "💳 Мой пропуск" : "💳 Пропуск Эльтара", this.c.pl({ a: "pass" }, o), "primary"),
-      ...(owner ? [btn.cb("🏦 Фонд", this.c.pl({ a: "fund" }, o))] : []),
-      this.hero(o),
-    ]);
     return { text: lines.join("\n"), kb: inline(rows) };
   }
 

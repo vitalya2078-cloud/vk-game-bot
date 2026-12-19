@@ -724,6 +724,8 @@ export class Bot {
       case "wb": return this.features.boss(player, o);
       case "wbH": return this.features.bossHit(u, o);
       case "wbC": return this.features.bossClaim(u, o);
+      case "wbL": return this.features.bossHistory(player, Number(p.pg ?? 0), o);
+      case "wbD": return this.features.bossFight(player, Number(p.b), Number(p.pg ?? 0), o);
       case "mkt": return this.features.market(player, o, String(p.s ?? "-"), Number(p.pg ?? 0));
       case "lot": return this.features.lotView(player, Number(p.i), o);
       case "buy": return this.features.lotBuy(u, Number(p.i), o);
@@ -1287,9 +1289,9 @@ export class Bot {
     const rows: Button[][] = [[btn.cb("⚔ В поход", this.pl({ a: "map" }, o), "primary"), btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o))]];
     const quick: Button[] = [];
     if (d.energy < BALANCE.energyMax && passRefillsLeft(p, this.now()) > 0) {
-      quick.push(btn.cb(`⚡ Энергия по пропуску (${passRefillsLeft(p, this.now())})`, this.pl({ a: "refill" }, o), "positive"));
+      quick.push(btn.cb(`⚡ Энергия (${passRefillsLeft(p, this.now())})`, this.pl({ a: "refill" }, o), "positive"));
     } else if (d.energy < BALANCE.energyMax && p.gems >= BALANCE.energyRefillGems) {
-      quick.push(btn.cb(`⚡ Энергия за ${BALANCE.energyRefillGems} 💎`, this.pl({ a: "refill" }, o), "positive"));
+      quick.push(btn.cb(`⚡ За ${BALANCE.energyRefillGems} 💎`, this.pl({ a: "refill" }, o), "positive"));
     }
     if (giftReady(p, this.now())) quick.push(btn.cb("🎀 Подарок", this.pl({ a: "pgf" }, o), "positive"));
     const drinkH = this.drinkButton(p, "hero", o);
@@ -1297,19 +1299,15 @@ export class Bot {
     if (quick.length) rows.push(quick);
     const talOpen = openTalentTier(p) !== null;
     if (talOpen) lines.push("", "🌟 Доступен новый талант!");
-    rows.push([
-      btn.cb(`🌟 Таланты${talOpen ? " ❗" : ""}`, this.pl({ a: "tal" }, o), talOpen ? "positive" : "secondary"),
-      btn.cb("🐾 Питомцы", this.pl({ a: "pets" }, o)),
-      btn.cb("🏅 Достижения", this.pl({ a: "ach" }, o)),
-    ]);
     const awOpen = awakenOpen(p);
     if (awOpen) lines.push(`✨ Можно пробудить силу класса: «пробуждение».`);
-    rows.push([
-      btn.cb("📖 Летопись", this.pl({ a: "story" }, o)), btn.cb("📚 Бестиарий", this.pl({ a: "bst" }, o)),
-      btn.cb(`➕ Ещё${awOpen ? " ❗" : ""}`, this.pl({ a: "more" }, o), awOpen ? "positive" : "secondary"),
-    ]);
+    rows.push(
+      [btn.cb(`🌟 Таланты${talOpen ? " ❗" : ""}`, this.pl({ a: "tal" }, o), talOpen ? "positive" : "secondary"), btn.cb("🐾 Питомцы", this.pl({ a: "pets" }, o))],
+      [btn.cb("🏅 Достижения", this.pl({ a: "ach" }, o)), btn.cb("📖 Летопись", this.pl({ a: "story" }, o))],
+      [btn.cb("📚 Бестиарий", this.pl({ a: "bst" }, o)), btn.cb(`➕ Ещё${awOpen ? " ❗" : ""}`, this.pl({ a: "more" }, o), awOpen ? "positive" : "secondary")],
+    );
     // в ВК не больше 10 кнопок: событие уступает место энергии и подарку (оно есть в главном меню)
-    if (eventActive(this.now()) && rows.length < 5 && rows.flat().length < 10) rows.push([btn.cb(`${EVENT.emoji} ${EVENT.name}`, this.pl({ a: "ev" }, o), "positive")]);
+    if (eventActive(this.now()) && rows.length < 5 && !quick.length && rows.flat().length < 10) rows.push([btn.cb(`${EVENT.emoji} ${EVENT.name}`, this.pl({ a: "ev" }, o), "positive")]);
     return { text: lines.join("\n"), kb: inline(rows), photo: this.attachment(`cls_${p.cls}`) };
   }
 
@@ -2292,6 +2290,7 @@ export class Bot {
         "• задания - три задания дня",
         "• дар - награда дня, серия 7 дней",
         `• босс - мировой босс для всех (−${WB.energy} ⚡ за атаку)`,
+        "• охоты - история мировых боссов: бойцы, урон, награды",
         ...(eventActive(this.now()) ? [`• ёлка - ${EVENT.name}: игрушки и ярмарка`] : []),
         "",
         "🏆 Состязания",

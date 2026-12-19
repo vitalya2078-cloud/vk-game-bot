@@ -177,14 +177,14 @@ Deno.test("пропуск: продление - новый сундук, бес�
   assertEquals(await gems(t, V), 340, "продление - ещё сундук");
   await t.db.query("update eltar.players set data = jsonb_set(data, '{energy}', '0'), version = version + 1 where id = $1", [V]);
   await t.press(V, { a: "hero" });
-  assert(JSON.stringify(t.vk.last("messages.edit").keyboard).includes("Энергия по пропуску (1)"));
+  assert(JSON.stringify(t.vk.last("messages.edit").keyboard).includes("⚡ Энергия (1)"));
   const g = await gems(t, V);
   await t.press(V, { a: "refill" });
   const p = (await t.store.getPlayer(V))!;
   assertEquals(p.data.energy, BALANCE.energyMax);
   assertEquals(p.gems, g, "кристаллы не списаны");
   await t.press(V, { a: "more" });
-  assert(JSON.stringify(t.vk.last("messages.edit").keyboard).includes("Мой пропуск"));
+  assert(JSON.stringify(t.vk.last("messages.edit").keyboard).includes("💳 Пропуск"));
   await t.msg(V, "пропуск");
   assertMatch(String(t.vk.last().message), /Легенда: 1999 ₽/);
   assertMatch(String(t.vk.last().message), /• сундук 1300 💎\n\s+• каждый день:\n\s+• 10 💎\n\s+• 1200 🪙/);

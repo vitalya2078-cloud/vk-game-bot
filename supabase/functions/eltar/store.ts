@@ -62,6 +62,15 @@ export interface WbState {
   ended_at: string | null; killed: boolean; killer: number | null; active: boolean; fighters: number;
   top: { id: number; name: string; dmg: number }[]; my_dmg: number; my_hits: number; my_rank: number;
 }
+export interface WbHist {
+  id: number; key: string; name: string; max_hp: number; hp: number; started_at: string; ends_at: string; ended_at: string | null;
+  killed: boolean; killer: number | null; killer_name: string | null; killer_num: number | null; fighters: number; hits: number; my_rank: number | null;
+}
+export interface WbRow {
+  id: number; place: number; dmg: number; hits: number; reward: (WbReward & { itemName?: string; itemSold?: number; petGot?: boolean }) | null;
+  claimed: boolean; name?: string; num: number | null; cls?: string; level: number;
+}
+export interface WbDetail extends Omit<WbHist, "my_rank"> { dmg: number; rows: WbRow[]; me: WbRow | null }
 export interface WbReward { gold: number; xp: number; gems: number; item?: boolean; pet?: boolean; rank: number; share: number; killer?: boolean; killed: boolean; toys?: number }
 export interface Party { id: number; peer_id: number; kind: "dungeon" | "tour"; leader: number; members: number[]; fee: number; status: string }
 export interface DonorRow {
@@ -251,6 +260,30 @@ export class Store {
   }
   async wbPending(player: number): Promise<{ boss: number; name: string; killed: boolean; reward: WbReward }[]> {
     return ((await this.rpc("g_wb_pending", { p_player: player })) ?? []).map((x: any) => ({ ...x, boss: Number(x.boss) }));
+  }
+  async wbHistory(limit: number, offset: number, player: number): Promise<{ total: number; list: WbHist[] }> {
+    const r = await this.rpc("g_wb_history", { p_limit: limit, p_offset: offset, p_player: player });
+    return {
+      total: Number(r?.total ?? 0),
+      list: (r?.list ?? []).map((b: any) => ({
+        ...b, id: Number(b.id), max_hp: Number(b.max_hp), hp: Number(b.hp), fighters: Number(b.fighters), hits: Number(b.hits),
+        killer: b.killer == null ? null : Number(b.killer), killer_num: b.killer_num == null ? null : Number(b.killer_num),
+        my_rank: b.my_rank == null ? null : Number(b.my_rank),
+      })),
+    };
+  }
+  async wbDetail(boss: number, player: number, limit: number, offset: number): Promise<WbDetail | null> {
+    const b = await this.rpc("g_wb_detail", { p_boss: boss, p_player: player, p_limit: limit, p_offset: offset });
+    if (!b) return null;
+    const row = (r: any): WbRow => ({ ...r, id: Number(r.id), place: Number(r.place), dmg: Number(r.dmg), hits: Number(r.hits), num: r.num == null ? null : Number(r.num), level: Number(r.level ?? 0) });
+    return {
+      ...b, id: Number(b.id), max_hp: Number(b.max_hp), hp: Number(b.hp), fighters: Number(b.fighters), hits: Number(b.hits), dmg: Number(b.dmg),
+      killer: b.killer == null ? null : Number(b.killer), killer_num: b.killer_num == null ? null : Number(b.killer_num),
+      rows: (b.rows ?? []).map(row), me: b.me ? row({ ...b.me, id: player }) : null,
+    };
+  }
+  wbNote(boss: number, player: number, note: Record<string, unknown>): Promise<unknown> {
+    return this.rpc("g_wb_note", { p_boss: boss, p_player: player, p_note: note });
   }
   wbMarkClaimed(player: number, bosses: number[]): Promise<unknown> {
     return this.rpc("g_wb_mark_claimed", { p_player: player, p_bosses: bosses });
