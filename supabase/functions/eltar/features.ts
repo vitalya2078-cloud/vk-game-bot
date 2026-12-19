@@ -36,9 +36,9 @@ export function achLines(ach: AchDef[]): string[] {
   return ["", ...out];
 }
 
-const SLOT_CODES: Record<string, Slot | null> = { "-": null, w: "weapon", a: "armor", m: "amulet" };
-const SLOT_NEXT: Record<string, string> = { "-": "w", w: "a", a: "m", m: "-" };
-const SLOT_LABEL: Record<string, string> = { "-": "все", w: "🗡 оружие", a: "🥋 броня", m: "📿 амулеты" };
+const SLOT_CODES: Record<string, Slot | null> = { "-": null, w: "weapon", o: "offhand", a: "armor", g: "gloves", b: "boots", m: "amulet" };
+const SLOT_NEXT: Record<string, string> = { "-": "w", w: "o", o: "a", a: "g", g: "b", b: "m", m: "-" };
+const SLOT_LABEL: Record<string, string> = { "-": "все", w: "🗡 оружие", o: "🔰 вторая рука", a: "🥋 броня", g: "🧤 перчатки", b: "🥾 обувь", m: "📿 амулеты" };
 
 const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 

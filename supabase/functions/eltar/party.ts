@@ -2,9 +2,9 @@
 // Лобби хранится в eltar.parties, вступление и старт - атомарные SQL-функции. Бой считается сразу,
 // без ходов: в беседе никто не ждёт друг друга.
 
-import { CLASSES } from "./content.ts";
+import { BALANCE, CLASSES, SLOTS } from "./content.ts";
 import {
-  addToInventory, addXp, bump, duelSim, GameError, hitDamage, makeItem, Player, randInt, Rng, rollRarity, skillCooldown,
+  addToInventory, addXp, bump, duelSim, GameError, makeItem, mixDamage, Player, randInt, Rng, rollRarity, skillCooldown,
   skillOut, stats, tick, tierForLevel,
 } from "./engine.ts";
 import { DUNGEON, DUNGEONS, EVENT, TOURNAMENT } from "./meta2.ts";
@@ -40,11 +40,14 @@ export function simulateDungeon(players: Player[], rng: Rng): DungeonResult {
   const st = players.map((p) => stats(p));
   const hp = st.map((s) => s.maxHp);
   const cd = players.map(() => 1);
-  const sumAtk = st.reduce((a, s) => a + s.atk, 0);
+  const sumAtk = st.reduce((a, s) => a + s.atk + s.matk, 0);
   const bossMax = Math.round(sumAtk * (8 + 1.5 * players.length) + level * 50);
   let boss = bossMax;
-  const bossAtk = Math.round((6 + level * 3.3) * (0.95 + 0.3 * players.length));
+  const bossAtk = Math.round((6 + level * 3.3) * (0.95 + 0.3 * players.length) * BALANCE.mob.atk);
   const bossDef = Math.round(2 + level * 1.5);
+  const bd = { def: bossDef, mdef: bossDef };
+  // босс подземелья бьёт и оружием, и чарами поровну
+  const bossHit = (k: number) => ({ atk: bossAtk * k * 0.5, matk: bossAtk * k * 0.5 });
   const dmg: Record<number, number> = {};
   const log: string[] = [`${def.emoji} ${def.name}: ${def.boss} (ур. ${level}), ❤ ${fmt(bossMax)}`];
   let weak = false;
@@ -56,7 +59,7 @@ export function simulateDungeon(players: Player[], rng: Rng): DungeonResult {
       let d: number;
       if (cd[i] === 0) {
         cd[i] = skillCooldown(p);
-        const k = skillOut(p, st[i], bossDef, hp[i], rng);
+        const k = skillOut(p, st[i], bd, hp[i], rng);
         d = k.dmg;
         if (k.heal) {
           if (p.cls === "paladin") {
@@ -69,7 +72,7 @@ export function simulateDungeon(players: Player[], rng: Rng): DungeonResult {
       } else {
         cd[i]--;
         const crit = rng() * 100 < st[i].crit;
-        d = hitDamage(st[i].atk, bossDef, rng, crit ? 1.8 : 1);
+        d = mixDamage(st[i], bd, rng, crit ? 1.8 : 1);
       }
       boss -= d;
       dmg[p.id] = (dmg[p.id] ?? 0) + d;
@@ -82,13 +85,13 @@ export function simulateDungeon(players: Player[], rng: Rng): DungeonResult {
     if (round % 4 === 0) {
       for (const i of live) {
         if (rng() * 100 < st[i].dodge) continue;
-        hp[i] -= hitDamage(bossAtk * 0.6 * mult, st[i].def, rng);
+        hp[i] -= mixDamage(bossHit(0.6 * mult), st[i], rng);
       }
       if (log.length < 6) log.push(`🌪 Раунд ${round}: ${def.boss} бьёт по всем!`);
     } else {
       const tanks = live.filter((i) => players[i].cls === "warrior" || players[i].cls === "paladin");
       const t = tanks.length && rng() < 0.5 ? tanks[randInt(rng, 0, tanks.length - 1)] : live[randInt(rng, 0, live.length - 1)];
-      if (rng() * 100 >= st[t].dodge) hp[t] -= hitDamage(bossAtk * mult, st[t].def, rng, rng() < 0.12 ? 1.6 : 1);
+      if (rng() * 100 >= st[t].dodge) hp[t] -= mixDamage(bossHit(mult), st[t], rng, rng() < 0.12 ? 1.6 : 1);
     }
     for (const i of live) {
       if (hp[i] <= 0 && log.length < 8) log.push(`☠ ${players[i].name} падает, но группа держится.`);
@@ -110,8 +113,8 @@ export function dungeonReward(p: Player, win: boolean, level: number, tier: numb
   if (win) {
     bump(p, "dungeonWin");
     if (rng() < 0.5) {
-      const slots = ["weapon", "armor", "amulet"] as const;
-      const it = makeItem(p, rng, slots[randInt(rng, 0, 2)], level, tier, rollRarity(rng, 2));
+      const slots = SLOTS;
+      const it = makeItem(p, rng, slots[randInt(rng, 0, slots.length - 1)], level, tier, rollRarity(rng, 2, p.level));
       if (addToInventory(p, it)) parts.push(`🎁 ${it.name}`);
     }
     if (rng() < 0.15) {

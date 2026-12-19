@@ -2,9 +2,9 @@
 
 import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
-import { BALANCE, LOCATIONS, TRIAL } from "../supabase/functions/eltar/content.ts";
+import { BALANCE, LOCATIONS, SLOTS, TRIAL } from "../supabase/functions/eltar/content.ts";
 import {
-  addXp, battleTurn, GameError, makeItem, mobScale, newPlayerData, Player, power, refPower, scaleReward, startBattle,
+  addXp, battleTurn, GameError, kindsFor, makeItem, mobScale, newPlayerData, Player, power, refPower, scaleReward, startBattle,
   tierForLevel, trialBegin, xpToNext,
 } from "../supabase/functions/eltar/engine.ts";
 import { checkAchievements, trialLeft, trialStart } from "../supabase/functions/eltar/progress.ts";
@@ -15,8 +15,8 @@ function hero(level: number, rarity = 0, up = 0, cls: Player["cls"] = "warrior")
     id: 1, name: "Тест", cls, level, xp: 0, gold: 0, gems: 0, pvp: 0, guild_id: null, banned: false, version: 1,
     data: newPlayerData(0),
   };
-  for (const slot of ["weapon", "armor", "amulet"] as const) {
-    const it = makeItem(p, () => 0.5, slot, level, tierForLevel(level), rarity);
+  for (const slot of SLOTS) {
+    const it = makeItem(p, () => 0.5, slot, level, tierForLevel(level), rarity, kindsFor(slot, cls)[0]);
     it.up = up;
     p.data.eq[slot] = it;
   }
@@ -33,7 +33,7 @@ Deno.test("земли: десять земель, последняя без пр
   p.data.hp = 1e9;
   const b = startBattle(p, 10, seeded(3));
   assert(b.mob.lvl >= 499, `враг подстраивается под уровень героя: ${b.mob.lvl}`);
-  assertMatch(p.data.eq.weapon!.name, /Разрыватель Пустоты/);
+  assertMatch(p.data.eq.weapon!.name, /Изнанки/);
   assertThrows(() => startBattle(hero(30), 6, seeded(1)), GameError, "36 уровня");
 });
 
@@ -287,7 +287,15 @@ Deno.test("кнопка «Босс» после боя, вызов, заверш
   await t.press(U, { a: "act", x: "hit" });
   const m = t.vk.last("messages.edit");
   assertMatch(m.message, /Глава «Шепчущий лес» завершена![\s\S]*Открыта глава летописи/);
-  assert(kbPayloads(m).some((p) => p.a === "go" && p.b === 1), "можно вызвать снова");
+  assert(!kbPayloads(m).some((p) => p.a === "go" && p.b === 1), "повторно - только после новых 15 побед");
+  await t.press(U, { a: "go", l: 1, b: 1 });
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /0\/15/);
+  await t.press(U, { a: "map" });
+  assertMatch(t.vk.last("messages.edit").message, /Глава пройдена\. Повторный вызов: 0\/15/);
+  // через 15 побед - снова, но награда скромнее первой
+  await t.db.query(`update eltar.players set data = jsonb_set(jsonb_set(data, '{bst}', '{"wolf":30}'), '{energy}', '30') where id = ${U}`);
+  await t.press(U, { a: "go", l: 1, b: 1 });
+  assertMatch(t.vk.last("messages.edit").message, /👑 БОСС/);
   await t.db.close();
 });
 

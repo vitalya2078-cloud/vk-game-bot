@@ -3,14 +3,14 @@
 // не засоряют чат. Payload кнопок проверяется: пользователь может подменить его вручную.
 
 import {
-  BALANCE, CLASSES, ClassId, GAME_NAME, GATHER, GATHER_HOURS, GatherKind, LocationDef, LOCATIONS, RARITIES, SCALE, SLOT_INFO, Slot,
-  TRIAL,
+  BALANCE, CLASS_COMBAT, CLASSES, ClassId, GAME_NAME, GATHER, GATHER_HOURS, GatherKind, GEAR, KINDS, LocationDef, LOCATIONS, RARITIES,
+  SCALE, SLOT_INFO, Slot, SLOTS, STAT_INFO, STAT_KEYS, StatKey, TRIAL, CONSUMABLES, ConsKind,
 } from "./content.ts";
 import {
   Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
   autoEquip, bestGear, drinkPotion, duelSim, free, invMax, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, locationById, minutesToEnergy,
-  bossReady, landKills, mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
-  startGather, stats, tick, TurnResult, upMult, xpToNext,
+  bossProgress, bossReady, landKills, mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
+  startGather, stats, tick, TurnResult, upMult, xpToNext, Affix, buyCons, buyStock, findItem, itemStats, shopStock, kindOf, ownKind, rerollCost, rerollItem, Stats,
 } from "./engine.ts";
 import { DbError, Store, TopBy } from "./store.ts";
 import { AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, PETS, REFERRAL, seasonName, TALENT_RESET_GEMS, WB } from "./meta.ts";
@@ -729,6 +729,9 @@ export class Bot {
       case "act": return this.act(u, String(p.x) as BattleAction, o);
       case "bag": return this.bag(player, Number(p.pg ?? 0), o);
       case "it": return this.itemView(player, Number(p.i), o);
+      case "rr": return this.doReroll(u, Number(p.i), "stone", o);
+      case "rrG": return this.doReroll(u, Number(p.i), "gems", o);
+      case "rrV": return this.rerollView(player, o);
       case "eq": return this.doEquip(u, Number(p.i), o);
       case "eqB": return this.doAutoEquip(u, o);
       case "drink": return this.doDrink(u, p.k === "big" || p.k === "small" ? p.k : undefined, String(p.r ?? "hero"), o);
@@ -737,8 +740,13 @@ export class Bot {
       case "shop": return this.shop(player, o);
       case "bp": return this.doBuyPotion(u, p.k === "b" ? "big" : "small", Number(p.q) === 5 ? 5 : 1, o);
       case "bg": return this.doBuyGear(u, String(p.s) as Slot, o);
+      case "bgV": return this.gearShop(player, o);
+      case "stk": return this.stockView(player, o);
+      case "bs": return this.doBuyStock(u, Number(p.i), o);
+      case "bc": return this.doBuyCons(u, String(p.k) as ConsKind, o);
       case "forge": return this.forgeView(player, o);
       case "fg": return this.doForge(u, String(p.s) as Slot, o);
+      case "cgV": return this.craftView(player, o);
       case "alch": return this.alchView(player, o);
       case "cr": return this.doCraft(u, p.k === "b" ? "big" : "small", o);
       case "gather": return this.gatherView(player, o);
@@ -1006,11 +1014,15 @@ export class Bot {
       return "▰".repeat(n) + "▱".repeat(5 - n);
     };
     const col = (f: (x: typeof c) => number) => list.map(f);
+    const cc = CLASS_COMBAT[c.id];
     const at = (lv: number) => ({
       hp: Math.round(c.base.hp + c.perLevel.hp * (lv - 1)),
       atk: Math.round(c.base.atk + c.perLevel.atk * (lv - 1)),
       def: Math.round(c.base.def + c.perLevel.def * (lv - 1)),
+      mdef: Math.round((c.base.def + c.perLevel.def * (lv - 1)) * cc.mres),
     });
+    const atkE = cc.dt === "m" ? "🪄" : "⚔";
+    const kinds = cc.kinds.map((k) => KINDS[k].name.toLowerCase()).join(", ");
     const l20 = at(20);
     const num = (n: number) => String(n).replace(".", ",");
     const text = [
@@ -1022,16 +1034,21 @@ export class Bot {
       "",
       "📊 На 1 уровне:",
       `❤ Здоровье ${c.base.hp}  ${rate(c.base.hp, col((x) => x.base.hp))}`,
-      `⚔ Атака ${c.base.atk}  ${rate(c.base.atk, col((x) => x.base.atk))}`,
-      `🛡 Защита ${c.base.def}  ${rate(c.base.def, col((x) => x.base.def))}`,
+      `${atkE} ${cc.dt === "m" ? "Маг." : "Физ."} атака ${c.base.atk}  ${rate(c.base.atk, col((x) => x.base.atk))}`,
+      `🛡 Физ. защита ${c.base.def}  ${rate(c.base.def, col((x) => x.base.def))}`,
+      `🧿 Маг. защита ${at(1).mdef}  ${rate(at(1).mdef, col((x) => x.base.def * CLASS_COMBAT[x.id].mres))}`,
       `🎯 Крит ${c.base.crit}%  ${rate(c.base.crit, col((x) => x.base.crit))}`,
       `💨 Уклонение ${c.dodge}%  ${rate(c.dodge, col((x) => x.dodge))}`,
+      `⏩ Второй ход ${cc.haste}%  ${rate(cc.haste, col((x) => CLASS_COMBAT[x.id].haste))}`,
       "",
       "📈 Рост за уровень:",
-      `❤ +${num(c.perLevel.hp)}   ⚔ +${num(c.perLevel.atk)}   🛡 +${num(c.perLevel.def)}`,
+      `❤ +${num(c.perLevel.hp)}   ${atkE} +${num(c.perLevel.atk)}   🛡 +${num(c.perLevel.def)}`,
       "",
       "🏆 На 20 уровне:",
-      `❤ ${l20.hp}   ⚔ ${l20.atk}   🛡 ${l20.def}`,
+      `❤ ${l20.hp}   ${atkE} ${l20.atk}   🛡 ${l20.def}   🧿 ${l20.mdef}`,
+      "",
+      `💥 Урон: ${cc.dt === "m" ? "магический (против маг. защиты)" : "физический (против физ. защиты)"}`,
+      `🎽 Снаряжение класса (+${Math.round(GEAR.profBonus * 100)}% к его свойствам): ${kinds}`,
       "",
       `✨ Умение «${c.skill.name}»: ${c.skill.about}. Перезарядка ${c.skill.cooldown} хода.`,
       "",
@@ -1054,8 +1071,10 @@ export class Bot {
     return [
       `📜 ${GAME_NAME} - ролевая игра прямо в сообщениях.`,
       "",
-      "⚔ Походы по пяти землям: от Шепчущего леса до Чертога Бездны, пошаговые бои и боссы.",
-      "🎒 Добыча пяти редкостей, заточка в кузнице до +10.",
+      "⚔ Походы по десяти землям: от Шепчущего леса до Изнанки мира, пошаговые бои и боссы.",
+      "⚔🪄 Физический и магический урон, своя защита от каждого, уклонение и второй ход.",
+      "🎒 Шесть мест под снаряжение, свои типы вещей у каждого класса, семь редкостей.",
+      "⚒ Заточка до +10 за золото, перековка свойств камнями перемен.",
       "⛏ Промыслы: руда и травы, пока вы заняты своими делами.",
       `🛡 ${Object.keys(CLASSES).length} классов героев со своими умениями.`,
       "🏰 Гильдии с общей казной и бонусами.",
@@ -1190,8 +1209,8 @@ export class Bot {
           "",
           "🎒 Сумка - вещи, продажа",
           ...(best ? ["⚡ Надеть лучшее - есть вещи сильнее надетых"] : []),
-          "🏪 Лавка - зелья и снаряжение",
-          "⚒ Кузница - заточка до +10 и ковка из руды",
+          "🏪 Лавка - зелья, ножи и свитки, товар дня",
+          "⚒ Кузница - заточка, ковка, перековка",
           "⚗ Алхимик - зелья из трав дешевле",
           "⚖ Рынок - торговля вещами между игроками",
           "⛏ Промыслы - руда и травы по таймеру",
@@ -1328,13 +1347,24 @@ export class Bot {
   }
 
   private itemLine(it: Item): string {
-    const m = upMult(it);
-    const parts: string[] = [];
-    if (it.atk) parts.push(`⚔${Math.round(it.atk * m)}`);
-    if (it.def) parts.push(`🛡${Math.round(it.def * m)}`);
-    if (it.hp) parts.push(`❤${Math.round(it.hp * m)}`);
-    if (it.crit) parts.push(`🎯${Math.round(it.crit * m)}%`);
+    const st = itemStats(it);
+    const parts = STAT_KEYS.filter((k) => Math.round(st[k])).map((k) => `${STAT_INFO[k].e}${Math.round(st[k])}${STAT_INFO[k].pct ? "%" : ""}`);
     return `${RARITIES[it.rarity].emoji} ${it.name}${it.up ? ` +${it.up}` : ""} (${parts.join(" ")})`;
+  }
+
+  /** Характеристики героя столбиком. */
+  private statLines(s: Stats, cls: ClassId): string[] {
+    const dt = CLASS_COMBAT[cls].dt === "m" ? "магический" : "физический";
+    return [
+      `💥 Урон класса: ${dt}`,
+      `⚔ Физ. атака: ${fmt(s.atk)}`,
+      `🪄 Маг. атака: ${fmt(s.matk)}`,
+      `🛡 Физ. защита: ${fmt(s.def)}`,
+      `🧿 Маг. защита: ${fmt(s.mdef)}`,
+      `🎯 Крит: ${s.crit}%`,
+      `💨 Уклонение: ${s.dodge}%`,
+      `⏩ Второй ход: ${s.haste}%`,
+    ];
   }
 
   private async hero(raw: Player, o?: number): Promise<View> {
@@ -1347,7 +1377,7 @@ export class Bot {
     const enLine = d.energy >= BALANCE.energyMax
       ? `${d.energy}/${BALANCE.energyMax}`
       : `${d.energy}/${BALANCE.energyMax} (+1 через ${minutesToEnergy(p, this.now())} мин.)`;
-    const eq = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => `${SLOT_INFO[sl].emoji} ${d.eq[sl] ? this.itemLine(d.eq[sl]!) : "-"}`);
+    const eq = SLOTS.map((sl) => `${SLOT_INFO[sl].emoji} ${d.eq[sl] ? this.itemLine(d.eq[sl]!) : "-"}`);
     const title = titleOf(p);
     const pet = PETS.find((x) => x.id === d.pet && d.pets?.includes(x.id));
     const season = d.sid === seasonId(this.now()) ? d.sp ?? 0 : 0;
@@ -1364,10 +1394,7 @@ export class Bot {
       `💎 Кристаллы: ${fmt(p.gems)}`,
       "",
       "📊 Характеристики",
-      `⚔ Атака: ${fmt(s.atk)}`,
-      `🛡 Защита: ${fmt(s.def)}`,
-      `🎯 Крит: ${s.crit}%`,
-      `💨 Уклонение: ${s.dodge}%`,
+      ...this.statLines(s, p.cls),
       `💪 Сила героя: ${fmt(power(p))}${rank ? ` (место в топе: ${rank})` : ""}`,
       "",
       "🎽 Снаряжение",
@@ -1386,6 +1413,7 @@ export class Bot {
       `⚗ Большие зелья: ${d.potions.big}`,
       `⛏ Руда: ${d.mats.ore}`,
       `🌿 Травы: ${d.mats.herb}`,
+      `🔮 Камни перемен: ${d.mats.stone ?? 0}`,
       "",
       "📜 Подвиги",
       `🏆 Побед в походах: ${fmt(d.wins)}`,
@@ -1532,8 +1560,10 @@ export class Bot {
 
   /** Строка о боссе земли: сколько побед до вызова, готов, глава пройдена. */
   private bossLine(p: Player, l: LocationDef): string {
-    const n = landKills(p, l);
-    if ((p.data.bk?.[l.boss.key] ?? 0) > 0) return `✅ Глава пройдена: ${l.boss.emoji} ${l.boss.name} повержен`;
+    const n = bossProgress(p, l);
+    if ((p.data.bk?.[l.boss.key] ?? 0) > 0) {
+      return `✅ Глава пройдена. Повторный вызов: ${n >= BALANCE.bossAfter ? "готов" : `${n}/${BALANCE.bossAfter} побед`}`;
+    }
     if (n >= BALANCE.bossAfter) return `👑 ${l.boss.name} ждёт вызова: кнопка «Босс» после боя`;
     return `👑 До босса: ${n}/${BALANCE.bossAfter} побед`;
   }
@@ -1589,7 +1619,7 @@ export class Bot {
   }
 
   private async act(u: number, action: BattleAction, o?: number): Promise<View> {
-    if (!["hit", "skill", "potion", "flee", "leave"].includes(action)) throw new GameError("Неизвестное действие.");
+    if (!["hit", "skill", "potion", "flee", "leave", "knife", "scroll"].includes(action)) throw new GameError("Неизвестное действие.");
     let loc = 0;
     const { p, r: res, ach } = await this.mutate(u, (p) => {
       if (!p.data.battle) throw new GameError("Бой уже закончен.");
@@ -1635,6 +1665,8 @@ export class Bot {
           btn.cb("🗡 Удар", this.pl({ a: "act", x: "hit" }, o), "primary"),
           btn.cb(b.cd > 0 ? `⏳ ${c.skill.name} (${b.cd})` : `💥 ${c.skill.name}`, this.pl({ a: "act", x: "skill" }, o), b.cd > 0 ? "secondary" : "positive"),
         ],
+        (Object.keys(CONSUMABLES) as ConsKind[]).filter((k) => (p.data.cons?.[k] ?? 0) > 0)
+          .map((k) => btn.cb(`${CONSUMABLES[k].e} ${CONSUMABLES[k].name.split(" ")[0]} ×${p.data.cons![k]}`, this.pl({ a: "act", x: k }, o))),
         [
           btn.cb(`🧪 Зелье ${Math.min(pots, potLeft)}/${potionLimit(b)}`, this.pl({ a: "act", x: "potion" }, o)),
           trial
@@ -1650,7 +1682,7 @@ export class Bot {
     const lines = [...r.lines, ""];
     if (r.end === "win" && r.rewards) {
       const w = r.rewards;
-      lines.push("🎁 Награда:", `• +${fmt(w.xp)} ✨`, `• +${fmt(w.gold)} 🪙`, ...(w.gems ? [`• +${w.gems} 💎`] : []));
+      lines.push("🎁 Награда:", `• +${fmt(w.xp)} ✨`, `• +${fmt(w.gold)} 🪙`, ...(w.gems ? [`• +${w.gems} 💎`] : []), ...(w.stones ? [`• +${w.stones} 🔮 камень перемен`] : []));
       if (w.item) {
         lines.push(w.itemLost
           ? `🎁 ${this.itemLine(w.item)} - сумка полна, добыча потеряна!`
@@ -1675,7 +1707,7 @@ export class Bot {
         if (next) lines.push(p.level >= next.minLevel ? `🗺 Дальше: ${next.emoji} ${next.name}` : `🗺 Дальше: ${next.emoji} ${next.name} с ${next.minLevel} уровня`);
       } else if (loc !== TRIAL.id && !(p.data.bk?.[locationById(loc).boss.key])) {
         const land = locationById(loc);
-        const n = landKills(p, land);
+        const n = bossProgress(p, land);
         lines.push(n >= BALANCE.bossAfter ? `👑 ${land.boss.emoji} ${land.boss.name} готов принять вызов. Идите, когда будете готовы.` : `👑 До босса земли: ${n}/${BALANCE.bossAfter} побед`);
       }
     } else if (r.end === "lose") {
@@ -1732,7 +1764,7 @@ export class Bot {
     const pages = Math.max(1, Math.ceil(inv.length / BAG_PAGE));
     page = Math.max(0, Math.min(pages - 1, Number.isFinite(page) ? page : 0));
     const slice = inv.slice(page * BAG_PAGE, page * BAG_PAGE + BAG_PAGE);
-    const eq = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => `${SLOT_INFO[sl].emoji} ${p.data.eq[sl] ? this.itemLine(p.data.eq[sl]!) : "-"}`);
+    const eq = SLOTS.map((sl) => `${SLOT_INFO[sl].emoji} ${p.data.eq[sl] ? this.itemLine(p.data.eq[sl]!) : "-"}`);
     const text = [
       `🎒 Сумка: ${inv.length}/${invMax(p)}`,
       ...(pages > 1 ? [`📄 Страница ${page + 1} из ${pages}`] : []),
@@ -1756,29 +1788,87 @@ export class Bot {
   }
 
   private itemView(p: Player, id: number, o?: number): View {
-    const it = p.data.inv.find((x) => x.id === id);
-    if (!it) return { ...this.bag(p, 0, o), snack: "Предмета уже нет в сумке." };
-    const worn = p.data.eq[it.slot];
-    const m = upMult(it), wm = worn ? upMult(worn) : 1;
-    const diff = (k: "atk" | "def" | "hp" | "crit", e: string) => {
-      const d = Math.round(it[k] * m - (worn ? worn[k] * wm : 0));
-      return d ? `${e}${d > 0 ? "+" : ""}${d}` : "";
-    };
-    const cmp = [diff("atk", "⚔"), diff("def", "🛡"), diff("hp", "❤"), diff("crit", "🎯")].filter(Boolean).join(" ");
+    const f = findItem(p, id);
+    if (!f) return { ...this.bag(p, 0, o), snack: "Предмета уже нет в сумке." };
+    const it = f.item;
+    const worn = f.worn ? undefined : p.data.eq[it.slot];
+    const st = itemStats(it), ws = worn ? itemStats(worn) : undefined;
+    const pr = (x: Item) => (ownKind(p.cls, x) ? 1 + GEAR.profBonus : 1);
+    const cmp = STAT_KEYS.map((k) => {
+      const d = Math.round(st[k] * pr(it) - (ws && worn ? ws[k] * pr(worn) : 0));
+      return d ? `${STAT_INFO[k].e}${d > 0 ? "+" : ""}${d}${STAT_INFO[k].pct ? "%" : ""}` : "";
+    }).filter(Boolean).join(" ");
+    const kind = KINDS[kindOf(it)];
+    const own = ownKind(p.cls, it);
+    const raw = itemStats({ ...it, ax: [], up: 0 });
+    const base = STAT_KEYS.filter((k) => Math.round(raw[k]));
+    const ax = it.ax ?? [];
+    const rc = rerollCost(it);
+    const m = upMult(it);
+    const statLine = (k: StatKey, v: number) => `${STAT_INFO[k].e} ${STAT_INFO[k].name}: ${Math.round(v * m)}${STAT_INFO[k].pct ? "%" : ""}`;
     const text = [
       `${SLOT_INFO[it.slot].emoji} ${this.itemLine(it)}`,
+      `🔖 Тип: ${kind.name.toLowerCase()} - ${own ? `снаряжение вашего класса, +${Math.round(GEAR.profBonus * 100)}%` : "не вашего класса"}`,
       `💠 Редкость: ${RARITIES[it.rarity].name}`,
       `📏 Уровень предмета: ${it.ilvl}`,
       "",
-      `Надето сейчас: ${worn ? this.itemLine(worn) : "ничего"}`,
-      cmp ? `Если надеть: ${cmp}` : "Разницы почти нет.",
+      "Свойства:",
+      ...base.map((k) => statLine(k, raw[k])),
+      ...(ax.length ? ["", "✦ Доп. свойства:", ...ax.map((a) => statLine(a.k, a.v))] : []),
+      ...(rc.stones ? ["", `🔮 Перековка доп. свойств: ${rc.stones} 🔮 или ${rc.gems} 💎 (у вас ${p.data.mats.stone ?? 0} 🔮)`] : []),
+      "",
+      ...(f.worn
+        ? ["✅ Надето на героя."]
+        : [`Надето сейчас: ${worn ? this.itemLine(worn) : "ничего"}`, cmp ? `Если надеть: ${cmp}` : "Разницы почти нет."]),
     ].join("\n");
-    return {
-      text,
-      kb: inline([
+    const rr: Button[] = rc.stones
+      ? [
+        btn.cb(`🔮 Камнем · ${rc.stones}`, this.pl({ a: "rr", i: it.id }, o), "primary"),
+        btn.cb(`💎 За ${rc.gems}`, this.pl({ a: "rrG", i: it.id }, o)),
+      ]
+      : [];
+    const rows: Button[][] = f.worn
+      ? [rr, [btn.cb("◀ Перековка", this.pl({ a: "rrV" }, o)), btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o))]]
+      : [
         [btn.cb("✅ Надеть", this.pl({ a: "eq", i: it.id }, o), "positive"), btn.cb(`💰 Продать · ${sellPrice(it)}`, this.pl({ a: "sell", i: it.id }, o), "negative")],
+        rr,
         [btn.cb("🏷 На рынок", this.pl({ a: "sl", i: it.id }, o)), btn.cb("◀ В сумку", this.pl({ a: "bag" }, o))],
-      ]),
+      ];
+    return { text, kb: inline(rows.filter((r) => r.length)) };
+  }
+
+  /** Перековка надетых вещей: список и выбор. */
+  private rerollView(p: Player, o?: number): View {
+    const lines = [
+      "🔮 Перековка",
+      "Доп. свойства вещи (✦) выпадают заново. Основные свойства и заточка остаются.",
+      `🔮 Камни перемен: ${p.data.mats.stone ?? 0} (падают с мини-боссов и боссов земель)`,
+      `💎 Кристаллы: ${fmt(p.gems)} (${GEAR.rerollGemsPerStone} 💎 вместо одного камня)`,
+      "",
+    ];
+    const row: Button[] = [];
+    for (const sl of Object.keys(SLOT_INFO) as Slot[]) {
+      const it = p.data.eq[sl];
+      if (!it) {
+        lines.push(`${SLOT_INFO[sl].emoji} -`);
+        continue;
+      }
+      const c = rerollCost(it);
+      lines.push(`${SLOT_INFO[sl].emoji} ${this.itemLine(it)}`, c.stones ? `   ✦ ${(it.ax ?? []).map((a) => `${STAT_INFO[a.k].e}${a.v}${STAT_INFO[a.k].pct ? "%" : ""}`).join(" ") || "пока нет"} · ${c.stones} 🔮 / ${c.gems} 💎` : "   обычная вещь - перековывать нечего");
+      if (c.stones) row.push(btn.cb(`🔮 ${SLOT_INFO[sl].emoji}`, this.pl({ a: "it", i: it.id }, o), "primary"));
+    }
+    lines.push("", "Вещи из сумки перековывают из их карточки (🎒 Сумка → номер вещи).");
+    return { text: lines.join("\n"), kb: inline([row, [btn.cb("◀ Кузница", this.pl({ a: "forge" }, o)), btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o))]].filter((r) => r.length)) };
+  }
+
+  private async doReroll(u: number, id: number, pay: "stone" | "gems", o?: number): Promise<View> {
+    const { p, r } = await this.mutate(u, (p) => rerollItem(p, id, pay, this.rng));
+    const v = this.itemView(p, id, o);
+    const show = (ax: Affix[]) => ax.map((a) => `${STAT_INFO[a.k].e}${a.v}${STAT_INFO[a.k].pct ? "%" : ""}`).join(" ") || "нет";
+    return {
+      ...v,
+      text: [`🔮 Перековано за ${r.cost} ${pay === "stone" ? "🔮" : "💎"}`, `Было: ${show(r.before)}`, `Стало: ${show(r.item.ax ?? [])}`, "", v.text].join("\n"),
+      snack: "Свойства перекованы",
     };
   }
 
@@ -1799,6 +1889,13 @@ export class Bot {
       cost = TALENT_RESET_GEMS;
       what = `♻ Сбросить все таланты (${p.data.tal.length}) и выбрать заново`;
       back = { a: "tal" };
+    } else if (a === "rrG") {
+      const f = findItem(p, Number(pl.i));
+      if (!f) return null;
+      cost = rerollCost(f.item).gems;
+      if (!cost) return null;
+      what = `🔮 Перековать доп. свойства: ${f.item.name}`;
+      back = { a: "it", i: f.item.id };
     } else if (a === "awP") {
       const path = AWAKEN[p.cls]?.find((x) => x.id === String(pl.t));
       if (!p.data.aw || !path || p.data.aw === path.id) return null;
@@ -1894,15 +1991,22 @@ export class Bot {
 
   private shop(p: Player, o?: number): View {
     const gp = shopGearPrice(p.level);
+    const cons = (Object.keys(CONSUMABLES) as ConsKind[]).map((k) => {
+      const c = CONSUMABLES[k];
+      return `${c.e} ${c.name} (удар ×${String(c.mult).replace(".", ",")}, ${c.magic ? "магией" : "физический"}) - ${fmt(c.price(p.level))} 🪙, с собой ${p.data.cons?.[k] ?? 0}/${c.max}`;
+    });
     const text = [
       "🏪 Лавка старого Гримса",
       `«Заходи, путник. У меня - честные цены… почти.»`,
       "",
       `🧪 Зелье лечения (+${BALANCE.potionSmall.heal * 100}% ❤) - ${BALANCE.potionSmall.price} 🪙`,
       `⚗ Большое зелье (+${BALANCE.potionBig.heal * 100}% ❤) - ${BALANCE.potionBig.price} 🪙`,
-      `🗡🥋📿 Снаряжение ${p.level} ур. (обычное) - ${gp} 🪙`,
+      ...cons,
       "",
-      "⚒ Кузница - заточка надетого за руду.",
+      `🛒 Товар дня: оружие, броня и аксессуар, бывают 🟢 и 🔵`,
+      `🎽 Снаряжение вашего класса ${p.level} ур. (обычное) - ${fmt(gp)} 🪙`,
+      "",
+      "⚒ Кузница - заточка за золото и перековка.",
       "🌿 Алхимик - зелья из трав дешевле.",
       "",
       `🪙 Золото: ${fmt(p.gold)}`,
@@ -1911,12 +2015,57 @@ export class Bot {
     return {
       text,
       kb: inline([
-        [btn.cb(`🧪 ×1 · ${BALANCE.potionSmall.price}`, this.pl({ a: "bp", k: "s", q: 1 }, o)), btn.cb(`🧪 ×5 · ${BALANCE.potionSmall.price * 5}`, this.pl({ a: "bp", k: "s", q: 5 }, o))],
-        [btn.cb(`⚗ Большое · ${BALANCE.potionBig.price}`, this.pl({ a: "bp", k: "b", q: 1 }, o))],
-        [btn.cb("🗡 Оружие", this.pl({ a: "bg", s: "weapon" }, o)), btn.cb("🥋 Броня", this.pl({ a: "bg", s: "armor" }, o)), btn.cb("📿 Амулет", this.pl({ a: "bg", s: "amulet" }, o))],
+        [btn.cb(`🧪 ×1 · ${BALANCE.potionSmall.price}`, this.pl({ a: "bp", k: "s", q: 1 }, o)), btn.cb(`🧪 ×5 · ${BALANCE.potionSmall.price * 5}`, this.pl({ a: "bp", k: "s", q: 5 }, o)), btn.cb(`⚗ · ${BALANCE.potionBig.price}`, this.pl({ a: "bp", k: "b", q: 1 }, o))],
+        (Object.keys(CONSUMABLES) as ConsKind[]).map((k) => btn.cb(`${CONSUMABLES[k].e} ${CONSUMABLES[k].name.split(" ")[1] ?? ""} · ${fmt(CONSUMABLES[k].price(p.level))}`.replace(/  +/g, " "), this.pl({ a: "bc", k }, o))),
+        [btn.cb("🛒 Товар дня", this.pl({ a: "stk" }, o), "positive"), btn.cb("🎽 Снаряжение", this.pl({ a: "bgV" }, o))],
         [btn.cb("⚒ Кузница", this.pl({ a: "forge" }, o), "primary"), btn.cb("🌿 Алхимик", this.pl({ a: "alch" }, o), "primary")],
       ]),
     };
+  }
+
+  /** Обычное снаряжение своего класса по слотам. */
+  private gearShop(p: Player, o?: number): View {
+    const gp = shopGearPrice(p.level);
+    const text = [
+      "🎽 Снаряжение у Гримса",
+      `Обычные вещи вашего класса, ${p.level} ур. - ${fmt(gp)} 🪙 за штуку.`,
+      "Вещи лучше - в «Товаре дня», в походах и в кузнице.",
+      "",
+      `🪙 Золото: ${fmt(p.gold)}`,
+    ].join("\n");
+    const b = SLOTS.map((sl) => btn.cb(`${SLOT_INFO[sl].emoji} ${SLOT_INFO[sl].name.split(" ")[0]}`, this.pl({ a: "bg", s: sl }, o)));
+    return { text, kb: inline([b.slice(0, 3), b.slice(3), [btn.cb("◀ В лавку", this.pl({ a: "shop" }, o))]]) };
+  }
+
+  /** Товар дня: три вещи на сегодня (у каждого героя свои). */
+  private stockView(p: Player, o?: number): View {
+    const day = mskDay(this.now());
+    const offers = shopStock(p, day);
+    const bought = p.data.stk?.d === day ? p.data.stk.b : [];
+    const lines = ["🛒 Товар дня", "«Сегодня привезли кое-что получше. Завтра будет другое.»", ""];
+    const row: Button[] = [];
+    offers.forEach((x, i) => {
+      const own = ownKind(p.cls, x.item);
+      lines.push(
+        `${i + 1}. ${SLOT_INFO[x.item.slot].emoji} ${this.itemLine(x.item)}`,
+        `   ${own ? "✅ для вашего класса" : "не вашего класса"} · ${bought.includes(i) ? "куплено" : `${fmt(x.price)} 🪙`}`,
+      );
+      if (!bought.includes(i)) row.push(btn.cb(`${i + 1} · ${fmt(x.price)}`, this.pl({ a: "bs", i }, o), "positive"));
+    });
+    lines.push("", `🪙 Золото: ${fmt(p.gold)}`);
+    return { text: lines.join("\n"), kb: inline([row, [btn.cb("◀ В лавку", this.pl({ a: "shop" }, o)), btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o))]].filter((r) => r.length)) };
+  }
+
+  private async doBuyStock(u: number, i: number, o?: number): Promise<View> {
+    const day = mskDay(this.now());
+    const { p, r } = await this.mutate(u, (p) => buyStock(p, day, i));
+    return { ...this.itemView(p, r.id, o), snack: "Покупка в сумке!" };
+  }
+
+  private async doBuyCons(u: number, k: ConsKind, o?: number): Promise<View> {
+    if (!(k in CONSUMABLES)) throw new GameError("Нет такого товара.");
+    const { p, r } = await this.mutate(u, (p) => buyCons(p, k));
+    return { ...this.shop(p, o), snack: `${CONSUMABLES[k].e} Куплено за ${r} 🪙` };
   }
 
   private async doBuyPotion(u: number, kind: "small" | "big", qty: number, o?: number): Promise<View> {
@@ -1931,9 +2080,9 @@ export class Bot {
   }
 
   private forgeView(p: Player, o?: number): View {
-    const lines = ["⚒ Кузница Брана", "«Каждый удар молота - шаг к легенде. Или к обломкам.»", "", `⛏ Руда: ${p.data.mats.ore}`, `🪙 Золото: ${fmt(p.gold)}`, ""];
-    const row: Button[] = [];
-    for (const sl of Object.keys(SLOT_INFO) as Slot[]) {
+    const lines = ["⚒ Кузница Брана", "«Каждый удар молота - шаг к легенде. Или к обломкам.»", "", `🪙 Золото: ${fmt(p.gold)}`, `⛏ Руда: ${p.data.mats.ore} (для новых вещей)`, ""];
+    const ups: Button[] = [];
+    for (const sl of SLOTS) {
       const it = p.data.eq[sl];
       if (!it) {
         lines.push(`${SLOT_INFO[sl].emoji} -`);
@@ -1944,22 +2093,43 @@ export class Bot {
         continue;
       }
       const c = forgeCost(it);
-      lines.push(`${SLOT_INFO[sl].emoji} ${this.itemLine(it)}`, `   → +${it.up + 1}: ⛏ ${c.ore}   🪙 ${fmt(c.gold)}   🎲 ${Math.round(c.chance * 100)}%`);
-      row.push(btn.cb(`${SLOT_INFO[sl].emoji} +${it.up + 1}`, this.pl({ a: "fg", s: sl }, o), "primary"));
+      const risk = c.drop ? ` ⚠ −${c.drop2 ? "1-2" : "1"}` : "";
+      lines.push(`${SLOT_INFO[sl].emoji} ${this.itemLine(it)}`, `   → +${it.up + 1}: 🪙 ${fmt(c.gold)}   🎲 ${Math.round(c.chance * 100)}%${risk}`);
+      ups.push(btn.cb(`${SLOT_INFO[sl].emoji} +${it.up + 1}`, this.pl({ a: "fg", s: sl }, o), "primary"));
     }
-    const gc = gearCraftCost(p);
     lines.push(
-      "", "Каждая заточка: +8% к свойствам предмета. Неудача забирает руду и золото, но не ломает вещь.",
-      "", `🔨 Выковать новую вещь (${p.level} ур., не ниже 🟢 необычной)`, `   ⛏ ${gc.ore}   🪙 ${fmt(gc.gold)}`,
+      "",
+      "Заточка - только за золото, +8% к свойствам за уровень.",
+      "До +3 всегда удачно. Дальше шанс падает, а неудача откатывает заточку на уровень (с +7 бывает и на два).",
     );
-    const craft = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => btn.cb(`🔨 ${SLOT_INFO[sl].emoji}`, this.pl({ a: "cg", s: sl }, o)));
-    return { text: lines.join("\n"), kb: inline([row, craft, [btn.cb("◀ В лавку", this.pl({ a: "shop" }, o)), btn.cb("⛏ Промыслы", this.pl({ a: "gather" }, o))]]) };
+    return {
+      text: lines.join("\n"),
+      kb: inline([
+        ups.slice(0, 3), ups.slice(3),
+        [btn.cb("🔨 Выковать", this.pl({ a: "cgV" }, o), "positive"), btn.cb("🔮 Перековка", this.pl({ a: "rrV" }, o), "primary")],
+        [btn.cb("◀ В лавку", this.pl({ a: "shop" }, o)), btn.cb("⛏ Промыслы", this.pl({ a: "gather" }, o))],
+      ].filter((r) => r.length)),
+    };
+  }
+
+  /** Ковка новой вещи из руды. */
+  private craftView(p: Player, o?: number): View {
+    const gc = gearCraftCost(p);
+    const text = [
+      "🔨 Ковка у Брана",
+      `Новая вещь вашего класса, ${p.level} ур., не ниже 🟢 необычной.`,
+      `Цена: ⛏ ${gc.ore}   🪙 ${fmt(gc.gold)}`,
+      "",
+      `⛏ Руда: ${p.data.mats.ore}   🪙 Золото: ${fmt(p.gold)}`,
+    ].join("\n");
+    const b = SLOTS.map((sl) => btn.cb(`${SLOT_INFO[sl].emoji} ${SLOT_INFO[sl].name.split(" ")[0]}`, this.pl({ a: "cg", s: sl }, o)));
+    return { text, kb: inline([b.slice(0, 3), b.slice(3), [btn.cb("◀ Кузница", this.pl({ a: "forge" }, o)), btn.cb("⛏ Промыслы", this.pl({ a: "gather" }, o))]]) };
   }
 
   private async doCraftGear(u: number, slot: Slot, o?: number): Promise<View> {
     if (!(slot in SLOT_INFO)) throw new GameError("Нет такого слота.");
     const { p, r, ach } = await this.mutate(u, (p) => craftGear(p, slot, this.rng));
-    const v = this.forgeView(p, o);
+    const v = this.craftView(p, o);
     return { ...v, text: [`🔨 Бран выковал: ${this.itemLine(r)}`, "Вещь в сумке.", ...achLines(ach), "", v.text].join("\n"), snack: `Готово: ${r.name}` };
   }
 
@@ -1967,7 +2137,7 @@ export class Bot {
     if (!(slot in SLOT_INFO)) throw new GameError("Нет такого слота.");
     const { p, r, ach } = await this.mutate(u, (p) => forge(p, slot, this.rng));
     const v = this.forgeView(p, o);
-    return { ...v, text: ach.length ? [...achLines(ach).slice(1), "", v.text].join("\n") : v.text, snack: r.ok ? `Успех! ${r.item.name} +${r.item.up}` : "Молот соскользнул… неудача." };
+    return { ...v, text: ach.length ? [...achLines(ach).slice(1), "", v.text].join("\n") : v.text, snack: r.ok ? `Успех! ${r.item.name} +${r.item.up}` : r.lost ? `Неудача: заточка упала до +${r.item.up}` : "Молот соскользнул… неудача." };
   }
 
   private alchView(p: Player, o?: number): View {
@@ -2538,8 +2708,8 @@ export class Bot {
         "",
         "🎒 Вещи",
         "• сумка - вещи и «⚡ Надеть лучшее»",
-        "• лавка - зелья и снаряжение",
-        "• кузница - заточка до +10 и ковка из руды",
+        "• лавка - зелья, ножи и свитки, товар дня",
+        "• кузница - заточка за золото, ковка из руды, перековка свойств",
         "• алхимик - зелья из трав",
         "• рынок - торговля вещами между игроками",
         "• промыслы - руда и травы по таймеру",
@@ -2649,7 +2819,7 @@ export class Bot {
     const d = p.data;
     const rank = await this.store.rank(p.id).catch(() => 0);
     const guild = p.guild_id ? await this.store.guildInfo(p.guild_id).catch(() => null) : null;
-    const eq = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => `${SLOT_INFO[sl].emoji} ${d.eq[sl] ? this.itemLine(d.eq[sl]!) : "-"}`);
+    const eq = SLOTS.map((sl) => `${SLOT_INFO[sl].emoji} ${d.eq[sl] ? this.itemLine(d.eq[sl]!) : "-"}`);
     const title = titleOf(p);
     const pet = PETS.find((x) => x.id === d.pet && d.pets?.includes(x.id));
     const lines = [
@@ -2660,9 +2830,7 @@ export class Bot {
       ...(p.banned ? ["⛔ Герой заблокирован"] : []),
       "",
       "📊 Характеристики",
-      `⚔ Атака: ${fmt(s.atk)}`,
-      `🛡 Защита: ${fmt(s.def)}`,
-      `🎯 Крит: ${s.crit}%`,
+      ...this.statLines(s, p.cls),
       `💪 Сила героя: ${fmt(power(p))}${rank ? ` (место в топе: ${rank})` : ""}`,
       "",
       "🎽 Снаряжение",

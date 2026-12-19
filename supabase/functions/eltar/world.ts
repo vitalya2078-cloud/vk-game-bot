@@ -1,9 +1,9 @@
 // Мировой босс: один на всех, общий запас здоровья, награда по вкладу.
 // Появляется по расписанию (notify.ts → tick), бьют его из экрана «босс», награды забирают там же.
 
-import { CLASSES, RARITIES } from "./content.ts";
+import { CLASSES, RARITIES, SLOTS } from "./content.ts";
 import {
-  addToInventory, addXp, bump, hitDamage, makeItem, Player, randInt, Rng, rollRarity, sellPrice, skillOut, stats, tierForLevel,
+  addToInventory, addXp, bump, makeItem, mixDamage, Player, randInt, Rng, rollRarity, sellPrice, skillOut, stats, tierForLevel,
 } from "./engine.ts";
 import { WB, WB_PET_CHANCE, WORLD_BOSSES, WorldBossDef } from "./meta.ts";
 import { givePet, mskHour } from "./progress.ts";
@@ -21,12 +21,12 @@ export function bossDef(key: string): WorldBossDef {
 export function wbDamage(p: Player, rng: Rng): { dmg: number; lines: string[] } {
   const s = stats(p);
   const def = Math.round(2 + p.level * 1.5);
-  const k = skillOut(p, s, def, p.data.hp, rng);
+  const k = skillOut(p, s, { def, mdef: def }, p.data.hp, rng);
   let dmg = k.dmg;
   const lines = [k.text];
   for (let i = 0; i < 2; i++) {
     const crit = rng() * 100 < s.crit;
-    const d = hitDamage(s.atk, def, rng, crit ? 1.8 : 1);
+    const d = mixDamage(s, { def, mdef: def }, rng, crit ? 1.8 : 1);
     dmg += d;
     lines.push(crit ? `⚡ КРИТ! −${d}` : `🗡 Удар: −${d}`);
   }
@@ -36,7 +36,7 @@ export function wbDamage(p: Player, rng: Rng): { dmg: number; lines: string[] } 
 /** Ожидаемый урон атаки (для расчёта здоровья босса). */
 export function expectedDamage(p: Player): number {
   const s = stats(p);
-  return Math.max(10, Math.round(s.atk * 3.6 - p.level * 1.5));
+  return Math.max(10, Math.round((s.atk + s.matk) * 3.6 - p.level * 1.5));
 }
 
 /**
@@ -90,8 +90,8 @@ export function applyWbReward(p: Player, bossId: number, r: WbReward, rng: Rng, 
   if (r.killed) bump(p, "wbWin");
   if (r.killer) bump(p, "wbKill");
   if (r.item) {
-    const slots = ["weapon", "armor", "amulet"] as const;
-    const it = makeItem(p, rng, slots[randInt(rng, 0, 2)], p.level + 2, tierForLevel(p.level), rollRarity(rng, 3));
+    const slots = SLOTS;
+    const it = makeItem(p, rng, slots[randInt(rng, 0, slots.length - 1)], p.level + 2, tierForLevel(p.level), rollRarity(rng, 3, p.level));
     note.itemName = `${RARITIES[it.rarity].emoji} ${it.name}`;
     if (addToInventory(p, it)) lines.push(`• трофей: ${it.name}`);
     else {

@@ -4,7 +4,7 @@
 export const GAME_NAME = "Хроники Эльтара";
 
 export type ClassId = "warrior" | "mage" | "ranger" | "paladin" | "rogue" | "necro" | "druid" | "berserk";
-export type Slot = "weapon" | "armor" | "amulet";
+export type Slot = "weapon" | "offhand" | "armor" | "gloves" | "boots" | "amulet";
 
 export interface ClassDef {
   id: ClassId;
@@ -240,37 +240,148 @@ export const LOCATIONS: LocationDef[] = [
   },
 ];
 
+/** Редкость: вес выпадения и с какого уровня героя может выпасть (ниже - не падает). */
 export const RARITIES = [
-  { name: "обычный", emoji: "⚪", mult: 1, weight: 600 },
-  { name: "необычный", emoji: "🟢", mult: 1.25, weight: 250 },
-  { name: "редкий", emoji: "🔵", mult: 1.55, weight: 110 },
-  { name: "эпический", emoji: "🟣", mult: 1.9, weight: 35 },
-  { name: "легендарный", emoji: "🟠", mult: 2.4, weight: 5 },
+  { name: "обычный", emoji: "⚪", mult: 1, weight: 520, minLevel: 1 },
+  { name: "необычный", emoji: "🟢", mult: 1.25, weight: 300, minLevel: 1 },
+  { name: "редкий", emoji: "🔵", mult: 1.55, weight: 140, minLevel: 1 },
+  { name: "эпический", emoji: "🟣", mult: 1.9, weight: 35, minLevel: 10 },
+  { name: "легендарный", emoji: "🟠", mult: 2.4, weight: 5, minLevel: 30 },
+  { name: "мифический", emoji: "🔴", mult: 3, weight: 0.8, minLevel: 60 },
+  { name: "героический", emoji: "🌟", mult: 3.8, weight: 0.05, minLevel: 100 },
 ];
 
 export const SLOT_INFO: Record<Slot, { name: string; emoji: string }> = {
   weapon: { name: "Оружие", emoji: "🗡" },
+  offhand: { name: "Вторая рука", emoji: "🔰" },
   armor: { name: "Броня", emoji: "🥋" },
+  gloves: { name: "Перчатки", emoji: "🧤" },
+  boots: { name: "Обувь", emoji: "🥾" },
   amulet: { name: "Амулет", emoji: "📿" },
 };
+export const SLOTS = Object.keys(SLOT_INFO) as Slot[];
 
-// Названия предметов по ярусам (1..10)
-export const ITEM_NAMES: Record<Slot, string[]> = {
-  weapon: [
-    "Меч странника", "Гоблинский тесак", "Клинок Эльтара", "Пепельная секира", "Клинок Бездны",
-    "Ледяной клык", "Трезубец Аркана", "Громовой меч", "Клинок Эпох", "Разрыватель Пустоты",
-  ],
-  armor: [
-    "Кожаный доспех", "Кольчуга налётчика", "Латы стражи", "Чешуйчатый панцирь", "Доспех Тьмы",
-    "Шуба великана", "Чешуя Левиафана", "Латы Цитадели", "Доспех Вечности", "Покров Хаоса",
-  ],
-  amulet: [
-    "Деревянный оберег", "Клык на шнурке", "Печать Эльтара", "Сердце пламени", "Око Бездны",
-    "Слеза инея", "Жемчуг глубин", "Перо серафима", "Песочные часы", "Осколок Изнанки",
-  ],
+
+// ---------- типы снаряжения, урон и защита ----------
+
+/** p - физический урон, m - магический, x - смешанный (поровну) */
+export type DmgType = "p" | "m" | "x";
+export type StatKey = "atk" | "matk" | "def" | "mdef" | "hp" | "crit" | "dodge" | "haste";
+
+export const STAT_INFO: Record<StatKey, { e: string; name: string; pct?: boolean }> = {
+  atk: { e: "⚔", name: "Физ. атака" },
+  matk: { e: "🪄", name: "Маг. атака" },
+  def: { e: "🛡", name: "Физ. защита" },
+  mdef: { e: "🧿", name: "Маг. защита" },
+  hp: { e: "❤", name: "Здоровье" },
+  crit: { e: "🎯", name: "Крит", pct: true },
+  dodge: { e: "💨", name: "Уклонение", pct: true },
+  haste: { e: "⏩", name: "Второй ход", pct: true },
+};
+export const STAT_KEYS = Object.keys(STAT_INFO) as StatKey[];
+
+export type Kind =
+  | "sword" | "axe" | "hammer" | "dagger" | "bow" | "staff" | "scythe" | "totem"
+  | "shield" | "grimoire" | "quiver" | "parry"
+  | "plate" | "mail" | "leather" | "robe"
+  | "gauntlets" | "bracers" | "boots" | "greaves"
+  | "amulet" | "ring" | "talisman";
+
+/**
+ * Тип вещи: слот, название и доля характеристик от «бюджета» уровня вещи:
+ * атаки (3 + ур×1,7), защиты (2 + ур×1,25), здоровья (ур×4), крита (2 + ур×0,18), уклонения и второго хода (1,5 + ур×0,03).
+ */
+export const KINDS: Record<Kind, { slot: Slot; name: string; k: Partial<Record<StatKey, number>> }> = {
+  sword: { slot: "weapon", name: "Меч", k: { atk: 1, crit: 0.4 } },
+  axe: { slot: "weapon", name: "Топор", k: { atk: 1.15 } },
+  hammer: { slot: "weapon", name: "Молот", k: { atk: 0.95, def: 0.3 } },
+  dagger: { slot: "weapon", name: "Кинжал", k: { atk: 0.8, crit: 0.7, haste: 1 } },
+  bow: { slot: "weapon", name: "Лук", k: { atk: 0.9, crit: 0.6, dodge: 0.6 } },
+  staff: { slot: "weapon", name: "Посох", k: { matk: 1.05 } },
+  scythe: { slot: "weapon", name: "Коса", k: { matk: 0.9, hp: 0.35 } },
+  totem: { slot: "weapon", name: "Тотем", k: { matk: 0.85, mdef: 0.35, hp: 0.2 } },
+  // щит закрывает, но тяжёл: шанс второго хода ниже
+  shield: { slot: "offhand", name: "Щит", k: { def: 0.6, mdef: 0.4, hp: 0.4, haste: -1.2 } },
+  grimoire: { slot: "offhand", name: "Гримуар", k: { matk: 0.35, crit: 0.4, mdef: 0.2 } },
+  quiver: { slot: "offhand", name: "Колчан", k: { atk: 0.3, crit: 0.5, haste: 0.5 } },
+  parry: { slot: "offhand", name: "Дага", k: { atk: 0.3, dodge: 0.8, haste: 0.4 } },
+  plate: { slot: "armor", name: "Латы", k: { def: 1.3, mdef: 0.7, hp: 1.1 } },
+  mail: { slot: "armor", name: "Кольчуга", k: { def: 1.1, mdef: 0.9, hp: 1 } },
+  leather: { slot: "armor", name: "Кожанка", k: { def: 0.9, mdef: 0.9, hp: 0.9, dodge: 1 } },
+  robe: { slot: "armor", name: "Мантия", k: { def: 0.7, mdef: 1.3, hp: 0.85, crit: 0.3 } },
+  gauntlets: { slot: "gloves", name: "Перчатки", k: { atk: 0.25, crit: 0.5, def: 0.2 } },
+  bracers: { slot: "gloves", name: "Наручи", k: { matk: 0.25, mdef: 0.3, crit: 0.3 } },
+  boots: { slot: "boots", name: "Сапоги", k: { dodge: 0.8, def: 0.3, hp: 0.3 } },
+  greaves: { slot: "boots", name: "Поножи", k: { def: 0.5, mdef: 0.3, hp: 0.5 } },
+  amulet: { slot: "amulet", name: "Амулет", k: { crit: 1, hp: 0.6 } },
+  ring: { slot: "amulet", name: "Кольцо", k: { crit: 0.6, haste: 1.2, hp: 0.3 } },
+  talisman: { slot: "amulet", name: "Талисман", k: { mdef: 0.6, crit: 0.4, hp: 0.8 } },
 };
 
-export const ITEM_SUFFIXES = ["силы", "ярости", "рассвета", "теней", "грома", "дракона", "звёзд", "королей"];
+/** Вещи старого образца (без типа) считаются этими. */
+export const DEFAULT_KIND: Record<Slot, Kind> = { weapon: "sword", offhand: "shield", armor: "mail", gloves: "gauntlets", boots: "boots", amulet: "amulet" };
+
+/** Слово яруса в названии вещи: «Посох Бездны», «Латы инея». */
+export const TIER_WORDS = ["странника", "налётчика", "Эльтара", "пепла", "Бездны", "инея", "глубин", "грозы", "эпох", "Изнанки"];
+
+/**
+ * Боевые свойства класса: тип урона (атака класса идёт в физическую или магическую),
+ * маг. защита как доля физической, шанс второго хода, своё снаряжение (+profBonus к его характеристикам).
+ */
+export const CLASS_COMBAT: Record<ClassId, { dt: "p" | "m"; mres: number; haste: number; kinds: Kind[] }> = {
+  warrior: { dt: "p", mres: 0.7, haste: 3, kinds: ["sword", "axe", "hammer", "shield", "plate", "mail", "gauntlets", "greaves", "amulet"] },
+  mage: { dt: "m", mres: 1.3, haste: 3, kinds: ["staff", "totem", "grimoire", "robe", "bracers", "boots", "talisman"] },
+  ranger: { dt: "p", mres: 0.9, haste: 7, kinds: ["bow", "dagger", "quiver", "leather", "gauntlets", "boots", "ring"] },
+  paladin: { dt: "p", mres: 1.15, haste: 2, kinds: ["hammer", "sword", "shield", "grimoire", "plate", "mail", "gauntlets", "greaves", "amulet", "talisman"] },
+  rogue: { dt: "p", mres: 0.95, haste: 11, kinds: ["dagger", "sword", "parry", "leather", "gauntlets", "boots", "ring"] },
+  necro: { dt: "m", mres: 1.1, haste: 3, kinds: ["scythe", "staff", "grimoire", "robe", "bracers", "boots", "talisman"] },
+  druid: { dt: "m", mres: 1.2, haste: 6, kinds: ["totem", "staff", "grimoire", "leather", "robe", "bracers", "boots", "amulet"] },
+  berserk: { dt: "p", mres: 0.85, haste: 8, kinds: ["axe", "hammer", "shield", "parry", "mail", "leather", "gauntlets", "greaves", "ring"] },
+};
+
+/** Тип урона врагов (кого нет - бьют физически). Броня: физические крепче против оружия, магические - против чар. */
+export const MOB_DT: Record<string, DmgType> = {
+  slime: "x", shaman: "m", treant: "x",
+  wraith: "m", necro: "m", fallen: "x",
+  elemental: "m", salamander: "x", wyvern: "x",
+  shade: "x", devourer: "m", lord: "m",
+  harpy: "x", rimequeen: "m",
+  drowned: "m", siren: "m", leviathan: "x",
+  seraph: "m", stormguard: "x", archon: "m",
+  echo: "x", devourer_ages: "m",
+  faceless: "m", stareater: "m", chaos: "x",
+};
+
+export const GEAR = {
+  /** бонус к характеристикам своего снаряжения класса */
+  profBonus: 0.15,
+  /** шанс, что добыча будет снаряжением своего класса (иначе - любой тип) */
+  ownKindChance: 0.6,
+  /** доп. свойств у вещи по редкости */
+  affixes: [0, 1, 1, 2, 3, 3, 4],
+  /** доля бюджета на одно доп. свойство */
+  affixK: { atk: 0.2, matk: 0.2, def: 0.3, mdef: 0.3, hp: 0.3, crit: 0.5, dodge: 0.8, haste: 0.8 } as Record<StatKey, number>,
+  /** пределы: уклонение, второй ход, крит */
+  cap: { dodge: 40, haste: 30, crit: 60 },
+  /** перековка доп. свойств: камней по редкости, кристаллов за один камень */
+  rerollStones: [0, 1, 1, 2, 3, 4, 5],
+  rerollGemsPerStone: 8,
+  /** камни перемен: мини-босс (шанс 1 камня), босс земли (1 + шанс второго) */
+  stoneElite: 0.4,
+  stoneBossExtra: 0.35,
+  /** товар дня в лавке: оружие, броня и аксессуар; редкость до редкой; цена = цена обычной вещи × mult */
+  stock: { weights: [55, 30, 15], priceMult: [1.5, 3, 6] },
+  /** заточка за золото: шанс успеха на +N (до +3 - всегда), при неудаче вещь теряет уровень заточки (с +7 - иногда два) */
+  forgeChance: [1, 1, 1, 0.8, 0.7, 0.6, 0.5, 0.4, 0.33, 0.25],
+  forgeDrop2: 0.35,
+};
+
+/** Расходники боя: тратят ход, бьют сильнее обычного удара; с собой - не больше max каждого. */
+export const CONSUMABLES = {
+  knife: { name: "Метательный нож", e: "🔪", mult: 1.8, magic: false, max: 3, price: (lvl: number) => 40 + lvl * 8 },
+  scroll: { name: "Свиток молнии", e: "📜", mult: 1.8, magic: true, max: 3, price: (lvl: number) => 40 + lvl * 8 },
+} as const;
+export type ConsKind = keyof typeof CONSUMABLES;
 
 export const BALANCE = {
   startGold: 150,
@@ -282,10 +393,12 @@ export const BALANCE = {
   /** босс земли: вызов по кнопке после стольких побед над обычными врагами этой земли */
   bossAfter: 15,
   /** сила босса земли относительно обычного врага: здоровье, атака, защита, + уровни */
-  boss: { hp: 3.2, atk: 1.4, def: 1.3, lvl: 2, reward: 5 },
+  boss: { hp: 3.2, atk: 1.4, def: 1.3, lvl: 2, reward: 5, repeatReward: 1.6 },
+  /** общая сила врагов (здоровье, атака) - под снаряжение из шести вещей */
+  mob: { hp: 1.15, atk: 1.1 },
   /** мини-босс: случайный усиленный враг земли (после нескольких побед в ней), награда и добыча лучше */
   elite: { chance: 0.07, after: 3, hp: 1.8, atk: 1.2, def: 1.15, lvl: 1, reward: 2 },
-  lootChance: 0.22,
+  lootChance: 0.3,
   gemFromBossChance: 0.35,
   deathGoldLoss: 0.1,
   fleeChance: 0.55,

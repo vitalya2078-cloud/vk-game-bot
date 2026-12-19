@@ -8,7 +8,7 @@ import type { VkApi } from "./vk.ts";
 
 const RAW = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets";
 const GOLD = 0xe9c478ff, CREAM = 0xf5ecd2ff, DIM = 0xbdb3d6ff, BG = 0x14102aff;
-const RARITY_COLORS = [0xd8d8d8ff, 0x6fd46fff, 0x5aa7ffff, 0xc07bffff, 0xffa53dff];
+const RARITY_COLORS = [0xd8d8d8ff, 0x6fd46fff, 0x5aa7ffff, 0xc07bffff, 0xffa53dff, 0xff5a5aff, 0xffe066ff];
 
 const cache: Record<string, Uint8Array> = {};
 
@@ -46,8 +46,9 @@ export function cardLines(p: Player, info: CardInfo): { head: string; sub: strin
   const c = CLASSES[p.cls];
   const rows = [
     `Сила героя: ${power(p).toLocaleString("ru-RU")}`,
-    `Атака ${s.atk}  ·  Защита ${s.def}  ·  Здоровье ${s.maxHp}`,
-    `Крит ${s.crit}%  ·  Уклонение ${s.dodge}%`,
+    `Атака: физ. ${s.atk}  ·  маг. ${s.matk}  ·  Здоровье ${s.maxHp}`,
+    `Защита: физ. ${s.def}  ·  маг. ${s.mdef}  ·  Крит ${s.crit}%`,
+    `Уклонение ${s.dodge}%  ·  Второй ход ${s.haste}%`,
     `Арена: ${info.arena}  ·  Достижений: ${info.ach}`,
     `Побед: ${p.data.wins}  ·  Боссов: ${p.data.bosses}`,
   ];
@@ -55,10 +56,11 @@ export function cardLines(p: Player, info: CardInfo): { head: string; sub: strin
   if (info.pet) rows.push(`Питомец: ${plain(info.pet, 26)}`);
   if (info.awaken) rows.push(plain(info.awaken, 34));
   if (info.pass) rows.push(plain(info.pass, 34));
-  const gear = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => {
-    const it = p.data.eq[sl];
-    return it ? { text: plain(`${it.name}${it.up ? ` +${it.up}` : ""}`, 34), rarity: it.rarity } : { text: `${SLOT_INFO[sl].name}: пусто`, rarity: 0 };
-  });
+  // на карточке помещаются 4 строки снаряжения: сначала самые редкие вещи
+  const worn = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => p.data.eq[sl]).filter((x) => !!x).sort((a, b) => b!.rarity - a!.rarity);
+  const gear = worn.slice(0, worn.length > 4 ? 3 : 4).map((it) => ({ text: plain(`${it!.name}${it!.up ? ` +${it!.up}` : ""}`, 34), rarity: it!.rarity }));
+  if (worn.length > 4) gear.push({ text: `и ещё ${worn.length - 3} вещи`, rarity: 0 });
+  if (!gear.length) gear.push({ text: "Снаряжения пока нет", rarity: 0 });
   return {
     head: plain(p.name, 20),
     sub: `${c.name}, ${p.level} уровень${info.title ? ` · ${plain(info.title, 26)}` : ""}`,
@@ -103,8 +105,9 @@ export async function renderCard(p: Player, info: CardInfo, idNum?: number): Pro
   } else img.composite(panel(W - x - 24, H - 48), x - 10, 24);
   img.composite(Image.renderText(bold, 48, L.head, GOLD), x + 14, 40);
   img.composite(Image.renderText(regular, 26, L.sub, CREAM), x + 16, 104);
-  L.rows.forEach((r, i) => img.composite(Image.renderText(regular, 24, r, CREAM), x + 16, 156 + i * 33));
-  const gy = 156 + L.rows.length * 33 + 14;
+  const step = L.rows.length > 7 ? 29 : 33;
+  L.rows.forEach((r, i) => img.composite(Image.renderText(regular, 24, r, CREAM), x + 16, 156 + i * step));
+  const gy = 156 + L.rows.length * step + 14;
   img.composite(Image.renderText(bold, 24, "Снаряжение", GOLD), x + 16, gy);
   L.gear.forEach((g, i) => img.composite(Image.renderText(regular, 22, g.text, RARITY_COLORS[g.rarity] ?? CREAM), x + 16, gy + 34 + i * 29));
   img.composite(Image.renderText(regular, 20, `Хроники Эльтара${idNum ? `  ·  ID ${idNum}` : ""}`, DIM), x + 16, H - 62);

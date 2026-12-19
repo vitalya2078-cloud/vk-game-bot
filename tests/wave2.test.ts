@@ -12,6 +12,7 @@ import { addToys, buyPrize, chooseAwaken, eventActive, eventWinDrop, toys, weekI
 import { runBracket, simulateDungeon } from "../supabase/functions/eltar/party.ts";
 import { availableTitles } from "../supabase/functions/eltar/progress.ts";
 import { cardLines } from "../supabase/functions/eltar/images.ts";
+import { SLOTS } from "../supabase/functions/eltar/content.ts";
 
 const ALL = Object.keys(CLASSES) as ClassId[];
 const U = 1001, V = 1002, W = 1003, X = 1004;
@@ -146,7 +147,12 @@ Deno.test("карточка: строки без эмодзи, снаряжен�
   const L = cardLines(p, { title: "Охотник", guild: "Стражи", pet: "Лесной волчонок", arena: 1032, ach: 5, awaken: null });
   assertEquals(L.head, "Тень Ночи");
   assertMatch(L.sub, /Разбойник, 12 уровень · Охотник/);
-  assertEquals(L.gear.length, 3);
+  assertEquals(L.gear.map((g) => g.text), ["Снаряжения пока нет"]);
+  for (const sl of SLOTS) p.data.eq[sl] = makeItem(p, () => 0.5, sl, 12, 2, sl === "boots" ? 3 : 0);
+  const G = cardLines(p, { title: null, guild: null, pet: null, arena: 1000, ach: 0, awaken: null }).gear;
+  assertEquals(G.length, 4, "4 строки снаряжения помещаются на карточке");
+  assertEquals(G[0].rarity, 3, "сначала самые редкие");
+  assertMatch(G[3].text, /и ещё 3 вещи/);
   assert(L.rows.some((r) => /Гильдия: Стражи/.test(r)));
 });
 
