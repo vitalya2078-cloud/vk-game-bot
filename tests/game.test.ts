@@ -146,9 +146,8 @@ Deno.test("новичок: приветствие, выбор класса, пр
   const t = await makeBot();
   await t.msg(U, "Начать");
   const hello = t.vk.last();
-  assertMatch(hello.message, /Выберите путь героя/);
+  assertEquals(hello.message, "\u3164", "над каруселью — почти пустой текст");
   assert(hello.template, "приветствие — каруселью");
-  assert(!/Чем больше ран/.test(hello.message), "над каруселью нет списка классов — он в карточках");
   await t.press(U, { a: "cls", c: "mage" });
   const created = t.vk.last();
   assertMatch(created.message, /Игрок1001, маг/);
@@ -197,6 +196,24 @@ Deno.test("поход: карта кнопками, бой на месте, по
   assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /Бой уже закончен/);
   goldBefore = 0;
   await t.db.close();
+});
+
+Deno.test("приветствие: ВК не принял пустой текст — короткая строка; не принял карусель — кнопки без повтора вступления", async () => {
+  const t = await makeBot();
+  t.vk.rejectBlank = true;
+  await t.msg(U, "Начать");
+  const sent = t.vk.calls.filter((c: any) => c.method === "messages.send").map((c: any) => c.params);
+  assertEquals(sent.filter((p: any) => /Королевство/.test(p.message)).length, 1, "вступление один раз");
+  assertEquals(sent.at(-1).message, "⚔ Выберите путь героя ➡");
+  assert(sent.at(-1).template);
+
+  const t2 = await makeBot();
+  t2.vk.failTemplate = true;
+  await t2.msg(U, "Начать");
+  const s2 = t2.vk.calls.filter((c: any) => c.method === "messages.send").map((c: any) => c.params);
+  assertEquals(s2.filter((p: any) => /Королевство/.test(p.message)).length, 1, "вступление не дублируется");
+  assertMatch(s2.at(-1).message, /Берсерк/);
+  assert(kbPayloads(s2.at(-1)).some((p) => p.a === "cls"));
 });
 
 Deno.test("запасной вариант, если карусель не принята", async () => {

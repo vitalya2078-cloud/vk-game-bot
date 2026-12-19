@@ -23,6 +23,8 @@ export interface View {
   tplText?: string;
   /** отдельное сообщение перед каруселью (чтобы длинный текст не «слипался» с карточками) */
   pre?: string;
+  /** сначала попробовать карусель почти без текста (невидимый символ), иначе — tplText */
+  tplBlank?: boolean;
   /** вложение: фото (photo<owner>_<id>[_<key>]) */
   photo?: string;
   /** текст снекбара при нажатии кнопки */
@@ -344,17 +346,18 @@ export class Bot {
   }
 
   private welcome(u: number, o?: number): View {
-    const intro = [
+    const pre = [
       `📜 ${GAME_NAME}`,
       "",
       "Королевство Эльтар пало сто лет назад. Из Бездны ползёт Тьма, а в тавернах шепчутся о героях, что ещё могут её остановить.",
       "",
-      "Я — Летописец. Запишу вашу историю, если решитесь. Выберите путь героя:",
-    ];
+      "Я — Летописец. Запишу вашу историю, если решитесь.",
+    ].join("\n");
     return {
-      text: [...intro, "", ...Object.values(CLASSES).map((c) => `${c.emoji} ${c.name} — ${c.about}`)].join("\n"),
-      pre: [...intro.slice(0, 4), "Я — Летописец. Запишу вашу историю, если решитесь."].join("\n"),
-      tplText: `⚔ Выберите путь героя — листайте карточки ➡ (${Object.keys(CLASSES).length} классов)`,
+      text: [pre, "", "Выберите путь героя:", "", ...Object.values(CLASSES).map((c) => `${c.emoji} ${c.name} — ${c.about}`)].join("\n"),
+      pre,
+      tplText: "⚔ Выберите путь героя ➡",
+      tplBlank: true,
       tpl: carousel(Object.values(CLASSES).map((c) => ({
         title: `${c.emoji} ${c.name}`,
         description: `${c.about} Умение: ${c.skill.name}.`,
@@ -1117,23 +1120,31 @@ export class Bot {
       disable_mentions: 1,
       dont_parse_links: 1,
     };
+    let preSent = false;
     if (v.tpl) {
-      // Карусель: сначала текст, затем карточки. Не приняли с фото — пробуем без фото, затем обычные кнопки.
-      const tries = [v.tpl, withoutPhotos(v.tpl)].filter((t, i, a) => t && (i === 0 || JSON.stringify(t) !== JSON.stringify(a[0])));
-      let preSent = !v.pre;
-      for (const [i, tpl] of tries.entries()) {
-        try {
-          if (!preSent) {
-            await this.vk.call("messages.send", { ...base, random_id: base.random_id + 5, message: v.pre!.slice(0, 4000) });
-            preSent = true;
+      // Карусель ВК всегда рисуется вплотную под текстом своего сообщения. Порядок попыток:
+      // почти пустой текст (если tplBlank) → короткая строка; с фото → без фото; затем обычные кнопки.
+      const tpls = [v.tpl, withoutPhotos(v.tpl)].filter((t, i, a) => i === 0 || JSON.stringify(t) !== JSON.stringify(a[0]));
+      const texts = [...(v.tplBlank ? [BLANK] : []), (v.tplText ?? v.text).slice(0, 4000)];
+      let n = 0;
+      for (const tpl of tpls) {
+        for (const message of texts) {
+          try {
+            if (v.pre && !preSent) {
+              await this.vk.call("messages.send", { ...base, random_id: base.random_id + 50, message: v.pre.slice(0, 4000) });
+              preSent = true;
+            }
+            await this.vk.call("messages.send", { ...base, random_id: base.random_id + n++, message, template: tpl });
+            return;
+          } catch (e) {
+            console.error("carousel failed", n, e);
           }
-          await this.vk.call("messages.send", { ...base, random_id: base.random_id + i, message: (v.tplText ?? v.text).slice(0, 4000), template: tpl });
-          return;
-        } catch (e) {
-          console.error("carousel failed", i, e);
         }
       }
     }
+    // Вступление уже ушло отдельным сообщением — не повторяем его.
+    const rest = preSent && v.pre && v.text.startsWith(v.pre) ? v.text.slice(v.pre.length).trim() : v.text;
+    base.message = rest.slice(0, 4000);
     await this.vk.call("messages.send", {
       ...base, random_id: base.random_id + 7,
       ...(v.photo ? { attachment: v.photo } : {}),
@@ -1160,6 +1171,9 @@ export function parseMention(text: string): number | null {
   const m = text.match(/\[id(\d+)\|/) ?? text.match(/vk\.(?:com|ru)\/id(\d+)/) ?? text.match(/^@?id(\d+)$/);
   return m ? Number(m[1]) : null;
 }
+
+/** Невидимый символ (хангыль-заполнитель): ВК не считает сообщение пустым, но ничего не показывает. */
+const BLANK = "\u3164";
 
 /** Та же карусель без фото (запасной вариант, если ВК не принял картинки). */
 function withoutPhotos(tpl: unknown): unknown {

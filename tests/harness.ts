@@ -8,6 +8,8 @@ import type { VkApi } from "../supabase/functions/eltar/vk.ts";
 export class FakeVk implements VkApi {
   calls: { method: string; params: Record<string, any> }[] = [];
   failTemplate = false;
+  /** ВК не принимает «пустой» текст над каруселью */
+  rejectBlank = false;
   /** администраторы бесед (для messages.getConversationMembers) */
   chatAdmins: number[] = [];
   botIsAdmin = true;
@@ -23,6 +25,9 @@ export class FakeVk implements VkApi {
       return Promise.resolve({
         items: [...this.chatAdmins.map((id) => ({ member_id: id, is_admin: true })), { member_id: -this.groupId, is_admin: true }],
       } as T);
+    }
+    if (method === "messages.send" && this.rejectBlank && params.message === "\u3164") {
+      return Promise.reject(new Error("VK 914: Message is empty"));
     }
     if (method === "messages.send" && params.template && this.failTemplate) {
       return Promise.reject(new Error("VK 911: Keyboard format is invalid"));
