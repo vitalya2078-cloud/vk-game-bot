@@ -13,7 +13,7 @@ import {
 } from "./engine.ts";
 import { DbError, Store } from "./store.ts";
 import { AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, PETS, REFERRAL, seasonName, TALENT_RESET_GEMS, WB } from "./meta.ts";
-import { afterAction, arenaRating, openTalentTier, seasonId, seasonTitle, snapshot, titleOf } from "./progress.ts";
+import { afterAction, arenaRating, mskDay, openTalentTier, seasonId, seasonTitle, snapshot, titleOf } from "./progress.ts";
 import { achLines, FEATURE_WORDS, Features } from "./features.ts";
 import { maybeSpawn, sendTo } from "./world.ts";
 import { runTick } from "./notify.ts";
@@ -23,7 +23,7 @@ import { awakenOpen, addToys, eventActive, eventWinDrop, weekId } from "./event.
 import { AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
 import { Treasury } from "./treasury.ts";
-import { Social } from "./social.ts";
+import { Social, who } from "./social.ts";
 import { Donut, giftReady, takeGems, passDue, passLine, passRefill, passRefillsLeft, passRename, passTick } from "./donut.ts";
 import { PartyModule } from "./party.ts";
 import { PhotoUploader, vkUploader } from "./images.ts";
@@ -90,6 +90,8 @@ export interface IncomingEvent {
 const NAME_RE = /^[\p{L}\p{N} _\-]{3,20}$/u;
 const GUILD_RE = /^[\p{L}\p{N} _\-]{3,24}$/u;
 const BAG_PAGE = 6;
+/** дуэли в личке */
+const DUEL_DM = { perDay: 20, ttlMin: 30, stakes: [0, 100, 500, 1000, 5000, 10000] };
 const NO_KB = inline([]); // правка сообщения без кнопок: старые кнопки исчезают
 
 const ERRORS: Record<string, string> = {
@@ -105,7 +107,7 @@ const ERRORS: Record<string, string> = {
   NO_TREASURY: "В казне не хватает золота.",
   NOT_YOURS: "Этот вызов адресован не вам.",
   CLOSED: "Этот вызов уже закрыт.",
-  EXPIRED: "Вызов устарел (5 минут).",
+  EXPIRED: "Вызов устарел: на ответ даётся 5 минут в беседе и 30 минут в личке.",
   NO_DUEL: "Вызов не найден.",
   BAD_AMOUNT: "Неверная сумма.",
   SELF: "Себя не выгнать - можно только покинуть гильдию.",
@@ -122,6 +124,7 @@ const ERRORS: Record<string, string> = {
   SELF_LOT: "Свой лот не купить 🙂",
   BAG_FULL: "Сумка полна - освободите место.",
   NO_BOSS: "Мирового босса сейчас нет.",
+  WB_LIMIT: `Все ваши атаки по этому боссу сделаны (${WB.maxHits}). Дальше бьют остальные.`,
   QUIZ_ACTIVE: "Викторина уже идёт - отвечайте!",
   NO_PLAYER: "Игрок не найден.",
   PARTY_EXISTS: "В этой беседе уже собирается группа - вступайте в неё!",
@@ -648,6 +651,10 @@ export class Bot {
       if (a === "pmC") return this.social.cancelReply(u);
       if (a === "pmB") return this.social.block(u, Number(p.t), true);
       if (a === "pmP") return { ...(await this.publicProfile(Number(p.t), undefined, player)), fresh: true };
+      if (a === "dlF") return this.duelFriends(player);
+      if (a === "dlS") return { ...(await this.duelPick(player, Number(p.t))), fresh: true };
+      if (a === "dlI") return this.duelInvite(u, Number(p.t), Number(p.s ?? 0));
+      if (a === "dlC") return this.duelCancel(u, Number(p.d));
     }
 
     // траты кристаллов - только после подтверждения (кнопка «Да» приходит с ok: 1)
@@ -1128,12 +1135,15 @@ export class Bot {
           "🏰 Гильдия - союз героев, война гильдий",
           ...(ev ? [`${EVENT.emoji} ${EVENT.name} - праздничная ярмарка`] : []),
           "",
+          ...(o === undefined ? ["🤺 Дуэль - вызов игроку по ID: «дуэль 12 100»"] : []),
+          "",
           "В беседах: дуэли, подземелья и турниры («/команды»).",
         ].join("\n"),
         kb: inline([
           [b("🐲 Мировой босс", { a: "wb" }, "negative"), b("🏟 Арена", { a: "arena" })],
           [b("🏆 Топ", { a: "top" }), b("🍺 Таверна", { a: "tavern" })],
-          [b("🏰 Гильдия", { a: "guild" }), ...(ev ? [b(`${EVENT.emoji} Ярмарка`, { a: "ev" }, "positive")] : [])],
+          [b("🏰 Гильдия", { a: "guild" }), ...(o === undefined ? [b("🤺 Дуэль", { a: "dlF" }, "negative")] : [])],
+          ...(ev ? [[b(`${EVENT.emoji} Ярмарка`, { a: "ev" }, "positive")]] : []),
         ]),
       };
     }
@@ -1915,6 +1925,17 @@ export class Bot {
 
   private async duelText(m: IncomingMessage, rest: string[]): Promise<View> {
     const u = m.from_id;
+    // в личке: «дуэль 12» или «дуэль 12 100» - вызов по игровому ID, ответ приходит вызванному в личку
+    if (m.peer_id < CHAT_PEER) {
+      const hasRef = !!(m.reply_message?.from_id || m.fwd_messages?.[0]?.from_id);
+      const target = await this.resolveTarget(m, hasRef ? "" : rest[0] ?? "");
+      if (!target) throw new GameError("Кого вызываем? «дуэль 12» - вызов игроку с ID 12, «дуэль 12 100» - со ставкой 100 🪙. ID - в профиле игрока.");
+      const stakeArg = hasRef ? rest[0] : rest[1];
+      if (stakeArg !== undefined && !/^\d{1,6}$/.test(stakeArg)) throw new GameError("Ставка - число, например «дуэль 12 100».");
+      const me = await this.store.getPlayer(u);
+      if (!me) return this.welcome(u);
+      return stakeArg === undefined ? this.duelPick(me, target) : this.duelInvite(u, target, Number(stakeArg));
+    }
     let target = m.reply_message?.from_id ?? m.fwd_messages?.[0]?.from_id ?? 0;
     const restText = rest.join(" ");
     if (!target) target = parseMention(restText) ?? 0;
@@ -1944,9 +1965,18 @@ export class Bot {
     const d = await this.store.duelAnswer(id, u, accept);
     const [a, b] = await Promise.all([this.store.getPlayer(d.challenger), this.store.getPlayer(d.target)]);
     if (!a || !b) throw new GameError("Кто-то из бойцов пропал.");
-    if (!accept) return { text: `✖ ${mention(b.id, b.name)} отказывается от дуэли с ${mention(a.id, a.name)}.`, snack: "Вызов отклонён" };
+    // в личке ВК-страницы не раскрываем: только герой и ID
+    const dm = d.peer_id < CHAT_PEER;
+    const nm = (p: Player) => dm ? who(p) : mention(p.id, p.name);
+    const tell = (id: number, v: View) => dm ? this.send(id, v).catch((e) => console.error("duel tell", e)) : Promise.resolve();
+    if (!accept) {
+      await tell(a.id, { text: `✖ ${who(b)} отказывается от дуэли.` });
+      return { text: `✖ ${nm(b)} отказывается от дуэли с ${nm(a)}.`, snack: "Вызов отклонён", ...(dm ? { kb: NO_KB } : {}) };
+    }
     if (d.stake > 0 && (a.gold < d.stake || b.gold < d.stake)) {
-      return { text: `💸 Дуэль сорвалась: у кого-то из бойцов нет ${fmt(d.stake)} 🪙 для ставки.`, snack: "Не хватает золота" };
+      const text = `💸 Дуэль сорвалась: у кого-то из бойцов нет ${fmt(d.stake)} 🪙 для ставки.`;
+      await tell(a.id, { text });
+      return { text, snack: "Не хватает золота", ...(dm ? { kb: NO_KB } : {}) };
     }
     const sim = duelSim(a, b, this.rng);
     const win = sim.winner === 0 ? a : b;
@@ -1956,16 +1986,115 @@ export class Bot {
     await this.mutate(win.id, (p) => { p.pvp++; });
     await this.mutate(lose.id, (p) => { p.data.pvpL++; });
     const log = sim.log.length > 8 ? [...sim.log.slice(0, 3), "…", ...sim.log.slice(-4)] : sim.log;
+    const text = [
+      `⚔ Дуэль: ${nm(a)} против ${nm(b)}`,
+      "━━━━━━━━━━━━",
+      ...log,
+      "━━━━━━━━━━━━",
+      `🏆 Победа за ${nm(win)}!${d.stake ? paid ? ` Забирает ${fmt(d.stake)} 🪙` : " (ставку проигравший уже потратил)" : ""}`,
+    ].join("\n");
+    if (!dm) return { text, snack: "Дуэль сыграна!" };
+    const again = (foe: Player) => inline([[btn.cb("🔁 Реванш", { a: "dlS", t: foe.id }, "negative"), btn.cb("👤 Профиль", { a: "pmP", t: foe.id })]]);
+    await tell(a.id, { text, kb: again(b) });
+    return { text, kb: again(a), snack: win.id === u ? "Победа!" : "Поражение" };
+  }
+
+  // ---------- дуэли в личке: по игровому ID ----------
+
+  /** Выбор друга для вызова. */
+  private async duelFriends(me: Player): Promise<View> {
+    const friends = (await Promise.all((me.data.fr ?? []).map((id) => this.store.getPlayer(id).catch(() => null))))
+      .filter((x): x is Player => !!x && !x.banned).sort((x, y) => y.level - x.level).slice(0, 8);
+    const rows: Button[][] = [];
+    for (let i = 0; i < friends.length; i += 2) rows.push(friends.slice(i, i + 2).map((f) => btn.cb(`🤺 ${f.name}`.slice(0, 40), { a: "dlS", t: f.id })));
     return {
       text: [
-        `⚔ Дуэль: ${mention(a.id, a.name)} против ${mention(b.id, b.name)}`,
-        "━━━━━━━━━━━━",
-        ...log,
-        "━━━━━━━━━━━━",
-        `🏆 Победа за ${mention(win.id, win.name)}!${d.stake ? paid ? ` Забирает ${fmt(d.stake)} 🪙` : " (ставку проигравший уже потратил)" : ""}`,
+        "🤺 Дуэль",
+        "",
+        "Бой один на один, проходит сразу, энергию не тратит. Ставку проигравший отдаёт победителю.",
+        `Вызов ждёт ответа ${DUEL_DM.ttlMin} минут, в день можно бросить ${DUEL_DM.perDay} вызовов.`,
+        "",
+        friends.length ? "Кого из друзей вызываем?" : "Друзей пока нет.",
+        "Любого игрока: «дуэль 12» или «дуэль 12 100», где 12 - ID из профиля, 100 - ставка.",
       ].join("\n"),
-      snack: "Дуэль сыграна!",
+      kb: inline([...rows, [btn.cb("⬅ Состязания", { a: "cat", c: "pvp" })]]),
     };
+  }
+
+  /** Выбор ставки перед вызовом. */
+  private async duelPick(me: Player, target: number): Promise<View> {
+    if (target === me.id) throw new GameError("Сразиться с собой - это к философам.");
+    const foe = await this.store.getPlayer(target);
+    if (!foe) throw new GameError("У этого игрока ещё нет героя.");
+    const stakes = DUEL_DM.stakes.filter((x) => x <= me.gold && x <= foe.gold);
+    const bt = (x: number) => btn.cb(x ? `${fmt(x)} 🪙` : "Без ставки", { a: "dlI", t: target, s: x }, x ? "secondary" : "primary");
+    const rows: Button[][] = [];
+    for (let i = 0; i < stakes.length; i += 3) rows.push(stakes.slice(i, i + 3).map(bt));
+    return {
+      text: [
+        `🤺 Вызов на дуэль: ${who(foe)}`,
+        `Сила: ваша ${fmt(power(me))} · соперника ${fmt(power(foe))}`,
+        "",
+        `🪙 У вас: ${fmt(me.gold)}`,
+        "Выберите ставку: проигравший отдаёт её победителю.",
+        `Своя сумма: «дуэль ${foe.num ?? foe.id} 250».`,
+      ].join("\n"),
+      kb: inline(rows),
+    };
+  }
+
+  private async duelInvite(u: number, target: number, stake: number): Promise<View> {
+    if (target === u) throw new GameError("Сразиться с собой - это к философам.");
+    if (!Number.isInteger(stake) || stake < 0 || stake > BALANCE.duelMaxStake) throw new GameError(`Ставка - до ${fmt(BALANCE.duelMaxStake)} 🪙.`);
+    const foe = await this.store.getPlayer(target);
+    if (!foe) throw new GameError("У этого игрока ещё нет героя.");
+    if (foe.banned) throw new GameError("Этот герой заблокирован.");
+    if (foe.data.blk?.includes(u)) throw new GameError("Этот игрок не принимает от вас вызовы.");
+    if (foe.gold < stake) throw new GameError(`У соперника нет ${fmt(stake)} 🪙 для такой ставки.`);
+    const day = mskDay(this.now());
+    const { p: me } = await this.mutate(u, (p) => {
+      if (p.gold < stake) throw new GameError("У вас нет столько золота для ставки.");
+      const dl = p.data.dl && p.data.dl.d === day ? p.data.dl : { d: day, n: 0 };
+      if (dl.n >= DUEL_DM.perDay) throw new GameError(`На сегодня вызовов хватит: ${DUEL_DM.perDay} в день.`);
+      p.data.dl = { d: day, n: dl.n + 1 };
+    });
+    const d = await this.store.duelCreate(target, u, target, stake);
+    try {
+      await this.send(target, {
+        text: [
+          `🤺 Вас вызывает на дуэль ${who(me)}!`,
+          `Сила: соперника ${fmt(power(me))} · ваша ${fmt(power(foe))}`,
+          stake ? `Ставка: ${fmt(stake)} 🪙 (проигравший отдаёт победителю)` : "Бой за честь, без ставки.",
+          "",
+          `Бой проходит сразу и энергию не тратит. Вызов ждёт ${DUEL_DM.ttlMin} минут.`,
+        ].join("\n"),
+        kb: inline([
+          [btn.cb("⚔ Принять", { a: "duelA", d: d.id }, "positive"), btn.cb("✖ Отказаться", { a: "duelD", d: d.id }, "negative")],
+          [btn.cb("👤 Профиль", { a: "pmP", t: u }), btn.cb("🚫 Блок", { a: "pmB", t: u })],
+        ]),
+      });
+    } catch (e) {
+      console.error("duel invite", e);
+      await this.store.duelCancel(d.id, u).catch(() => {});
+      await this.mutate(u, (p) => { if (p.data.dl && p.data.dl.n > 0) p.data.dl.n--; }).catch(() => {});
+      throw new GameError("Вызов не дошёл: игрок закрыл сообщения от бота.");
+    }
+    return {
+      text: [
+        `🤺 Вызов отправлен: ${who(foe)}`,
+        stake ? `Ставка: ${fmt(stake)} 🪙` : "Без ставки.",
+        `Ждём ответа ${DUEL_DM.ttlMin} минут. Итог боя придёт сюда.`,
+      ].join("\n"),
+      kb: inline([[btn.cb("✖ Отозвать вызов", { a: "dlC", d: d.id }, "negative")]]),
+      snack: "Вызов отправлен",
+    };
+  }
+
+  private async duelCancel(u: number, id: number): Promise<View> {
+    const d = await this.store.duelCancel(id, u);
+    const me = await this.store.getPlayer(u);
+    if (me) await this.send(d.target, { text: `🤺 ${who(me)} отозвал вызов на дуэль.` }).catch(() => {});
+    return { text: "✖ Вызов отозван.", kb: NO_KB, snack: "Вызов отозван" };
   }
 
   // ================= прочее =================
@@ -2046,7 +2175,7 @@ export class Bot {
         "",
         "🍺 Состязания",
         `🏟 арена - бой с отражением игрока, ${ARENA.perDay} попыток в день`,
-        "таверна · «кости 100» · 🤺 «дуэль 100» ответом на сообщение",
+        "таверна · «кости 100» · 🤺 «дуэль 12 100» - вызов игроку с ID 12 (в беседе: «дуэль 100» ответом)",
         "🏆 топ - рейтинги, сезон месяца с наградами",
         "",
         "🏰 Гильдии",

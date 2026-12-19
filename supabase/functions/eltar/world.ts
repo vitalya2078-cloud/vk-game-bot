@@ -38,9 +38,15 @@ export function expectedDamage(p: Player): number {
   return Math.max(10, Math.round(s.atk * 3.6 - p.level * 1.5));
 }
 
+/**
+ * Здоровье босса: на всех активных игроков, но не меньше, чем сильнейший снимет за все свои атаки, умноженное на soloFactor.
+ * Так один герой (даже самый сильный) не одолеет босса в одиночку: нужна хотя бы тройка таких же.
+ */
 export function bossHp(players: Player[]): number {
-  const sum = players.reduce((a, p) => a + expectedDamage(p), 0);
-  return Math.max(WB.minHp, Math.round(sum * WB.hitsPerPlayer / 500) * 500);
+  const dmg = players.map(expectedDamage);
+  const sum = dmg.reduce((a, d) => a + d, 0);
+  const solo = Math.max(0, ...dmg) * WB.maxHits * WB.soloFactor;
+  return Math.max(WB.minHp, Math.round(Math.max(sum * WB.hitsPerPlayer, solo) / 500) * 500);
 }
 
 /** Награды по вкладу. rank с 1. */
@@ -170,7 +176,8 @@ export async function maybeSpawn(d: TickDeps, force = false): Promise<string | n
     `${def.emoji} МИРОВОЙ БОСС: ${def.name}!`,
     def.about,
     "",
-    `Здоровье: ${hp.toLocaleString("ru-RU")}. Бить его можно вместе со всеми ${WB.hours} ч.`,
+    `Здоровье: ${hp.toLocaleString("ru-RU")}. Бить его можно вместе со всеми ${WB.hours} ч, у каждого героя ${WB.maxHits} атак.`,
+    "В одиночку его не одолеть: зовите друзей.",
     "Награда каждому по вкладу, тройке лучших - трофеи. В бой: «босс».",
     "",
     "Отключить напоминания: «уведомления выкл».",

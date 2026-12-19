@@ -24,7 +24,7 @@ export interface SocialCtx extends Ctx {
   sendView(peer: number, v: View): Promise<void>;
 }
 
-const who = (p: Player) => `${CLASSES[p.cls]?.emoji ?? ""} ${p.name} (ID ${p.num ?? "?"}, ${p.level} ур.)`.trim();
+export const who = (p: Player) => `${CLASSES[p.cls]?.emoji ?? ""} ${p.name} (ID ${p.num ?? "?"}, ${p.level} ур.)`.trim();
 const add = (list: number[] | undefined, id: number, max: number) => [...(list ?? []).filter((x) => x !== id), id].slice(-max);
 const del = (list: number[] | undefined, id: number) => (list ?? []).filter((x) => x !== id);
 
@@ -211,7 +211,8 @@ export class Social {
       "",
       "✉ «лс 12 текст» - письмо игроку с ID 12",
       "🤝 «дружить 12» · «удалить друга 12»",
-      "🚫 «блок 12» · «разблок 12» - письма и заявки",
+      "🚫 «блок 12» · «разблок 12» - письма, заявки и вызовы",
+      "🤺 «дуэль 12 100» - вызов на дуэль со ставкой 100 🪙",
     );
     const rows: Button[][] = incoming.map((f) => [
       btn.cb(`✅ ${f.name}`.slice(0, 40), { a: "frA", t: f.id }, "positive"),
@@ -220,7 +221,11 @@ export class Social {
     const space = Math.max(0, 9 - rows.flat().length);
     const quick = friends.slice(0, Math.min(space, 6)).map((f) => btn.cb(`✉ ${f.name}`.slice(0, 40), { a: "pmR", t: f.id }));
     for (let i = 0; i < quick.length; i += 2) rows.push(quick.slice(i, i + 2));
-    if (rows.length < 6 && rows.flat().length < 10) rows.push([btn.cb("🤝 Позвать в игру", { a: "inv" })]);
+    const tail = [
+      ...(friends.length ? [btn.cb("🤺 Вызвать на дуэль", { a: "dlF" }, "negative")] : []),
+      btn.cb("🤝 Позвать в игру", { a: "inv" }),
+    ].slice(0, Math.max(0, 10 - rows.flat().length));
+    if (rows.length < 6 && tail.length) rows.push(tail);
     return { text: lines.join("\n"), kb: inline(rows.slice(0, 6)) };
   }
 
@@ -231,6 +236,7 @@ export class Social {
     return [
       btn.cb("✉ Написать", { a: "pmR", t: target.id }, "primary"),
       isFriend ? btn.cb("✅ В друзьях", { a: "fr" }) : btn.cb("🤝 В друзья", { a: "frQ", t: target.id }, "positive"),
+      btn.cb("🤺 Дуэль", { a: "dlS", t: target.id }, "negative"),
     ];
   }
 }

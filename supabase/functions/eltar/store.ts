@@ -60,7 +60,7 @@ export interface TopRow {
 export interface WbState {
   id: number; key: string; name: string; max_hp: number; hp: number; started_at: string; ends_at: string;
   ended_at: string | null; killed: boolean; killer: number | null; active: boolean; fighters: number;
-  top: { id: number; name: string; dmg: number }[]; my_dmg: number; my_rank: number;
+  top: { id: number; name: string; dmg: number }[]; my_dmg: number; my_hits: number; my_rank: number;
 }
 export interface WbReward { gold: number; xp: number; gems: number; item?: boolean; pet?: boolean; rank: number; share: number; killer?: boolean; killed: boolean; toys?: number }
 export interface Party { id: number; peer_id: number; kind: "dungeon" | "tour"; leader: number; members: number[]; fee: number; status: string }
@@ -184,7 +184,11 @@ export class Store {
 
   async duelCreate(peer: number, challenger: number, target: number, stake: number): Promise<Duel> {
     const d = await this.rpc("g_duel_create", { p_peer: peer, p_challenger: challenger, p_target: target, p_stake: stake });
-    return { ...d, id: Number(d.id), challenger: Number(d.challenger), target: Number(d.target) };
+    return { ...d, id: Number(d.id), peer_id: Number(d.peer_id), challenger: Number(d.challenger), target: Number(d.target) };
+  }
+  async duelCancel(id: number, user: number): Promise<Duel> {
+    const d = await this.rpc("g_duel_cancel", { p_id: id, p_user: user });
+    return { ...d, id: Number(d.id), peer_id: Number(d.peer_id), challenger: Number(d.challenger), target: Number(d.target) };
   }
   async duelAnswer(id: number, user: number, accept: boolean): Promise<Duel> {
     const d = await this.rpc("g_duel_answer", { p_id: id, p_user: user, p_accept: accept });
@@ -222,15 +226,15 @@ export class Store {
     if (!r) return null;
     return {
       ...r, id: Number(r.id), max_hp: Number(r.max_hp), hp: Number(r.hp), killer: r.killer == null ? null : Number(r.killer),
-      my_dmg: Number(r.my_dmg), my_rank: Number(r.my_rank), fighters: Number(r.fighters),
+      my_dmg: Number(r.my_dmg), my_hits: Number(r.my_hits ?? 0), my_rank: Number(r.my_rank), fighters: Number(r.fighters),
       top: (r.top ?? []).map((t: any) => ({ id: Number(t.id), name: t.name, dmg: Number(t.dmg) })),
     };
   }
   wbSpawn(key: string, name: string, hp: number, hours: number, pause: number): Promise<{ id: number } | null> {
     return this.rpc("g_wb_spawn", { p_key: key, p_name: name, p_hp: hp, p_hours: hours, p_pause_hours: pause });
   }
-  async wbHit(player: number, dmg: number): Promise<{ id: number; hp: number; max_hp: number; dealt: number; killed_now: boolean }> {
-    const r = await this.rpc("g_wb_hit", { p_player: player, p_dmg: dmg });
+  async wbHit(player: number, dmg: number, max = 0): Promise<{ id: number; hp: number; max_hp: number; dealt: number; killed_now: boolean }> {
+    const r = await this.rpc("g_wb_hit", { p_player: player, p_dmg: dmg, p_max: max });
     return { id: Number(r.id), hp: Number(r.hp), max_hp: Number(r.max_hp), dealt: Number(r.dealt), killed_now: !!r.killed_now };
   }
   wbExpire(): Promise<unknown> {

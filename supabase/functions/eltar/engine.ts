@@ -76,6 +76,8 @@ export interface PlayerData {
   /** личные сообщения: счётчик за день (МСК) и время последнего; режим ответа (кому, когда включён) */
   pm?: { d: string; n: number; t: number };
   pmTo?: { id: number; t: number };
+  /** вызовы на дуэль в личке за день (МСК) */
+  dl?: { d: string; n: number };
   /** счётчики действий (для заданий, достижений, сезона) */
   c?: Partial<Record<CounterKey, number>>;
   /** победы над боссами земель по ключу */

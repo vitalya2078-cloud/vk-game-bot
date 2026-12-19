@@ -287,7 +287,11 @@ export class Features {
       const def = bossDef(st.key);
       photo = this.c.attachment(def.img);
       lines.push(...this.bossLines(st, def.emoji, def.about));
-      rows.push([btn.cb(`⚔ Атаковать (−${WB.energy} ⚡)`, this.c.pl({ a: "wbH" }, o), "negative"), btn.cb("🔄", this.c.pl({ a: "wb" }, o))]);
+      const left = WB.maxHits - st.my_hits;
+      rows.push([
+        left > 0 ? btn.cb(`⚔ Атаковать (−${WB.energy} ⚡)`, this.c.pl({ a: "wbH" }, o), "negative") : btn.cb("✅ Атаки кончились", this.c.pl({ a: "wb" }, o)),
+        btn.cb("🔄", this.c.pl({ a: "wb" }, o)),
+      ]);
     } else {
       lines.push("🐲 Мировой босс", "");
       if (st) lines.push(`Последний: ${st.name} - ${st.killed ? "повержен" : "ушёл"}.`);
@@ -315,12 +319,15 @@ export class Features {
       "",
       ...(st.top.length ? ["Лучшие:", ...st.top.map((t, i) => `${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${mention(t.id, t.name)} - ${fmt(t.dmg)}`), ""] : []),
       st.my_dmg ? `Ваш урон: ${fmt(st.my_dmg)} (место ${st.my_rank})` : "Вы ещё не вступали в бой.",
+      `⚔ Ваши атаки: ${st.my_hits}/${WB.maxHits}${st.my_hits >= WB.maxHits ? " - вы сделали всё, что могли. Дальше дело за остальными." : ""}`,
+      "Босс рассчитан на всех: в одиночку его не одолеть, зовите друзей.",
     ];
   }
 
   async bossHit(u: number, o?: number): Promise<View> {
     const st = await this.c.store.wbState(u);
     if (!st?.active) throw new GameError("Мирового босса сейчас нет.");
+    if (st.my_hits >= WB.maxHits) throw new GameError(`Ваши ${WB.maxHits} атак по этому боссу сделаны. Дальше бьют остальные.`);
     const { r } = await this.c.mutate(u, (p) => {
       if (p.data.battle) throw new GameError("Сначала закончите бой в походе.");
       if (p.data.energy < WB.energy) throw new GameError(`Нужно ${WB.energy} ⚡ энергии.`);
@@ -330,7 +337,7 @@ export class Features {
     });
     let hit;
     try {
-      hit = await this.c.store.wbHit(u, r.dmg);
+      hit = await this.c.store.wbHit(u, r.dmg, WB.maxHits);
     } catch (e) {
       // босс ушёл между проверкой и ударом - вернуть энергию
       await this.c.mutate(u, (p) => {
