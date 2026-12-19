@@ -97,7 +97,7 @@ Supabase-проект `kapsula` (ref `borubfgvjhntepnijxxo`), бот изоли�
 ## Разработка
 
 ```bash
-deno task test    # 113 тестов: правила, баланс, база (PGlite), бот и беседы целиком с поддельным ВК
+deno task test    # 114 тестов: правила, баланс, база (PGlite), бот и беседы целиком с поддельным ВК
 deno task check   # проверка типов
 ```
 

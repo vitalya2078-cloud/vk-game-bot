@@ -493,7 +493,12 @@ export class Features {
         "",
         `Приглашено: ${n.all} · дошли до ${REFERRAL.level} ур.: ${n.rewarded}`,
       ].join("\n"),
-      kb: inline([this.back(o)]),
+      kb: inline([
+        // «Поделиться» открывает окно ВК: отправить ссылку другу или на стену
+        [btn.link("📤 Поделиться ссылкой", `https://vk.com/share.php?url=${encodeURIComponent(link)}`)],
+        ...(o === undefined ? [[btn.cb("👥 Мои друзья в игре", { a: "fr" })]] : []),
+        this.back(o),
+      ]),
     };
   }
 }

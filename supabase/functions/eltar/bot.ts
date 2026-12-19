@@ -957,7 +957,7 @@ export class Bot {
 
   mainKeyboard(): Keyboard {
     return persistent([
-      [btn.text("⚔ Поход", { a: "map" }, "primary"), btn.text("👤 Герой", { a: "hero" })],
+      [btn.text("⚔ Поход", { a: "map" }, "primary"), btn.text("👤 Герой", { a: "hero" }), btn.text("🤝 Пригласить", { a: "inv" }, "positive")],
       [btn.text("📜 Задания", { a: "q" }, "positive"), btn.text("🐲 Босс", { a: "wb" }, "negative"), btn.text("🏟 Арена", { a: "arena" })],
       [btn.text("🎒 Сумка", { a: "bag" }), btn.text("🏪 Лавка", { a: "shop" }), btn.text("⚖ Рынок", { a: "mkt" })],
       [btn.text("⛏ Промыслы", { a: "gather" }), btn.text("🏰 Гильдия", { a: "guild" }), btn.text("🍺 Таверна", { a: "tavern" })],

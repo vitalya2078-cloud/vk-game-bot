@@ -160,3 +160,18 @@ Deno.test("в беседе письма и друзья не работают - 
   assertMatch(String(t.vk.last().message), /в личке с ботом/);
   await t.db.close();
 });
+
+Deno.test("главное меню: кнопка «Пригласить» - экран со ссылкой, «Поделиться» и друзьями", async () => {
+  const t = await setup();
+  const menu = t.bot.mainKeyboard();
+  const inv = menu.buttons.flat().find((b: any) => JSON.parse(b.action.payload ?? "{}").a === "inv");
+  assert(inv, "кнопка в главном меню");
+  assertEquals(inv!.action.label, "🤝 Пригласить");
+  await t.msg(A, "🤝 Пригласить", { payload: JSON.stringify({ a: "inv" }) });
+  const v = lastTo(t, A);
+  assertMatch(v.message, /Ваша ссылка: https:\/\/vk\.me\/club\d+\?ref=r1/);
+  const btns = v.keyboard.buttons.flat();
+  assert(btns.some((b: any) => b.action.type === "open_link" && /share\.php\?url=/.test(b.action.link)), "кнопка «Поделиться»");
+  assert(kbPayloads(v).some((p) => p.a === "fr"));
+  await t.db.close();
+});
