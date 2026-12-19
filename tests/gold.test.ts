@@ -118,7 +118,7 @@ Deno.test("фонд: только владелец, вывод себе, выд�
   assertEquals((await t.store.treasury()).gold, 100);
   // владелец видит фонд
   await t.msg(OWNER, "фонд");
-  assertMatch(msg(t), /Фонд владельца[\s\S]*Баланс: 100 🪙[\s\S]*Комиссия сегодня: 100/);
+  assertMatch(msg(t), /Фонд владельца[\s\S]*Баланс: 100 🪙[\s\S]*комиссия сегодня: 100/);
   assertMatch(msg(t), /\+100 🪙 · комиссия · Игрок3001/);
   // выдать игроку
   const cGold = await gold(t, C);
@@ -168,10 +168,10 @@ Deno.test("фонд виден только владельцу: кнопка в 
   assert(fund, "у владельца есть кнопка фонда");
   await t.press(OWNER, fund!);
   assertMatch(String(t.vk.last("messages.edit").message), /Фонд владельца/);
-  await t.press(A, { a: "help" });
+  await t.press(A, { a: "help", t: "soc" });
   assert(!/фонд/i.test(String(t.vk.last("messages.edit").message)), "в помощи игрока фонда нет");
-  await t.press(OWNER, { a: "help" });
-  assertMatch(String(t.vk.last("messages.edit").message), /🏦 фонд/);
+  await t.press(OWNER, { a: "help", t: "soc" });
+  assertMatch(String(t.vk.last("messages.edit").message), /фонд - ваша комиссия/);
   // чужому - как незнакомое слово, без упоминания фонда
   await t.msg(A, "фонд");
   assert(!/фонд|владельц/i.test(msg(t)), "игрок не узнаёт о фонде");

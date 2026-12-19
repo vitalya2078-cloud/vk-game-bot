@@ -404,7 +404,7 @@ Deno.test("админ: поиск героя, ошибки, расширенна
   await t.msg(U, "adm-find арвен");
   assertMatch(lastMsg(t), /Арвенталь/);
   await t.msg(U, "adm");
-  assertMatch(lastMsg(t), /Играли: за день/);
+  assertMatch(lastMsg(t), /Активность[\s\S]*за день/);
   await t.store.logError("test", "boom");
   await t.msg(U, "adm-errors");
   assertMatch(lastMsg(t), /boom/);

@@ -228,12 +228,13 @@ export class Features {
       "🏟 Арена Эльтара",
       "Бой с отражением героя другого игрока: ждать его не нужно.",
       "",
-      `⭐ Ваш рейтинг: ${rating} · попыток сегодня: ${left}/${ARENA.perDay}`,
+      `⭐ Ваш рейтинг: ${rating}`,
+      `🎟 Попыток сегодня: ${left}/${ARENA.perDay}`,
       `Победа: +${arenaReward(p.level)} 🪙 и рейтинг.`,
       "",
     ];
     if (!foes.length) lines.push("Соперников пока нет: позовите друзей в игру!");
-    foes.forEach((f, i) => lines.push(`${i + 1}. ${CLASSES[f.cls].emoji} ${mention(f.id, f.name)} · ${f.level} ур. · 💪 ${fmt(power(f))} · ⭐ ${arenaRating(f)}`));
+    foes.forEach((f, i) => lines.push(`${i + 1}. ${CLASSES[f.cls].emoji} ${mention(f.id, f.name)}, ${f.level} ур.`, `      💪 сила ${fmt(power(f))}   ⭐ рейтинг ${arenaRating(f)}`));
     const rows: Button[][] = [];
     if (left > 0 && foes.length) rows.push(foes.map((f, i) => btn.cb(`⚔ ${i + 1}`, this.c.pl({ a: "arF", t: f.id }, o), "primary")));
     rows.push([btn.cb("🔄 Другие", this.c.pl({ a: "arena" }, o)), btn.cb("🏆 Топ арены", this.c.pl({ a: "top", t: "arena" }, o))]);
@@ -507,7 +508,8 @@ export class Features {
         "",
         "🎁 Награды:",
         `· друг дошёл до ${REFERRAL.level} ур.: вам и ему по ${REFERRAL.gems} 💎`,
-        `· его друзья (2-й уровень): вам ${REFERRAL.chain[0]} 💎 · их друзья (3-й): ${REFERRAL.chain[1]} 💎`,
+        `· его друзья (2-й уровень): вам ${REFERRAL.chain[0]} 💎`,
+        `· их друзья (3-й уровень): вам ${REFERRAL.chain[1]} 💎`,
         `· оформили пропуск: вам ${REFERRAL.passShare.map(pct).join(" / ")} кристаллов их сундука (1-й / 2-й / 3-й уровень)`,
         "",
         "👥 Ваша сеть (в скобках - дошли до награды):",

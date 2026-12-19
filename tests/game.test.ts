@@ -193,7 +193,7 @@ Deno.test("новичок: приветствие, выбор класса, пр
   assertMatch(t.vk.last().message, /не понял/, "после ника незнакомое слово - не ник");
   await t.msg(U, "👤 Герой", { payload: JSON.stringify({ a: "hero" }) });
   const hero = t.vk.last().message;
-  assertMatch(hero, /Арвен Светлая - Маг, 1 ур\./);
+  assertMatch(hero, /Арвен Светлая\nМаг, 1 уровень/);
   assertMatch(hero, /150/);
   // повторный выбор класса не пересоздаёт героя
   await t.press(U, { a: "cls", c: "warrior" });
@@ -497,13 +497,13 @@ Deno.test("справка: кнопка в меню, вкладки игра/б�
   let v = t.vk.last();
   assertMatch(v.message, /Приключения/);
   let tabs = kbPayloads(v).filter((p) => p.a === "help").map((p) => p.t);
-  assertEquals(tabs, ["game", "chat"]);
+  assertEquals(tabs, ["game", "dev", "soc", "chat"]);
   await t.press(U, { a: "help", t: "chat" });
   assertMatch(t.vk.last("messages.edit").message, /Команды беседы/);
   await t.db.query("insert into eltar.bot_admins (vk_id) values (" + U + ")");
   await t.msg(U, "команды");
   tabs = kbPayloads(t.vk.last()).filter((p) => p.a === "help").map((p) => p.t);
-  assertEquals(tabs, ["game", "chat", "adm"]);
+  assertEquals(tabs, ["game", "dev", "soc", "chat", "adm"]);
 });
 
 Deno.test("игровые ID и публичные профили", async () => {
@@ -517,7 +517,7 @@ Deno.test("игровые ID и публичные профили", async () => 
   // по игровому ID
   await t.msg(U, "профиль 2");
   let v = t.vk.last().message;
-  assertMatch(v, /Воин, 1 ур\./);
+  assertMatch(v, /Воин, 1 уровень/);
   assertMatch(v, /🆔 ID: 2/);
   assert(!/🪙/.test(v), "в чужом профиле нет золота");
   // ответом на сообщение в беседе
