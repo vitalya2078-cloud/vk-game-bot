@@ -243,7 +243,7 @@ export class Bot {
       const withArgs = ["кости", "дуэль", "гильдия", "ник"].includes(clean) && rest.length > 0 && rest.length <= 4;
       if (!short && !withArgs) return { text: "" };
     }
-    if (clean.startsWith("adm") && (this.admins.has(u) || (await this.store.isAdmin(u).catch(() => false)))) {
+    if (clean.startsWith("adm") && (await this.isAdminUser(u))) {
       return this.admin(lower);
     }
 
@@ -272,7 +272,7 @@ export class Bot {
 
     if (a === "cls") return this.createHero(u, String(p.c), inChat);
     if (a === "about") return { text: this.aboutText(), fresh: false, kb: inline(this.classButtons(o)) };
-    if (a === "help") return this.help(o);
+    if (a === "help") return this.help(o, String(p.t ?? "game"), await this.isAdminUser(u));
     if (a === "duelA" || a === "duelD") return this.duelAnswer(u, Number(p.d), a === "duelA");
     if (a === "mA" || a === "mD") return this.chat.answerProposal(u, Number(p.p), a === "mA");
     if (a === "top") return this.top(String(p.t ?? "level"), o);
@@ -425,6 +425,7 @@ export class Bot {
       [btn.text("🎒 Сумка", { a: "bag" }), btn.text("🏪 Лавка", { a: "shop" })],
       [btn.text("⛏ Промыслы", { a: "gather" }), btn.text("🏰 Гильдия", { a: "guild" })],
       [btn.text("🎁 Дар", { a: "daily" }, "positive"), btn.text("🍺 Таверна", { a: "tavern" }), btn.text("🏆 Топ", { a: "top" })],
+      [btn.text("❓ Команды", { a: "help" })],
     ]);
   }
 
@@ -1021,27 +1022,61 @@ export class Bot {
     return { text: `✏ Летописец переписал страницу: теперь вы — ${p.name}.${cost ? ` (−${cost} 🪙)` : " Первая смена имени — бесплатно."}` };
   }
 
-  private help(o?: number): View {
-    return {
-      text: [
+  private async isAdminUser(u: number): Promise<boolean> {
+    return this.admins.has(u) || (await this.store.isAdmin(u).catch(() => false));
+  }
+
+  /** Справка с вкладками: игра, беседы, админ (только для админов игры). */
+  private help(o?: number, tab = "game", admin = false): View {
+    const tabs: [string, string][] = [["game", "⚔ Игра"], ["chat", "💬 Беседы"], ...(admin ? [["adm", "🛠 Админ"] as [string, string]] : [])];
+    const t = tabs.some(([k]) => k === tab) ? tab : "game";
+    let text: string;
+    if (t === "chat") {
+      text = this.chat.help().text;
+    } else if (t === "adm") {
+      text = [
+        "🛠 Команды админа игры (в личке с ботом)",
+        "",
+        "adm — статистика игры",
+        "adm-give ID золото [кристаллы] — выдать (можно с минусом)",
+        "adm-ban ID · adm-unban ID — заблокировать / разблокировать героя",
+        "",
+        "ID — числовой id ВК игрока.",
+      ].join("\n");
+    } else {
+      text = [
         `📜 ${GAME_NAME} — команды`,
         "",
-        "⚔ поход — карта и бои · 👤 герой — профиль",
-        "🎒 сумка — снаряжение · 🏪 лавка — зелья и вещи",
-        "⚒ кузница — заточка · 🌿 алхимик — зелья из трав",
-        "⛏ промыслы — руда и травы по таймеру",
-        "🎁 дар — ежедневная награда (серия 7 дней)",
-        "🍺 таверна, «кости 100» — игра в кости",
-        "🏆 топ — рейтинги",
-        "🏰 гильдия · «гильдия создать Имя» · «гильдия вступить Имя» · «гильдия покинуть»",
-        "🤺 «дуэль 100» — ответом на сообщение игрока (или «дуэль @ник 100»)",
-        `✏ «ник Новое имя» — сменить имя (первый раз бесплатно, потом ${BALANCE.renameCost} 🪙)`,
-        "⚡ «энергия» — восполнить за 💎",
+        "⚔ Приключения",
+        "поход — карта и бои · герой — профиль",
+        "промыслы — руда и травы по таймеру",
+        "🎁 дар — ежедневная награда, серия 7 дней",
         "",
-        "В беседе: /герой, /поход и т. д. Добавьте бота в беседу — дуэли, репутация, браки, модерация.",
-        "Команды для бесед: «команды беседы».",
-      ].join("\n"),
-      kb: inline([[btn.cb("⚔ В поход", this.pl({ a: "map" }, o), "primary"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]]),
+        "🎒 Снаряжение",
+        "сумка — вещи · лавка — зелья и снаряжение",
+        "кузница — заточка до +10 · алхимик — зелья из трав",
+        "",
+        "🍺 Развлечения",
+        "таверна · «кости 100» — игра в кости",
+        "🤺 «дуэль 100» — ответом на сообщение игрока",
+        "🏆 топ — рейтинги",
+        "",
+        "🏰 Гильдии",
+        "гильдия · «гильдия создать Имя» · «гильдия вступить Имя» · «гильдия покинуть»",
+        "",
+        "⚙ Прочее",
+        `«ник Новое имя» — первый раз бесплатно, потом ${BALANCE.renameCost} 🪙`,
+        "энергия — восполнить за 💎",
+        "",
+        "В беседе — те же команды через /: /герой, /поход, /дуэль 100.",
+      ].join("\n");
+    }
+    return {
+      text,
+      kb: inline([
+        tabs.map(([k, label]) => btn.cb(label, this.pl({ a: "help", t: k }, o), k === t ? "primary" : "secondary")),
+        [btn.cb("⚔ В поход", this.pl({ a: "map" }, o), "positive"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))],
+      ]),
     };
   }
 

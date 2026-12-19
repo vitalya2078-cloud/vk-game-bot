@@ -429,3 +429,20 @@ Deno.test("картинки: фото в карусели классов и в �
   await t.msg(U, "герой");
   assertEquals(t.vk.last().attachment, "photo-777_11", "в профиле — портрет класса");
 });
+
+Deno.test("справка: кнопка в меню, вкладки игра/беседы, админ-вкладка только админам", async () => {
+  const t = await makeBot();
+  await t.press(U, { a: "cls", c: "mage" });
+  assert(kbPayloads(t.vk.last()).some((p) => p.a === "help"), "кнопка «Команды» в главном меню");
+  await t.msg(U, "помощь");
+  let v = t.vk.last();
+  assertMatch(v.message, /Приключения/);
+  let tabs = kbPayloads(v).filter((p) => p.a === "help").map((p) => p.t);
+  assertEquals(tabs, ["game", "chat"]);
+  await t.press(U, { a: "help", t: "chat" });
+  assertMatch(t.vk.last("messages.edit").message, /Команды беседы/);
+  await t.db.query("insert into eltar.bot_admins (vk_id) values (" + U + ")");
+  await t.msg(U, "команды");
+  tabs = kbPayloads(t.vk.last()).filter((p) => p.a === "help").map((p) => p.t);
+  assertEquals(tabs, ["game", "chat", "adm"]);
+});
