@@ -51,7 +51,7 @@ export async function authStartUrl(store: Store, appId: string, redirectUri: str
     response_type: "code", client_id: appId, redirect_uri: redirectUri, state,
     code_challenge: await challenge(verifier), code_challenge_method: "S256", scope, prompt: "consent",
   });
-  return `${VKID}/authorize?${q}`;
+  return `${VKID}/authorize?${q.toString().replace(/\+/g, "%20")}`; // пробелы как %20, как в документации VK ID
 }
 
 async function tokenRequest(params: Record<string, string>): Promise<any> {
