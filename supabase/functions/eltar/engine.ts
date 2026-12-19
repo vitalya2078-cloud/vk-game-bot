@@ -49,6 +49,8 @@ export interface Battle {
   /** Испытание: номер текущей волны и копилка наград за пройденные */
   tw?: number;
   tb?: { xp: number; gold: number };
+  /** выпито зелий в этом бою (в Башне - на этой волне) */
+  pu?: number;
 }
 
 export interface PlayerData {
@@ -574,6 +576,12 @@ export function startBattle(p: Player, locId: number, rng: Rng): Battle {
   return d.battle;
 }
 
+/** Сколько зелий можно выпить в этом бою (в Башне - за волну). */
+export function potionLimit(b: Battle): number {
+  const l = BALANCE.potionLimit;
+  return b.tw ? l.trialWave : b.mob.boss ? l.boss : l.mob;
+}
+
 export type BattleAction = "hit" | "skill" | "potion" | "flee" | "leave";
 
 export interface Rewards {
@@ -684,9 +692,14 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0)
       lines.push("🏃 Сбежать не вышло!");
     }
   } else if (action === "potion") {
+    const lim = potionLimit(b);
+    if ((b.pu ?? 0) >= lim) {
+      throw new GameError(`В этом ${b.tw ? "раунде башни" : "бою"} больше нельзя: лимит ${lim} ${lim === 1 ? "зелье" : lim < 5 ? "зелья" : "зелий"}.`);
+    }
     const kind = d.potions.big > 0 && d.hp < s.maxHp * 0.4 ? "big" : d.potions.small > 0 ? "small" : d.potions.big > 0 ? "big" : null;
     if (!kind) throw new GameError("Зелья кончились! Загляните к алхимику.");
     d.potions[kind]--;
+    b.pu = (b.pu ?? 0) + 1;
     const heal = Math.round(s.maxHp * (kind === "big" ? BALANCE.potionBig.heal : BALANCE.potionSmall.heal) * (1 + mods(p).potion));
     d.hp = Math.min(s.maxHp, d.hp + heal);
     lines.push(`🧪 ${kind === "big" ? "Большое зелье" : "Зелье"}: +${heal} ❤`);
@@ -862,6 +875,7 @@ function trialNextWave(p: Player, rng: Rng, bonus: number): string[] {
   b.mob = trialMob(p, w + 1, rng);
   b.stun = false;
   b.weak = false;
+  b.pu = 0;
   b.turn++;
   const lines = [
     `✅ Волна ${w} пройдена: +${r.xp} ✨ +${r.gold} 🪙 в копилку`,

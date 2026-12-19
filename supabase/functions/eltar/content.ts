@@ -287,6 +287,8 @@ export const BALANCE = {
   inventoryMax: 30,
   potionSmall: { heal: 0.35, price: 25, herbs: 3, craftGold: 5 },
   potionBig: { heal: 0.7, price: 70, herbs: 7, craftGold: 15 },
+  /** зелий за один бой: обычный враг, босс, волна Башни Испытаний */
+  potionLimit: { mob: 3, boss: 5, trialWave: 2 },
   energyRefillGems: 5,
   diceMin: 10,
   diceMax: 5000,

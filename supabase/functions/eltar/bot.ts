@@ -9,7 +9,7 @@ import {
 import {
   Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
   autoEquip, bestGear, drinkPotion, duelSim, free, invMax, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, locationById, minutesToEnergy,
-  mobScale, newPlayerData, Player, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
+  mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
   startGather, stats, tick, TurnResult, upMult, xpToNext,
 } from "./engine.ts";
 import { DbError, Store, TopBy } from "./store.ts";
@@ -1618,6 +1618,7 @@ export class Bot {
       ...log,
     ].join("\n");
     const pots = p.data.potions.small + p.data.potions.big;
+    const potLeft = Math.max(0, potionLimit(b) - (b.pu ?? 0));
     return {
       text,
       photo: this.attachment(`loc_${b.loc}`),
@@ -1627,7 +1628,7 @@ export class Bot {
           btn.cb(b.cd > 0 ? `⏳ ${c.skill.name} (${b.cd})` : `💥 ${c.skill.name}`, this.pl({ a: "act", x: "skill" }, o), b.cd > 0 ? "secondary" : "positive"),
         ],
         [
-          btn.cb(`🧪 Зелье (${pots})`, this.pl({ a: "act", x: "potion" }, o)),
+          btn.cb(`🧪 Зелье ${Math.min(pots, potLeft)}/${potionLimit(b)}`, this.pl({ a: "act", x: "potion" }, o)),
           trial
             ? btn.cb("🏁 Забрать", this.pl({ a: "act", x: "leave" }, o), "negative")
             : btn.cb("🏃 Бежать", this.pl({ a: "act", x: "flee" }, o), "negative"),
@@ -2567,6 +2568,7 @@ export class Bot {
         `• испытание - башня с волнами врагов, ${TRIAL.perDay} попытки в день`,
         "• герой - профиль и игровой ID",
         "• зелье - выпить вне боя",
+        `• в бою: до ${BALANCE.potionLimit.mob} зелий, с боссом до ${BALANCE.potionLimit.boss}, в башне ${BALANCE.potionLimit.trialWave} на волну`,
         "• задания - три задания дня",
         "• дар - награда дня, серия 7 дней",
         `• босс - мировой босс для всех (−${WB.energy} ⚡ за атаку)`,

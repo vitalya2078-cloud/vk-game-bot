@@ -196,3 +196,39 @@ Deno.test("бот: карта по страницам, башня, забрат�
   assertEquals(unfitRows.length, unfit0, "все подписи кнопок влезают");
   await t.db.close();
 });
+
+Deno.test("зелья в бою: лимит на бой, у босса больше, в Башне - на волну", async () => {
+  const p = hero(20);
+  p.data.potions = { small: 20, big: 0 };
+  const b = startBattle(p, 2, seeded(5));
+  const lim = b.mob.boss ? BALANCE.potionLimit.boss : BALANCE.potionLimit.mob;
+  for (let i = 0; i < lim; i++) {
+    p.data.hp = 1;
+    b.mob.hp = b.mob.maxHp;
+    battleTurn(p, "potion", seeded(i));
+    if (!p.data.battle) break;
+  }
+  assertEquals(p.data.potions.small, 20 - lim);
+  assertThrows(() => battleTurn(p, "potion", seeded(9)), GameError, `лимит ${lim}`);
+  assertEquals(p.data.potions.small, 20 - lim, "зелье не потрачено");
+  battleTurn(p, "hit", seeded(9)); // обычный ход доступен
+  // Башня: на каждой волне счётчик заново
+  const q = hero(60);
+  q.data.potions = { small: 20, big: 0 };
+  trialBegin(q, seeded(1));
+  for (let i = 0; i < BALANCE.potionLimit.trialWave; i++) battleTurn(q, "potion", seeded(i));
+  assertThrows(() => battleTurn(q, "potion", seeded(7)), GameError, "раунде башни");
+  q.data.battle!.mob.hp = 1;
+  q.data.battle!.mob.def = 0;
+  for (let i = 0; i < 5 && q.data.battle?.tw === 1; i++) battleTurn(q, "hit", seeded(i));
+  assertEquals(q.data.battle?.tw, 2);
+  assertEquals(q.data.battle?.pu, 0);
+  battleTurn(q, "potion", seeded(3));
+  // кнопка в бою показывает остаток
+  const t = await makeBot();
+  await t.press(1001, { a: "cls", c: "warrior" });
+  await t.press(1001, { a: "go", l: 1 });
+  const labels = t.vk.last("messages.edit").keyboard?.buttons.flat().map((x: any) => x.action.label) ?? [];
+  assert(labels.some((l: string) => /^🧪 Зелье \d+\/3$/.test(l)), labels.join(","));
+  await t.db.close();
+});
