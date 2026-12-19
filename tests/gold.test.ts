@@ -179,12 +179,12 @@ Deno.test("фонд виден только владельцу: кнопка в 
   assertMatch(String(t.vk.last("messages.sendMessageEventAnswer").event_data?.text ?? ""), /только для владельца/);
 });
 
-Deno.test("обновление клавиатуры: без героя - «Начать» и выбор класса, с героем - главное меню", async () => {
+Deno.test("обновление клавиатуры: без героя - клавиатура убрана и выбор класса, с героем - главное меню", async () => {
   const t = await setup();
   t.vk.reset();
   assertMatch(await t.bot.resetKeyboard(9999), /выбор класса/);
   const sent = t.vk.calls.filter((c) => c.method === "messages.send" && c.params.peer_id === 9999);
-  assert(sent.some((c) => JSON.stringify(c.params.keyboard ?? "").includes("Начать")));
+  assertEquals(sent[0].params.keyboard, { one_time: true, buttons: [] }, "старая нижняя клавиатура убрана");
   assert(sent.some((c) => /Выберите путь героя/.test(String(c.params.message)) || c.params.template));
   t.vk.reset();
   assertMatch(await t.bot.resetKeyboard(A), /главное меню/);

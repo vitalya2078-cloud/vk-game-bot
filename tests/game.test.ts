@@ -148,6 +148,10 @@ Deno.test("новичок: приветствие, выбор класса, пр
   const hello = t.vk.last();
   assertEquals(hello.message, "\u3164", "над каруселью - почти пустой текст");
   assert(hello.template, "приветствие - каруселью");
+  // нижняя клавиатура убрана: «Начать» нельзя жать повторно, пока не выбран класс
+  const intro = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
+  assertMatch(intro.message, /Летописец/);
+  assertEquals(intro.keyboard, { one_time: true, buttons: [] });
   await t.press(U, { a: "cls", c: "mage" });
   const sends = t.vk.calls.filter((c) => c.method === "messages.send").map((c) => c.params);
   const created = sends.at(-2)!;

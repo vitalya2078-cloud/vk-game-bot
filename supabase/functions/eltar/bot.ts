@@ -18,7 +18,7 @@ import { achLines, FEATURE_WORDS, Features } from "./features.ts";
 import { maybeSpawn, sendTo } from "./world.ts";
 import { runTick } from "./notify.ts";
 import { CHAT_PEER, ChatModule } from "./chat.ts";
-import { bar, btn, Button, carousel, fmt, inline, Keyboard, mention, Payload, persistent, VkApi } from "./vk.ts";
+import { bar, btn, Button, carousel, fmt, HIDE_KB, inline, Keyboard, mention, Payload, persistent, VkApi } from "./vk.ts";
 import { awakenOpen, addToys, eventActive, eventWinDrop, weekId } from "./event.ts";
 import { AWAKEN_LEVEL, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
@@ -37,6 +37,8 @@ export interface View {
   pre?: string;
   /** сначала попробовать карусель почти без текста (невидимый символ), иначе - tplText */
   tplBlank?: boolean;
+  /** убрать нижнюю клавиатуру (вместе со вступлением pre) */
+  clearKb?: boolean;
   /** вложение: фото (photo<owner>_<id>[_<key>]) */
   photo?: string;
   /** текст снекбара при нажатии кнопки */
@@ -216,7 +218,7 @@ export class Bot {
       await this.send(u, { text: "⌨ Клавиатура обновлена.", kb: this.mainKeyboard() });
       return `${u}: главное меню`;
     }
-    await this.send(u, { text: "⌨ Клавиатура обновлена. Начнём заново!", kb: persistent([[btn.text("▶ Начать", { a: "start" }, "primary")]]) });
+    // приветствие само убирает старую нижнюю клавиатуру и показывает выбор класса
     await this.send(u, this.welcome(u));
     return `${u}: выбор класса`;
   }
@@ -704,6 +706,8 @@ export class Bot {
         buttons: [btn.cb("Выбрать", this.pl({ a: "cls", c: c.id }, o), "primary")],
       }))),
       kb: inline(this.classButtons(o)),
+      // в личке убираем нижнюю клавиатуру: героя нет - кнопки меню и «Начать» не нужны
+      clearKb: o === undefined,
       fresh: true,
     };
   }
@@ -1741,6 +1745,16 @@ export class Bot {
       dont_parse_links: 1,
     };
     let preSent = false;
+    if (v.clearKb && v.pre) {
+      const msg = { ...base, random_id: base.random_id + 50, message: v.pre.slice(0, 4000) };
+      try {
+        await this.vk.call("messages.send", { ...msg, keyboard: HIDE_KB });
+      } catch (e) {
+        console.error("hide keyboard", e);
+        await this.vk.call("messages.send", msg);
+      }
+      preSent = true;
+    }
     if (v.tpl) {
       // Карусель ВК всегда рисуется вплотную под текстом своего сообщения. Порядок попыток:
       // почти пустой текст (если tplBlank) → короткая строка; с фото → без фото; затем обычные кнопки.

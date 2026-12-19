@@ -92,6 +92,9 @@ export function persistent(rows: Button[][]): Keyboard {
   return { inline: false, one_time: false, buttons: rows };
 }
 
+/** Убрать нижнюю клавиатуру (пустая одноразовая - так ВК прячет клавиатуру). */
+export const HIDE_KB: Keyboard = { one_time: true, buttons: [] };
+
 // ---------- карусель ----------
 
 export interface CarouselElement {
