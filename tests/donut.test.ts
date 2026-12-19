@@ -121,8 +121,8 @@ Deno.test("пропуск через бота: подписка до героя,
   await t.bot.onDonut("donut_subscription_create", { user_id: U, amount: 199, amount_without_fee: 179.1 });
   assertMatch(sendsTo(t, U).at(-1)!, /Следопыт/);
   assertMatch(sendsTo(t, U).at(-1)!, /Сундук: 90 💎 ждёт вас/);
-  assertMatch(sendsTo(t, U).at(-1)!, /Каждый день - подарок покровителя: 3 💎, 200 🪙/);
-  assertMatch(sendsTo(t, ADMIN).at(-1)!, /Новый покровитель: id2001 \(без героя\), 199 ₽/);
+  assertMatch(sendsTo(t, U).at(-1)!, /Каждый день - подарок покровителя:\n• 3 💎\n• 200 🪙/);
+  assertMatch(sendsTo(t, ADMIN).at(-1)!, /Новый покровитель: id2001 \(без героя\)\n💳 Сумма: 199 ₽/);
   await t.press(U, { a: "cls", c: "mage" });
   assertEquals(await gems(t, U), 90, "сундук целиком при создании героя");
   assertMatch(String(t.vk.last("messages.edit").message), /\+90 💎/, "сундук - в карточке выбранного класса");
@@ -132,10 +132,10 @@ Deno.test("пропуск через бота: подписка до героя,
   assertEquals(await gems(t, U), 90, "экран пропуска не выдаёт повторно");
   // подарок дня: кнопка в профиле, команда, повтор нельзя
   await t.press(U, { a: "hero" });
-  assertMatch(String(t.vk.last("messages.edit").message), /✦ Пропуск «Следопыт» 🔥 · 🎀 подарок ждёт!/);
+  assertMatch(String(t.vk.last("messages.edit").message), /✦ Пропуск «Следопыт» 🔥\n🎀 Подарок ждёт!/);
   assert(JSON.stringify(t.vk.last("messages.edit").keyboard).includes("pgf"));
   await t.msg(U, "подарок");
-  assertMatch(String(t.vk.last().message), /🎀 Подарок покровителя: 3 💎, 200 🪙/);
+  assertMatch(String(t.vk.last().message), /🎀 Подарок покровителя:\n• 3 💎\n• 200 🪙/);
   assertEquals(await gems(t, U), 93);
   await t.press(U, { a: "pgf" });
   assertMatch(String(t.vk.last("messages.sendMessageEventAnswer").event_data?.text ?? ""), /уже забран/);
@@ -153,7 +153,7 @@ Deno.test("пропуск через бота: подписка до героя,
   assertEquals(p.data.don?.t, 3);
   assert(p.data.xt?.includes("pass3"));
   assertMatch(sendsTo(t, U).at(-1)!, /Доплата за уровень: \+80 💎/);
-  assertMatch(sendsTo(t, U).at(-1)!, /Подарок покровителя теперь: 4 💎/);
+  assertMatch(sendsTo(t, U).at(-1)!, /Подарок покровителя теперь:\n• 4 💎/);
   // отмена: бонусы до конца срока
   await t.bot.onDonut("donut_subscription_cancelled", { user_id: U });
   assertMatch(sendsTo(t, U).at(-1)!, /действуют до/);
@@ -186,8 +186,8 @@ Deno.test("пропуск: продление - новый сундук, бес�
   await t.press(V, { a: "more" });
   assert(JSON.stringify(t.vk.last("messages.edit").keyboard).includes("Мой пропуск"));
   await t.msg(V, "пропуск");
-  assertMatch(String(t.vk.last().message), /Легенда · 1999 ₽/);
-  assertMatch(String(t.vk.last().message), /сундук 1300 💎, каждый день: 10 💎, 1200 🪙/);
+  assertMatch(String(t.vk.last().message), /Легенда: 1999 ₽/);
+  assertMatch(String(t.vk.last().message), /• сундук 1300 💎\n\s+• каждый день:\n\s+• 10 💎\n\s+• 1200 🪙/);
   await t.bot.onDonut("donut_subscription_create", { user_id: U, amount: 50, amount_without_fee: 45 });
   assertMatch(sendsTo(t, U).at(-1)!, /меньше первого уровня/);
   const d = await t.store.donutGet(U);
@@ -247,7 +247,7 @@ Deno.test("подарок другу: подарок дня, кристаллы 
   await t.bot.onDonut("donut_subscription_create", { user_id: U, amount: 199, amount_without_fee: 179 });
   // подарок дня - другу по игровому ID
   await t.msg(U, `подарить ${v.num}`);
-  assertMatch(String(t.vk.last().message), /Отправлено: Игрок2002 получает подарок покровителя: 3 💎, 200 🪙/);
+  assertMatch(String(t.vk.last().message), /Отправлено: Игрок2002 получает подарок покровителя:\n• 3 💎\n• 200 🪙/);
   let got = (await t.store.getPlayer(V))!;
   assertEquals(got.gems, 3);
   assertEquals(got.gold - vGold, 200);
@@ -259,7 +259,7 @@ Deno.test("подарок другу: подарок дня, кристаллы 
   await t.msg(U, `подарить ${v.num} 50`);
   // сначала подтверждение, кристаллы ещё не списаны
   const ask = t.vk.last();
-  assertMatch(String(ask.message), /Подтвердите подарок[\s\S]*Подарить: 50 💎[\s\S]*останется 40 💎/);
+  assertMatch(String(ask.message), /Подтвердите подарок[\s\S]*Подарить: 50 💎[\s\S]*Останется: 40/);
   assertEquals(await gems(t, U), 90);
   const yes = kbPayloads(ask).find((x) => x.a === "ggY")!;
   await t.press(U, yes);

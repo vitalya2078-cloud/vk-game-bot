@@ -197,7 +197,7 @@ Deno.test("8 классов: карточки с листанием, без ка
   await t.msg(A, "начать");
   const w = t.vk.last();
   assert(!w.template);
-  assertMatch(w.message, /класс 1 из 8/);
+  assertMatch(w.message, /Класс 1 из 8/);
   await t.press(A, { a: "clsV", c: "necro" });
   assertMatch(t.vk.last("messages.edit").message, /НЕКРОМАНТ/);
   await t.press(A, { a: "cls", c: "necro" });

@@ -10,6 +10,7 @@ import { givePet, mskHour } from "./progress.ts";
 import { addToys, eventActive } from "./event.ts";
 import { EVENT } from "./meta2.ts";
 import type { Store, WbReward } from "./store.ts";
+import { fmt } from "./vk.ts";
 import type { VkApi } from "./vk.ts";
 
 export function bossDef(key: string): WorldBossDef {
@@ -75,7 +76,15 @@ export function wbRewards(
 /** Применить награду к герою (внутри mutate). Возвращает строки для экрана. */
 export function applyWbReward(p: Player, bossId: number, r: WbReward, rng: Rng): string[] {
   p.data.wbc = [...(p.data.wbc ?? []), bossId].slice(-30);
-  const lines = [`🏅 Место: ${r.rank} · вклад ${Math.round(r.share * 100)}%`, `+${r.gold} 🪙 · +${r.xp} ✨${r.gems ? ` · +${r.gems} 💎` : ""}`];
+  const lines = [
+    `🏅 Место: ${r.rank}`,
+    `📊 Вклад: ${Math.round(r.share * 100)}%`,
+    "",
+    "🎁 Награда:",
+    `• +${fmt(r.gold)} 🪙`,
+    `• +${fmt(r.xp)} ✨`,
+    ...(r.gems ? [`• +${r.gems} 💎`] : []),
+  ];
   p.gold += r.gold;
   p.gems += r.gems;
   if (r.killed) bump(p, "wbWin");
@@ -83,15 +92,15 @@ export function applyWbReward(p: Player, bossId: number, r: WbReward, rng: Rng):
   if (r.item) {
     const slots = ["weapon", "armor", "amulet"] as const;
     const it = makeItem(p, rng, slots[randInt(rng, 0, 2)], p.level + 2, tierForLevel(p.level), rollRarity(rng, 3));
-    if (addToInventory(p, it)) lines.push(`🎁 Трофей: ${it.name}`);
+    if (addToInventory(p, it)) lines.push(`• трофей: ${it.name}`);
     else {
       const g = sellPrice(it) * 2;
       p.gold += g;
-      lines.push(`🎁 Трофей не влез в сумку, выкуплен за ${g} 🪙`);
+      lines.push(`• трофей не влез в сумку, выкуплен за ${fmt(g)} 🪙`);
     }
   }
-  if (r.pet && givePet(p, "drake")) lines.push("🐉 С вами увязался Пеплокрылый дракончик! (питомцы)");
-  if (r.toys) lines.push(`${EVENT.token.emoji} +${addToys(p, r.toys)} ёлочных игрушек`);
+  if (r.pet && givePet(p, "drake")) lines.push("• 🐉 питомец: Пеплокрылый дракончик");
+  if (r.toys) lines.push(`• ${EVENT.token.emoji} +${addToys(p, r.toys)} ёлочных игрушек`);
   const ups = addXp(p, r.xp);
   if (ups) lines.push(`🎉 Новый уровень: ${p.level}!`);
   return lines;

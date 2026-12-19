@@ -122,7 +122,7 @@ export function dungeonReward(p: Player, win: boolean, level: number, tier: numb
   }
   const ups = addXp(p, xp);
   if (ups) parts.push(`🎉 ${p.level} ур.!`);
-  return parts.join(" · ");
+  return parts.map((x) => `   • ${x}`).join("\n");
 }
 
 // ---------------- турнир: сетка ----------------
@@ -190,10 +190,10 @@ export class PartyModule {
       if (info) lines.push(info.def.about);
       lines.push("", `Вход: ${DUNGEON.energy} ⚡ с каждого. Героев: ${min}-${max}.`);
     } else {
-      lines.push("🏆 Турнир беседы", `Взнос: ${fmt(party.fee)} 🪙 · призовой фонд победителю и финалисту.`, `Героев: ${min}-${max}.`);
+      lines.push("🏆 Турнир беседы", `🪙 Взнос: ${fmt(party.fee)}`, "🏆 Призовой фонд: победителю и финалисту", `Героев: ${min}-${max}.`);
     }
     lines.push("", "Участники:");
-    ps.forEach((p, i) => lines.push(`${i + 1}. ${CLASSES[p.cls].emoji} ${mention(p.id, p.name)} · ${p.level} ур.${p.id === party.leader ? " 👑" : ""}`));
+    ps.forEach((p, i) => lines.push(`${i + 1}. ${CLASSES[p.cls].emoji} ${mention(p.id, p.name)}, ${p.level} ур.${p.id === party.leader ? " 👑" : ""}`));
     if (note) lines.push("", note);
     lines.push("", `Начать может создатель, когда наберётся ${min}. Лобби закроется через ${dun ? DUNGEON.lobbyMin : TOURNAMENT.lobbyMin} мин.`);
     return {
@@ -282,7 +282,7 @@ export class PartyModule {
     const sorted = [...ready].sort((a, b) => (res.dmg[b.id] ?? 0) - (res.dmg[a.id] ?? 0));
     for (const p of sorted) {
       const { r, ach } = await this.d.mutate(p.id, (x) => dungeonReward(x, res.win, level, tier, this.d.rng, this.d.now()));
-      lines.push(`${CLASSES[p.cls].emoji} ${p.name}: урон ${fmt(res.dmg[p.id] ?? 0)} · ${r}${ach.length ? ` · 🏅 ${ach.map((a) => a.name).join(", ")}` : ""}`);
+      lines.push(`${CLASSES[p.cls].emoji} ${p.name}: урон ${fmt(res.dmg[p.id] ?? 0)}`, r, ...ach.map((a) => `   • 🏅 ${a.name}`), "");
     }
     if (out.length) lines.push("", ...out);
     lines.push("", "Ещё раз: «/подземелье».");
@@ -311,7 +311,7 @@ export class PartyModule {
     const br = runBracket(paid, this.d.rng);
     const first = Math.round(pool * TOURNAMENT.winShare);
     const second = pool - first;
-    const lines = ["🏆 Турнир беседы!", `Участников: ${paid.length} · фонд ${fmt(pool)} 🪙`, ""];
+    const lines = ["🏆 Турнир беседы!", `👥 Участников: ${paid.length}`, `💰 Фонд: ${fmt(pool)} 🪙`, ""];
     const stage = (left: number) => left <= 2 ? "Финал" : left <= 4 ? "Полуфинал" : "Четвертьфинал";
     let left = paid.length;
     for (const r of br.rounds) {

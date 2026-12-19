@@ -117,6 +117,11 @@ export function giftReady(p: Player, now: number): boolean {
   return !!passOf(p, now) && p.data.don!.dg !== mskDay(now);
 }
 
+/** Состав подарка списком (строки «• ...»). */
+export function giftList(g: PassTier["gift"], pad = ""): string[] {
+  return giftText(g).split(", ").map((x) => `${pad}• ${x}`);
+}
+
 /** Состав подарка строкой. */
 export function giftText(g: PassTier["gift"]): string {
   return [
@@ -256,16 +261,17 @@ export class Donut {
         type === "donut_subscription_create" ? "💛 Спасибо, что поддержали Эльтар!" : "💛 Пропуск продлён, спасибо!",
         t ? `${t.emoji} Пропуск «${t.name}» активен до ${until(Date.parse(row.until!))}.` : `Сумма ${amount} ₽ меньше первого уровня пропуска (${PASS[0].price} ₽), бонусов нет.`,
         ...(grant ? [s ? `🎁 Сундук: +${grant.amount} 💎 уже у героя.` : `🎁 Сундук: ${grant.amount} 💎 ждёт вас: создайте героя - «начать».`] : []),
-        ...(t ? [`🎀 Каждый день - подарок покровителя: ${giftText(t.gift)}. Забрать: «подарок».`] : []),
-        ...(s?.got.length ? [`Открыто: ${s.got.join(", ")}`] : []),
+        ...(t ? ["", "🎀 Каждый день - подарок покровителя:", ...giftList(t.gift), "Забрать: «подарок».", ""] : []),
+        ...(s?.got.length ? ["Открыто:", ...s.got.map((x) => `• ${x}`)] : []),
         "Все бонусы: «пропуск».",
       ].join("\n");
     } else if (type === "donut_subscription_price_changed") {
       text = t ? [
         `${t.emoji} Теперь ваш пропуск: «${t.name}».`,
         ...(grant ? [`🎁 Доплата за уровень: +${grant.amount} 💎.`] : []),
-        `🎀 Подарок покровителя теперь: ${giftText(t.gift)}.`,
-        ...(s?.got.length ? [`Открыто: ${s.got.join(", ")}`] : []),
+        "🎀 Подарок покровителя теперь:",
+        ...giftList(t.gift),
+        ...(s?.got.length ? ["Открыто:", ...s.got.map((x) => `• ${x}`)] : []),
       ].join("\n") : "";
     } else if (type === "donut_subscription_cancelled") {
       text = row.until ? `Подписка отменена. Бонусы пропуска действуют до ${until(Date.parse(row.until))}. Спасибо за поддержку!` : "";
@@ -277,7 +283,7 @@ export class Donut {
     if (type === "donut_subscription_create") {
       const p = await this.c.store.getPlayer(u).catch(() => null);
       const who = p ? `${mention(u, p.name)} (${p.level} ур.)` : `id${u} (без героя)`;
-      for (const a of this.c.admins()) await this.c.send(a, `💛 Новый покровитель: ${who}, ${amount} ₽, уровень ${t ? `«${t.name}»` : "ниже первого"}.`);
+      for (const a of this.c.admins()) await this.c.send(a, `💛 Новый покровитель: ${who}\n💳 Сумма: ${amount} ₽\n🎟 Уровень: ${t ? `«${t.name}»` : "ниже первого"}`);
     }
   }
 
@@ -328,7 +334,7 @@ export class Donut {
       }
     }
     await this.c.store.donutGiftLog(u, to, gift ? "gift" : "gems", gift ? gift.gems : gems!).catch((e) => console.error("gift log", e));
-    const what = gift ? `подарок покровителя: ${giftText(gift)}` : `${gems} 💎`;
+    const what = gift ? `подарок покровителя:\n${giftList(gift).join("\n")}\n` : `${gems} 💎`;
     await this.c.send(to, `🎁 ${me.name} (ID ${me.num ?? "?"}) дарит вам ${what}!\nСпасибо можно сказать в ответ. Свой пропуск: «пропуск».`);
     const left = gemsGiftLeft((await this.c.store.getPlayer(u))!, now);
     return {
@@ -343,7 +349,7 @@ export class Donut {
   /** Забрать подарок покровителя. */
   async gift(u: number, o?: number): Promise<View> {
     const { r } = await this.c.mutate(u, (p) => claimGift(p, this.c.now()));
-    const v = await this.view(u, o, [`🎀 Подарок покровителя: ${giftText(r)}`]);
+    const v = await this.view(u, o, ["🎀 Подарок покровителя:", ...giftList(r)]);
     return { ...v, snack: `+${r.gems} 💎 +${r.gold} 🪙` };
   }
 
@@ -366,7 +372,7 @@ export class Donut {
       cur ? `Ваш пропуск: ${cur.emoji} «${cur.name}» до ${until(p.data.don!.until)}` : "У вас пока нет пропуска.",
       ...(s?.gems ? [`🎁 Получено: +${s.gems} 💎`] : []),
       ...(cur ? [giftReady(p, now) ? "🎀 Подарок покровителя ждёт вас!" : "🎀 Сегодняшний подарок забран, новый - завтра."] : []),
-      ...(s?.got.length ? [`Открыто: ${s.got.join(", ")}`] : []),
+      ...(s?.got.length ? ["Открыто:", ...s.got.map((x) => `• ${x}`)] : []),
       ...(cur?.refills ? [`⚡ Бесплатных восполнений сегодня: ${passRefillsLeft(p, now)}`] : []),
       ...(cur ? [
         `🎁 Подарить другу: «подарить ID» - свой подарок дня, «подарить ID 50» - кристаллы (сегодня до ${gemsGiftLeft(p, now)} 💎).`,
@@ -375,12 +381,12 @@ export class Donut {
     ];
     for (const t of PASS) {
       const perks = [
-        `сундук ${t.chest} 💎`, `каждый день: ${giftText(t.gift)}`, `опыт +${Math.round(t.xp * 100)}%`,
+        `сундук ${t.chest} 💎`, `каждый день:\n${giftList(t.gift, "      ").join("\n")}`, `опыт +${Math.round(t.xp * 100)}%`,
         ...(t.gold ? [`золото +${Math.round(t.gold * 100)}%`] : []),
         ...(t.refills ? [`⚡ ×${t.refills} в день бесплатно`] : []),
         ...t.extra,
       ];
-      lines.push(`${t.emoji} ${t.name} · ${t.price} ₽/мес${cur?.t === t.t ? " ✅" : ""}`, `   ${perks.join(", ")}`);
+      lines.push(`${t.emoji} ${t.name}: ${t.price} ₽/мес${cur?.t === t.t ? " ✅" : ""}`, ...perks.map((x) => `   • ${x}`), "");
     }
     lines.push(
       "",
@@ -418,6 +424,6 @@ export class Donut {
 export function passLine(p: Player, now: number): string | null {
   const t = passOf(p, now);
   if (!t) return null;
-  return `✦ Пропуск «${t.name}» ${t.emoji}${giftReady(p, now) ? " · 🎀 подарок ждёт!" : ""}`;
+  return `✦ Пропуск «${t.name}» ${t.emoji}${giftReady(p, now) ? "\n🎀 Подарок ждёт!" : ""}`;
 }
 

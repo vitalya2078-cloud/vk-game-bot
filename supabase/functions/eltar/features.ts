@@ -31,7 +31,7 @@ export interface Ctx {
 /** Строки о новых достижениях. */
 export function achLines(ach: AchDef[]): string[] {
   if (!ach.length) return [];
-  const out = ach.map((a) => `🏅 Достижение «${a.name}»: ${a.about}${a.gems ? ` (+${a.gems} 💎)` : ""}`);
+  const out = ach.flatMap((a) => [`🏅 Достижение «${a.name}»`, `   ${a.about}`, ...(a.gems ? [`   +${a.gems} 💎`] : [])]);
   if (ach.some((a) => a.title)) out.push("🎖 Новый титул! Выбрать: «титулы».");
   return ["", ...out];
 }
@@ -57,7 +57,7 @@ export class Features {
   questsView(p: Player, o?: number, prefix: string[] = []): View {
     const qs = p.data.q!;
     const rw = questReward(p.level);
-    const lines = [...prefix, ...(prefix.length ? [""] : []), `📜 Задания дня · ${qs.day.split("-").reverse().join(".")}`, ""];
+    const lines = [...prefix, ...(prefix.length ? [""] : []), `📜 Задания дня (${qs.day.split("-").reverse().join(".")})`, ""];
     const claim: Button[] = [];
     qs.list.forEach((q, i) => {
       const def = QUESTS.find((x) => x.id === q.id);
@@ -73,7 +73,7 @@ export class Features {
 
   async questClaim(u: number, i: number, o?: number): Promise<View> {
     const { p, r, ach } = await this.c.mutate(u, (p) => claimQuest(p, i, this.c.now()));
-    const pre = [`✅ Выполнено: ${r.text}`, `+${fmt(r.gold)} 🪙 · +${fmt(r.xp)} ✨${r.gems ? ` · +${r.gems} 💎 за все задания!` : ""}`];
+    const pre = [`✅ Выполнено: ${r.text}`, `• +${fmt(r.gold)} 🪙`, `• +${fmt(r.xp)} ✨`, ...(r.gems ? [`• +${r.gems} 💎 за все задания!`] : [])];
     if (r.levelUps) pre.push(`🎉 Новый уровень: ${p.level}!`);
     pre.push(...achLines(ach));
     return { ...this.questsView(p, o, pre), snack: `+${r.gold} 🪙` };
@@ -87,10 +87,11 @@ export class Features {
     page = Math.max(0, Math.min(pages - 1, Number.isFinite(page) ? page : 0));
     const have = new Set(p.data.ach ?? []);
     const lines = [
-      `🏅 Достижения: ${have.size}/${ACHIEVEMENTS.length}${pages > 1 ? ` · стр. ${page + 1}/${pages}` : ""}`,
+      `🏅 Достижения: ${have.size}/${ACHIEVEMENTS.length}`,
+      ...(pages > 1 ? [`📄 Страница ${page + 1} из ${pages}`] : []),
       "",
       ...ACHIEVEMENTS.slice(page * per, page * per + per).map((a) =>
-        `${have.has(a.id) ? "✅" : "▫"} ${a.name} - ${a.about}${a.title ? ` · титул «${a.title}»` : ""}${a.gems ? ` · ${a.gems} 💎` : ""}`),
+        [`${have.has(a.id) ? "✅" : "▫"} ${a.name} - ${a.about}`, ...(a.title || a.gems ? [`      ${[a.title ? `🎖 «${a.title}»` : "", a.gems ? `${a.gems} 💎` : ""].filter(Boolean).join("   ")}`] : [])].join("\n")),
     ];
     const nav: Button[] = [];
     if (page > 0) nav.push(btn.cb("◀", this.c.pl({ a: "ach", pg: page - 1 }, o)));
@@ -188,7 +189,7 @@ export class Features {
         btns.push(btn.cb(i === 0 ? "Пролог" : `Глава ${i}`, this.c.pl({ a: "ch", i }, o), "primary"));
       } else {
         const loc = LOCATIONS.find((l) => l.boss.key === ch.boss);
-        lines.push(`🔒 ${ch.title.split(".")[0]} · откроет победа над боссом: ${loc ? `${loc.boss.emoji} ${loc.boss.name}` : "?"}`);
+        lines.push(`🔒 ${ch.title.split(".")[0]}`, `      откроет победа над: ${loc ? `${loc.boss.emoji} ${loc.boss.name}` : "?"}`);
       }
     });
     return { text: lines.join("\n"), kb: inline([btns.slice(0, 3), btns.slice(3, 6), this.back(o)]) };
@@ -270,7 +271,7 @@ export class Features {
       `⚔ Арена: ${p.name} против ${foe.name}`,
       ...log,
       "━━━━━━━━━━━━",
-      r.win ? `🏆 Победа! +${r.gold} 🪙 · рейтинг +${r.delta} → ${arenaRating(p)}` : `💢 Поражение. Рейтинг −${r.delta} → ${arenaRating(p)}`,
+      ...(r.win ? ["🏆 Победа!", `• +${fmt(r.gold)} 🪙`, `• ⭐ рейтинг +${r.delta} → ${arenaRating(p)}`] : ["💢 Поражение.", `• ⭐ рейтинг −${r.delta} → ${arenaRating(p)}`]),
       ...achLines(ach),
     ];
     return { ...(await this.arena(p, o, pre)), snack: r.win ? "Победа на арене!" : "Поражение…" };
@@ -315,7 +316,8 @@ export class Features {
       about,
       "",
       `❤ ${bar(st.hp, st.max_hp, 12)} ${pct}%`,
-      `${fmt(st.hp)} / ${fmt(st.max_hp)} · уйдёт через ${h} ч ${m} мин`,
+      `${fmt(st.hp)} / ${fmt(st.max_hp)}`,
+      `⏳ Уйдёт через ${h} ч ${m} мин`,
       `⚔ Сражаются: ${st.fighters}`,
       "",
       ...(st.top.length ? ["Лучшие:", ...st.top.map((t, i) => `${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${mention(t.id, t.name)} - ${fmt(t.dmg)}`), ""] : []),
@@ -370,6 +372,7 @@ export class Features {
       return { lines, ids };
     });
     await this.c.store.wbMarkClaimed(u, pending.map((x) => x.boss)).catch((e) => console.error("wbMark", e));
+    while (r.lines.at(-1) === "") r.lines.pop();
     return { ...(await this.boss(p, o, [...(r.lines.length ? r.lines : ["Награды уже получены."]), ...achLines(ach)])), snack: "Награда получена!" };
   }
 
@@ -383,11 +386,14 @@ export class Features {
     const lines = [
       ...prefix, ...(prefix.length ? [""] : []),
       "⚖ Рынок Эльтара",
-      `Вещи от игроков. Показ: ${SLOT_LABEL[slot]} · лотов ${r.total}${pages > 1 ? ` · стр. ${page + 1}/${pages}` : ""}`,
+      "Вещи от игроков.",
+      `👁 Показ: ${SLOT_LABEL[slot]}`,
+      `📦 Лотов: ${r.total}`,
+      ...(pages > 1 ? [`📄 Страница ${page + 1} из ${pages}`] : []),
       `Продать свою вещь: сумка → вещь → «На рынок». Комиссия ${Math.round(MARKET.fee * 100)}%.`,
       "",
       ...(r.lots.length
-        ? r.lots.map((l, i) => `${i + 1}. ${SLOT_INFO[l.item.slot].emoji} ${this.c.itemLine(l.item)} · ${l.item.ilvl} ур.\n      💰 ${fmt(l.price)} 🪙 · ${l.name}`)
+        ? r.lots.map((l, i) => `${i + 1}. ${SLOT_INFO[l.item.slot].emoji} ${this.c.itemLine(l.item)}\n      📏 ${l.item.ilvl} ур.   💰 ${fmt(l.price)} 🪙\n      👤 ${l.name}`)
         : ["Пока пусто. Будьте первым продавцом!"]),
       "",
       `У вас: 🪙 ${fmt(p.gold)}`,
@@ -417,13 +423,15 @@ export class Features {
     const text = [
       `⚖ Лот №${l.id}`,
       `${SLOT_INFO[it.slot].emoji} ${this.c.itemLine(it)}`,
-      `Редкость: ${RARITIES[it.rarity].name} · уровень предмета ${it.ilvl}`,
+      `💠 Редкость: ${RARITIES[it.rarity].name}`,
+      `📏 Уровень предмета: ${it.ilvl}`,
       `Продавец: ${mention(l.seller, l.name)}`,
       "",
       `Надето у вас: ${worn ? this.c.itemLine(worn) : "ничего"}`,
       cmp ? `Если надеть: ${cmp}` : "Разницы почти нет.",
       "",
-      `💰 Цена: ${fmt(l.price)} 🪙 · у вас ${fmt(p.gold)} 🪙`,
+      `💰 Цена: ${fmt(l.price)} 🪙`,
+      `🪙 У вас: ${fmt(p.gold)}`,
     ].join("\n");
     const row: Button[] = mine
       ? [btn.cb("✖ Снять с продажи", this.c.pl({ a: "cnl", i: l.id }, o), "negative")]
@@ -507,10 +515,10 @@ export class Features {
         `Пришёл без ссылки - пусть напишет боту: «меня пригласил ${p.num ?? ""}» (до ${REFERRAL.level} уровня).`,
         "",
         "🎁 Награды:",
-        `· друг дошёл до ${REFERRAL.level} ур.: вам и ему по ${REFERRAL.gems} 💎`,
-        `· его друзья (2-й уровень): вам ${REFERRAL.chain[0]} 💎`,
-        `· их друзья (3-й уровень): вам ${REFERRAL.chain[1]} 💎`,
-        `· оформили пропуск: вам ${REFERRAL.passShare.map(pct).join(" / ")} кристаллов их сундука (1-й / 2-й / 3-й уровень)`,
+        `• друг дошёл до ${REFERRAL.level} ур.: вам и ему по ${REFERRAL.gems} 💎`,
+        `• его друзья (2-й уровень): вам ${REFERRAL.chain[0]} 💎`,
+        `• их друзья (3-й уровень): вам ${REFERRAL.chain[1]} 💎`,
+        `• оформили пропуск: вам ${REFERRAL.passShare.map(pct).join(" / ")} кристаллов их сундука (1-й / 2-й / 3-й уровень)`,
         "",
         "👥 Ваша сеть (в скобках - дошли до награды):",
         ...[1, 2, 3].map((n) => `${n}-й уровень: ${lvl(n).all} (${lvl(n).rewarded})`),

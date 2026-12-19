@@ -83,18 +83,24 @@ export class Extra {
     const got = p.data.ev?.id === EVENT.id ? p.data.ev.got ?? {} : {};
     const lines = [
       ...prefix, ...(prefix.length ? ["", "━━━━━━━━━━━━"] : []),
-      `${EVENT.emoji} ${EVENT.name} · до ${EVENT.to.split("-").reverse().join(".")}`,
+      `${EVENT.emoji} ${EVENT.name}`,
+      `📅 До ${EVENT.to.split("-").reverse().join(".")}`,
       ...EVENT.about,
       "",
       `${t.emoji} ${t.name}: ${have}`,
-      `Где взять: победа в походе (шанс ${Math.round(EVENT.dropChance * 100)}%), босс земли +${EVENT.bossDrop}, дар +${EVENT.dailyDrop}, подземелье +2, Стужень (мировой босс) больше всех.`,
+      "Где взять:",
+      `• победа в походе (шанс ${Math.round(EVENT.dropChance * 100)}%)`,
+      `• босс земли: +${EVENT.bossDrop}`,
+      `• дар: +${EVENT.dailyDrop}`,
+      "• подземелье: +2",
+      "• Стужень (мировой босс): больше всех",
       "",
       "🎪 Ярмарка:",
     ];
     const rows: Button[] = [];
     EVENT_PRIZES.forEach((pr, i) => {
       const done = pr.limit > 0 && (got[pr.id] ?? 0) >= pr.limit;
-      lines.push(`${i + 1}. ${pr.name} · ${pr.cost} ${t.emoji}${done ? " ✅" : ""}`);
+      lines.push(`${i + 1}. ${pr.name}${done ? " ✅" : ""}`, `      цена: ${pr.cost} ${t.emoji}`);
       rows.push(btn.cb(`${i + 1}`, this.c.pl({ a: "evB", i: pr.id }, o), !done && have >= pr.cost ? "positive" : "secondary"));
     });
     return { text: lines.join("\n"), kb: inline([rows.slice(0, 3), rows.slice(3, 6), [btn.cb("⚔ В поход", this.c.pl({ a: "map" }, o), "primary"), this.hero(o)]]) };
@@ -143,7 +149,8 @@ export class Extra {
     const studied = landsStudied(p);
     const row = (emoji: string, name: string, n: number, need: number) => `${emoji} ${name}: ${Math.min(n, need)}/${need}${n >= need ? " ✅" : ""}`;
     const lines = [
-      `📚 Бестиарий · изучено земель: ${studied}/${LOCATIONS.length}`,
+      "📚 Бестиарий",
+      `🌍 Изучено земель: ${studied}/${LOCATIONS.length}`,
       `За каждую изученную землю: +${Math.round((BESTIARY.landMod.atk ?? 0) * 100)}% атаки и +${Math.round((BESTIARY.landMod.gold ?? 0) * 100)}% золота навсегда.`,
       "",
       `${land.emoji} ${land.name}`,
@@ -194,11 +201,11 @@ export class Extra {
     const wk = weekId(this.c.now());
     const top = await this.c.store.guildWeekTop(wk, 10);
     const lines = [
-      "⚔ Война гильдий · эта неделя",
+      "⚔ Война гильдий: эта неделя",
       "Очки войны гильдия получает за всё, что делают её герои: походы, боссы, задания, арена, подземелья, страж.",
       `В понедельник тройке лучших: каждому участнику ${GUILD_WAR.gems.join("/")} 💎, в казну ${GUILD_WAR.treasury.map(fmt).join("/")} 🪙.`,
       "",
-      ...(top.length ? top.map((g, i) => `${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${g.name} (ур. ${g.level}) · ${fmt(g.wp)} очк.${g.id === p.guild_id ? " ⬅" : ""}`) : ["Пока ни одна гильдия не набрала очков."]),
+      ...(top.length ? top.map((g, i) => `${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${g.name} (ур. ${g.level})${g.id === p.guild_id ? " ⬅" : ""}\n      ${fmt(g.wp)} очк.`) : ["Пока ни одна гильдия не набрала очков."]),
     ];
     return { text: lines.join("\n"), kb: inline([[btn.cb("🐉 Страж гильдии", this.c.pl({ a: "gb" }, o), "primary"), btn.cb("🏰 Гильдия", this.c.pl({ a: "guild" }, o))]]) };
   }
@@ -209,11 +216,13 @@ export class Extra {
     const st = await this.c.store.gbossState(p.guild_id, wk, p.id, GUILD_BOSS.hpPerMember);
     const lines = [
       ...prefix, ...(prefix.length ? ["", "━━━━━━━━━━━━"] : []),
-      "🐉 Страж гильдии · каждую неделю новый",
+      "🐉 Страж гильдии",
+      "Каждую неделю новый.",
       "Древний страж испытывает гильдию. Бить его могут только её герои.",
       "",
       st.hp > 0 ? `❤ ${fmt(st.hp)}/${fmt(st.max_hp)}` : "💀 Страж этой недели повержен! Новый придёт в понедельник.",
-      `Удар: ${GUILD_BOSS.energy} ⚡ · очки войны гильдии +${GUILD_BOSS.points}`,
+      `⚡ Удар стоит: ${GUILD_BOSS.energy} ⚡`,
+      `⚔ Очки войны гильдии: +${GUILD_BOSS.points} за удар`,
       `Победа: каждому, кто бил, +${GUILD_BOSS.gold} 🪙 и +${GUILD_BOSS.gems} 💎, в казну +${fmt(GUILD_BOSS.treasury)} 🪙.`,
       "",
       `Ваш урон: ${fmt(st.my)}`,

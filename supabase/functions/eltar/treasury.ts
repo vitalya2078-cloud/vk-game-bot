@@ -54,7 +54,8 @@ export class Treasury {
       text: [
         "💰 Перевод золота",
         `Кому: ${friend.name} (ID ${friend.num ?? "?"}, ${friend.level} ур.)`,
-        `Сумма: ${fmt(amount)} 🪙 · комиссия ${Math.round(GOLD_SEND.fee * 100)}%: ${fmt(fee)} 🪙`,
+        `🪙 Сумма: ${fmt(amount)}`,
+        `💸 Комиссия ${Math.round(GOLD_SEND.fee * 100)}%: ${fmt(fee)} 🪙`,
         `Спишется: ${fmt(amount + fee)} 🪙`,
         `После перевода сегодня можно ещё ${fmt(left - amount)} 🪙.`,
       ].join("\n"),
@@ -114,7 +115,7 @@ export class Treasury {
     ];
     if (t.log.length) {
       lines.push("", "Последнее:");
-      for (const x of t.log) lines.push(`${x.kind === "fee" ? "+" : "−"}${fmt(x.amount)} 🪙 · ${KIND[x.kind] ?? x.kind}${x.name ? ` · ${x.name}` : ""}`);
+      for (const x of t.log) lines.push(`${x.kind === "fee" ? "+" : "−"}${fmt(x.amount)} 🪙 ${KIND[x.kind] ?? x.kind}${x.name ? `\n      👤 ${x.name}` : ""}`);
     }
     return {
       text: lines.join("\n"),

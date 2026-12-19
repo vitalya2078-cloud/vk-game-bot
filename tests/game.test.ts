@@ -147,7 +147,7 @@ Deno.test("новичок: приветствие, выбор класса, пр
   await t.msg(U, "Начать");
   const hello = t.vk.last();
   assert(!hello.template, "приветствие без карусели");
-  assertMatch(hello.message, /ВОИН · класс 1 из 8/);
+  assertMatch(hello.message, /ВОИН\nКласс 1 из 8/);
   assertMatch(hello.message, /❤ Здоровье 130/);
   assertMatch(hello.message, /Умение «Сокрушение»/);
   const pl = kbPayloads(hello);
@@ -158,7 +158,7 @@ Deno.test("новичок: приветствие, выбор класса, пр
   await t.press(U, { a: "clsV", c: "mage" });
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, before, "новых сообщений нет");
   const ed = t.vk.last("messages.edit");
-  assertMatch(ed.message, /МАГ · класс 2 из 8/);
+  assertMatch(ed.message, /МАГ\nКласс 2 из 8/);
   assertMatch(ed.message, /Перезарядка 4 хода/);
   assert(!/—/.test(ed.message), "без длинных тире");
   assertEquals(kbPayloads(ed).find((p) => p.a === "cls")!.c, "mage");
@@ -214,7 +214,7 @@ Deno.test("поход: карта кнопками, бой на месте, по
   await t.press(U, { a: "go", l: 1 });
   const edit = t.vk.last("messages.edit");
   assertEquals(edit.conversation_message_id, 10, "бой правит то же сообщение");
-  assertMatch(edit.message, /Шепчущий лес · ход 1/);
+  assertMatch(edit.message, /Шепчущий лес\n⏱ Ход 1/);
   let goldBefore = (await t.store.getPlayer(U))!.gold;
   for (let i = 0; i < 40; i++) {
     const p = await t.store.getPlayer(U);
@@ -647,7 +647,7 @@ Deno.test("покупки за кристаллы - только после по
   // энергия: первый тап - вопрос
   await t.press(U, { a: "refill" });
   const ask = t.vk.last("messages.edit");
-  assertMatch(ask.message, /Подтвердите покупку[\s\S]*Восполнить энергию: 3 →[\s\S]*Цена: \d+ 💎[\s\S]*У вас: 100 💎/);
+  assertMatch(ask.message, /Подтвердите покупку[\s\S]*Восполнить энергию: 3 →[\s\S]*Цена: \d+ 💎[\s\S]*У вас: 100/);
   assertEquals((await t.store.getPlayer(U))!.gems, 100, "до «Да» не списано");
   // отмена
   const no = kbPayloads(ask).find((x) => x.a === "hero")!;

@@ -286,7 +286,7 @@ Deno.test("гильдии: очки войны за действия, страж
     await t.press(U, { a: "act", x: p.data.battle.cd === 0 ? "skill" : "hit" });
   }
   await t.press(U, { a: "gw" });
-  assertMatch(t.vk.last("messages.edit").message, /Стражи \(ур\. 1\) · \d+ очк\./);
+  assertMatch(t.vk.last("messages.edit").message, /Стражи \(ур\. 1\)[^\n]*\n\s+\d+ очк\./);
   // страж: здоровье на двоих, добиваем
   await t.press(U, { a: "gb" });
   assertMatch(t.vk.last("messages.edit").message, /12 000|12000/);
@@ -356,7 +356,7 @@ Deno.test("настройки кнопками: только модерация,
   assertEquals((await t.store.chat(CHAT)).warn_limit, 4);
   await say(t, U, "мут 15м реклама", { reply_message: { from_id: V } });
   await say(t, U, "журнал");
-  assertMatch(lastMsg(t), /мут · Игрок1002 \(Игрок1001\): 15 мин реклама/);
+  assertMatch(lastMsg(t), /мут\n\s+👤 Игрок1002 \(Игрок1001\)\n\s+📝 15 мин реклама/);
   await t.db.close();
 });
 

@@ -961,7 +961,8 @@ export class Bot {
     const l20 = at(20);
     const num = (n: number) => String(n).replace(".", ",");
     const text = [
-      `${c.emoji} ${c.name.toUpperCase()} · класс ${i + 1} из ${list.length}`,
+      `${c.emoji} ${c.name.toUpperCase()}`,
+      `Класс ${i + 1} из ${list.length}`,
       c.about,
       `🎭 Роль: ${c.role}`,
       `🎚 Сложность: ${"★".repeat(c.diff)}${"☆".repeat(3 - c.diff)}`,
@@ -973,8 +974,11 @@ export class Bot {
       `🎯 Крит ${c.base.crit}%  ${rate(c.base.crit, col((x) => x.base.crit))}`,
       `💨 Уклонение ${c.dodge}%  ${rate(c.dodge, col((x) => x.dodge))}`,
       "",
-      `📈 За уровень: +${num(c.perLevel.hp)} ❤ · +${num(c.perLevel.atk)} ⚔ · +${num(c.perLevel.def)} 🛡`,
-      `🏆 На 20 уровне: ${l20.hp} ❤ · ${l20.atk} ⚔ · ${l20.def} 🛡`,
+      "📈 Рост за уровень:",
+      `❤ +${num(c.perLevel.hp)}   ⚔ +${num(c.perLevel.atk)}   🛡 +${num(c.perLevel.def)}`,
+      "",
+      "🏆 На 20 уровне:",
+      `❤ ${l20.hp}   ⚔ ${l20.atk}   🛡 ${l20.def}`,
       "",
       `✨ Умение «${c.skill.name}»: ${c.skill.about}. Перезарядка ${c.skill.cooldown} хода.`,
       "",
@@ -1317,9 +1321,10 @@ export class Bot {
     const next = LOCATIONS.find((l) => p.level < l.minLevel);
     const text = [
       "🗺 Карта Эльтара",
-      `⚡ Энергия ${p.data.energy}/${BALANCE.energyMax} · вылазка −${BALANCE.fightEnergy}`,
+      `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`,
+      `🎒 Вылазка стоит: ${BALANCE.fightEnergy} ⚡`,
       "",
-      ...open.flatMap((l) => [`${l.emoji} ${l.name} · враги ${l.mobLevel[0]}-${l.mobLevel[1]} ур.`, `      ${l.about}`]),
+      ...open.flatMap((l) => [`${l.emoji} ${l.name}`, `      👹 враги ${l.mobLevel[0]}-${l.mobLevel[1]} ур.`, `      ${l.about}`]),
       ...(next ? ["", `🔒 ${next.name} - откроется на ${next.minLevel} уровне`] : []),
     ].join("\n");
     const rows: Button[][] = open.map((l) => [btn.cb(`${l.emoji} ${l.name}`, this.pl({ a: "go", l: l.id }, o), "primary")]);
@@ -1359,7 +1364,8 @@ export class Bot {
     const m = b.mob;
     const log = (fresh.length ? fresh : b.log).slice(-6);
     const text = [
-      `${loc.emoji} ${loc.name} · ход ${b.turn}`,
+      `${loc.emoji} ${loc.name}`,
+      `⏱ Ход ${b.turn}`,
       "",
       `${m.boss ? "👑 БОСС " : ""}${m.emoji} ${m.name} (ур. ${m.lvl})`,
       `❤ ${bar(m.hp, m.maxHp)} ${fmt(m.hp)}/${fmt(m.maxHp)}`,
@@ -1390,7 +1396,7 @@ export class Bot {
     const lines = [...r.lines, ""];
     if (r.end === "win" && r.rewards) {
       const w = r.rewards;
-      lines.push(`Награда: +${fmt(w.xp)} ✨ · +${fmt(w.gold)} 🪙${w.gems ? ` · +${w.gems} 💎` : ""}`);
+      lines.push("🎁 Награда:", `• +${fmt(w.xp)} ✨`, `• +${fmt(w.gold)} 🪙`, ...(w.gems ? [`• +${w.gems} 💎`] : []));
       if (w.item) {
         lines.push(w.itemLost
           ? `🎁 ${this.itemLine(w.item)} - сумка полна, добыча потеряна!`
@@ -1440,7 +1446,8 @@ export class Bot {
     const slice = inv.slice(page * BAG_PAGE, page * BAG_PAGE + BAG_PAGE);
     const eq = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => `${SLOT_INFO[sl].emoji} ${p.data.eq[sl] ? this.itemLine(p.data.eq[sl]!) : "-"}`);
     const text = [
-      `🎒 Сумка: ${inv.length}/${BALANCE.inventoryMax}${pages > 1 ? ` · стр. ${page + 1}/${pages}` : ""}`,
+      `🎒 Сумка: ${inv.length}/${BALANCE.inventoryMax}`,
+      ...(pages > 1 ? [`📄 Страница ${page + 1} из ${pages}`] : []),
       "",
       "Надето:",
       ...eq,
@@ -1472,7 +1479,8 @@ export class Bot {
     const cmp = [diff("atk", "⚔"), diff("def", "🛡"), diff("hp", "❤"), diff("crit", "🎯")].filter(Boolean).join(" ");
     const text = [
       `${SLOT_INFO[it.slot].emoji} ${this.itemLine(it)}`,
-      `Редкость: ${RARITIES[it.rarity].name} · уровень предмета ${it.ilvl}`,
+      `💠 Редкость: ${RARITIES[it.rarity].name}`,
+      `📏 Уровень предмета: ${it.ilvl}`,
       "",
       `Надето сейчас: ${worn ? this.itemLine(worn) : "ничего"}`,
       cmp ? `Если надеть: ${cmp}` : "Разницы почти нет.",
@@ -1519,7 +1527,8 @@ export class Bot {
         "",
         what,
         `Цена: ${cost} 💎`,
-        `У вас: ${fmt(p.gems)} 💎 · останется ${fmt(p.gems - cost)} 💎`,
+        `💎 У вас: ${fmt(p.gems)}`,
+        `💎 Останется: ${fmt(p.gems - cost)}`,
       ].join("\n"),
       kb: inline([[
         btn.cb(`✅ Да, за ${cost} 💎`, this.pl({ ...pl, ok: 1 }, o), "positive"),
@@ -1546,7 +1555,8 @@ export class Bot {
         "",
         `Кому: ${CLASSES[friend.cls]?.emoji ?? ""} ${friend.name} (ID ${friend.num ?? "?"}, ${friend.level} ур.)`,
         `Подарить: ${fmt(n)} 💎`,
-        `У вас: ${fmt(me.gems)} 💎 · останется ${fmt(me.gems - n)} 💎`,
+        `💎 У вас: ${fmt(me.gems)}`,
+        `💎 Останется: ${fmt(me.gems - n)}`,
       ].join("\n"),
       kb: inline([[
         btn.cb(`✅ Подарить ${fmt(n)} 💎`, this.pl({ a: "ggY", t: to, n, k }, o), "positive"),
@@ -1567,7 +1577,7 @@ export class Bot {
     const { p, r } = await this.mutate(u, (p) => drinkPotion(p, kind));
     const snack = `${r.kind === "big" ? "⚗ Большое зелье" : "🧪 Зелье"}: +${fmt(r.heal)} ❤ (${fmt(r.hp)}/${fmt(r.max)})`;
     const view = back === "map" ? await this.mapView(p, o) : await this.hero(p, o);
-    return { ...view, text: `${snack}\nОсталось: 🧪 ${p.data.potions.small} · ⚗ ${p.data.potions.big}\n\n${view.text}`, snack };
+    return { ...view, text: `${snack}\nОсталось зелий:\n🧪 малых: ${p.data.potions.small}\n⚗ больших: ${p.data.potions.big}\n\n${view.text}`, snack };
   }
 
   private async doAutoEquip(u: number, o?: number): Promise<View> {
@@ -1646,13 +1656,13 @@ export class Bot {
         continue;
       }
       const c = forgeCost(it);
-      lines.push(`${SLOT_INFO[sl].emoji} ${this.itemLine(it)}`, `   → +${it.up + 1}: ⛏ ${c.ore} · 🪙 ${c.gold} · шанс ${Math.round(c.chance * 100)}%`);
+      lines.push(`${SLOT_INFO[sl].emoji} ${this.itemLine(it)}`, `   → +${it.up + 1}: ⛏ ${c.ore}   🪙 ${fmt(c.gold)}   🎲 ${Math.round(c.chance * 100)}%`);
       row.push(btn.cb(`${SLOT_INFO[sl].emoji} +${it.up + 1}`, this.pl({ a: "fg", s: sl }, o), "primary"));
     }
     const gc = gearCraftCost(p);
     lines.push(
       "", "Каждая заточка: +8% к свойствам предмета. Неудача забирает руду и золото, но не ломает вещь.",
-      "", `🔨 Выковать новую вещь (${p.level} ур., не ниже 🟢 необычной): ⛏ ${gc.ore} · 🪙 ${fmt(gc.gold)}`,
+      "", `🔨 Выковать новую вещь (${p.level} ур., не ниже 🟢 необычной)`, `   ⛏ ${gc.ore}   🪙 ${fmt(gc.gold)}`,
     );
     const craft = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => btn.cb(`🔨 ${SLOT_INFO[sl].emoji}`, this.pl({ a: "cg", s: sl }, o)));
     return { text: lines.join("\n"), kb: inline([row, craft, [btn.cb("◀ В лавку", this.pl({ a: "shop" }, o)), btn.cb("⛏ Промыслы", this.pl({ a: "gather" }, o))]]) };
@@ -1767,10 +1777,16 @@ export class Bot {
         "🎁 Дар Летописца",
         `День ${r.streak} из 7: ${days}`,
         "",
-        `+${fmt(r.gold)} 🪙${r.gems ? ` · +${r.gems} 💎` : ""}${r.energy ? " · ⚡ энергия восполнена!" : ""}${r.toys ? ` · ${EVENT.token.emoji} +${r.toys}` : ""}`,
+        "🎁 Награда:",
+        `• +${fmt(r.gold)} 🪙`,
+        ...(r.gems ? [`• +${r.gems} 💎`] : []),
+        ...(r.energy ? ["• ⚡ энергия восполнена!"] : []),
+        ...(r.toys ? [`• ${EVENT.token.emoji} +${r.toys}`] : []),
+        "",
         r.streak < 7 ? "Заходите завтра - награда растёт. На 7-й день - кристаллы!" : "Неделя пройдена! Серия начинается заново.",
         "",
-        `🪙 ${fmt(p.gold)} · 💎 ${p.gems}`,
+        `🪙 Золото: ${fmt(p.gold)}`,
+        `💎 Кристаллы: ${fmt(p.gems)}`,
       ].join("\n"),
       kb: inline([[btn.cb("⚔ В поход", this.pl({ a: "map" }, o), "primary"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]]),
       snack: `+${r.gold} 🪙`,
@@ -1834,7 +1850,7 @@ export class Bot {
     let lines: string[];
     if (t === "guild") {
       const rows = await this.store.guildTop(10);
-      lines = ["🏰 Сильнейшие гильдии", "", ...(rows.length ? rows.map((g, i) => `${medal(i)} ${g.name} - ур. ${g.level}, ${g.members} чел., сила ${g.power}`) : ["Гильдий пока нет - станьте первым!"])];
+      lines = ["🏰 Сильнейшие гильдии", "", ...(rows.length ? rows.map((g, i) => `${medal(i)} ${g.name}\n      ⭐ ур. ${g.level}   👥 ${g.members}   💪 ${fmt(g.power)}`) : ["Гильдий пока нет - станьте первым!"])];
     } else {
       const by = (["gold", "pvp", "arena", "season"].includes(t) ? t : "level") as "level" | "gold" | "pvp" | "arena" | "season";
       const rows = await this.store.top(by, 10);
@@ -2087,7 +2103,8 @@ export class Bot {
     return {
       text: [
         `🤺 Вызов на дуэль: ${who(foe)}`,
-        `Сила: ваша ${fmt(power(me))} · соперника ${fmt(power(foe))}`,
+        `💪 Ваша сила: ${fmt(power(me))}`,
+        `💪 Сила соперника: ${fmt(power(foe))}`,
         "",
         `🪙 У вас: ${fmt(me.gold)}`,
         "Выберите ставку: проигравший отдаёт её победителю.",
@@ -2117,8 +2134,9 @@ export class Bot {
       await this.send(target, {
         text: [
           `🤺 Вас вызывает на дуэль ${who(me)}!`,
-          `Сила: соперника ${fmt(power(me))} · ваша ${fmt(power(foe))}`,
-          stake ? `Ставка: ${fmt(stake)} 🪙 (проигравший отдаёт победителю)` : "Бой за честь, без ставки.",
+          `💪 Сила соперника: ${fmt(power(me))}`,
+          `💪 Ваша сила: ${fmt(power(foe))}`,
+          stake ? `🪙 Ставка: ${fmt(stake)} (проигравший отдаёт победителю)` : "Бой за честь, без ставки.",
           "",
           `Бой проходит сразу и энергию не тратит. Вызов ждёт ${DUEL_DM.ttlMin} минут.`,
         ].join("\n"),
@@ -2248,7 +2266,7 @@ export class Bot {
         "• перевести 12 500 - золото (с 10 ур., комиссия 5%, в день: уровень × 200)",
         "• пригласить - ссылка и награды за друзей",
         "• карточка - герой картинкой",
-        ...(owner ? ["• фонд - ваша комиссия (видно только вам)", "• фонд вывести 1000 · фонд выдать 12 500"] : []),
+        ...(owner ? ["• фонд - ваша комиссия (видно только вам)", "• фонд вывести 1000", "• фонд выдать 12 500"] : []),
         "",
         "🏰 Гильдии",
         "• гильдия - ваша гильдия",
@@ -2410,12 +2428,12 @@ export class Bot {
       if (q.length < 2) return { text: "Напишите хотя бы 2 буквы имени: «adm-find Арвен»." };
       const rows = await this.store.find(q, 10);
       if (!rows.length) return { text: "Никого не нашёл." };
-      return { text: ["🔎 Найдено:", ...rows.map((r) => `#${r.num} ${CLASSES[r.cls]?.emoji ?? ""} ${mention(r.id, r.name)} · ${r.level} ур. · id${r.id}${r.banned ? " ⛔" : ""}`)].join("\n") };
+      return { text: ["🔎 Найдено:", ...rows.map((r) => `#${r.num} ${CLASSES[r.cls]?.emoji ?? ""} ${mention(r.id, r.name)}${r.banned ? " ⛔" : ""}\n      ${r.level} ур.   id${r.id}`)].join("\n") };
     }
     if (op === "adm-errors") {
       const rows = await this.store.errors(10);
       if (!rows.length) return { text: "Ошибок нет 🙂" };
-      return { text: ["⚠ Последние ошибки:", ...rows.map((r) => `${new Date(r.at).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })} · ${r.place}\n${r.msg.slice(0, 300)}`)].join("\n\n").slice(0, 4000) };
+      return { text: ["⚠ Последние ошибки:", ...rows.map((r) => `🕒 ${new Date(r.at).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })}\n📍 ${r.place}\n${r.msg.slice(0, 300)}`)].join("\n\n").slice(0, 4000) };
     }
     if (op === "adm-boss") {
       const r = await maybeSpawn({ store: this.store, vk: this.vk, rng: this.rng, now: this.now }, true);
@@ -2486,7 +2504,7 @@ export class Bot {
     const nums = (byRef ? args : args.slice(1)).map((x) => parseInt(x, 10)).filter((n) => !Number.isNaN(n));
     if (op === "adm-give") {
       const r = await this.store.adminGive(id, nums[0] ?? 0, nums[1] ?? 0);
-      return { text: r ? `Готово: 🪙 ${fmt(r.gold)} · 💎 ${r.gems}` : "У этого игрока нет героя." };
+      return { text: r ? `Готово:\n🪙 Золото: ${fmt(r.gold)}\n💎 Кристаллы: ${fmt(r.gems)}` : "У этого игрока нет героя." };
     }
     if (op === "adm-ban" || op === "adm-unban") {
       const r = await this.store.adminBan(id, op === "adm-ban");

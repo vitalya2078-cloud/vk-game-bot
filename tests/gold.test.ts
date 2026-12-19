@@ -33,7 +33,7 @@ Deno.test("перевод: подтверждение кнопкой, комис
   const t = await setup();
   const bGold = await gold(t, B);
   await t.msg(A, `перевести ${await num(t, B)} 1000`);
-  assertMatch(msg(t), /Перевод золота[\s\S]*комиссия 5%: 50 🪙[\s\S]*Спишется: 1[\s ]?050 🪙/);
+  assertMatch(msg(t), /Перевод золота[\s\S]*Комиссия 5%: 50 🪙[\s\S]*Спишется: 1[\s ]?050 🪙/);
   const yes = kbPayloads(t.vk.last()).find((x) => x.a === "gsY")!;
   assertEquals(await gold(t, A), 10000, "до подтверждения ничего не списано");
   await t.press(A, yes);
@@ -119,7 +119,7 @@ Deno.test("фонд: только владелец, вывод себе, выд�
   // владелец видит фонд
   await t.msg(OWNER, "фонд");
   assertMatch(msg(t), /Фонд владельца[\s\S]*Баланс: 100 🪙[\s\S]*комиссия сегодня: 100/);
-  assertMatch(msg(t), /\+100 🪙 · комиссия · Игрок3001/);
+  assertMatch(msg(t), /\+100 🪙 комиссия\n\s+👤 Игрок3001/);
   // выдать игроку
   const cGold = await gold(t, C);
   await t.msg(OWNER, `фонд выдать ${await num(t, C)} 30`);
@@ -185,7 +185,7 @@ Deno.test("обновление клавиатуры: без героя - кла
   assertMatch(await t.bot.resetKeyboard(9999), /выбор класса/);
   const sent = t.vk.calls.filter((c) => c.method === "messages.send" && c.params.peer_id === 9999);
   assertEquals(sent[0].params.keyboard, { one_time: true, buttons: [] }, "старая нижняя клавиатура убрана");
-  assert(sent.some((c) => /класс 1 из 8/.test(String(c.params.message)) && !c.params.template));
+  assert(sent.some((c) => /Класс 1 из 8/.test(String(c.params.message)) && !c.params.template));
   t.vk.reset();
   assertMatch(await t.bot.resetKeyboard(A), /главное меню/);
   assert(JSON.stringify(t.vk.last().keyboard).includes("Поход"));

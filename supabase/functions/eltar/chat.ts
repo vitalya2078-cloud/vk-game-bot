@@ -583,7 +583,7 @@ export class ChatModule {
     const lines = rows.map((r) => {
       const t = new Date(r.at).toLocaleString("ru-RU", { timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
       const who = r.actor ? n.get(r.actor) ?? `id${r.actor}` : "бот";
-      return `${t} · ${ACTION_NAME[r.action] ?? r.action} · ${n.get(r.target) ?? `id${r.target}`} (${who})${r.detail ? `: ${r.detail}` : ""}`;
+      return `🕒 ${t}  ${ACTION_NAME[r.action] ?? r.action}\n      👤 ${n.get(r.target) ?? `id${r.target}`} (${who})${r.detail ? `\n      📝 ${r.detail}` : ""}`;
     });
     return { text: ["📒 Журнал модерации", "", ...lines].join("\n") };
   }
@@ -595,7 +595,7 @@ export class ChatModule {
     const best = [...days].sort((a, b) => b.msgs - a.msgs)[0];
     const photo = await this.upload(peer, await renderChart(days, "Активность беседы за 14 дней"));
     return {
-      text: `📊 Сообщений за 14 дней: ${fmt(total)} · в среднем ${fmt(Math.round(total / days.length))} в день\nСамый шумный день: ${best.day.split("-").reverse().join(".")} (${fmt(best.msgs)})`,
+      text: `📊 Сообщений за 14 дней: ${fmt(total)}\n📈 В среднем: ${fmt(Math.round(total / days.length))} в день\n🔥 Самый шумный день: ${best.day.split("-").reverse().join(".")} (${fmt(best.msgs)})`,
       photo,
     };
   }
@@ -644,7 +644,7 @@ export class ChatModule {
       `📇 ${await this.link(who)}`,
       `💬 Сообщений: ${fmt(m.msgs)} (#${m.rank_msgs} в беседе)`,
       `⭐ Репутация: ${m.rep > 0 ? "+" : ""}${m.rep}`,
-      `⚠ Варны: ${m.warns}/${c.warn_limit}${m.muted_until ? ` · 🔇 мут до ${new Date(m.muted_until).toLocaleString("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}` : ""}`,
+      `⚠ Варны: ${m.warns}/${c.warn_limit}${m.muted_until ? `\n🔇 Мут до ${new Date(m.muted_until).toLocaleString("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}` : ""}`,
       `💍 ${m.partner ? `В браке с ${await this.link(m.partner, "ins")} - ${Math.floor((Date.now() - Date.parse(m.since!)) / 86_400_000)} дн.` : "Не в браке"}`,
     ];
     if (c.admins.includes(who)) lines.push("👑 Администратор беседы");
