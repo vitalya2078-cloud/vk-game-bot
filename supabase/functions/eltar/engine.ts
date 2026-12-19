@@ -65,6 +65,8 @@ export interface PlayerData {
   pvpL: number;
   nextItemId: number;
   renamed?: boolean;
+  /** ждём ник после создания героя (время создания, мс); ник принимается в течение часа */
+  askName?: number;
   /** счётчики действий (для заданий, достижений, сезона) */
   c?: Partial<Record<CounterKey, number>>;
   /** победы над боссами земель по ключу */

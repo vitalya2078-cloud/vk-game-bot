@@ -149,12 +149,27 @@ Deno.test("новичок: приветствие, выбор класса, пр
   assertEquals(hello.message, "\u3164", "над каруселью - почти пустой текст");
   assert(hello.template, "приветствие - каруселью");
   await t.press(U, { a: "cls", c: "mage" });
-  const created = t.vk.last();
+  const sends = t.vk.calls.filter((c) => c.method === "messages.send").map((c) => c.params);
+  const created = sends.at(-2)!;
   assertMatch(created.message, /Игрок1001, маг/);
   assertEquals(created.keyboard.inline, false, "в личке после создания - главное меню");
+  // следом - вопрос о нике
+  const ask = t.vk.last();
+  assertMatch(ask.message, /Как назовём героя/);
+  assert(kbPayloads(ask).some((p) => p.a === "nmK"), "кнопка «Оставить имя»");
+  await t.msg(U, "x");
+  assertMatch(t.vk.last().message, /Такой ник не подойдёт/);
+  await t.msg(U, "Арвен Светлая");
+  assertMatch(t.vk.last().message, /вы - Арвен Светлая/);
+  let me = (await t.store.getPlayer(U))!;
+  assertEquals(me.name, "Арвен Светлая");
+  assertEquals(me.data.askName, undefined);
+  assert(!me.data.renamed, "бесплатная смена имени осталась");
+  await t.msg(U, "абракадабра");
+  assertMatch(t.vk.last().message, /не понял/, "после ника незнакомое слово - не ник");
   await t.msg(U, "👤 Герой", { payload: JSON.stringify({ a: "hero" }) });
   const hero = t.vk.last().message;
-  assertMatch(hero, /Игрок1001 - Маг, 1 ур\./);
+  assertMatch(hero, /Арвен Светлая - Маг, 1 ур\./);
   assertMatch(hero, /150/);
   // повторный выбор класса не пересоздаёт героя
   await t.press(U, { a: "cls", c: "warrior" });
@@ -365,6 +380,10 @@ Deno.test("топ и смена имени", async () => {
   const t = await makeBot();
   await t.press(U, { a: "cls", c: "warrior" });
   await t.press(V, { a: "cls", c: "mage" });
+  // «Оставить имя» - и ник больше не спрашивается
+  await t.press(U, { a: "nmK" });
+  assertMatch(String(t.vk.last("messages.edit").message), /Имя оставлено: Игрок1001/);
+  assertEquals((await t.store.getPlayer(U))!.data.askName, undefined);
   await t.db.query("update eltar.players set level = 9 where id = $1", [V]);
   await t.msg(U, "ник Арвен Светлая");
   assertMatch(t.vk.last().message, /теперь вы - Арвен Светлая/);
@@ -450,7 +469,8 @@ Deno.test("картинки: фото в карусели классов и в �
 Deno.test("справка: кнопка в меню, вкладки игра/беседы, админ-вкладка только админам", async () => {
   const t = await makeBot();
   await t.press(U, { a: "cls", c: "mage" });
-  assert(kbPayloads(t.vk.last()).some((p) => p.a === "help"), "кнопка «Команды» в главном меню");
+  const created = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
+  assert(kbPayloads(created).some((p) => p.a === "help"), "кнопка «Команды» в главном меню");
   await t.msg(U, "помощь");
   let v = t.vk.last();
   assertMatch(v.message, /Приключения/);

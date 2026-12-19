@@ -465,6 +465,9 @@ export class Bot {
     const action = map[clean];
     if (action) return go(action);
     if (m.peer_id >= CHAT_PEER) return { text: "" }; // в беседе молчим на незнакомое
+    // ждём ник после создания героя: незнакомый текст в личке - это ник
+    const me = await this.store.getPlayer(u);
+    if (me?.data.askName && this.now() - me.data.askName < 3_600_000) return this.initialName(u, text);
     return { text: `Летописец не понял вас. Напишите «помощь» - покажу все команды.`, kb: this.mainKeyboard() };
   }
 
@@ -491,6 +494,12 @@ export class Bot {
     if (a === "pgf") return this.donut.gift(u, o);
     if (a === "gsY") return this.treasury.confirm(u, Number(p.t), Number(p.n), String(p.k ?? ""));
     if (a === "gsN") return { text: "Перевод отменён." };
+    if (a === "nmK") {
+      const { p: me } = await this.mutate(u, (p) => {
+        delete p.data.askName;
+      });
+      return { text: `✅ Имя оставлено: ${me.name}. Сменить потом: «ник Новое имя».` };
+    }
     if (a === "trW") return this.treasury.withdraw(u, 0);
     if (a === "fund") return this.treasury.view(u);
 
@@ -731,6 +740,7 @@ export class Bot {
       if (n && NAME_RE.test(n)) name = n;
     } catch { /* имя по умолчанию */ }
     const data = newPlayerData(this.now());
+    if (!inChat) data.askName = this.now(); // в личке следующим сообщением спросим ник
     try {
       await this.store.createPlayer(u, name, cls as ClassId, BALANCE.startGold, data);
     } catch (e) {
@@ -741,7 +751,7 @@ export class Bot {
       console.error("donut new hero", e);
       return null;
     });
-    return {
+    const created: View = {
       text: [
         `🎉 Летописец открывает новую страницу.`,
         ...(don?.gems ? [`💳 Пропуск Эльтара: +${don.gems} 💎 из сундука уже у героя!`] : []),
@@ -749,12 +759,38 @@ export class Bot {
         "",
         `В дорогу: ${BALANCE.startGold} 🪙 и ${BALANCE.startPotions} 🧪 зелья.`,
         "Начните с похода в 🌲 Шепчущий лес. Каждый день заходите за 🎁 Даром.",
-        "Сменить имя: «ник Новое имя».",
+        ...(inChat ? ["Сменить имя: «ник Новое имя»."] : []),
       ].join("\n"),
       kb: inChat ? inline([[btn.cb("⚔ В поход", { a: "map", o: u }, "primary"), btn.cb("👤 Герой", { a: "hero", o: u })]]) : this.mainKeyboard(),
       fresh: true,
       snack: "Герой создан!",
     };
+    if (inChat) return created;
+    // в личке: сначала приветствие с главным меню, следом - вопрос о нике
+    await this.send(u, created);
+    return { ...this.namePrompt(name), fresh: true, snack: "Герой создан!" };
+  }
+
+  private namePrompt(name: string): View {
+    return {
+      text: [
+        "✏ Как назовём героя?",
+        "Напишите ник одним сообщением: 3-20 символов, буквы, цифры, пробел, дефис.",
+        `Или оставьте имя «${name}».`,
+      ].join("\n"),
+      kb: inline([[btn.cb(`✅ Оставить «${name}»`.slice(0, 40), { a: "nmK" }, "positive")]]),
+    };
+  }
+
+  /** Ник сразу после создания героя (не тратит бесплатную смену имени). */
+  private async initialName(u: number, raw: string): Promise<View> {
+    const name = raw.trim().replace(/\s+/g, " ");
+    if (!NAME_RE.test(name)) throw new GameError("Такой ник не подойдёт: 3-20 символов - буквы, цифры, пробел, дефис. Напишите другой или нажмите «Оставить».");
+    const { p } = await this.mutate(u, (p) => {
+      p.name = name;
+      delete p.data.askName;
+    });
+    return { text: `✏ Летописец записал: вы - ${p.name}. Удачи в Эльтаре!\nСменить ник потом: «ник Новое имя».`, kb: this.mainKeyboard() };
   }
 
   mainKeyboard(): Keyboard {
@@ -1466,12 +1502,14 @@ export class Bot {
     name = name.trim().replace(/\s+/g, " ");
     if (!NAME_RE.test(name)) throw new GameError("Имя: 3-20 символов - буквы, цифры, пробел, дефис. Пример: «ник Арвен».");
     const { p, r: cost } = await this.mutate(u, (p) => {
-      // первая смена имени - бесплатно, с пропуском «Лорд» и выше - ещё раз в месяц
-      const cost = !p.data.renamed || passRename(p, this.now()) ? 0 : BALANCE.renameCost;
+      // ник сразу после создания и первая смена имени - бесплатно, с пропуском «Лорд» и выше - ещё раз в месяц
+      const first = !!p.data.askName;
+      const cost = first || !p.data.renamed || passRename(p, this.now()) ? 0 : BALANCE.renameCost;
       if (p.gold < cost) throw new GameError(`Смена имени стоит ${BALANCE.renameCost} 🪙.`);
       p.gold -= cost;
       p.name = name;
-      p.data.renamed = true;
+      if (first) delete p.data.askName;
+      else p.data.renamed = true;
       return cost;
     });
     return { text: `✏ Летописец переписал страницу: теперь вы - ${p.name}.${cost ? ` (−${cost} 🪙)` : " Смена имени бесплатно."}` };

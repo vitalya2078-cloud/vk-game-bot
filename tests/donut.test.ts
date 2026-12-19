@@ -125,7 +125,7 @@ Deno.test("пропуск через бота: подписка до героя,
   assertMatch(sendsTo(t, ADMIN).at(-1)!, /Новый покровитель: id2001 \(без героя\), 199 ₽/);
   await t.press(U, { a: "cls", c: "mage" });
   assertEquals(await gems(t, U), 90, "сундук целиком при создании героя");
-  assertMatch(String(t.vk.last().message), /\+90 💎/);
+  assert(sendsTo(t, U).some((x) => /\+90 💎/.test(x)));
   await t.press(U, { a: "pass" });
   assertMatch(String(t.vk.last("messages.edit").message), /Ваш пропуск: 🔥 «Следопыт»/);
   assertMatch(String(t.vk.last("messages.edit").message), /Подарок покровителя ждёт/);

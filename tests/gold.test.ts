@@ -12,7 +12,10 @@ const sendsTo = (t: T, peer: number) => t.vk.calls.filter((c) => c.method === "m
 
 async function setup() {
   const t = await makeBot({ start: Date.now(), owner: OWNER, admins: [OWNER] });
-  for (const [u, c] of [[A, "warrior"], [B, "mage"], [C, "rogue"], [OWNER, "paladin"]] as const) await t.press(u, { a: "cls", c });
+  for (const [u, c] of [[A, "warrior"], [B, "mage"], [C, "rogue"], [OWNER, "paladin"]] as const) {
+    await t.press(u, { a: "cls", c });
+    await t.press(u, { a: "nmK" }); // имя из ВК
+  }
   await t.db.query(`update eltar.players set level = 12, gold = 10000, version = version + 1 where id = $1`, [A]);
   await t.db.query(`update eltar.players set level = 6, version = version + 1 where id = $1`, [B]);
   return t;
@@ -146,6 +149,7 @@ Deno.test("фонд: только владелец, вывод себе, выд�
 Deno.test("фонд: владелец из записи owner_id в базе, если секрет не задан", async () => {
   const t = await makeBot({ start: Date.now() });
   await t.press(OWNER, { a: "cls", c: "warrior" });
+  await t.press(OWNER, { a: "nmK" });
   await t.msg(OWNER, "фонд");
   assertMatch(msg(t), /не понял/, "без владельца фонд закрыт для всех");
   await t.store.kvSet("owner_id", String(OWNER));
