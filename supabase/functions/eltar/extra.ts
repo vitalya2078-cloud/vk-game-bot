@@ -10,6 +10,7 @@ import {
 import { arenaRating, titleOf } from "./progress.ts";
 import { awakenOpen, awakenPath, buyPrize, chooseAwaken, eventActive, toys, weekId } from "./event.ts";
 import { renderCard, PhotoUploader } from "./images.ts";
+import { passFrame, passLine, passOf } from "./donut.ts";
 import { wbDamage } from "./world.ts";
 import { btn, Button, fmt, inline, mention } from "./vk.ts";
 import { achLines, Ctx } from "./features.ts";
@@ -28,6 +29,7 @@ export const EXTRA_WORDS: Record<string, string> = {
   "первопроходцы": "pio", "конкурс": "pio",
   "страж": "gb",
   "войны": "gw", "война": "gw",
+  "пропуск": "pass", "донат": "pass", "покровитель": "pass", "подписка": "pass", "донут": "pass",
 };
 
 export class Extra {
@@ -47,6 +49,7 @@ export class Extra {
       "🎖 Титулы · 🤝 Друзья и приглашения · 🖼 Карточка героя картинкой",
       `✨ Пробуждение класса (с ${AWAKEN_LEVEL} уровня) · 🏁 Конкурс «Первопроходец»`,
       ...(ev ? [`${EVENT.emoji} ${EVENT.name}: ярмарка игрушек`] : []),
+      "💳 Пропуск Эльтара: подписка VK Донат, сундуки кристаллов и бонусы",
       "",
       `🔔 Напоминания: ${p.data.noN ? "выключены" : "включены"} («уведомления вкл/выкл»)`,
     ];
@@ -55,7 +58,7 @@ export class Extra {
       [btn.cb(`✨ Пробуждение${awakenOpen(p) ? " ❗" : ""}`, this.c.pl({ a: "aw" }, o), awakenOpen(p) ? "positive" : "secondary"), btn.cb("🏁 Конкурс", this.c.pl({ a: "pio" }, o))],
     ];
     if (ev) rows.push([btn.cb(`${EVENT.emoji} Ярмарка`, this.c.pl({ a: "ev" }, o), "positive")]);
-    rows.push([this.hero(o)]);
+    rows.push([btn.cb(passOf(p, this.c.now()) ? "💳 Мой пропуск" : "💳 Пропуск Эльтара", this.c.pl({ a: "pass" }, o), "primary"), this.hero(o)]);
     return { text: lines.join("\n"), kb: inline(rows) };
   }
 
@@ -151,6 +154,7 @@ export class Extra {
     const jpg = await renderCard(p, {
       title: titleOf(p), guild: guild?.name ?? null, pet: pet?.name ?? null, arena: arenaRating(p),
       ach: (p.data.ach ?? []).length, awaken: aw ? aw.name : null,
+      frame: passFrame(p, this.c.now()), pass: passLine(p, this.c.now())?.replace("✦ ", "") ?? null,
     }, p.num);
     const photo = await this.c.upload(peer, jpg);
     return {

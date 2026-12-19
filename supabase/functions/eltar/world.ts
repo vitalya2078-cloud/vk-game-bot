@@ -100,6 +100,8 @@ export interface TickDeps {
   admins?: number[];
   /** исключить не прошедших капчу (беседы) */
   captcha?: () => Promise<number>;
+  /** сверка подписок VK Доната (раз в сутки) */
+  donut?: () => Promise<string>;
 }
 
 export async function sendTo(vk: VkApi, store: Store, ids: number[], text: string): Promise<number> {

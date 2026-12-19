@@ -34,6 +34,10 @@ export interface CardInfo {
   arena: number;
   ach: number;
   awaken: string | null;
+  /** рамка пропуска (цвет RGBA) */
+  frame?: number;
+  /** строка пропуска на карточке */
+  pass?: string | null;
 }
 
 /** Строки карточки (без картинки - их проверяют тесты). */
@@ -50,6 +54,7 @@ export function cardLines(p: Player, info: CardInfo): { head: string; sub: strin
   if (info.guild) rows.push(`Гильдия: ${plain(info.guild, 24)}`);
   if (info.pet) rows.push(`Питомец: ${plain(info.pet, 26)}`);
   if (info.awaken) rows.push(plain(info.awaken, 34));
+  if (info.pass) rows.push(plain(info.pass, 34));
   const gear = (Object.keys(SLOT_INFO) as Slot[]).map((sl) => {
     const it = p.data.eq[sl];
     return it ? { text: plain(`${it.name}${it.up ? ` +${it.up}` : ""}`, 34), rarity: it.rarity } : { text: `${SLOT_INFO[sl].name}: пусто`, rarity: 0 };
@@ -62,10 +67,18 @@ export function cardLines(p: Player, info: CardInfo): { head: string; sub: strin
   };
 }
 
-function panel(w: number, h: number): Image {
-  const border = new Image(w, h).fill(0x8a6a3aff).roundCorners(18);
+function panel(w: number, h: number, color = 0x8a6a3aff): Image {
+  const border = new Image(w, h).fill(color).roundCorners(18);
   border.composite(new Image(w - 4, h - 4).fill(0x0c0a1eee).roundCorners(16), 2, 2);
   return border;
+}
+
+/** Прямоугольная рамка толщиной t. */
+function frameOnly(w: number, h: number, color: number, t: number): Image {
+  const f = new Image(w, h);
+  const hz = new Image(w, t).fill(color), vt = new Image(t, h).fill(color);
+  f.composite(hz, 0, 0).composite(hz, 0, h - t).composite(vt, 0, 0).composite(vt, w - t, 0);
+  return f;
 }
 
 export async function renderCard(p: Player, info: CardInfo, idNum?: number): Promise<Uint8Array> {
@@ -83,7 +96,11 @@ export async function renderCard(p: Player, info: CardInfo, idNum?: number): Pro
   }
   const L = cardLines(p, info);
   const x = 490;
-  img.composite(panel(W - x - 24, H - 48), x - 10, 24);
+  if (info.frame) {
+    // рамка пропуска вокруг всей карточки
+    img.composite(panel(W - x - 24, H - 48, info.frame), x - 10, 24);
+    img.composite(frameOnly(W, H, info.frame, 6), 0, 0);
+  } else img.composite(panel(W - x - 24, H - 48), x - 10, 24);
   img.composite(Image.renderText(bold, 48, L.head, GOLD), x + 14, 40);
   img.composite(Image.renderText(regular, 26, L.sub, CREAM), x + 16, 104);
   L.rows.forEach((r, i) => img.composite(Image.renderText(regular, 24, r, CREAM), x + 16, 156 + i * 33));

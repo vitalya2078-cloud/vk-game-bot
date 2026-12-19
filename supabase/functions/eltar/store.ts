@@ -64,6 +64,10 @@ export interface WbState {
 }
 export interface WbReward { gold: number; xp: number; gems: number; item?: boolean; pet?: boolean; rank: number; share: number; killer?: boolean; killed: boolean; toys?: number }
 export interface Party { id: number; peer_id: number; kind: "dungeon" | "tour"; leader: number; members: number[]; fee: number; status: string }
+export interface DonorRow {
+  vk_id: number; amount: number; tier: number; active: boolean; cancelled: boolean;
+  until: string | null; chest_total: number; payments: number; total: number;
+}
 export interface Lot { id: number; seller: number; name: string; item: Item; price: number }
 export interface GuildRow { id: number; name: string; leader: number; treasury: number; level: number; peer_id?: number | null }
 export interface GuildInfo extends GuildRow {
@@ -500,4 +504,24 @@ export class Store {
   async errorsSince(minutes: number): Promise<number> {
     return Number((await this.rpc("g_errors_since", { p_minutes: minutes }))?.n ?? 0);
   }
+
+  // ---------- пропуск Эльтара (VK Донат) ----------
+  async donutEvent(id: number, kind: string, amount: number, tier: number, chest: number, days: number): Promise<DonorRow> {
+    return toDonor(await this.rpc("g_donut_event", { p_id: id, p_kind: kind, p_amount: amount, p_tier: tier, p_chest: chest, p_days: days }))!;
+  }
+  async donutGet(id: number): Promise<DonorRow | null> {
+    return toDonor(await this.rpc("g_donut_get", { p_id: id }));
+  }
+  /** Сверка со списком донов ВК: возвращает id, у кого что-то поменялось. */
+  async donutReconcile(ids: number[]): Promise<number[]> {
+    return ((await this.rpc("g_donut_reconcile", { p_ids: ids })) ?? []).map(Number);
+  }
+}
+
+function toDonor(r: any): DonorRow | null {
+  if (!r) return null;
+  return {
+    vk_id: Number(r.vk_id), amount: Number(r.amount), tier: Number(r.tier), active: !!r.active, cancelled: !!r.cancelled,
+    until: r.until ?? null, chest_total: Number(r.chest_total), payments: Number(r.payments), total: Number(r.total),
+  };
 }

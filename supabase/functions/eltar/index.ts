@@ -14,6 +14,7 @@
 
 import postgres from "npm:postgres@3.4.5";
 import { Bot } from "./bot.ts";
+import { DONUT_EVENTS } from "./donut.ts";
 import { sqlRpc, Store } from "./store.ts";
 import { VkClient } from "./vk.ts";
 import { uploadCover, uploadMedia } from "./media.ts";
@@ -74,6 +75,8 @@ async function process(body: any): Promise<void> {
     await bot.onMessage(body.object?.message ?? body.object);
   } else if (body.type === "message_event") {
     await bot.onEvent(body.object);
+  } else if ((DONUT_EVENTS as readonly string[]).includes(body.type)) {
+    await bot.onDonut(body.type, body.object);
   }
   if (Math.random() < 0.01) await store.cleanup().catch(() => {});
 }
@@ -112,6 +115,8 @@ async function setup(force: boolean): Promise<string> {
   await vk.call("groups.setCallbackSettings", {
     group_id: gid, server_id: server.id, api_version: "5.199",
     message_new: 1, message_event: 1, message_reply: 0, message_allow: 0, message_deny: 0,
+    // VK Донат: пропуск Эльтара
+    ...Object.fromEntries(DONUT_EVENTS.map((e) => [e, 1])),
   });
   for (let i = 0; i < 8; i++) {
     const s = ((await vk.call<any>("groups.getCallbackServers", { group_id: gid, server_ids: server.id })).items ?? [])[0];

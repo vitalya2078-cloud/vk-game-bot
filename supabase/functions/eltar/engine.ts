@@ -6,7 +6,7 @@ import {
   LOCATIONS, LocationDef, RARITIES, SHOP_GEAR_PRICE_PER_LEVEL, Slot,
 } from "./content.ts";
 import { BOSS_PET, CounterKey, GEAR_CRAFT, PET_DROP_CHANCE, PETS, TALENT_TIERS, TalentMod } from "./meta.ts";
-import { AWAKEN, BESTIARY } from "./meta2.ts";
+import { AWAKEN, BESTIARY, passTier } from "./meta2.ts";
 
 export type Rng = () => number;
 
@@ -92,6 +92,8 @@ export interface PlayerData {
   nt?: { en?: number; g?: number; d?: number };
   noN?: boolean;
   nb?: boolean;
+  /** пропуск Эльтара: уровень (0 - нет), срок (мс), выдано кристаллов сундуков, день дара, восполнения, месяц смены имени */
+  don?: { t: number; until: number; cg: number; dg?: string; rf?: { d: string; n: number }; rn?: string };
   /** награды мировых боссов, уже полученные (id боссов) */
   wbc?: number[];
   /** проверка приглашения пройдена */
@@ -187,6 +189,9 @@ export function mods(p: Player): Required<TalentMod> {
   if (aw) add(aw.mod);
   const lands = landsStudied(p);
   for (let i = 0; i < lands; i++) add(BESTIARY.landMod);
+  // пропуск: срок проверяется в начале каждого изменения героя (expirePass)
+  const pass = passTier(p.data.don?.t);
+  if (pass) add({ xp: pass.xp, gold: pass.gold });
   return m;
 }
 

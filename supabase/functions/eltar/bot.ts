@@ -22,6 +22,7 @@ import { bar, btn, Button, carousel, fmt, inline, Keyboard, mention, Payload, pe
 import { awakenOpen, addToys, eventActive, eventWinDrop, weekId } from "./event.ts";
 import { AWAKEN_LEVEL, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
+import { Donut, expirePass, passDaily, passLine, passRefill, passRefillsLeft, passRename } from "./donut.ts";
 import { PartyModule } from "./party.ts";
 import { PhotoUploader, vkUploader } from "./images.ts";
 
@@ -142,6 +143,7 @@ export class Bot {
   readonly features: Features;
   readonly extra: Extra;
   readonly party: PartyModule;
+  readonly donut: Donut;
   private upload: PhotoUploader;
 
   constructor(deps: BotDeps) {
@@ -173,6 +175,23 @@ export class Bot {
       upload: this.upload,
     });
     this.party = new PartyModule({ store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn) });
+    this.donut = new Donut({
+      store: this.store, vk: this.vk, rng: this.rng, now: this.now,
+      mutate: (id, fn) => this.mutate(id, fn),
+      pl: (p, o) => this.pl(p, o),
+      itemLine: (it) => this.itemLine(it),
+      attachment: (k) => this.attachment(k),
+      groupId: () => this.groupIdFn(),
+      admins: () => [...this.admins],
+      send: async (peer, text) => {
+        await sendTo(this.vk, this.store, [peer], text);
+      },
+    });
+  }
+
+  /** Событие VK Доната из Callback API. */
+  onDonut(type: string, obj: any): Promise<void> {
+    return this.donut.onEvent(type, obj);
   }
 
   /** Исключить не прошедших капчу (расписание каждую минуту). */
@@ -185,6 +204,7 @@ export class Bot {
     return runTick({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
       admins: [...this.admins], captcha: () => this.chat.captchaSweep(),
+      donut: () => this.donut.reconcile(),
     });
   }
 
@@ -395,6 +415,7 @@ export class Bot {
     if (a === "pq") return this.party.leave(u, Number(p.i));
     if (a === "ps") return this.party.start(u, Number(p.i));
     if (a === "pio") return this.extra.pioneers(o);
+    if (a === "pass") return this.donut.view(u, o);
 
     const player = await this.store.getPlayer(u);
     if (!player) return this.welcome(u, o);
@@ -491,6 +512,7 @@ export class Bot {
       if (p.banned) throw new GameError("Ваш герой заблокирован.");
       const now = this.now();
       tick(p, now);
+      expirePass(p, now);
       const before = snapshot(p);
       const r = fn(p);
       const post = afterAction(p, before, now);
@@ -636,9 +658,14 @@ export class Bot {
       if (!(e instanceof DbError && e.code === "EXISTS")) throw e;
     }
     const c = CLASSES[cls as ClassId];
+    const don = await this.donut.sync(u).catch((e) => {
+      console.error("donut new hero", e);
+      return null;
+    });
     return {
       text: [
         `🎉 Летописец открывает новую страницу.`,
+        ...(don?.gems ? [`💳 Пропуск Эльтара: +${don.gems} 💎 из сундука уже у героя!`] : []),
         `${c.emoji} ${name}, ${c.name.toLowerCase()} из рода смелых, вступает в Эльтар!`,
         "",
         `В дорогу: ${BALANCE.startGold} 🪙 и ${BALANCE.startPotions} 🧪 зелья.`,
@@ -700,6 +727,7 @@ export class Bot {
       `🏰 Гильдия: ${guild ? `${guild.name} (ур. ${guild.level})` : "нет"}${pet ? ` · ${pet.emoji} ${pet.name}` : ""}`,
       `🏟 Арена: ⭐ ${arenaRating(p)} · 🏆 Сезон «${seasonName(seasonId(this.now()))}»: ${d.sid === seasonId(this.now()) ? d.sp ?? 0 : 0} очк.`,
       ...(awakenLine(p) ? [awakenLine(p)!] : []),
+      ...(passLine(p, this.now()) ? [passLine(p, this.now())!] : []),
       "",
       ...eq,
       "",
@@ -709,7 +737,9 @@ export class Bot {
     if (d.battle) lines.push("", "⚔ Вы в бою! Нажмите «В поход», чтобы вернуться к схватке.");
     if (d.gather) lines.push(this.now() >= d.gather.end ? "📦 Промысел закончен - заберите добычу!" : `${GATHER[d.gather.kind].emoji} На промысле ещё ${Math.ceil((d.gather.end - this.now()) / 60000)} мин.`);
     const rows: Button[][] = [[btn.cb("⚔ В поход", this.pl({ a: "map" }, o), "primary"), btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o))]];
-    if (d.energy < BALANCE.energyMax && p.gems >= BALANCE.energyRefillGems) {
+    if (d.energy < BALANCE.energyMax && passRefillsLeft(p, this.now()) > 0) {
+      rows.push([btn.cb(`⚡ Энергия по пропуску (${passRefillsLeft(p, this.now())})`, this.pl({ a: "refill" }, o), "positive")]);
+    } else if (d.energy < BALANCE.energyMax && p.gems >= BALANCE.energyRefillGems) {
       rows.push([btn.cb(`⚡ Энергия за ${BALANCE.energyRefillGems} 💎`, this.pl({ a: "refill" }, o), "positive")]);
     }
     const talOpen = openTalentTier(p) !== null;
@@ -1080,7 +1110,8 @@ export class Bot {
     const { p, r } = await this.mutate(u, (p) => {
       const d = claimDaily(p, this.now());
       const toys = eventActive(this.now()) ? addToys(p, EVENT.dailyDrop) : 0;
-      return { ...d, toys };
+      const pass = passDaily(p, this.now());
+      return { ...d, toys, pass };
     });
     const days = Array.from({ length: 7 }, (_, i) => (i < r.streak ? "🟩" : "⬜")).join("");
     return {
@@ -1088,7 +1119,7 @@ export class Bot {
         "🎁 Дар Летописца",
         `День ${r.streak} из 7: ${days}`,
         "",
-        `+${fmt(r.gold)} 🪙${r.gems ? ` · +${r.gems} 💎` : ""}${r.energy ? " · ⚡ энергия восполнена!" : ""}${r.toys ? ` · ${EVENT.token.emoji} +${r.toys}` : ""}`,
+        `+${fmt(r.gold)} 🪙${r.gems ? ` · +${r.gems} 💎` : ""}${r.energy ? " · ⚡ энергия восполнена!" : ""}${r.toys ? ` · ${EVENT.token.emoji} +${r.toys}` : ""}${r.pass ? ` · 💳 пропуск +${r.pass} 💎` : ""}`,
         r.streak < 7 ? "Заходите завтра - награда растёт. На 7-й день - кристаллы!" : "Неделя пройдена! Серия начинается заново.",
         "",
         `🪙 ${fmt(p.gold)} · 💎 ${p.gems}`,
@@ -1099,8 +1130,12 @@ export class Bot {
   }
 
   private async doRefill(u: number, o?: number): Promise<View> {
-    const { p } = await this.mutate(u, (p) => refillEnergy(p, this.now()));
-    return { ...(await this.hero(p, o)), snack: "Энергия восполнена ⚡" };
+    const { p, r: free } = await this.mutate(u, (p) => {
+      if (passRefill(p, this.now())) return true;
+      refillEnergy(p, this.now());
+      return false;
+    });
+    return { ...(await this.hero(p, o)), snack: free ? "Энергия восполнена по пропуску ⚡" : "Энергия восполнена ⚡" };
   }
 
   // ================= таверна =================
@@ -1349,14 +1384,15 @@ export class Bot {
     name = name.trim().replace(/\s+/g, " ");
     if (!NAME_RE.test(name)) throw new GameError("Имя: 3-20 символов - буквы, цифры, пробел, дефис. Пример: «ник Арвен».");
     const { p, r: cost } = await this.mutate(u, (p) => {
-      const cost = p.data.renamed ? BALANCE.renameCost : 0; // первая смена имени - бесплатно
+      // первая смена имени - бесплатно, с пропуском «Лорд» и выше - ещё раз в месяц
+      const cost = !p.data.renamed || passRename(p, this.now()) ? 0 : BALANCE.renameCost;
       if (p.gold < cost) throw new GameError(`Смена имени стоит ${BALANCE.renameCost} 🪙.`);
       p.gold -= cost;
       p.name = name;
       p.data.renamed = true;
       return cost;
     });
-    return { text: `✏ Летописец переписал страницу: теперь вы - ${p.name}.${cost ? ` (−${cost} 🪙)` : " Первая смена имени - бесплатно."}` };
+    return { text: `✏ Летописец переписал страницу: теперь вы - ${p.name}.${cost ? ` (−${cost} 🪙)` : " Смена имени бесплатно."}` };
   }
 
   private async isAdminUser(u: number): Promise<boolean> {
