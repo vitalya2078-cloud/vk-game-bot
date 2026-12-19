@@ -550,3 +550,13 @@ Deno.test("админ: цель пересланным сообщением, и�
   await t.msg(V, "adm-give 1 1000");
   assertEquals(await gold(), g0 + 150, "не админ - команды не работают");
 });
+
+Deno.test("служебное сообщение игроку: текст уходит как есть, пустой не отправляется", async () => {
+  const t = await makeBot();
+  assertEquals(await t.bot.notice(U, "  Ваш номер героя теперь №2.  "), `${U}: отправлено`);
+  assertEquals(t.vk.last().message, "Ваш номер героя теперь №2.");
+  t.vk.reset();
+  assertEquals(await t.bot.notice(U, "   "), `${U}: пустой текст`);
+  assertEquals(t.vk.calls.length, 0);
+  await t.db.close();
+});

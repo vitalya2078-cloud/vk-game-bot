@@ -209,6 +209,21 @@ Deno.serve(async (req) => {
         return text(`ошибка: ${(e as Error).message}`, 500);
       }
     }
+    // служебные сообщения игрокам из eltar.kv «notice_queue»: JSON [{"id": vk_id, "text": "..."}], ставится только из базы
+    if (url.searchParams.get("notice") === "1") {
+      try {
+        const raw = (await store.kvGet("notice_queue")) ?? "";
+        if (!raw.trim()) return text("сообщения: очередь пуста");
+        await store.kvSet("notice_queue", "");
+        const list = (JSON.parse(raw) as { id: number; text: string }[]).filter((x) => Number(x?.id) > 0 && typeof x.text === "string").slice(0, 20);
+        const out: string[] = [];
+        for (const x of list) out.push(await bot.notice(Number(x.id), x.text).catch((e) => `${x.id}: ошибка - ${(e as Error).message}`));
+        return text(`сообщения: ${out.join("; ") || "нет подходящих"}`);
+      } catch (e) {
+        console.error("notice", e);
+        return text(`ошибка: ${(e as Error).message}`, 500);
+      }
+    }
     if (url.searchParams.get("captcha") === "1") {
       // капча бесед (pg_cron каждую минуту, только если есть просроченные проверки)
       try {

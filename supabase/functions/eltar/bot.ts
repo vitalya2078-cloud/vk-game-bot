@@ -213,6 +213,14 @@ export class Bot {
    * Обновить клавиатуру игроку (по просьбе админа: id ставятся в eltar.kv «kb_reset» только из базы).
    * Есть герой - главное меню; нет - кнопка «Начать» и выбор класса.
    */
+  /** Служебное сообщение игроку от имени бота (очередь ставится только из базы). */
+  async notice(u: number, text: string): Promise<string> {
+    const msg = text.trim().slice(0, 4000);
+    if (!msg) return `${u}: пустой текст`;
+    await this.send(u, { text: msg });
+    return `${u}: отправлено`;
+  }
+
   async resetKeyboard(u: number): Promise<string> {
     const p = await this.store.getPlayer(u);
     if (p) {
