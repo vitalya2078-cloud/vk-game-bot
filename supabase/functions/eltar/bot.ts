@@ -481,7 +481,10 @@ export class Bot {
     const o = inChat ? u : undefined; // в беседе кнопки привязаны к владельцу
 
     if (a === "cls") return this.createHero(u, String(p.c), inChat);
-    if (a === "about") return { text: this.aboutText(), fresh: false, kb: inline(this.classButtons(o)) };
+    if (a === "clsV") return this.classCard(String(p.c), o);
+    if (a === "about") {
+      return { text: this.aboutText(), fresh: false, kb: inline([[btn.cb("⬅ К выбору класса", this.pl({ a: "clsV", c: String(p.c ?? "warrior") }, o), "primary")]]) };
+    }
     if (a === "help") return this.help(o, String(p.t ?? "game"), await this.isAdminUser(u), await this.treasury.isOwner(u));
     if (a === "duelA" || a === "duelD") return this.duelAnswer(u, Number(p.d), a === "duelA");
     if (a === "mA" || a === "mD") return this.chat.answerProposal(u, Number(p.p), a === "mA");
@@ -694,19 +697,68 @@ export class Bot {
       "",
       "Я - Летописец. Запишу вашу историю, если решитесь.",
     ].join("\n");
+    const card = this.classCard("warrior", o);
     return {
-      text: [pre, "", "⚔ Выберите путь героя:", "", Object.values(CLASSES).map((c) => `${c.emoji} ${c.name} - ${c.about} Умение: ${c.skill.name}.`).join("\n\n")].join("\n"),
+      ...card,
+      text: [pre, "", card.text].join("\n"),
       pre,
-      kb: inline(this.classButtons(o)),
       // в личке убираем нижнюю клавиатуру: героя нет - кнопки меню и «Начать» не нужны
       clearKb: o === undefined,
       fresh: true,
     };
   }
 
-  private classButtons(o?: number): Button[][] {
-    const cls = Object.values(CLASSES).map((c) => btn.cb(`${c.emoji} ${c.name}`, this.pl({ a: "cls", c: c.id }, o), "primary"));
-    return [cls.slice(0, 3), cls.slice(3, 6), cls.slice(6, 9), [btn.cb("📜 Что это за игра?", this.pl({ a: "about" }, o))]];
+  /** Карточка класса с подробными статами. Стрелки листают классы, сообщение правится на месте. */
+  private classCard(id: string, o?: number): View {
+    const list = Object.values(CLASSES);
+    const i = Math.max(0, list.findIndex((c) => c.id === id));
+    const c = list[i];
+    const prev = list[(i + list.length - 1) % list.length], next = list[(i + 1) % list.length];
+    // полоска 1..5 относительно остальных классов
+    const rate = (v: number, all: number[]) => {
+      const lo = Math.min(...all), hi = Math.max(...all);
+      const n = hi === lo ? 3 : 1 + Math.round(((v - lo) / (hi - lo)) * 4);
+      return "▰".repeat(n) + "▱".repeat(5 - n);
+    };
+    const col = (f: (x: typeof c) => number) => list.map(f);
+    const at = (lv: number) => ({
+      hp: Math.round(c.base.hp + c.perLevel.hp * (lv - 1)),
+      atk: Math.round(c.base.atk + c.perLevel.atk * (lv - 1)),
+      def: Math.round(c.base.def + c.perLevel.def * (lv - 1)),
+    });
+    const l20 = at(20);
+    const num = (n: number) => String(n).replace(".", ",");
+    const text = [
+      `${c.emoji} ${c.name.toUpperCase()} · класс ${i + 1} из ${list.length}`,
+      c.about,
+      `🎭 Роль: ${c.role}`,
+      `🎚 Сложность: ${"★".repeat(c.diff)}${"☆".repeat(3 - c.diff)}`,
+      "",
+      "📊 На 1 уровне:",
+      `❤ Здоровье ${c.base.hp}  ${rate(c.base.hp, col((x) => x.base.hp))}`,
+      `⚔ Атака ${c.base.atk}  ${rate(c.base.atk, col((x) => x.base.atk))}`,
+      `🛡 Защита ${c.base.def}  ${rate(c.base.def, col((x) => x.base.def))}`,
+      `🎯 Крит ${c.base.crit}%  ${rate(c.base.crit, col((x) => x.base.crit))}`,
+      `💨 Уклонение ${c.dodge}%  ${rate(c.dodge, col((x) => x.dodge))}`,
+      "",
+      `📈 За уровень: +${num(c.perLevel.hp)} ❤ · +${num(c.perLevel.atk)} ⚔ · +${num(c.perLevel.def)} 🛡`,
+      `🏆 На 20 уровне: ${l20.hp} ❤ · ${l20.atk} ⚔ · ${l20.def} 🛡`,
+      "",
+      `✨ Умение «${c.skill.name}»: ${c.skill.about}. Перезарядка ${c.skill.cooldown} хода.`,
+      "",
+      `👍 ${c.pros[0].toUpperCase()}${c.pros.slice(1)}.`,
+      `👎 ${c.cons[0].toUpperCase()}${c.cons.slice(1)}.`,
+    ].join("\n");
+    return {
+      text,
+      photo: this.attachment(`cls_${c.id}`),
+      kb: inline([
+        [btn.cb(`◀ ${prev.emoji} ${prev.name}`, this.pl({ a: "clsV", c: prev.id }, o)), btn.cb(`${next.emoji} ${next.name} ▶`, this.pl({ a: "clsV", c: next.id }, o))],
+        [btn.cb(`✅ Играть: ${c.name}`, this.pl({ a: "cls", c: c.id }, o), "positive")],
+        [btn.cb("📜 Что это за игра?", this.pl({ a: "about", c: c.id }, o))],
+      ]),
+      fresh: false,
+    };
   }
 
   private aboutText(): string {

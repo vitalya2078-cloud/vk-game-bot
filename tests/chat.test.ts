@@ -192,12 +192,14 @@ Deno.test("команды бесед в личке - подсказка доба
   await t.db.close();
 });
 
-Deno.test("8 классов: выбор кнопками, без карусели", async () => {
+Deno.test("8 классов: карточки с листанием, без карусели", async () => {
   const t = await makeBot();
   await t.msg(A, "начать");
   const w = t.vk.last();
   assert(!w.template);
-  assertEquals(kbPayloads(w).filter((p) => p.a === "cls").length, 8);
+  assertMatch(w.message, /класс 1 из 8/);
+  await t.press(A, { a: "clsV", c: "necro" });
+  assertMatch(t.vk.last("messages.edit").message, /НЕКРОМАНТ/);
   await t.press(A, { a: "cls", c: "necro" });
   assertEquals((await t.store.getPlayer(A))!.cls, "necro");
   await t.db.close();

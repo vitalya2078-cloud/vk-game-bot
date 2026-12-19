@@ -15,6 +15,10 @@ export interface ClassDef {
   perLevel: { hp: number; atk: number; def: number };
   skill: { name: string; about: string; cooldown: number };
   dodge: number; // шанс уклониться от удара монстра, %
+  role: string; // роль в бою - для карточки выбора класса
+  diff: 1 | 2 | 3; // сложность игры за класс
+  pros: string;
+  cons: string;
 }
 
 export const CLASSES: Record<ClassId, ClassDef> = {
@@ -25,6 +29,9 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     perLevel: { hp: 15, atk: 2.2, def: 1.9 },
     skill: { name: "Сокрушение", about: "удар ×2.2, оглушает врага на ход", cooldown: 3 },
     dodge: 3,
+    role: "танк, держит удар", diff: 1,
+    pros: "много здоровья и брони, прощает ошибки",
+    cons: "урон ниже, чем у других",
   },
   mage: {
     id: "mage", name: "Маг", emoji: "🔮",
@@ -33,6 +40,9 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     perLevel: { hp: 10, atk: 3.3, def: 1 },
     skill: { name: "Огненный шар", about: "урон ×2.6, сквозь броню", cooldown: 4 },
     dodge: 5,
+    role: "урон магией", diff: 3,
+    pros: "самая сильная атака, умение пробивает броню",
+    cons: "мало здоровья, тяжело в долгих боях",
   },
   ranger: {
     id: "ranger", name: "Следопыт", emoji: "🏹",
@@ -41,6 +51,9 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     perLevel: { hp: 12, atk: 2.6, def: 1.4 },
     skill: { name: "Двойной выстрел", about: "две стрелы ×1.1, крит ×2", cooldown: 3 },
     dodge: 12,
+    role: "меткий стрелок", diff: 2,
+    pros: "частые криты и уклонения",
+    cons: "средняя броня, многое решает удача",
   },
   paladin: {
     id: "paladin", name: "Паладин", emoji: "⚜",
@@ -49,6 +62,9 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     perLevel: { hp: 14, atk: 2.6, def: 1.8 },
     skill: { name: "Свет небес", about: "удар ×1.7 и лечение 25% здоровья", cooldown: 3 },
     dodge: 3,
+    role: "воин света, лечится сам", diff: 1,
+    pros: "крепкий и сам себя лечит",
+    cons: "без ярких сильных сторон",
   },
   rogue: {
     id: "rogue", name: "Разбойник", emoji: "🥷",
@@ -57,6 +73,9 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     perLevel: { hp: 10, atk: 2.9, def: 1.1 },
     skill: { name: "Удар из тени", about: "гарантированный крит ×2.5", cooldown: 3 },
     dodge: 16,
+    role: "убийца из тени", diff: 3,
+    pros: "лучшее уклонение, гарантированный крит",
+    cons: "хрупкий, если враг попал - больно",
   },
   necro: {
     id: "necro", name: "Некромант", emoji: "💀",
@@ -65,6 +84,9 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     perLevel: { hp: 11, atk: 2.9, def: 1.1 },
     skill: { name: "Похищение жизни", about: "урон ×2.1, лечит на 75% урона", cooldown: 3 },
     dodge: 5,
+    role: "похищает жизнь", diff: 2,
+    pros: "восстанавливает здоровье ударами",
+    cons: "слабая защита в начале",
   },
   druid: {
     id: "druid", name: "Друид", emoji: "🍃",
@@ -73,6 +95,9 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     perLevel: { hp: 13, atk: 2.5, def: 1.5 },
     skill: { name: "Гнев природы", about: "урон ×1.9, враг бьёт вдвое слабее", cooldown: 3 },
     dodge: 7,
+    role: "ослабляет врагов", diff: 2,
+    pros: "враги бьют слабее, ровные статы",
+    cons: "долго добивает сильных врагов",
   },
   berserk: {
     id: "berserk", name: "Берсерк", emoji: "🪓",
@@ -81,6 +106,9 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     perLevel: { hp: 14, atk: 2.6, def: 1.2 },
     skill: { name: "Кровавая ярость", about: "урон ×1.8 + до ×1.6 от потерянного здоровья", cooldown: 3 },
     dodge: 4,
+    role: "ярость на грани смерти", diff: 3,
+    pros: "страшный урон при низком здоровье",
+    cons: "надо рисковать и держать мало здоровья",
   },
 };
 

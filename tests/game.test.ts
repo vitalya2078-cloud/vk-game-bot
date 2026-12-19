@@ -147,9 +147,23 @@ Deno.test("новичок: приветствие, выбор класса, пр
   await t.msg(U, "Начать");
   const hello = t.vk.last();
   assert(!hello.template, "приветствие без карусели");
-  assertMatch(hello.message, /Выберите путь героя/);
-  assertMatch(hello.message, /Маг/);
-  assertEquals(kbPayloads(hello).filter((p) => p.a === "cls").length, 8, "8 кнопок классов");
+  assertMatch(hello.message, /ВОИН · класс 1 из 8/);
+  assertMatch(hello.message, /❤ Здоровье 130/);
+  assertMatch(hello.message, /Умение «Сокрушение»/);
+  const pl = kbPayloads(hello);
+  assertEquals(pl.filter((p) => p.a === "clsV").map((p) => p.c), ["berserk", "mage"], "стрелки: соседние классы по кругу");
+  assertEquals(pl.find((p) => p.a === "cls")!.c, "warrior");
+  // листаем: то же сообщение правится, новое не приходит
+  const before = t.vk.calls.filter((c) => c.method === "messages.send").length;
+  await t.press(U, { a: "clsV", c: "mage" });
+  assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, before, "новых сообщений нет");
+  const ed = t.vk.last("messages.edit");
+  assertMatch(ed.message, /МАГ · класс 2 из 8/);
+  assertMatch(ed.message, /Перезарядка 4 хода/);
+  assert(!/—/.test(ed.message), "без длинных тире");
+  assertEquals(kbPayloads(ed).find((p) => p.a === "cls")!.c, "mage");
+  await t.press(U, { a: "about", c: "mage" });
+  assertEquals(kbPayloads(t.vk.last("messages.edit"))[0], { a: "clsV", c: "mage" }, "из «Что это за игра?» назад к тому же классу");
   // нижняя клавиатура убрана: «Начать» нельзя жать повторно, пока не выбран класс
   const intro = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
   assertMatch(intro.message, /Летописец/);
@@ -227,7 +241,7 @@ Deno.test("приветствие: без карусели, вступление
   assertEquals(sent.length, 2);
   assert(sent.every((p: any) => !p.template), "карусели нет");
   assertEquals(sent.filter((p: any) => /Королевство/.test(p.message)).length, 1, "вступление один раз");
-  assertMatch(sent[1].message, /Берсерк/);
+  assertMatch(sent[1].message, /ВОИН/);
   assert(kbPayloads(sent[1]).some((p) => p.a === "cls"));
   await t.db.close();
 });

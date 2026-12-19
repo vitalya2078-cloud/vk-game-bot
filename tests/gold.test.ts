@@ -185,7 +185,7 @@ Deno.test("обновление клавиатуры: без героя - кла
   assertMatch(await t.bot.resetKeyboard(9999), /выбор класса/);
   const sent = t.vk.calls.filter((c) => c.method === "messages.send" && c.params.peer_id === 9999);
   assertEquals(sent[0].params.keyboard, { one_time: true, buttons: [] }, "старая нижняя клавиатура убрана");
-  assert(sent.some((c) => /Выберите путь героя/.test(String(c.params.message)) && !c.params.template));
+  assert(sent.some((c) => /класс 1 из 8/.test(String(c.params.message)) && !c.params.template));
   t.vk.reset();
   assertMatch(await t.bot.resetKeyboard(A), /главное меню/);
   assert(JSON.stringify(t.vk.last().keyboard).includes("Поход"));
