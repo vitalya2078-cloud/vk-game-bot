@@ -141,16 +141,31 @@ Deno.serve(async (req) => {
       return new Response(null, { status: 302, headers: { location: await authStartUrl(store, VKID_APP, AUTH_REDIRECT, scope) } });
     }
     if (url.searchParams.get("auth") === "check") {
-      try {
-        const uvk = await adminVk();
-        if (!uvk) return text("ключа админа нет: откройте ?auth=start");
-        const me = (await uvk.call<any[]>("users.get", {}))?.[0];
-        const admin = await uvk.call<any>("groups.get", { filter: "admin" });
-        const gid = await myGroupId();
-        return text(`ключ работает: ${me?.first_name ?? "?"} (id ${me?.id}), админ сообщества ${gid}: ${(admin?.items ?? []).includes(gid) ? "да" : "нет"}`);
-      } catch (e) {
-        return text(`ключ не работает: ${(e as Error).message}`, 500);
+      // диагностика: какие методы VK API доступны ключу админа
+      const uvk = await adminVk().catch((e) => e as Error);
+      if (!uvk) return text("ключа админа нет: откройте ?auth=start");
+      if (uvk instanceof Error) return text(`ключ не продлился: ${uvk.message}`, 500);
+      const gid = await myGroupId();
+      const tests: [string, Record<string, unknown>][] = [
+        ["users.get", {}],
+        ["account.getProfileInfo", {}],
+        ["groups.get", { filter: "admin" }],
+        ["groups.getById", { group_id: gid }],
+        ["wall.get", { owner_id: -gid, count: 1 }],
+        ["photos.getWallUploadServer", { group_id: gid }],
+        ["groups.getSettings", { group_id: gid }],
+      ];
+      const out: string[] = [];
+      for (const [m, p] of tests) {
+        try {
+          const r = await uvk.call<any>(m, p);
+          out.push(`✅ ${m}: ${JSON.stringify(r).slice(0, 80)}`);
+        } catch (e) {
+          out.push(`❌ ${m}: ${(e as Error).message}`);
+        }
       }
+      return text(out.join("\n"));
+    }
     }
     if (url.searchParams.get("setup") === "1") {
       try {
