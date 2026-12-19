@@ -72,3 +72,13 @@ Deno.test("adm-post и adm-status через ключ админа", async () =>
   assertEquals(uvk.calls.filter((c) => c.method === "wall.post").length, 1, "не админ не постит");
   await t.db.close();
 });
+
+Deno.test("живая обложка: имена без эмодзи и короткие, строки сводки", async () => {
+  const { coverName, coverLines } = await import("../supabase/functions/eltar/livecover.ts");
+  assertEquals(coverName("Тёмный Лорд 🔥"), "Тёмный Лорд");
+  assertEquals(coverName("Очень-Длинное-Имя"), "Очень-Длин…");
+  assertEquals(coverName("🔥🔥"), "Герой");
+  const l = coverLines({ top: [], players: 0, newDay: 0, activeDay: 0, guilds: 0, time: "00:00" });
+  assertMatch(l.left.join(" "), /Стань первым/);
+  assertEquals(l.right.length, 4);
+});

@@ -15,6 +15,7 @@ import { Bot } from "./bot.ts";
 import { sqlRpc, Store } from "./store.ts";
 import { VkClient } from "./vk.ts";
 import { uploadCover, uploadMedia } from "./media.ts";
+import { refreshLiveCover } from "./livecover.ts";
 import { applyInfo, authFinish, authStartUrl, DEFAULT_APP_ID, userVk } from "./manage.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -165,6 +166,14 @@ Deno.serve(async (req) => {
         }
       }
       return text(out.join("\n"));
+    }
+    if (url.searchParams.get("cover") === "live") {
+      try {
+        return text(await refreshLiveCover(vk, store, await myGroupId(), url.searchParams.get("force") === "1"));
+      } catch (e) {
+        console.error("cover", e);
+        return text(`живая обложка: ошибка - ${(e as Error).message}`, 500);
+      }
     }
     if (url.searchParams.get("setup") === "1") {
       try {
