@@ -100,9 +100,9 @@ Deno.test("модерация: администратора не наказат�
   assertMatch(lastText(t), /администратор беседы - его не трогаем/);
   await say(t, ADMIN, "модер", reply(B));
   await say(t, A, "мут", reply(B));
-  assertMatch(lastText(t), /Модератора может наказать только администратор/);
+  assertMatch(lastText(t), /ранг 2 \(модератор\): трогать его может только тот, чей ранг выше/);
   await say(t, A, "модер", reply(C));
-  assertMatch(lastText(t), /только администратор беседы/);
+  assertMatch(lastText(t), /Нужен ранг 4 \(администратор бота\), у вас 2/);
   await say(t, A, "мут 2 ч спам", reply(C));
   assertMatch(lastText(t), /в муте на 2 ч\.\nПричина: спам/);
   await say(t, A, "модеры");
@@ -121,7 +121,7 @@ Deno.test("варны: по лимиту - исключение; бан - иск
   assertEquals(t.vk.last("messages.removeChatUser").member_id, B);
   assertEquals(t.vk.last("messages.removeChatUser").chat_id, 10);
   await say(t, ADMIN, "бан", reply(C));
-  assertMatch(lastText(t), /забанен в беседе и исключён/);
+  assertMatch(lastText(t), /забанен в беседе навсегда и исключён/);
   t.vk.reset();
   await t.msg(ADMIN, "", { peer_id: CHAT, action: { type: "chat_invite_user", member_id: C } });
   assertEquals(t.vk.last("messages.removeChatUser").member_id, C);

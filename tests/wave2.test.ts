@@ -348,7 +348,7 @@ Deno.test("настройки кнопками: только модерация,
   const kb = kbPayloads(t.vk.last());
   const mat = kb.find((p) => p.a === "cs" && p.k === "antimat")!;
   await t.press(V, { ...mat, o: V }, CHAT);
-  assertMatch(snackOf(t), /админы и модераторы/);
+  assertMatch(snackOf(t), /для администраторов и модераторов/);
   await t.press(U, mat, CHAT);
   assertMatch(snackOf(t), /Включено/);
   assertEquals((await t.store.chat(CHAT)).antimat, true);

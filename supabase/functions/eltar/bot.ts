@@ -74,7 +74,7 @@ export interface IncomingMessage {
   peer_id: number;
   text?: string;
   payload?: string;
-  reply_message?: { from_id: number };
+  reply_message?: { from_id: number; conversation_message_id?: number };
   fwd_messages?: { from_id: number }[];
   conversation_message_id?: number;
   action?: { type: string; member_id?: number };
@@ -306,6 +306,11 @@ export class Bot {
   /** Исключить не прошедших капчу (расписание каждую минуту). */
   captchaSweep(): Promise<number> {
     return this.chat.captchaSweep();
+  }
+
+  /** Напоминания бесед и лички (расписание каждую минуту). */
+  remindSweep(): Promise<number> {
+    return this.chat.tools.remindSweep();
   }
 
   /** Расписание (cron): мировой босс, сезон, напоминания. */
@@ -629,6 +634,10 @@ export class Bot {
     if (a === "top") return this.top(String(p.t ?? "level"), o, peer);
     if (a === "cap") return this.chat.captchaPass(u, peer);
     if (a === "cs") return this.chat.settingsToggle(u, peer, String(p.k));
+    if (a === "pv") return this.chat.tools.vote(u, peer, Number(p.i), Number(p.v));
+    if (a === "pc") return this.chat.tools.closePoll(u, peer, Number(p.i));
+    if (a === "mk") return this.chat.tools.massKickRun(u, peer, String(p.k), Number(p.d ?? 0));
+    if (a === "mkN") return { text: "Массовый кик отменён." };
     if (a === "pj") return this.party.join(u, Number(p.i));
     if (a === "pq") return this.party.leave(u, Number(p.i));
     if (a === "ps") return this.party.start(u, Number(p.i));

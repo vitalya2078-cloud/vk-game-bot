@@ -98,13 +98,28 @@ export interface GuildInfo extends GuildRow {
 export interface ChatMember {
   user_id: number; msgs: number; rep: number; warns: number; role: number; banned: boolean;
   muted_until: string | null; first_seen: string | null; partner: number | null; since: string | null; rank_msgs: number;
+  last_msg_at?: string | null;
+  /** бан на срок, причина и кто забанил; профиль участника в беседе */
+  ban_until?: string | null; ban_reason?: string | null; ban_by?: number | null;
+  invited_by?: number | null; nick?: string | null; about?: string | null; awards?: { n: string; at: string }[];
 }
+export interface ChatListRow {
+  user_id: number; role: number; msgs: number; first_seen: string | null; last_msg_at: string | null;
+  ban_until: string | null; ban_reason: string | null; ban_by: number | null; muted_until: string | null;
+}
+export interface ChatPoll {
+  id: number; peer_id: number; author: number; kind: "poll" | "kick"; question: string; options: string[];
+  votes: Record<string, number>; target: number | null; need: number | null; closed: boolean; created_at: string;
+}
+export interface ChatReminder { id: number; peer_id: number; user_id: number; at: string; body: string }
 export interface ChatRow {
   peer_id: number; welcome: string | null; rules: string | null; antilink: boolean; warn_limit: number;
   antimat?: boolean; antiflood?: boolean; captcha?: boolean;
   admins: number[]; admins_fresh: boolean; bot_admin: boolean;
   /** название из ВК, когда обновлено; скрыта ли беседа из рейтинга */
   title?: string | null; title_ts?: string | null; hidden?: boolean;
+  /** минимальный ранг для команд, антиботы, автокик вышедших, есть ли триггеры */
+  access?: Record<string, number>; antibots?: boolean; leave_kick?: boolean; trig_n?: number;
 }
 export interface ChatRatingRow {
   peer_id: number; title: string | null; title_ts: string | null;
@@ -112,6 +127,13 @@ export interface ChatRatingRow {
 }
 export interface ChatRating { total: number; list: ChatRatingRow[]; me: ChatRatingRow | null; hidden: boolean }
 export interface Duel { id: number; peer_id: number; challenger: number; target: number; stake: number; status: string }
+
+function toPoll(r: any): ChatPoll {
+  return {
+    ...r, id: Number(r.id), peer_id: Number(r.peer_id), author: Number(r.author), options: r.options ?? [], votes: r.votes ?? {},
+    target: r.target == null ? null : Number(r.target), need: r.need == null ? null : Number(r.need),
+  };
+}
 
 export function toPlayer(r: any): Player | null {
   if (!r) return null;
@@ -392,13 +414,17 @@ export class Store {
 
   chatOnMessage(peer: number, user: number): Promise<{
     muted: boolean; muted_until: string | null; banned: boolean; role: number; antilink: boolean;
-    antimat?: boolean; antiflood?: boolean; flood_n?: number; quiz?: boolean; captcha?: boolean;
+    antimat?: boolean; antiflood?: boolean; flood_n?: number; quiz?: boolean; captcha?: boolean; trig?: boolean;
   }> {
     return this.rpc("c_on_message", { p_peer: peer, p_user: user });
   }
   async chatMember(peer: number, user: number): Promise<ChatMember> {
     const m = await this.rpc("c_member", { p_peer: peer, p_user: user });
-    return { ...m, user_id: Number(m.user_id), partner: m.partner == null ? null : Number(m.partner) };
+    return {
+      ...m, user_id: Number(m.user_id), partner: m.partner == null ? null : Number(m.partner),
+      ban_by: m.ban_by == null ? null : Number(m.ban_by), invited_by: m.invited_by == null ? null : Number(m.invited_by),
+      awards: m.awards ?? [],
+    };
   }
   async chat(peer: number): Promise<ChatRow> {
     const c = await this.rpc("c_chat", { p_peer: peer });
@@ -412,7 +438,11 @@ export class Store {
   chatTitles(rows: { peer_id: number; title: string }[]): Promise<unknown> {
     return this.rpc("c_chat_titles", { p_rows: rows });
   }
-  chatSet(peer: number, key: "welcome" | "rules" | "antilink" | "antimat" | "antiflood" | "captcha" | "hidden" | "warn_limit", value: string): Promise<unknown> {
+  chatSet(
+    peer: number,
+    key: "welcome" | "rules" | "antilink" | "antimat" | "antiflood" | "captcha" | "hidden" | "warn_limit" | "antibots" | "leave_kick" | "access",
+    value: string,
+  ): Promise<unknown> {
     return this.rpc("c_chat_set", { p_peer: peer, p_key: key, p_value: value });
   }
   chatSetAdmins(peer: number, admins: number[], botAdmin: boolean): Promise<unknown> {
@@ -432,6 +462,59 @@ export class Store {
   }
   chatBan(peer: number, user: number, banned: boolean): Promise<unknown> {
     return this.rpc("c_ban", { p_peer: peer, p_user: user, p_banned: banned });
+  }
+  // инструменты бесед: баны на срок, профиль, списки, триггеры, заметки, напоминания, опросы
+  banSet(peer: number, user: number, banned: boolean, minutes: number, reason: string, by: number): Promise<unknown> {
+    return this.rpc("c_ban_set", { p_peer: peer, p_user: user, p_banned: banned, p_minutes: minutes, p_reason: reason, p_by: by });
+  }
+  async amnesty(peer: number): Promise<number> {
+    return Number((await this.rpc("c_amnesty", { p_peer: peer }))?.n ?? 0);
+  }
+  memberSet(peer: number, user: number, key: "nick" | "about" | "invited_by", value: string): Promise<unknown> {
+    return this.rpc("c_member_set", { p_peer: peer, p_user: user, p_key: key, p_value: value });
+  }
+  async award(peer: number, user: number, name: string, remove: number): Promise<{ n: string; at: string }[]> {
+    return (await this.rpc("c_award", { p_peer: peer, p_user: user, p_name: name, p_remove: remove })) ?? [];
+  }
+  async chatList(peer: number, kind: "banned" | "muted" | "staff" | "old" | "new" | "all" | "silent", days = 7, limit = 20): Promise<ChatListRow[]> {
+    const rows = (await this.rpc("c_list", { p_peer: peer, p_kind: kind, p_days: days, p_limit: limit })) ?? [];
+    return rows.map((r: any) => ({ ...r, user_id: Number(r.user_id), msgs: Number(r.msgs ?? 0), ban_by: r.ban_by == null ? null : Number(r.ban_by) }));
+  }
+  trigger(peer: number, op: "set" | "del" | "get" | "list", word = "", answer = "", by = 0): Promise<any> {
+    return this.rpc("c_trigger", { p_peer: peer, p_op: op, p_word: word, p_answer: answer, p_by: by });
+  }
+  note(peer: number, op: "set" | "del" | "get" | "list", name = "", body = "", by = 0): Promise<any> {
+    return this.rpc("c_note", { p_peer: peer, p_op: op, p_name: name, p_body: body, p_by: by });
+  }
+  async remindAdd(peer: number, user: number, at: Date, body: string): Promise<number> {
+    return Number((await this.rpc("c_remind_add", { p_peer: peer, p_user: user, p_at: at.toISOString(), p_body: body })).id);
+  }
+  async remindList(peer: number, user: number): Promise<{ id: number; at: string; body: string }[]> {
+    return ((await this.rpc("c_remind_list", { p_peer: peer, p_user: user })) ?? []).map((r: any) => ({ ...r, id: Number(r.id) }));
+  }
+  remindDel(peer: number, user: number, id: number): Promise<unknown> {
+    return this.rpc("c_remind_del", { p_peer: peer, p_user: user, p_id: id });
+  }
+  async remindDue(limit = 50): Promise<ChatReminder[]> {
+    return ((await this.rpc("c_remind_due", { p_limit: limit })) ?? []).map((r: any) => ({
+      ...r, id: Number(r.id), peer_id: Number(r.peer_id), user_id: Number(r.user_id),
+    }));
+  }
+  async pollCreate(peer: number, author: number, kind: "poll" | "kick", question: string, options: string[], target: number | null, need: number | null): Promise<ChatPoll> {
+    return toPoll(await this.rpc("c_poll_create", {
+      p_peer: peer, p_author: author, p_kind: kind, p_question: question, p_options: options, p_target: target, p_need: need,
+    }));
+  }
+  async pollVote(id: number, user: number, opt: number): Promise<ChatPoll> {
+    return toPoll(await this.rpc("c_poll_vote", { p_id: id, p_user: user, p_opt: opt }));
+  }
+  async pollClose(id: number): Promise<ChatPoll | null> {
+    const r = await this.rpc("c_poll_close", { p_id: id });
+    return r ? toPoll(r) : null;
+  }
+  async pollGet(id: number): Promise<ChatPoll | null> {
+    const r = await this.rpc("c_poll_get", { p_id: id });
+    return r ? toPoll(r) : null;
   }
   chatRole(peer: number, user: number, role: number): Promise<unknown> {
     return this.rpc("c_role", { p_peer: peer, p_user: user, p_role: role });

@@ -20,6 +20,8 @@ export class FakeVk implements VkApi {
   donuts: number[] = [];
   /** названия бесед (messages.getConversationsById) */
   titles = new Map<number, string>();
+  /** обычные участники беседы (messages.getConversationMembers) */
+  members: { id: number; online?: boolean; deact?: boolean; join?: number }[] = [];
 
   call<T = any>(method: string, params: Record<string, unknown>): Promise<T> {
     this.calls.push({ method, params: params as Record<string, any> });
@@ -38,9 +40,16 @@ export class FakeVk implements VkApi {
     if (method === "messages.getConversationMembers") {
       if (!this.botIsAdmin) return Promise.reject(new Error("VK 917: You don't have access to this chat"));
       return Promise.resolve({
-        items: [...this.chatAdmins.map((id) => ({ member_id: id, is_admin: true })), { member_id: -this.groupId, is_admin: true }],
+        items: [
+          ...this.chatAdmins.map((id) => ({ member_id: id, is_admin: true })), { member_id: -this.groupId, is_admin: true },
+          ...this.members.map((x) => ({ member_id: x.id, join_date: x.join ?? 1_600_000_000 })),
+        ],
+        profiles: [...this.chatAdmins.map((id) => ({ id })), ...this.members].map((x: any) => ({
+          id: x.id, first_name: `Игрок${x.id}`, online: x.online ? 1 : 0, ...(x.deact ? { deactivated: "deleted" } : {}),
+        })),
       } as T);
     }
+    if (method === "messages.getInviteLink") return Promise.resolve({ link: "https://vk.me/join/TESTLINK" } as T);
     if (method === "messages.send" && this.blocked.has(Number(params.peer_id))) {
       return Promise.reject(new Error("VK 901: Can't send messages for users without permission"));
     }

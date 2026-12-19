@@ -12,6 +12,7 @@ import { ChatMember, ChatRatingRow, Store } from "./store.ts";
 import { btn, Button, fmt, inline, VkApi } from "./vk.ts";
 import { PhotoUploader, renderChart } from "./images.ts";
 import type { IncomingMessage, View } from "./bot.ts";
+import { ACCESS, ChatTools, norm, RANK_EMOJI, RANK_NAME } from "./chat2.ts";
 
 export const CHAT_PEER = 2_000_000_000;
 const REP_COOLDOWN_MIN = 60;
@@ -25,7 +26,9 @@ export const CAPTCHA_MIN = 3;
 
 const ACTION_NAME: Record<string, string> = {
   mute: "🔇 мут", unmute: "🔊 размут", warn: "⚠ варн", unwarn: "✅ снят варн", kick: "👢 кик", ban: "⛔ бан", unban: "✅ разбан",
-  moder: "🛡 модер", unmoder: "🛡 снят модер", flood: "🌊 флуд", captcha: "🤖 капча", warnkick: "⛔ лимит варнов",
+  moder: "🛡 ранг", unmoder: "🛡 снят ранг", flood: "🌊 флуд", captcha: "🤖 капча", warnkick: "⛔ лимит варнов",
+  leave: "🚪 автокик вышедшего", antibot: "🤖 антиботы", amnesty: "🕊 амнистия", clean: "🧹 чистка", access: "🔐 доступ",
+  masskick: "👢 массовый кик", votekick: "🗳 кик голосованием",
 };
 
 /** Ответ викторины: строчные, ё→е, только буквы, цифры и пробелы. */
@@ -68,18 +71,26 @@ export function humanMinutes(min: number): string {
   return `${min} мин`;
 }
 
-interface Perms { vkAdmin: boolean; moder: boolean; botAdmin: boolean }
+export interface Perms {
+  vkAdmin: boolean; moder: boolean; botAdmin: boolean;
+  /** 0-4 - ранг бота, 5 - админ беседы ВК */
+  rank: number; access: Record<string, number>;
+}
 
 export class ChatModule {
+  readonly tools: ChatTools;
+
   constructor(
     private store: Store,
     private vk: VkApi,
     private rng: Rng,
     private groupId: () => Promise<number>,
     private upload: PhotoUploader = () => Promise.reject(new Error("загрузка картинок не настроена")),
-  ) {}
+  ) {
+    this.tools = new ChatTools(this, store, vk, rng);
+  }
 
-  private log(peer: number, actor: number, target: number, action: string, detail = ""): void {
+  log(peer: number, actor: number, target: number, action: string, detail = ""): void {
     this.store.modLog(peer, actor, target, action, detail.slice(0, 200)).catch((e) => console.error("modlog", e));
   }
 
@@ -132,7 +143,21 @@ export class ChatModule {
       chat = { ...chat, admins, bot_admin: botAdmin };
     }
     const member = await this.store.chatMember(peer, user);
-    return { vkAdmin: chat.admins.includes(user), moder: member.role >= 1, botAdmin: chat.bot_admin };
+    const vkAdmin = chat.admins.includes(user);
+    const rank = vkAdmin ? 5 : Math.max(0, Math.min(4, member.role));
+    return { vkAdmin, moder: rank >= 1, botAdmin: chat.bot_admin, rank, access: chat.access ?? {} };
+  }
+
+  /** Проверка доступа к команде по рангу (см. «доступ»). */
+  async need(peer: number, user: number, key: string): Promise<Perms> {
+    const p = await this.perms(peer, user);
+    const n = p.access[key] ?? ACCESS[key]?.d ?? 2;
+    if (p.rank >= n) return p;
+    if (p.rank === 0) {
+      if (!p.botAdmin) throw new GameError("Чтобы работала модерация, сделайте меня администратором беседы: без этого я не вижу, кто здесь админ.");
+      throw new GameError("Эта команда - для администраторов и модераторов беседы.");
+    }
+    throw new GameError(`Нужен ранг ${n} (${RANK_NAME[n]}), у вас ${p.rank} (${RANK_NAME[p.rank]}).`);
   }
 
   // ---------- поток сообщений беседы ----------
@@ -183,12 +208,21 @@ export class ChatModule {
         return true;
       }
     }
+    if (st.trig && text && text.length <= 100) {
+      const r = await this.store.trigger(m.peer_id, "get", norm(text));
+      if (r?.answer) {
+        await this.say(m.peer_id, r.answer);
+        return true;
+      }
+    }
     return false;
   }
 
-  async say(peer: number, text: string): Promise<void> {
-    await this.vk.call("messages.send", { peer_id: peer, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: 1 })
-      .catch((e) => console.error("say", e));
+  /** mention - упоминания с уведомлением (созыв, напоминания). */
+  async say(peer: number, text: string, mention = false): Promise<void> {
+    await this.vk.call("messages.send", {
+      peer_id: peer, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: mention ? 0 : 1,
+    }).catch((e) => console.error("say", e));
   }
 
   private async deleteMsg(peer: number, cmid?: number) {
@@ -204,6 +238,17 @@ export class ChatModule {
   async onAction(m: IncomingMessage & { action?: { type: string; member_id?: number } }): Promise<View | null> {
     const a = m.action;
     if (!a) return null;
+    if (a.type === "chat_kick_user") {
+      // вышел сам: при «автокике вышедших» исключаем, чтобы вернуться можно было только по приглашению
+      const member = Number(a.member_id ?? 0);
+      if (member <= 0 || member !== m.from_id) return null;
+      const chat = await this.store.chat(m.peer_id);
+      if (!chat.leave_kick) return null;
+      const ok = await this.kick(m.peer_id, member).then(() => true).catch(() => false);
+      if (!ok) return null;
+      this.log(m.peer_id, 0, member, "leave");
+      return { text: `🚪 ${await this.link(member)} покидает беседу. Вернуться сам уже не сможет, только по приглашению.` };
+    }
     if (a.type !== "chat_invite_user" && a.type !== "chat_invite_user_by_link") return null;
     const member = Number(a.member_id ?? m.from_id);
     const gid = await this.groupId();
@@ -223,7 +268,20 @@ export class ChatModule {
         kb: inline(this.menuRows("act", await this.dmLink())),
       };
     }
-    if (member <= 0) return null;
+    if (member < 0) {
+      // чужой бот или сообщество: при «антиботах» исключаем, если добавил не модератор
+      const chat = await this.store.chat(m.peer_id);
+      if (!chat.antibots) return null;
+      const by = await this.perms(m.peer_id, m.from_id);
+      if (by.rank >= 2) return null;
+      const ok = await this.kick(m.peer_id, member).then(() => true).catch(() => false);
+      this.log(m.peer_id, 0, member, "antibot", ok ? "исключён" : "не удалось");
+      return { text: ok ? "🤖 Сторонние боты здесь запрещены: сообщество исключено." : "🤖 Сторонние боты здесь запрещены, но исключить не вышло: сделайте меня администратором." };
+    }
+    if (member === 0) return null;
+    if (m.from_id > 0 && m.from_id !== member) {
+      await this.store.memberSet(m.peer_id, member, "invited_by", String(m.from_id)).catch((e) => console.error("invited_by", e));
+    }
     const st = await this.store.chatMember(m.peer_id, member);
     if (st.banned) {
       try {
@@ -261,6 +319,9 @@ export class ChatModule {
     const target = this.target(m, text);
 
     if (w01 === "команды беседы") return this.help();
+    if (w01 === "команды модерации") return this.helpMod();
+    const tool = await this.tools.command(m, text);
+    if (tool) return tool;
     if (w01 === "рейтинг бесед" || w01 === "топ бесед" || w01 === "рейтинг беседы") {
       return { text: (await this.ratingLines(inChat ? m.peer_id : null)).join("\n") };
     }
@@ -386,14 +447,17 @@ export class ChatModule {
       return { text: c.rules ? `📜 Правила беседы\n\n${c.rules}` : "📜 Правила не заданы. Админ может: «правила текст»." };
     }
 
-    // --- всё ниже - только для модерации ---
-    const me = await this.perms(peer, u);
-    if (!me.vkAdmin && !me.moder) {
-      if (!me.botAdmin) {
-        throw new GameError("Чтобы работала модерация, сделайте меня администратором беседы: без этого я не вижу, кто здесь админ.");
-      }
-      throw new GameError("Эта команда - для администраторов и модераторов беседы.");
-    }
+    // --- всё ниже - для модерации: ранг из «доступ» ---
+    let key: string | null = null;
+    if (w0 === "журнал") key = "log";
+    else if (["настройки", "капча", "правила", "приветствие", "антиссылки", "антимат", "антифлуд"].includes(w0) || w01 === "лимит варнов") key = "settings";
+    else if (w0 === "мут" || w0 === "размут") key = "mute";
+    else if (["варн", "пред", "разварн", "варны"].includes(w0) || w01 === "снять варн") key = "warn";
+    else if (w0 === "кик") key = "kick";
+    else if (w0 === "бан" || w0 === "разбан") key = "ban";
+    else if (["модер", "размодер", "ранг"].includes(w0) || w01 === "снять модер" || w01 === "снять ранг") key = "ranks";
+    if (!key) return null;
+    const me = await this.need(peer, u, key);
 
     if (w0 === "настройки") return this.settingsView(peer, u);
     if (w0 === "журнал") return this.modLogView(peer);
@@ -433,12 +497,6 @@ export class ChatModule {
       await this.store.chatSet(peer, "warn_limit", String(n));
       return { text: `⚠ Теперь после ${n} варнов - исключение.` };
     }
-    if (w0 === "модеры") {
-      const ids = await this.store.moders(peer);
-      if (!ids.length) return { text: "🛡 Модераторов бота нет. Админ назначает: ответом «модер»." };
-      const n = await this.names(ids);
-      return { text: ["🛡 Модераторы бота", ...ids.map((id) => `• [id${id}|${n.get(id)}]`)].join("\n") };
-    }
 
     if (!target) throw new GameError("Укажите участника: ответьте на его сообщение или упомяните @ним.");
     if (target === u) throw new GameError("На себя - нельзя 🙂");
@@ -446,27 +504,34 @@ export class ChatModule {
     if (gid && target === -gid) throw new GameError("Летописца не наказать - он записывает историю 😏");
     const them = await this.perms(peer, target);
     if (them.vkAdmin) throw new GameError("Это администратор беседы - его не трогаем.");
-    if (them.moder && !me.vkAdmin) throw new GameError("Модератора может наказать только администратор беседы.");
+    if (them.rank >= me.rank) {
+      throw new GameError(`У ${await this.link(target, "gen")} ранг ${them.rank} (${RANK_NAME[them.rank]}): трогать его может только тот, чей ранг выше.`);
+    }
     const who = await this.link(target);
     const reason = (s: string) => (s ? `\nПричина: ${s.slice(0, 200)}` : "");
 
-    if (w01 === "снять модер" || w0 === "размодер" || w0 === "модер") {
-      if (!me.vkAdmin) throw new GameError("Назначать модераторов может только администратор беседы.");
-      const on = w0 === "модер";
-      await this.store.chatRole(peer, target, on ? 1 : 0);
-      this.log(peer, u, target, on ? "moder" : "unmoder");
-      return { text: on ? `🛡 ${who} теперь модератор бота: может мутить, варнить и исключать.` : `🛡 ${who} больше не модератор.` };
+    if (key === "ranks") {
+      let n = 0;
+      if (w0 === "модер") n = 2;
+      else if (w0 === "ранг") {
+        n = parseInt(words[1] ?? "", 10);
+        if (!(n >= 0 && n <= 4)) throw new GameError("Ранг - от 0 до 4: «ранг 2» ответом на сообщение. Список: «ранги».");
+      }
+      if (n >= me.rank) throw new GameError(`Выдать можно только ранг ниже своего: до ${me.rank - 1}.`);
+      await this.store.chatRole(peer, target, n);
+      this.log(peer, u, target, n > 0 ? "moder" : "unmoder", `${n} - ${RANK_NAME[n]}`);
+      return {
+        text: n > 0
+          ? `${RANK_EMOJI[n]} ${who} теперь ${RANK_NAME[n]} (ранг ${n}). Что доступно: «доступ».`
+          : `🛡 ${who} больше не в составе модерации.`,
+      };
     }
     if (w0 === "мут") {
-      // «мут 30м причина», «мут 2 ч причина», «мут @ник 1д» - упоминания из разбора убираем
-      const args = this.cleanReason(text).split(/\s+/).slice(1);
-      let minutes = 60, restFrom = 0;
-      const two = args.length > 1 && /^\d+$/.test(args[0]) ? parseDuration(`${args[0]}${args[1]}`) : null;
-      const one = parseDuration(args[0]);
-      if (two !== null) { minutes = two; restFrom = 2; } else if (one !== null) { minutes = one; restFrom = 1; }
+      const d = this.durArgs(text);
+      const minutes = d.minutes ?? 60;
       await this.store.mute(peer, target, minutes);
-      this.log(peer, u, target, "mute", `${humanMinutes(minutes)} ${args.slice(restFrom).join(" ")}`.trim());
-      return { text: `🔇 ${who} в муте на ${humanMinutes(minutes)}.${reason(args.slice(restFrom).join(" "))}${me.botAdmin ? "" : "\n⚠ Бот не администратор беседы - удалять сообщения он не сможет."}` };
+      this.log(peer, u, target, "mute", `${humanMinutes(minutes)} ${d.rest}`.trim());
+      return { text: `🔇 ${who} в муте на ${humanMinutes(minutes)}.${reason(d.rest)}${me.botAdmin ? "" : "\n⚠ Бот не администратор беседы - удалять сообщения он не сможет."}` };
     }
     if (w0 === "размут") {
       await this.store.mute(peer, target, 0);
@@ -499,17 +564,30 @@ export class ChatModule {
       return { text: `👢 ${who} исключён из беседы.${reason(this.cleanReason(argRaw(1)))}` };
     }
     if (w0 === "бан") {
-      await this.store.chatBan(peer, target, true);
-      this.log(peer, u, target, "ban", this.cleanReason(argRaw(1)));
+      // «бан 3д причина» - на срок, «бан причина» - навсегда
+      const d = this.durArgs(text);
+      await this.store.banSet(peer, target, true, d.minutes ?? 0, d.rest, u);
+      const term = d.minutes ? `на ${humanMinutes(d.minutes)}` : "навсегда";
+      this.log(peer, u, target, "ban", `${term} ${d.rest}`.trim());
       const kicked = me.botAdmin ? await this.kick(peer, target).then(() => true).catch(() => false) : false;
-      return { text: `⛔ ${who} забанен в беседе${kicked ? " и исключён" : ""}. При возвращении бот исключит снова.${reason(this.cleanReason(argRaw(1)))}${me.botAdmin ? "" : "\n⚠ Бот не администратор - исключить не может."}` };
+      return { text: `⛔ ${who} забанен в беседе ${term}${kicked ? " и исключён" : ""}. При возвращении бот исключит снова.${reason(d.rest)}${me.botAdmin ? "" : "\n⚠ Бот не администратор - исключить не может."}` };
     }
     if (w0 === "разбан") {
-      await this.store.chatBan(peer, target, false);
+      await this.store.banSet(peer, target, false, 0, "", u);
       this.log(peer, u, target, "unban");
       return { text: `✅ ${who} разбанен - можно пригласить обратно.` };
     }
     return null;
+  }
+
+  /** «мут 30м причина», «бан 2 ч спам», «мут @ник 1д»: срок (если есть) и остаток. */
+  private durArgs(text: string): { minutes: number | null; rest: string } {
+    const args = this.cleanReason(text).split(/\s+/).slice(1);
+    const two = args.length > 1 && /^\d+$/.test(args[0]) ? parseDuration(`${args[0]}${args[1]}`) : null;
+    const one = parseDuration(args[0]);
+    if (two !== null) return { minutes: two, rest: args.slice(2).join(" ") };
+    if (one !== null) return { minutes: one, rest: args.slice(1).join(" ") };
+    return { minutes: null, rest: args.join(" ") };
   }
 
   // ---------- капча ----------
@@ -545,6 +623,8 @@ export class ChatModule {
       `${on(c.antimat)} Антимат`,
       `${on(c.antiflood)} Антифлуд`,
       `${on(c.captcha)} Капча`,
+      `${on(c.antibots)} Антиботы`,
+      `${on(c.leave_kick)} Автокик вышедших`,
       `${on(!c.hidden)} В рейтинге бесед`,
       "",
       `⚠ Лимит варнов: ${c.warn_limit}`,
@@ -559,16 +639,16 @@ export class ChatModule {
       kb: inline([
         [t("antilink", "Ссылки", c.antilink), t("antimat", "Мат", c.antimat)],
         [t("antiflood", "Флуд", c.antiflood), t("captcha", "Капча", c.captcha)],
-        [btn.cb("⚠ −1", { a: "cs", k: "w-", o: u }), btn.cb("⚠ +1", { a: "cs", k: "w+", o: u })],
+        [t("antibots", "Боты", c.antibots), t("leave_kick", "Выход", c.leave_kick)],
         [t("rating", "Рейтинг", !c.hidden)],
+        [btn.cb("⚠ −1", { a: "cs", k: "w-", o: u }), btn.cb("⚠ +1", { a: "cs", k: "w+", o: u })],
       ]),
     };
   }
 
   async settingsToggle(u: number, peer: number, k: string): Promise<View> {
     if (peer < CHAT_PEER) throw new GameError("Это настройки беседы.");
-    const me = await this.perms(peer, u);
-    if (!me.vkAdmin && !me.moder) throw new GameError("Менять настройки могут админы и модераторы.");
+    await this.need(peer, u, "settings");
     const c = await this.store.chat(peer);
     if (k === "w+" || k === "w-") {
       const n = Math.max(1, Math.min(10, c.warn_limit + (k === "w+" ? 1 : -1)));
@@ -579,7 +659,7 @@ export class ChatModule {
       await this.store.chatSet(peer, "hidden", c.hidden ? "off" : "on");
       return { ...(await this.settingsView(peer, u)), snack: c.hidden ? "Беседа снова в рейтинге" : "Беседа скрыта из рейтинга" };
     }
-    const keys = ["antilink", "antimat", "antiflood", "captcha"] as const;
+    const keys = ["antilink", "antimat", "antiflood", "captcha", "antibots", "leave_kick"] as const;
     const key = keys.find((x) => x === k);
     if (!key) throw new GameError("Неизвестная настройка.");
     const next = !c[key];
@@ -611,7 +691,7 @@ export class ChatModule {
     };
   }
 
-  private cleanReason(s: string): string {
+  cleanReason(s: string): string {
     return s.replace(/\[(id|club)\d+\|[^\]]*\]/g, "").trim();
   }
 
@@ -631,7 +711,8 @@ export class ChatModule {
   /** Кнопки меню, которые выполняют команды беседы. fresh - ответ отдельным сообщением. */
   static MENU_CMD: Record<string, { text: string; fresh?: boolean }> = {
     rep: { text: "топ реп" }, msgs: { text: "актив" }, week: { text: "актив неделя" },
-    chats: { text: "рейтинг бесед" }, me: { text: "стата" },
+    chats: { text: "рейтинг бесед" }, me: { text: "стата" }, bans: { text: "банлист" }, notes: { text: "заметки" },
+    online: { text: "онлайн" }, trig: { text: "триггеры" }, staff: { text: "состав" },
     pairs: { text: "браки" }, pd: { text: "пара дня", fresh: true },
     quiz: { text: "викторина", fresh: true }, rr: { text: "рулетка", fresh: true },
     hd: { text: "герой дня", fresh: true }, chart: { text: "график", fresh: true },
@@ -659,14 +740,20 @@ export class ChatModule {
         "• подземелье - поход группой 2-4 героя",
         "• «/турнир 100» - сетка дуэлей 4-8 героев",
         "• «перевести 500», «подарить 50» - ответом",
+        "• /топ - топ героев",
         "",
         "Походы, башня, сумка, лавка, босс, арена - в личке сообщества."];
       case "mod": return [head, "", "🛡 Модерация (ответом или @упоминанием)",
-        "• мут 30м [причина], размут",
-        "• варн, снять варн, кик, бан, разбан",
-        "• модер, снять модер",
-        "• правила <текст>, приветствие <текст с {имя}>",
-        "Менять настройки могут админы и модераторы."];
+        "• мут 30м [причина], варн, кик",
+        "• бан 3д [причина] или бан навсегда, разбан",
+        "• удалить, чистка 20, закреп",
+        "• ранг 2, снять ранг, доступ",
+        "Все команды: «команды модерации»."];
+      case "more": return [head, "", "🧰 Ещё",
+        "• прозвище, о себе, награды - профиль в «стата»",
+        "• напомни 30м текст, напомни в 18:30 текст",
+        "• опрос Вопрос? | да | нет",
+        "• #заметка, триггеры, созыв, онлайн"];
       default: return [head, "", "⭐ Репутация и актив",
         "• «+» или «спасибо» ответом - поднять репутацию",
         "• «-» ответом - понизить",
@@ -679,13 +766,17 @@ export class ChatModule {
     const t = (id: string, label: string) => btn.cb(label, { a: "cm", t: id }, id === tab ? "primary" : "secondary");
     const k = (key: string, label: string, color: "secondary" | "positive" | "negative" | "primary" = "secondary") =>
       btn.cb(label, { a: "cmA", t: tab, k: key }, color);
-    const tabs = [[t("act", "⭐ Актив"), t("mar", "💍 Браки"), t("fun", "🎲 Досуг")], [t("game", "⚔ Игра"), t("mod", "🛡 Модер")]];
+    const tabs = [
+      [t("act", "⭐ Актив"), t("mar", "💍 Браки"), t("fun", "🎲 Досуг")],
+      [t("game", "⚔ Игра"), t("mod", "🛡 Модер"), t("more", "🧰 Ещё")],
+    ];
     const body: Record<string, Button[][]> = {
-      act: [[k("rep", "⭐ Топ реп"), k("msgs", "💬 Актив")], [k("week", "📅 За неделю"), k("chats", "🏆 Беседы")], [k("me", "📇 Моя стата")]],
+      act: [[k("rep", "⭐ Топ реп"), k("msgs", "💬 Актив")], [k("week", "📅 За неделю"), k("chats", "🏆 Беседы")]],
       mar: [[k("pairs", "💍 Пары"), k("pd", "💞 Пара дня", "positive")]],
       fun: [[k("quiz", "❓ Викторина", "positive"), k("rr", "🔫 Рулетка", "negative")], [k("hd", "🌟 Герой дня"), k("chart", "📊 График")]],
-      game: [[dmLink], [k("hero", "👤 Мой герой"), k("top", "🏆 Топ")], [k("dun", "🕳 Подземелье", "positive"), k("tour", "🏅 Турнир", "positive")]],
-      mod: [[k("set", "⚙ Настройки"), k("log", "📋 Журнал")], [k("mods", "🛡 Модеры"), k("rules", "📜 Правила")]],
+      game: [[dmLink], [k("hero", "👤 Мой герой"), k("dun", "🕳 Подземелье", "positive")], [k("tour", "🏅 Турнир", "positive")]],
+      mod: [[k("set", "⚙ Настройки"), k("log", "📋 Журнал")], [k("bans", "⛔ Банлист"), k("staff", "🛡 Состав")]],
+      more: [[k("me", "📇 Моя стата"), k("notes", "📝 Заметки")], [k("online", "🟢 Онлайн"), k("rules", "📜 Правила")]],
     };
     return [...tabs, ...(body[tab] ?? body.act)];
   }
@@ -773,13 +864,18 @@ export class ChatModule {
       `⚠ Варны: ${m.warns}/${c.warn_limit}${m.muted_until ? `\n🔇 Мут до ${new Date(m.muted_until).toLocaleString("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}` : ""}`,
       `💍 ${m.partner ? `В браке с ${await this.link(m.partner, "ins")} - ${Math.floor((Date.now() - Date.parse(m.since!)) / 86_400_000)} дн.` : "Не в браке"}`,
     ];
-    if (c.admins.includes(who)) lines.push("👑 Администратор беседы");
-    else if (m.role >= 1) lines.push("🛡 Модератор бота");
+    const rank = c.admins.includes(who) ? 5 : Math.min(4, m.role);
+    if (rank >= 1) lines.push(`${RANK_EMOJI[rank]} Ранг ${rank}: ${RANK_NAME[rank]}`);
+    if (m.nick) lines.splice(1, 0, `🏷 Прозвище: ${m.nick}`);
+    if (m.about) lines.push(`📝 О себе: ${m.about}`);
+    if (m.awards?.length) lines.push(`🏅 Награды (${m.awards.length}): ${m.awards.slice(-3).map((a) => a.n).join(", ")}${m.awards.length > 3 ? "…" : ""}`);
+    if (m.first_seen) lines.push(`📅 В беседе с ${new Date(m.first_seen).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" })}`);
+    if (m.invited_by) lines.push(`🤝 Пригласил: ${await this.link(m.invited_by)}`);
     if (hero) lines.push(`⚔ Герой: ${CLASSES[hero.cls]?.emoji ?? ""} ${hero.name}, ${hero.level} ур.`);
     return { text: lines.join("\n") };
   }
 
-  private target(m: IncomingMessage, text: string): number | null {
+  target(m: IncomingMessage, text: string): number | null {
     const fromReply = m.reply_message?.from_id ?? m.fwd_messages?.[0]?.from_id;
     if (fromReply && fromReply > 0) return fromReply;
     const mm = text.match(/\[id(\d+)\|/) ?? text.match(/vk\.(?:com|ru)\/id(\d+)/);
@@ -818,17 +914,15 @@ export class ChatModule {
         "• 📊 график - активность беседы картинкой",
         "• 📜 правила",
         "",
-        "🛡 Модерация (ответом или @упоминанием)",
-        "• мут 30м [причина], размут",
-        "• варн, снять варн, варны",
-        "• кик, бан, разбан",
-        "• модер, снять модер, модеры",
-        "• правила <текст>",
-        "• приветствие <текст с {имя}>",
-        "• лимит варнов 3",
-        "• антиссылки, антимат, антифлуд, капча - вкл/выкл",
-        "• ⚙ настройки - всё кнопками",
-        "• 📒 журнал - кто кого наказал",
+        "🧰 Полезное",
+        "• прозвище <имя>, о себе <текст>, награды",
+        "• напомни 30м <текст>, напомни в 18:30 <текст>, напоминания",
+        "• опрос Вопрос? | вариант | вариант",
+        "• #имя - заметка, заметки, триггеры",
+        "• онлайн, население, старожилы, новички, молчуны 7",
+        "• состав, ранги, монетка, шар <вопрос>",
+        "",
+        "🛡 Модерация: «команды модерации»",
         "",
         "⚔ Игра",
         "• /меню - кнопки беседы, /герой - карточка героя, /топ",
@@ -843,6 +937,45 @@ export class ChatModule {
       ].join("\n"),
     };
   }
+
+  helpMod(): View {
+    return {
+      text: [
+        "🛡 Команды модерации",
+        "Цель - ответом на сообщение или @упоминанием.",
+        "",
+        "🎖 Ранги: 1 помощник, 2 модератор, 3 старший, 4 администратор бота, 5 админ беседы",
+        "• ранг 2, снять ранг, состав, ранги",
+        "• доступ - кто что может; доступ кик 3 - поменять",
+        "",
+        "⚖ Наказания",
+        "• мут 30м [причина], размут, мутлист",
+        "• варн, снять варн, варны, лимит варнов 3",
+        "• кик [причина]",
+        "• бан 3д [причина] - на срок, бан [причина] - навсегда",
+        "• разбан, банлист, причина, амнистия",
+        "• голосование кик - беседа решает сама",
+        "",
+        "🧹 Порядок",
+        "• удалить - ответом, чистка 20 - последние сообщения",
+        "• закреп - ответом, открепить",
+        "• кик собачек - удалённые страницы, кик молчунов 30",
+        "• ссылка - приглашение, название <текст>",
+        "• созыв <текст> - упомянуть всех",
+        "",
+        "⚙ Настройки",
+        "• настройки - всё кнопками, журнал - кто кого наказал",
+        "• правила <текст>, приветствие <текст с {имя}>",
+        "• антиссылки, антимат, антифлуд, капча - вкл/выкл",
+        "• антиботы, автокик (вышедших) - вкл/выкл",
+        "• +триггер фраза = ответ, -триггер фраза",
+        "• +заметка имя текст, -заметка имя",
+        "• наградить <название>, снять награду 2",
+        "",
+        "Для удаления, кика и закрепа бот должен быть администратором беседы.",
+      ].join("\n"),
+    };
+  }
 }
 
 export const CHAT_WORDS = new Set([
@@ -851,7 +984,8 @@ export const CHAT_WORDS = new Set([
   "кто", "шанс", "вероятность", "выбери", "ролл", "roll",
   "викторина", "пара дня", "герой дня", "рулетка",
   "правила", "приветствие", "антиссылки", "антимат", "антифлуд", "лимит варнов", "модеры", "команды беседы",
-  "настройки", "журнал", "капча", "график", "график активности",
+  "настройки", "журнал", "капча", "график", "график активности", "команды модерации",
+  "ранг", "снять ранг",
 
   "модер", "снять модер", "размодер", "мут", "размут", "варн", "пред", "снять варн", "разварн", "варны", "кик", "бан", "разбан",
 ]);

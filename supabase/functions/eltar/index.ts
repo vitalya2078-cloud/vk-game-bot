@@ -233,6 +233,15 @@ Deno.serve(async (req) => {
         return text(`капча: ошибка - ${(e as Error).message}`, 500);
       }
     }
+    if (url.searchParams.get("remind") === "1") {
+      // напоминания (pg_cron каждую минуту, только если есть наступившие)
+      try {
+        return text(`напоминания: отправлено ${await bot.remindSweep()}`);
+      } catch (e) {
+        console.error("remind", e);
+        return text(`напоминания: ошибка - ${(e as Error).message}`, 500);
+      }
+    }
     if (url.searchParams.get("cover") === "live") {
       try {
         return text(await refreshLiveCover(vk, store, await myGroupId(), url.searchParams.get("force") === "1"));

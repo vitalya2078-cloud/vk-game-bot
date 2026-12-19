@@ -415,7 +415,7 @@ Deno.test("беседа: меню с вкладками, кнопки нажим
   let m = t.vk.last();
   assertMatch(m.message, /Меню беседы[\s\S]*Репутация и актив/);
   const pl = kbPayloads(m);
-  assertEquals(pl.filter((p) => p.a === "cm").map((p) => p.t), ["act", "mar", "fun", "game", "mod"]);
+  assertEquals(pl.filter((p) => p.a === "cm").map((p) => p.t), ["act", "mar", "fun", "game", "mod", "more"]);
   assert(pl.every((p) => p.o === undefined), "меню общее");
   // «+» ответом, затем топ репутации кнопкой - от другого участника
   await t.msg(U, "+", { peer_id: CHAT, reply_message: { from_id: V } });
@@ -445,7 +445,7 @@ Deno.test("беседа: меню с вкладками, кнопки нажим
   await t.msg(U, "/помощь", { peer_id: CHAT });
   assertMatch(t.vk.last().message, /Меню беседы/);
   // все вкладки: не больше 10 кнопок
-  for (const tab of ["act", "mar", "fun", "game", "mod"]) {
+  for (const tab of ["act", "mar", "fun", "game", "mod", "more"]) {
     await t.press(U, { a: "cm", t: tab }, CHAT);
     assert(t.vk.last("messages.edit").keyboard.buttons.flat().length <= 10, tab);
   }
