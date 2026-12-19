@@ -10,7 +10,7 @@ import {
 import { arenaRating, titleOf } from "./progress.ts";
 import { awakenOpen, awakenPath, buyPrize, chooseAwaken, eventActive, toys, weekId } from "./event.ts";
 import { renderCard, PhotoUploader } from "./images.ts";
-import { passFrame, passLine, passOf } from "./donut.ts";
+import { passFrame, passOf } from "./donut.ts";
 import { wbDamage } from "./world.ts";
 import { btn, Button, fmt, inline, mention } from "./vk.ts";
 import { achLines, Ctx } from "./features.ts";
@@ -30,6 +30,7 @@ export const EXTRA_WORDS: Record<string, string> = {
   "страж": "gb",
   "войны": "gw", "война": "gw",
   "пропуск": "pass", "донат": "pass", "покровитель": "pass", "подписка": "pass", "донут": "pass",
+  "подарок": "pgf",
 };
 
 export class Extra {
@@ -154,7 +155,7 @@ export class Extra {
     const jpg = await renderCard(p, {
       title: titleOf(p), guild: guild?.name ?? null, pet: pet?.name ?? null, arena: arenaRating(p),
       ach: (p.data.ach ?? []).length, awaken: aw ? aw.name : null,
-      frame: passFrame(p, this.c.now()), pass: passLine(p, this.c.now())?.replace("✦ ", "") ?? null,
+      frame: passFrame(p, this.c.now()), pass: passOf(p, this.c.now()) ? `Пропуск «${passOf(p, this.c.now())!.name}»` : null,
     }, p.num);
     const photo = await this.c.upload(peer, jpg);
     return {

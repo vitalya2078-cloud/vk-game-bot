@@ -185,10 +185,10 @@ export interface PassTier {
   emoji: string;
   /** цена уровня VK Доната, ₽ в месяц (уровни в сообществе - с такими же ценами) */
   price: number;
-  /** кристаллы за каждый платёж */
+  /** сундук кристаллов: сразу при каждом платеже */
   chest: number;
-  /** кристаллы к ежедневному дару */
-  daily: number;
+  /** подарок покровителя: раз в день (по Москве), забирается кнопкой, не копится */
+  gift: { gems: number; small: number; big: number; ore: number; herb: number; gold: number };
   /** прибавка к опыту и золоту в походах */
   xp: number;
   gold: number;
@@ -203,16 +203,19 @@ export interface PassTier {
 }
 
 export const PASS: PassTier[] = [
-  { t: 1, name: "Странник", emoji: "🌱", price: 99, chest: 40, daily: 2, xp: 0.10, gold: 0, refills: 0, title: "pass1", extra: ["титул «Покровитель Эльтара»", "значок ✦ в профиле"] },
-  { t: 2, name: "Следопыт", emoji: "🔥", price: 199, chest: 90, daily: 3, xp: 0.15, gold: 0.10, refills: 1, extra: [] },
-  { t: 3, name: "Рыцарь", emoji: "⭐", price: 349, chest: 170, daily: 4, xp: 0.20, gold: 0.15, refills: 1, title: "pass3", frame: 0xe8b84aff, extra: ["титул «Рыцарь Пропуска»", "золотая рамка карточки"] },
-  { t: 4, name: "Лорд", emoji: "👑", price: 599, chest: 320, daily: 5, xp: 0.25, gold: 0.20, refills: 2, pet: "phoenix", frame: 0xe8b84aff, extra: ["питомец «Звёздный феникс»", "смена имени бесплатно раз в месяц"] },
-  { t: 5, name: "Хранитель", emoji: "💠", price: 999, chest: 600, daily: 7, xp: 0.30, gold: 0.25, refills: 2, title: "pass5", frame: 0xb57cffff, extra: ["титул «Хранитель Эльтара»", "лиловая рамка карточки"] },
-  { t: 6, name: "Легенда", emoji: "🐉", price: 1999, chest: 1300, daily: 10, xp: 0.35, gold: 0.30, refills: 3, title: "pass6", frame: 0xff7a3cff, extra: ["титул «Легенда Эльтара»", "огненная рамка карточки"] },
+  { t: 1, name: "Странник", emoji: "🌱", price: 99, chest: 40, gift: { gems: 2, small: 1, big: 0, ore: 1, herb: 1, gold: 100 }, xp: 0.10, gold: 0, refills: 0, title: "pass1", extra: ["титул «Покровитель Эльтара»", "значок ✦ в профиле"] },
+  { t: 2, name: "Следопыт", emoji: "🔥", price: 199, chest: 90, gift: { gems: 3, small: 2, big: 0, ore: 2, herb: 2, gold: 200 }, xp: 0.15, gold: 0.10, refills: 1, extra: [] },
+  { t: 3, name: "Рыцарь", emoji: "⭐", price: 349, chest: 170, gift: { gems: 4, small: 2, big: 1, ore: 3, herb: 3, gold: 350 }, xp: 0.20, gold: 0.15, refills: 1, title: "pass3", frame: 0xe8b84aff, extra: ["титул «Рыцарь Пропуска»", "золотая рамка карточки"] },
+  { t: 4, name: "Лорд", emoji: "👑", price: 599, chest: 320, gift: { gems: 5, small: 2, big: 2, ore: 4, herb: 4, gold: 500 }, xp: 0.25, gold: 0.20, refills: 2, pet: "phoenix", frame: 0xe8b84aff, extra: ["питомец «Звёздный феникс»", "смена имени бесплатно раз в месяц"] },
+  { t: 5, name: "Хранитель", emoji: "💠", price: 999, chest: 600, gift: { gems: 7, small: 3, big: 2, ore: 5, herb: 5, gold: 800 }, xp: 0.30, gold: 0.25, refills: 2, title: "pass5", frame: 0xb57cffff, extra: ["титул «Хранитель Эльтара»", "лиловая рамка карточки"] },
+  { t: 6, name: "Легенда", emoji: "🐉", price: 1999, chest: 1300, gift: { gems: 10, small: 3, big: 3, ore: 6, herb: 6, gold: 1200 }, xp: 0.35, gold: 0.30, refills: 3, title: "pass6", frame: 0xff7a3cff, extra: ["титул «Легенда Эльтара»", "огненная рамка карточки"] },
 ];
 
 /** Титулы пропуска (лежат в EXTRA_TITLES). */
 export const PASS_TITLES = EXTRA_TITLES;
+
+/** За сколько дней приходят кристаллы одного платежа (1 - сразу целиком). */
+export const PASS_GRANT_DAYS = 1;
 
 export function passTier(t: number | undefined): PassTier | undefined {
   return t ? PASS.find((x) => x.t === t) : undefined;

@@ -92,8 +92,17 @@ export interface PlayerData {
   nt?: { en?: number; g?: number; d?: number };
   noN?: boolean;
   nb?: boolean;
-  /** пропуск Эльтара: уровень (0 - нет), срок (мс), выдано кристаллов сундуков, день дара, восполнения, месяц смены имени */
-  don?: { t: number; until: number; cg: number; dg?: string; rf?: { d: string; n: number }; rn?: string };
+  /**
+   * пропуск Эльтара: уровень (0 - нет), срок (мс), последний полученный платёж (gl),
+   * выплаты сундуков (gr: id платежа, сумма, начало мс, дней, уже выдано), восполнения, месяц смены имени, подарок дня
+   */
+  don?: {
+    t: number; until: number; gl?: number;
+    gr?: { i: number; a: number; s: number; d: number; c: number }[];
+    rf?: { d: string; n: number }; rn?: string;
+    /** день, когда забран подарок покровителя */
+    dg?: string;
+  };
   /** награды мировых боссов, уже полученные (id боссов) */
   wbc?: number[];
   /** проверка приглашения пройдена */

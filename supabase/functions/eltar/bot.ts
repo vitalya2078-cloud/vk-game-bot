@@ -22,7 +22,7 @@ import { bar, btn, Button, carousel, fmt, inline, Keyboard, mention, Payload, pe
 import { awakenOpen, addToys, eventActive, eventWinDrop, weekId } from "./event.ts";
 import { AWAKEN_LEVEL, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
-import { Donut, expirePass, passDaily, passLine, passRefill, passRefillsLeft, passRename } from "./donut.ts";
+import { Donut, giftReady, passDue, passLine, passRefill, passRefillsLeft, passRename, passTick } from "./donut.ts";
 import { PartyModule } from "./party.ts";
 import { PhotoUploader, vkUploader } from "./images.ts";
 
@@ -416,9 +416,12 @@ export class Bot {
     if (a === "ps") return this.party.start(u, Number(p.i));
     if (a === "pio") return this.extra.pioneers(o);
     if (a === "pass") return this.donut.view(u, o);
+    if (a === "pgf") return this.donut.gift(u, o);
 
-    const player = await this.store.getPlayer(u);
+    let player = await this.store.getPlayer(u);
     if (!player) return this.welcome(u, o);
+    // кристаллы пропуска за прошедшие дни - начислить до показа экрана
+    if (!player.banned && passDue(player, this.now()) > 0) player = (await this.mutate(u, () => {})).p;
     if (player.banned) throw new GameError("Ваш герой заблокирован.");
 
     switch (a) {
@@ -512,7 +515,7 @@ export class Bot {
       if (p.banned) throw new GameError("Ваш герой заблокирован.");
       const now = this.now();
       tick(p, now);
-      expirePass(p, now);
+      passTick(p, now);
       const before = snapshot(p);
       const r = fn(p);
       const post = afterAction(p, before, now);
@@ -737,11 +740,14 @@ export class Bot {
     if (d.battle) lines.push("", "⚔ Вы в бою! Нажмите «В поход», чтобы вернуться к схватке.");
     if (d.gather) lines.push(this.now() >= d.gather.end ? "📦 Промысел закончен - заберите добычу!" : `${GATHER[d.gather.kind].emoji} На промысле ещё ${Math.ceil((d.gather.end - this.now()) / 60000)} мин.`);
     const rows: Button[][] = [[btn.cb("⚔ В поход", this.pl({ a: "map" }, o), "primary"), btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o))]];
+    const quick: Button[] = [];
     if (d.energy < BALANCE.energyMax && passRefillsLeft(p, this.now()) > 0) {
-      rows.push([btn.cb(`⚡ Энергия по пропуску (${passRefillsLeft(p, this.now())})`, this.pl({ a: "refill" }, o), "positive")]);
+      quick.push(btn.cb(`⚡ Энергия по пропуску (${passRefillsLeft(p, this.now())})`, this.pl({ a: "refill" }, o), "positive"));
     } else if (d.energy < BALANCE.energyMax && p.gems >= BALANCE.energyRefillGems) {
-      rows.push([btn.cb(`⚡ Энергия за ${BALANCE.energyRefillGems} 💎`, this.pl({ a: "refill" }, o), "positive")]);
+      quick.push(btn.cb(`⚡ Энергия за ${BALANCE.energyRefillGems} 💎`, this.pl({ a: "refill" }, o), "positive"));
     }
+    if (giftReady(p, this.now())) quick.push(btn.cb("🎀 Подарок", this.pl({ a: "pgf" }, o), "positive"));
+    if (quick.length) rows.push(quick);
     const talOpen = openTalentTier(p) !== null;
     if (talOpen) lines.push("", "🌟 Доступен новый талант!");
     rows.push([
@@ -755,7 +761,8 @@ export class Bot {
       btn.cb("📖 Летопись", this.pl({ a: "story" }, o)), btn.cb("📚 Бестиарий", this.pl({ a: "bst" }, o)),
       btn.cb(`➕ Ещё${awOpen ? " ❗" : ""}`, this.pl({ a: "more" }, o), awOpen ? "positive" : "secondary"),
     ]);
-    if (eventActive(this.now()) && rows.length < 5) rows.push([btn.cb(`${EVENT.emoji} ${EVENT.name}`, this.pl({ a: "ev" }, o), "positive")]);
+    // в ВК не больше 10 кнопок: событие уступает место энергии и подарку (оно есть в главном меню)
+    if (eventActive(this.now()) && rows.length < 5 && rows.flat().length < 10) rows.push([btn.cb(`${EVENT.emoji} ${EVENT.name}`, this.pl({ a: "ev" }, o), "positive")]);
     return { text: lines.join("\n"), kb: inline(rows), photo: this.attachment(`cls_${p.cls}`) };
   }
 
@@ -1110,8 +1117,7 @@ export class Bot {
     const { p, r } = await this.mutate(u, (p) => {
       const d = claimDaily(p, this.now());
       const toys = eventActive(this.now()) ? addToys(p, EVENT.dailyDrop) : 0;
-      const pass = passDaily(p, this.now());
-      return { ...d, toys, pass };
+      return { ...d, toys };
     });
     const days = Array.from({ length: 7 }, (_, i) => (i < r.streak ? "🟩" : "⬜")).join("");
     return {
@@ -1119,7 +1125,7 @@ export class Bot {
         "🎁 Дар Летописца",
         `День ${r.streak} из 7: ${days}`,
         "",
-        `+${fmt(r.gold)} 🪙${r.gems ? ` · +${r.gems} 💎` : ""}${r.energy ? " · ⚡ энергия восполнена!" : ""}${r.toys ? ` · ${EVENT.token.emoji} +${r.toys}` : ""}${r.pass ? ` · 💳 пропуск +${r.pass} 💎` : ""}`,
+        `+${fmt(r.gold)} 🪙${r.gems ? ` · +${r.gems} 💎` : ""}${r.energy ? " · ⚡ энергия восполнена!" : ""}${r.toys ? ` · ${EVENT.token.emoji} +${r.toys}` : ""}`,
         r.streak < 7 ? "Заходите завтра - награда растёт. На 7-й день - кристаллы!" : "Неделя пройдена! Серия начинается заново.",
         "",
         `🪙 ${fmt(p.gold)} · 💎 ${p.gems}`,
