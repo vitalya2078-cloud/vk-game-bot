@@ -169,18 +169,22 @@ Deno.test("новичок: приветствие, выбор класса, пр
   assertMatch(intro.message, /Летописец/);
   assertEquals(intro.keyboard, { one_time: true, buttons: [] });
   await t.press(U, { a: "cls", c: "mage" });
-  const sends = t.vk.calls.filter((c) => c.method === "messages.send").map((c) => c.params);
-  const created = sends.at(-2)!;
-  assertMatch(created.message, /Игрок1001, маг/);
-  assertEquals(created.keyboard.inline, false, "в личке после создания - главное меню");
-  // следом - вопрос о нике
+  // карточка класса становится «путь выбран», кнопки с неё убраны
+  const chosen = t.vk.last("messages.edit");
+  assertMatch(chosen.message, /Выбран путь: Маг/);
+  assertEquals(chosen.keyboard.buttons, []);
+  // следом - вопрос о нике, главного меню и приветствия героя ещё нет
   const ask = t.vk.last();
+  assert(!/открывает новую страницу/.test(t.vk.calls.filter((c) => c.method === "messages.send").map((c) => c.params.message).join()));
   assertMatch(ask.message, /Как назовём героя/);
   assert(kbPayloads(ask).some((p) => p.a === "nmK"), "кнопка «Оставить имя»");
   await t.msg(U, "x");
   assertMatch(t.vk.last().message, /Такой ник не подойдёт/);
   await t.msg(U, "Арвен Светлая");
-  assertMatch(t.vk.last().message, /вы - Арвен Светлая/);
+  const hi = t.vk.last();
+  assertMatch(hi.message, /Летописец открывает новую страницу/);
+  assertMatch(hi.message, /Арвен Светлая, маг из рода смелых/);
+  assertEquals(hi.keyboard.inline, false, "после ника - главное меню");
   let me = (await t.store.getPlayer(U))!;
   assertEquals(me.name, "Арвен Светлая");
   assertEquals(me.data.askName, undefined);
@@ -397,7 +401,11 @@ Deno.test("топ и смена имени", async () => {
   await t.press(V, { a: "cls", c: "mage" });
   // «Оставить имя» - и ник больше не спрашивается
   await t.press(U, { a: "nmK" });
-  assertMatch(String(t.vk.last("messages.edit").message), /Имя оставлено: Игрок1001/);
+  assertMatch(String(t.vk.last("messages.edit").message), /Имя героя: Игрок1001/);
+  assertMatch(t.vk.last().message, /Игрок1001, воин из рода смелых/);
+  assertEquals(t.vk.last().keyboard.inline, false, "главное меню после «Оставить»");
+  await t.press(U, { a: "nmK" });
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /Имя уже записано/);
   assertEquals((await t.store.getPlayer(U))!.data.askName, undefined);
   await t.db.query("update eltar.players set level = 9 where id = $1", [V]);
   await t.msg(U, "ник Арвен Светлая");
@@ -480,7 +488,8 @@ Deno.test("картинки: приветствие без карусели, ф�
 Deno.test("справка: кнопка в меню, вкладки игра/беседы, админ-вкладка только админам", async () => {
   const t = await makeBot();
   await t.press(U, { a: "cls", c: "mage" });
-  const created = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
+  await t.press(U, { a: "nmK" });
+  const created = t.vk.last();
   assert(kbPayloads(created).some((p) => p.a === "help"), "кнопка «Команды» в главном меню");
   await t.msg(U, "помощь");
   let v = t.vk.last();

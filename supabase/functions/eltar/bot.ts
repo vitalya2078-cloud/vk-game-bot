@@ -89,6 +89,7 @@ export interface IncomingEvent {
 const NAME_RE = /^[\p{L}\p{N} _\-]{3,20}$/u;
 const GUILD_RE = /^[\p{L}\p{N} _\-]{3,24}$/u;
 const BAG_PAGE = 6;
+const NO_KB = inline([]); // правка сообщения без кнопок: старые кнопки исчезают
 
 const ERRORS: Record<string, string> = {
   NO_GOLD: "Не хватает золота.",
@@ -500,10 +501,15 @@ export class Bot {
     if (a === "gsY") return this.treasury.confirm(u, Number(p.t), Number(p.n), String(p.k ?? ""));
     if (a === "gsN") return { text: "Перевод отменён." };
     if (a === "nmK") {
+      const cur = await this.store.getPlayer(u);
+      if (!cur) return this.welcome(u, o);
+      if (!cur.data.askName) return { text: "", snack: `Имя уже записано: ${cur.name}` };
       const { p: me } = await this.mutate(u, (p) => {
         delete p.data.askName;
       });
-      return { text: `✅ Имя оставлено: ${me.name}. Сменить потом: «ник Новое имя».` };
+      // приветствие героя с главным меню - новым сообщением, а вопрос о нике закрываем
+      await this.send(u, { text: `${this.startText(me.name, me.cls)}\n\nСменить ник потом: «ник Новое имя».`, kb: this.mainKeyboard() });
+      return { text: `✅ Имя героя: ${me.name}.`, kb: NO_KB, fresh: false };
     }
     if (a === "trW") return this.treasury.withdraw(u, 0);
     if (a === "fund") return this.treasury.view(u);
@@ -799,24 +805,43 @@ export class Bot {
       console.error("donut new hero", e);
       return null;
     });
-    const created: View = {
+    if (inChat) {
+      return {
+        text: [
+          ...(don?.gems ? [`💳 Пропуск Эльтара: +${don.gems} 💎 из сундука уже у героя!`] : []),
+          this.startText(name, cls as ClassId),
+          "Сменить имя: «ник Новое имя».",
+        ].join("\n"),
+        kb: inline([[btn.cb("⚔ В поход", { a: "map", o: u }, "primary"), btn.cb("👤 Герой", { a: "hero", o: u })]]),
+        fresh: true,
+        snack: "Герой создан!",
+      };
+    }
+    // в личке по порядку: карточка класса становится «путь выбран» (кнопки убраны),
+    // следом вопрос о нике, а приветствие героя с главным меню - уже после ника
+    await this.send(u, this.namePrompt(name));
+    return {
       text: [
-        `🎉 Летописец открывает новую страницу.`,
+        `${c.emoji} Выбран путь: ${c.name}.`,
         ...(don?.gems ? [`💳 Пропуск Эльтара: +${don.gems} 💎 из сундука уже у героя!`] : []),
-        `${c.emoji} ${name}, ${c.name.toLowerCase()} из рода смелых, вступает в Эльтар!`,
-        "",
-        `В дорогу: ${BALANCE.startGold} 🪙 и ${BALANCE.startPotions} 🧪 зелья.`,
-        "Начните с похода в 🌲 Шепчущий лес. Каждый день заходите за 🎁 Даром.",
-        ...(inChat ? ["Сменить имя: «ник Новое имя»."] : []),
       ].join("\n"),
-      kb: inChat ? inline([[btn.cb("⚔ В поход", { a: "map", o: u }, "primary"), btn.cb("👤 Герой", { a: "hero", o: u })]]) : this.mainKeyboard(),
-      fresh: true,
-      snack: "Герой создан!",
+      photo: this.attachment(`cls_${c.id}`),
+      kb: NO_KB,
+      fresh: false,
+      snack: "Путь выбран!",
     };
-    if (inChat) return created;
-    // в личке: сначала приветствие с главным меню, следом - вопрос о нике
-    await this.send(u, created);
-    return { ...this.namePrompt(name), fresh: true, snack: "Герой создан!" };
+  }
+
+  /** Первое приветствие героя: после выбора класса в беседе и после ника в личке. */
+  private startText(name: string, cls: ClassId): string {
+    const c = CLASSES[cls];
+    return [
+      `🎉 Летописец открывает новую страницу.`,
+      `${c.emoji} ${name}, ${c.name.toLowerCase()} из рода смелых, вступает в Эльтар!`,
+      "",
+      `В дорогу: ${BALANCE.startGold} 🪙 и ${BALANCE.startPotions} 🧪 зелья.`,
+      "Начните с похода в 🌲 Шепчущий лес. Каждый день заходите за 🎁 Даром.",
+    ].join("\n");
   }
 
   private namePrompt(name: string): View {
@@ -838,7 +863,7 @@ export class Bot {
       p.name = name;
       delete p.data.askName;
     });
-    return { text: `✏ Летописец записал: вы - ${p.name}. Удачи в Эльтаре!\nСменить ник потом: «ник Новое имя».`, kb: this.mainKeyboard() };
+    return { text: `${this.startText(p.name, p.cls)}\n\nСменить ник потом: «ник Новое имя».`, kb: this.mainKeyboard(), fresh: true };
   }
 
   mainKeyboard(): Keyboard {
