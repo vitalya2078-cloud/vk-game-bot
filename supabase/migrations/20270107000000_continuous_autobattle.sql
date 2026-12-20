@@ -33,7 +33,7 @@ begin
     select * into r from auto_battle_runs where player_id = p_player;
   end if;
   return to_jsonb(r);
-end $$;
+end $do$;
 
 create or replace function eltar.g_ab_get(p_player bigint)
 returns jsonb language sql stable set search_path = eltar as $$
@@ -48,8 +48,8 @@ returns jsonb language sql set search_path = eltar as $$
       and (next_at <= now() or ends_at <= now())
       and (lease_until is null or lease_until < now())
     order by ends_at, next_at
-    for update skip locked
     limit greatest(1, least(coalesce(p_limit, 20), 50))
+    for update skip locked
   ), claimed as (
     update auto_battle_runs r
        set lease_until = now() + interval '55 seconds'
@@ -91,13 +91,13 @@ returns jsonb language sql set search_path = eltar as $$
   returning to_jsonb(auto_battle_runs.*);
 $$;
 
-do $$
+do $do$
 begin
   if not exists (select 1 from cron.job where jobname = 'eltar-autobattle') then
     perform cron.schedule(
       'eltar-autobattle',
       '* * * * *',
-      $$select net.http_get('https://borubfgvjhntepnijxxo.supabase.co/functions/v1/eltar?autobattle=1', timeout_milliseconds => 60000)$$
+      $job$select net.http_get('https://borubfgvjhntepnijxxo.supabase.co/functions/v1/eltar?autobattle=1', timeout_milliseconds => 60000)$job$
     );
   end if;
 end $$;
