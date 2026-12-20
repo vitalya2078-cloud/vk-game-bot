@@ -1016,6 +1016,12 @@ export interface AutoBattleResult {
   lines: string[];
   stop: string;
   last?: TurnResult;
+  goldEarned: number;
+  goldLost: number;
+  xpEarned: number;
+  gemsEarned: number;
+  stonesEarned: number;
+  items: Record<string, number>;
 }
 
 /** Ограниченный автобой поверх штатных startBattle/battleTurn. */
@@ -1025,17 +1031,18 @@ export function autoBattle(
   const mode = options.mode;
   const threshold = Math.max(10, Math.min(90, Math.round(options.potionThresholdPct ?? 40)));
   const maxTurns = Math.max(1, Math.min(100, Math.floor(options.maxTurns ?? 100)));
-  const maxBattles = Math.max(1, Math.min(5, Math.floor(options.maxBattles ?? 5)));
+  const maxBattles = Math.max(1, Math.min(100, Math.floor(options.maxBattles ?? 5)));
   if (mode === "current") {
     if (!p.data.battle) throw new GameError("Сначала начните обычный бой.");
     if (p.data.battle.tw) throw new GameError("Автобой пока не запускается в Башне Испытаний.");
   } else {
-    if (p.data.battle) throw new GameError("Сначала завершите текущий бой.");
     const loc = locationById(Number(options.locId));
     if (loc.id === TRIAL.id) throw new GameError("Фарм в Башне не поддерживается.");
     if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
+    if (p.data.battle?.tw) throw new GameError("Автофарм не запускается в Башне Испытаний.");
+    if (p.data.battle && p.data.battle.loc !== loc.id) throw new GameError("Текущий бой идёт в другой земле.");
   }
-  const out: AutoBattleResult = { mode, locId: p.data.battle?.loc ?? Number(options.locId), fights: 0, wins: 0, losses: 0, turns: 0, potionsUsed: 0, lines: [], stop: "" };
+  const out: AutoBattleResult = { mode, locId: p.data.battle?.loc ?? Number(options.locId), fights: 0, wins: 0, losses: 0, turns: 0, potionsUsed: 0, lines: [], stop: "", goldEarned: 0, goldLost: 0, xpEarned: 0, gemsEarned: 0, stonesEarned: 0, items: {} };
   const potionsBefore = p.data.potions.small + p.data.potions.big;
   while (out.turns < maxTurns) {
     if (!p.data.battle) {
@@ -1045,14 +1052,12 @@ export function autoBattle(
       if (p.data.hp < stats(p).maxHp * 0.15) { out.stop = "Здоровья недостаточно для следующей вылазки."; break; }
       try {
         startBattle(p, Number(options.locId), rng, false);
-        out.fights++;
       } catch (error) {
         out.stop = error instanceof Error ? error.message : "Не удалось начать следующий бой.";
         break;
       }
     }
     const battle = p.data.battle!;
-    if (out.fights === 0) out.fights = 1;
     const maxHp = stats(p).maxHp;
     const potionAvailable = p.data.potions.small + p.data.potions.big > 0;
     const potionAllowed = (battle.pu ?? 0) < potionLimit(battle);
@@ -1065,15 +1070,26 @@ export function autoBattle(
     out.last = tr;
     if (action === "potion" && (p.data.potions.small + p.data.potions.big) < potionsBefore - out.potionsUsed) out.potionsUsed++;
     if (tr.end === "win") {
+      out.fights++;
       out.wins++;
+      if (tr.rewards) {
+        out.goldEarned += tr.rewards.gold;
+        out.xpEarned += tr.rewards.xp;
+        out.gemsEarned += tr.rewards.gems;
+        out.stonesEarned += tr.rewards.stones ?? 0;
+        if (tr.rewards.item && !tr.rewards.itemLost) out.items[tr.rewards.item.name] = (out.items[tr.rewards.item.name] ?? 0) + 1;
+      }
       onWin?.(boss);
       if (mode === "current") { out.stop = "Текущий бой завершён победой."; break; }
       continue;
     }
     if (tr.end === "lose") {
+      out.fights++;
       out.losses++;
-      out.stop = "Герой потерпел поражение.";
-      break;
+      out.goldLost += tr.goldLost ?? 0;
+      if (mode === "current") { out.stop = "Герой потерпел поражение."; break; }
+      if (p.data.hp < stats(p).maxHp * 0.15) { out.stop = "Здоровье восстанавливается; автофарм продолжится автоматически."; break; }
+      continue;
     }
     if (tr.end === "fled") { out.stop = "Бой завершён."; break; }
   }
