@@ -1048,6 +1048,12 @@ export function autoBattle(
     if (!p.data.battle) {
       if (mode === "current") break;
       if (out.fights >= maxBattles) { out.stop = "Достигнут лимит боёв за запуск."; break; }
+      const maxHpBeforeFight = stats(p).maxHp;
+      if (p.data.hp <= maxHpBeforeFight * threshold / 100 && (p.data.potions.small + p.data.potions.big) > 0) {
+        const healed = drinkPotion(p);
+        out.potionsUsed++;
+        out.lines.push(`🧪 Между боями использовано ${healed.kind === "big" ? "большое зелье" : "зелье"}: +${healed.heal} ❤`);
+      }
       if (p.data.energy < BALANCE.fightEnergy) { out.stop = "Закончилась энергия."; break; }
       if (p.data.hp < stats(p).maxHp * 0.15) { out.stop = "Здоровья недостаточно для следующей вылазки."; break; }
       try {
