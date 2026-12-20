@@ -78,8 +78,11 @@ export interface PlayerData {
   potions: { small: number; big: number };
   /** расходники боя: метательные ножи, свитки молнии */
   cons?: Partial<Record<ConsKind, number>>;
-  /** Настройки автобоя; старые профили используют порог 40%. */
-  ab?: { potionThresholdPct?: number };
+  /** Настройки автобоя и незавершённый экран выбора параметров. */
+  ab?: {
+    potionThresholdPct?: number;
+    setup?: { locId: number; maxBattles?: number; awaitingFights?: number };
+  };
   /** товар дня в лавке: день (МСК) и купленные номера */
   stk?: { d: string; b: number[] };
   /** руда, травы, камни перемен */
