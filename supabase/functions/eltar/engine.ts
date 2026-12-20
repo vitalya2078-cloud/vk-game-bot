@@ -1026,7 +1026,6 @@ export function autoBattle(
   const threshold = Math.max(10, Math.min(90, Math.round(options.potionThresholdPct ?? 40)));
   const maxTurns = Math.max(1, Math.min(100, Math.floor(options.maxTurns ?? 100)));
   const maxBattles = Math.max(1, Math.min(5, Math.floor(options.maxBattles ?? 5)));
-  if (p.data.gather) throw new GameError("Сначала завершите сбор ресурсов.");
   if (mode === "current") {
     if (!p.data.battle) throw new GameError("Сначала начните обычный бой.");
     if (p.data.battle.tw) throw new GameError("Автобой пока не запускается в Башне Испытаний.");
