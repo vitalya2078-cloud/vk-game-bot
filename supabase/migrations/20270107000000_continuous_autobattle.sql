@@ -33,7 +33,7 @@ begin
     select * into r from auto_battle_runs where player_id = p_player;
   end if;
   return to_jsonb(r);
-end $;
+end $$;
 
 create or replace function eltar.g_ab_get(p_player bigint)
 returns jsonb language sql stable set search_path = eltar as $$
