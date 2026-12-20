@@ -275,32 +275,40 @@ Deno.test("автофарм ограничен числом боёв и трат
   assertEquals(p.data.battle, null);
 });
 
-Deno.test("непрерывный автофарм можно включить прямо из активного обычного боя", async () => {
+Deno.test("автобой настраивается из обычного боя и соблюдает оба выбранных лимита", async () => {
   const t = await makeBot();
   const U = 1004;
   await t.press(U, { a: "cls", c: "mage" });
   await t.press(U, { a: "go", l: 1 });
   await t.press(U, { a: "ab" });
-  const run = (await t.db.query(`select status, loc_id from eltar.auto_battle_runs where player_id = ${U}`)).rows[0] as any;
-  assertEquals(run.status, "active");
-  assertEquals(Number(run.loc_id), 1);
-  assert((await t.store.getPlayer(U))?.data.battle, "текущий бой должен остаться для автоматического завершения");
+  const setup = (await t.store.getPlayer(U))?.data.ab?.setup;
+  assertEquals(setup?.locId, 1);
+  assert((await t.db.query(`select player_id from eltar.auto_battle_runs where player_id = ${U}`)).rows.length === 0);
+  await t.press(U, { a: "abcount", v: 25 });
+  await t.press(U, { a: "abtime", t: 30 });
+  const active = (await t.db.query(`select status, loc_id, fight_limit, extract(epoch from (ends_at - started_at)) as seconds from eltar.auto_battle_runs where player_id = ${U}`)).rows[0] as any;
+  assertEquals(active.status, "active");
+  assertEquals(Number(active.loc_id), 1);
+  assertEquals(Number(active.fight_limit), 25);
+  assertEquals(Number(active.seconds), 1800);
+  assert((await t.store.getPlayer(U))?.data.battle, "текущий бой сохраняется для автоматического завершения");
+  await t.press(U, { a: "abstop" });
+  assertMatch(t.vk.sent().join("\\n"), /Итоги автобоя/);
   await t.db.close();
 });
 
-Deno.test("через бота запускается и останавливается фоновый автофарм на 3 часа", async () => {
+Deno.test("своё число боёв принимается в диапазоне от 1 до 300", async () => {
   const t = await makeBot();
   const U = 1003;
   await t.press(U, { a: "cls", c: "mage" });
   await t.press(U, { a: "abstart", l: 1 });
-  const active = (await t.db.query(`select status, extract(epoch from (ends_at - started_at)) as seconds from eltar.auto_battle_runs where player_id = ${U}`)).rows[0] as any;
-  assertEquals(active.status, "active");
-  assertEquals(Number(active.seconds), 10800);
-  assertMatch(t.vk.sent().join("\\n"), /Непрерывный автофарм запущен/);
-  await t.press(U, { a: "abstop" });
-  const stopped = (await t.db.query(`select status, reason from eltar.auto_battle_runs where player_id = ${U}`)).rows[0] as any;
-  assertEquals(stopped.status, "stopped");
-  assertMatch(t.vk.sent().join("\\n"), /Итоги непрерывного автофарма/);
+  await t.press(U, { a: "abcustom" });
+  await t.msg(U, "73");
+  assertEquals((await t.store.getPlayer(U))?.data.ab?.setup?.maxBattles, 73);
+  await t.press(U, { a: "abtime", t: 60 });
+  const active = (await t.db.query(`select fight_limit, extract(epoch from (ends_at - started_at)) as seconds from eltar.auto_battle_runs where player_id = ${U}`)).rows[0] as any;
+  assertEquals(Number(active.fight_limit), 73);
+  assertEquals(Number(active.seconds), 3600);
   await t.db.close();
 });
 
