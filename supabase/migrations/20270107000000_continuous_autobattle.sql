@@ -93,11 +93,16 @@ $$;
 
 do $do$
 begin
-  if not exists (select 1 from cron.job where jobname = 'eltar-autobattle') then
-    perform cron.schedule(
-      'eltar-autobattle',
-      '* * * * *',
-      $job$select net.http_get('https://borubfgvjhntepnijxxo.supabase.co/functions/v1/eltar?autobattle=1', timeout_milliseconds => 60000)$job$
-    );
+  -- PGlite tests do not install pg_cron; production Supabase does.
+  if to_regclass('cron.job') is not null
+     and to_regprocedure('cron.schedule(text,text,text)') is not null then
+    execute $q$
+      select cron.schedule(
+        'eltar-autobattle',
+        '* * * * *',
+        'select net.http_get(''https://borubfgvjhntepnijxxo.supabase.co/functions/v1/eltar?autobattle=1'', timeout_milliseconds => 60000)'
+      )
+      where not exists (select 1 from cron.job where jobname = 'eltar-autobattle')
+    $q$;
   end if;
 end $do$;
