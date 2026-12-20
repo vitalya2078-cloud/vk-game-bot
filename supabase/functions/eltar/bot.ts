@@ -1692,7 +1692,7 @@ export class Bot {
       ...(next && pg === pages - 1 ? ["", `🔒 ${next.name} - откроется на ${next.minLevel} уровне`] : []),
     ].join("\n");
     const rows: Button[][] = shown.map((l) => [
-      btn.cb("⚔ Войти", this.pl({ a: "go", l: l.id }, o), "primary"),
+      btn.cb(`⚔ ${l.name}`, this.pl({ a: "go", l: l.id }, o), "primary"),
     ]);
     if (pages > 1) {
       const nav: Button[] = [];
