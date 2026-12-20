@@ -1677,8 +1677,8 @@ export class Bot {
         "Выберите порог. Автобой текущего сражения доступен в окне боя.",
         "Фарм запускается с карты: до 5 обычных боёв за один запуск."].join("\n"),
       kb: inline([
-        values.map((v) => btn.cb(`${v}%${v === threshold ? " ✓" : ""}`, this.pl({ a: "abp", v }, o), v === threshold ? "positive" : "secondary")),
-        [btn.cb("🗺 Карта", this.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))],
+        values.slice(0, 4).map((v) => btn.cb(`${v}%${v === threshold ? " ✓" : ""}`, this.pl({ a: "abp", v }, o), v === threshold ? "positive" : "secondary")),
+        [...values.slice(4).map((v) => btn.cb(`${v}%${v === threshold ? " ✓" : ""}`, this.pl({ a: "abp", v }, o), v === threshold ? "positive" : "secondary")), btn.cb("🗺 Карта", this.pl({ a: "map" }, o))],
       ]),
     };
   }
