@@ -1776,9 +1776,10 @@ export class Bot {
       if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
       if (p.data.battle) throw new GameError("Сначала завершите текущий бой, затем запускайте автофарм.");
     });
+    const previous = await this.store.autoBattleGet(u);
+    const fresh = !previous || previous.status !== "active";
     const run = await this.store.autoBattleStart(u, locId);
     if (!run || run.status !== "active") throw new GameError("Не удалось запустить автофарм.");
-    const fresh = this.now() - new Date(run.started_at).getTime() < 10_000;
     return {
       text: [
         fresh ? "🤖 Непрерывный автофарм запущен!" : "🤖 Автофарм уже работает.",
