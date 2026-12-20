@@ -194,8 +194,11 @@ export class Store {
   }
 
   /** Непрерывный автофарм: отдельная запись переживает перезапуски Edge Function. */
-  autoBattleStart(player: number, locId: number): Promise<any> {
-    return this.rpc("g_ab_start", { p_player: player, p_loc: locId });
+  autoBattleStart(player: number, locId: number, durationMinutes: number, fightLimit: number): Promise<any> {
+    return this.rpc("g_ab_start", {
+      p_player: player, p_loc: locId,
+      p_duration_minutes: durationMinutes, p_fight_limit: fightLimit,
+    });
   }
   autoBattleGet(player: number): Promise<any | null> {
     return this.rpc("g_ab_get", { p_player: player });
