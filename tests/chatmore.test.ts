@@ -309,7 +309,7 @@ Deno.test("кнопки беседы внизу экрана: включить, 
   const kb = JSON.parse(JSON.stringify(t.vk.last().keyboard));
   assertEquals(kb.inline, false);
   const keys = kb.buttons.flat().map((b: any) => JSON.parse(b.action.payload));
-  assertEquals(keys.map((p: any) => p.k), ["menu", "rep", "msgs", "me", "online", "rules", "quiz", "hd", "hero"]);
+  assertEquals(keys.map((p: any) => p.k), ["menu", "rep", "msgs", "me", "online", "rules", "quiz", "hd", "hero", "set"]);
   // нажатие text-кнопки приходит сообщением с payload, ответ - новым сообщением
   await say(t, B, "📇 Моя стата", { payload: JSON.stringify({ a: "ck", k: "me" }) });
   assertMatch(lastText(t), /📇 \[id602/);
@@ -336,5 +336,59 @@ Deno.test("обращение по имени: «Эль, …»", async () => {
   await say(t, A, "эльф пришёл");
   await say(t, A, "Эль вкусный был");
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, 0, "обычная речь - молчим");
+  await t.db.close();
+});
+
+Deno.test("пульт настроек на нижних кнопках: переключатели, тексты вводом, доступ, ещё", async () => {
+  const t = await makeBot();
+  t.vk.chatAdmins = [ADMIN];
+  const press = (from: number, k: string) => say(t, from, "кнопка", { payload: JSON.stringify({ a: "ck", k }) });
+  const keys = () => JSON.parse(JSON.stringify(t.vk.last().keyboard)).buttons.flat().map((b: any) => ({ label: b.action.label, k: JSON.parse(b.action.payload).k }));
+  await say(t, ADMIN, "кнопки");
+  assert(keys().some((x: any) => x.k === "set"), "в обычных кнопках есть «Настройки»");
+  await press(A, "set");
+  assertMatch(lastText(t), /для администраторов/);
+  await press(ADMIN, "set");
+  assertMatch(lastText(t), /Настройки беседы/);
+  assert(keys().some((x: any) => x.label === "❌ Мат"));
+  await press(ADMIN, "t:antimat");
+  assertMatch(lastText(t), /✔ Включено/);
+  assert(keys().some((x: any) => x.label === "✅ Мат"), "состояние видно на кнопке");
+  await press(ADMIN, "w+");
+  assert(keys().some((x: any) => x.label === "⚠ Варны: 4"));
+  await press(B, "t:antimat");
+  assertMatch(lastText(t), /Обычные кнопки/);
+  // тексты: «Задать» и следующее сообщение
+  await press(ADMIN, "txt");
+  await press(ADMIN, "in:welcome");
+  assertMatch(lastText(t), /текст приветствия/);
+  await say(t, B, "это не ему"); // чужое сообщение не перехватываем
+  await say(t, ADMIN, "Добро пожаловать в таверну, {имя}!");
+  assertMatch(lastText(t), /Приветствие сохранено/);
+  assert(keys().some((x: any) => x.label === "👋 Приветствие ✅"));
+  await say(t, ADMIN, "стата");
+  assertMatch(lastText(t), /📇/, "после ввода бот снова слушает команды");
+  await press(ADMIN, "del:welcome");
+  assertMatch(lastText(t), /Приветствие убрано/);
+  // ещё: запретное слово вводом, отмена
+  await press(ADMIN, "more");
+  await press(ADMIN, "in:word");
+  await say(t, ADMIN, "!кот");
+  assertMatch(lastText(t), /«кот» под запретом \(целым словом\)/);
+  assert(keys().some((x: any) => x.label === "🚫 Слова: 1"));
+  await press(ADMIN, "in:off");
+  await say(t, ADMIN, "отмена");
+  assertMatch(lastText(t), /Отменено/);
+  await press(ADMIN, "l:банлист");
+  assertMatch(lastText(t), /Банлист пуст/);
+  await press(ADMIN, "mail");
+  assertMatch(lastText(t), /Почта беседы открыта/);
+  // доступ по кругу
+  await press(ADMIN, "acc");
+  assert(keys().some((x: any) => x.label === "👢 Кик: 2"));
+  await press(ADMIN, "a:kick");
+  assert(keys().some((x: any) => x.label === "👢 Кик: 3"));
+  await press(B, "main");
+  assertMatch(lastText(t), /Обычные кнопки беседы/);
   await t.db.close();
 });

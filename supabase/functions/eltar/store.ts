@@ -113,6 +113,8 @@ export interface MemberExt {
 export interface ChatExt {
   aliases?: Record<string, string>; off?: string[]; words?: { w: string; x?: boolean }[];
   rnames?: Record<string, string>; linked?: number[]; letters?: boolean; lblock?: number[]; lts?: number;
+  /** пульт ждёт текст от участника u (приветствие, правила, слово…) */
+  inp?: { u: number; k: string; at: number };
 }
 export interface Ttt { id: number; peer_id: number; x: number; o: number; board: string; turn: number; status: string; winner: number | null }
 export interface ChatListRow {

@@ -130,6 +130,11 @@ export class ChatExtra {
     return ext;
   }
 
+  /** Пульт настроек ждёт текст следующим сообщением (null - не ждёт). */
+  async setInput(peer: number, v: { u: number; k: string; at: number } | null): Promise<void> {
+    await this.setExt(peer, { inp: v });
+  }
+
   /** Алиасы и отключённые команды. off - команда отключена, отвечать не нужно. */
   async prepare(peer: number, text: string): Promise<{ text: string; off?: string }> {
     if (!text) return { text };

@@ -14,6 +14,7 @@ import { PhotoUploader, renderChart } from "./images.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import { ACCESS, ChatTools, norm, RANK_EMOJI, rankName } from "./chat2.ts";
 import { ChatExtra, wordHit } from "./chat3.ts";
+import { ChatPanel } from "./chat4.ts";
 
 export const CHAT_PEER = 2_000_000_000;
 const REP_COOLDOWN_MIN = 60;
@@ -86,6 +87,7 @@ export interface Perms {
 export class ChatModule {
   readonly tools: ChatTools;
   readonly extra: ChatExtra;
+  readonly panel: ChatPanel;
 
   constructor(
     private store: Store,
@@ -96,6 +98,7 @@ export class ChatModule {
   ) {
     this.tools = new ChatTools(this, store, vk, rng);
     this.extra = new ChatExtra(this, store, vk, rng);
+    this.panel = new ChatPanel(this, store);
   }
 
   log(peer: number, actor: number, target: number, action: string, detail = ""): void {
@@ -771,6 +774,7 @@ export class ChatModule {
       [k("📋 Меню", "menu", "primary"), k("⭐ Топ реп", "rep"), k("💬 Актив", "msgs")],
       [k("📇 Моя стата", "me"), k("🟢 Онлайн", "online"), k("📜 Правила", "rules")],
       [k("❓ Викторина", "quiz", "positive"), k("🌟 Герой дня", "hd"), k("⚔ Мой герой", "hero")],
+      [k("⚙ Настройки беседы", "set", "primary")],
     ]);
   }
 

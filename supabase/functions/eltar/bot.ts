@@ -384,6 +384,14 @@ export class Bot {
         console.error("guard", e);
       }
     }
+    if (inChat && !m.payload && raw) {
+      // пульт настроек ждёт текст (приветствие, правила, запретное слово…)
+      const v = await this.chat.panel.input(m, raw).catch((e) => ({ text: this.errorText(e) }));
+      if (v) {
+        if (v.text) await this.send(m.peer_id, v);
+        return;
+      }
+    }
     let payload: Payload | null = null;
     if (m.payload) {
       try {
@@ -636,6 +644,8 @@ export class Bot {
     if (a === "ck" && inChat) {
       // кнопки внизу экрана беседы: всегда новым сообщением
       const k = String(p.k ?? "");
+      const pv = await this.chat.panel.press({ from_id: u, peer_id: peer } as IncomingMessage, k);
+      if (pv) return { ...pv, fresh: true };
       if (k === "menu") return { ...(await this.chatMenu(peer, "act")), fresh: true };
       const cmd = ChatModule.MENU_CMD[k];
       const r = cmd ? await this.chat.command({ from_id: u, peer_id: peer, text: cmd.text } as IncomingMessage, cmd.text) : await this.chatMenuAction(u, peer, "act", k);
