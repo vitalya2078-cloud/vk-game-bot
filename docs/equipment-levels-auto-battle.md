@@ -23,19 +23,19 @@ Base: `main` at `29c3ccfa1443724caf5f433970d1eac2c4a68428`
 
 1. Keep `Item.ilvl` as the item's level.
 2. Add/derive a required character level for equipping. First inspect item generation, legacy item normalization, equip validation, and all item renderers. Prefer a deterministic derivation from the existing item level/tier if no explicit requirement is already present; do not silently change existing item stats or drop tables.
-3. Enforce the requirement in the single equip operation so all entry points (inventory, comparison, auto-equip, rewards) share the same rule.
+3. Current implementation derives the required level as `max(1, floor(ilvl))` and enforces it in `equip`; auto-equip filters out items above the hero's level. This keeps the two displayed values explicit while avoiding a second DB field.
 4. Display both values in compact item lines, detailed cards, shop stock, rewards, and comparison screens. Legacy items must remain readable and equippable according to a documented fallback.
 5. Add tests for boundary levels, legacy items, and auto-equip filtering.
 
 ## Automatic combat controller
 
-Implement a pure controller around the existing engine with explicit options:
+Implemented as a bounded engine controller around the existing engine with explicit options:
 - mode: `current` or `farm`;
 - potionThresholdPct: integer in a validated safe range (proposed 10–90);
 - maximum turns per invocation;
 - maximum encounters per farm batch.
 
-Suggested action priority per turn:
+Current action priority per turn:
 1. drink a potion only when HP is at/below the configured threshold, a potion exists, and the encounter potion cap has not been reached;
 2. use the class skill when ready;
 3. use an existing combat consumable only under a deterministic policy and only if owned (initial implementation may leave consumables unused to avoid resource waste);
@@ -45,7 +45,7 @@ For each turn, call `battleTurn` and collect its existing result lines. Stop imm
 
 ### Farm mode
 
-- Start only ordinary encounters in the user-selected unlocked location; never auto-challenge a land boss or enter the Trial unless a separate explicit product decision is made.
+- Current implementation starts only ordinary encounters in the user-selected unlocked location; never auto-challenge a land boss or enter the Trial unless a separate explicit product decision is made.
 - Before each encounter, verify energy, HP readiness, and that no gathering or other incompatible activity is active.
 - Stop on insufficient energy, low HP, no viable healing resources when configured threshold is reached, encounter/turn cap, or any engine terminal result.
 - Use a bounded batch. Do not create an unbounded loop, per-turn cron, or simulated VK clicks.
@@ -58,9 +58,10 @@ For each turn, call `battleTurn` and collect its existing result lines. Stop imm
 - Add two explicit buttons for current battle and farm mode. Farm mode must show its selected location and batch cap before starting.
 - Return a compact summary: encounters, wins/losses, potions consumed, remaining HP/energy, and a short combat log. Keep full reward handling in `battleTurn`.
 
-## Required tests before enabling
+## Tests added / remaining verification
 
-- current battle: victory, defeat, already-ended battle, turn cap;
+- Added tests: current-battle victory, bounded farm count/energy, potion threshold consumption, and equip-level boundary.
+- Still verify: defeat, already-ended battle, turn cap, potion cap, class cooldown paths, locked location, boss exclusion, optimistic-lock conflict, and VK callback replay.
 - potion threshold: just above, exactly at, and below threshold; no potions; potion cap reached;
 - skill cooldown and class skill path;
 - farm: energy exhaustion, low HP, locked location, boss exclusion, encounter cap;
