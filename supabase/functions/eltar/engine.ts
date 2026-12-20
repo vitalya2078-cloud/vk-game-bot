@@ -81,7 +81,7 @@ export interface PlayerData {
   /** Настройки автобоя и незавершённый экран выбора параметров. */
   ab?: {
     potionThresholdPct?: number;
-    setup?: { locId: number; maxBattles?: number; awaitingFights?: number };
+    setup?: { locId: number; mode?: "count" | "time"; maxBattles?: number; durationMinutes?: number; awaitingFights?: number };
   };
   /** товар дня в лавке: день (МСК) и купленные номера */
   stk?: { d: string; b: number[] };
