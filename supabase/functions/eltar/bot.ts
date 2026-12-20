@@ -625,6 +625,16 @@ export class Bot {
     if (inChat && a === "help") return this.chatMenu(peer, String(p.t ?? "act"));
     if (a === "cm") return this.chatMenu(peer, String(p.t ?? "act"));
     if (a === "cmA") return this.chatMenuAction(u, peer, String(p.t ?? "act"), String(p.k ?? ""));
+    if (a === "ck" && inChat) {
+      // кнопки внизу экрана беседы: всегда новым сообщением
+      const k = String(p.k ?? "");
+      if (k === "menu") return { ...(await this.chatMenu(peer, "act")), fresh: true };
+      const cmd = ChatModule.MENU_CMD[k];
+      const r = cmd ? await this.chat.command({ from_id: u, peer_id: peer, text: cmd.text } as IncomingMessage, cmd.text) : await this.chatMenuAction(u, peer, "act", k);
+      if (!r) return { text: "" };
+      if (r.snack && !r.text) return { text: r.snack };
+      return { ...r, fresh: true };
+    }
     if (a === "cls") return this.createHero(u, String(p.c), inChat);
     if (a === "clsV") return this.classCard(String(p.c), o);
     if (a === "about") {

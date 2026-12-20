@@ -9,7 +9,7 @@ import { CLASSES } from "./content.ts";
 import { QUIZ, QUIZ_GOLD, QUIZ_SECONDS, SWEAR_RE } from "./meta.ts";
 import { GameError, Rng } from "./engine.ts";
 import { ChatMember, ChatRatingRow, Store } from "./store.ts";
-import { btn, Button, fmt, inline, VkApi } from "./vk.ts";
+import { btn, Button, fmt, HIDE_KB, inline, persistent, VkApi } from "./vk.ts";
 import { PhotoUploader, renderChart } from "./images.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import { ACCESS, ChatTools, norm, RANK_EMOJI, rankName } from "./chat2.ts";
@@ -290,7 +290,8 @@ export class ChatModule {
           "",
           "Чтобы модерация работала, сделайте меня администратором беседы",
           "(настройки беседы → участники → бот → «Назначить администратором»).",
-          "Кнопки: «/меню». Все команды: «команды беседы».",
+          "Кнопки внизу экрана: «кнопки». Меню в сообщении: «/меню».",
+          "Все команды: «команды беседы».",
         ].join("\n"),
         kb: inline(this.menuRows("act", await this.dmLink())),
       };
@@ -349,6 +350,13 @@ export class ChatModule {
     if (w01 === "команды беседы") return this.help();
     if (w01 === "команды модерации") return this.helpMod();
     if (w01 === "команды еще" || w01 === "команды ещё") return this.helpMore();
+    if (inChat && (lower === "кнопки" || lower === "клавиатура" || lower === "кнопки вкл" || lower === "убрать кнопки" || lower === "кнопки выкл")) {
+      await this.need(m.peer_id, m.from_id, "settings");
+      const off = /убрать|выкл/.test(lower);
+      return off
+        ? { text: "⌨ Кнопки внизу убраны. Вернуть: «кнопки».", kb: HIDE_KB }
+        : { text: "⌨ Кнопки беседы теперь внизу экрана у всех участников: ответ приходит новым сообщением, листать вверх не нужно.\nУбрать: «убрать кнопки».", kb: ChatModule.bottomKeyboard() };
+    }
     const ex = await this.extra.command(m, text);
     if (ex) return ex;
     const tool = await this.tools.command(m, text);
@@ -755,6 +763,16 @@ export class ChatModule {
     set: { text: "настройки" }, log: { text: "журнал" }, mods: { text: "модеры" }, rules: { text: "правила" },
   };
 
+  /** Постоянные кнопки беседы внизу экрана (text-кнопки: ответ приходит новым сообщением). */
+  static bottomKeyboard() {
+    const k = (label: string, key: string, color: "secondary" | "positive" | "primary" = "secondary") => btn.text(label, { a: "ck", k: key }, color);
+    return persistent([
+      [k("📋 Меню", "menu", "primary"), k("⭐ Топ реп", "rep"), k("💬 Актив", "msgs")],
+      [k("📇 Моя стата", "me"), k("🟢 Онлайн", "online"), k("📜 Правила", "rules")],
+      [k("❓ Викторина", "quiz", "positive"), k("🌟 Герой дня", "hd"), k("⚔ Мой герой", "hero")],
+    ]);
+  }
+
   async dmLink(): Promise<Button> {
     const gid = await this.groupId().catch(() => 0);
     return btn.link("🎮 Играть в личке", gid ? `https://vk.me/club${gid}` : "https://vk.com");
@@ -1034,6 +1052,7 @@ export class ChatModule {
         "",
         "⚙ Настройки",
         "• настройки - всё кнопками, журнал - кто кого наказал",
+        "• кнопки - постоянные кнопки внизу экрана, убрать кнопки",
         "• правила <текст>, приветствие <текст с {имя}>",
         "• антиссылки, антимат, антифлуд, капча - вкл/выкл",
         "• антиботы, автокик (вышедших) - вкл/выкл",

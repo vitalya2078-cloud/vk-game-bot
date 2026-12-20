@@ -299,3 +299,25 @@ Deno.test("автозаметки и почта между беседами", as
   assertMatch(lastText(t), /раза в 3 минуты/);
   await t.db.close();
 });
+
+Deno.test("кнопки беседы внизу экрана: включить, нажать, убрать", async () => {
+  const t = await makeBot();
+  t.vk.chatAdmins = [ADMIN];
+  await say(t, A, "кнопки");
+  assertMatch(lastText(t), /для администраторов/);
+  await say(t, ADMIN, "кнопки");
+  const kb = JSON.parse(JSON.stringify(t.vk.last().keyboard));
+  assertEquals(kb.inline, false);
+  const keys = kb.buttons.flat().map((b: any) => JSON.parse(b.action.payload));
+  assertEquals(keys.map((p: any) => p.k), ["menu", "rep", "msgs", "me", "online", "rules", "quiz", "hd", "hero"]);
+  // нажатие text-кнопки приходит сообщением с payload, ответ - новым сообщением
+  await say(t, B, "📇 Моя стата", { payload: JSON.stringify({ a: "ck", k: "me" }) });
+  assertMatch(lastText(t), /📇 \[id602/);
+  await say(t, B, "📋 Меню", { payload: JSON.stringify({ a: "ck", k: "menu" }) });
+  assertMatch(lastText(t), /Меню беседы/);
+  await say(t, B, "⚔ Мой герой", { payload: JSON.stringify({ a: "ck", k: "hero" }) });
+  assertMatch(lastText(t), /нет героя/);
+  await say(t, ADMIN, "убрать кнопки");
+  assertEquals(t.vk.last().keyboard.one_time, true);
+  await t.db.close();
+});
