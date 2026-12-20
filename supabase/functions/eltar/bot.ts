@@ -1920,6 +1920,7 @@ export class Bot {
   }
 
   private async setAutoBattleMode(u: number, mode: "count" | "time", o?: number): Promise<View> {
+    if (mode !== "count" && mode !== "time") throw new GameError("Выберите режим автобоя.");
     const { p } = await this.mutate(u, (p) => {
       if (!p.data.ab?.setup) throw new GameError("Настройка автобоя устарела. Откройте её заново.");
       p.data.ab.setup.mode = mode;
