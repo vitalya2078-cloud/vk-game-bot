@@ -863,6 +863,7 @@ export class Bot {
       case "abloc": return this.autoBattleSetupStart(u, Number(p.l), o);
       case "abcount": return this.setAutoBattleCount(u, Number(p.v), o);
       case "abcustom": return this.requestAutoBattleCount(u, o);
+      case "abedit": return this.editAutoBattleCount(u, o);
       case "abtime": return this.startContinuousAutoBattle(u, Number(p.t), o);
       case "abcancel": return this.cancelAutoBattleSetup(u, o);
       case "abstop": return this.stopContinuousAutoBattle(u);
@@ -1882,6 +1883,15 @@ export class Bot {
     return this.autoBattleSetupView(p, o);
   }
 
+  private async editAutoBattleCount(u: number, o?: number): Promise<View> {
+    const { p } = await this.mutate(u, (p) => {
+      if (!p.data.ab?.setup) throw new GameError("Настройка автобоя устарела.");
+      delete p.data.ab.setup.maxBattles;
+      delete p.data.ab.setup.awaitingFights;
+    });
+    return this.autoBattleSetupView(p, o);
+  }
+
   private async requestAutoBattleCount(u: number, o?: number): Promise<View> {
     await this.mutate(u, (p) => {
       if (!p.data.ab?.setup) throw new GameError("Сначала выберите землю.");
@@ -2030,7 +2040,7 @@ export class Bot {
         (Object.keys(CONSUMABLES) as ConsKind[]).filter((k) => (p.data.cons?.[k] ?? 0) > 0)
           .map((k) => btn.cb(`${CONSUMABLES[k].e} ${CONSUMABLES[k].name.split(" ")[0]} ×${p.data.cons![k]}`, this.pl({ a: "act", x: k }, o))),
         [
-          btn.cb("🤖 3ч фарм", this.pl({ a: "abstart", l: b.loc }, o), "positive"),
+          btn.cb("🤖 Автобой", this.pl({ a: "ab" }, o), "positive"),
           btn.cb("⚙ Порог зелий", this.pl({ a: "abset" }, o)),
         ],
         [
