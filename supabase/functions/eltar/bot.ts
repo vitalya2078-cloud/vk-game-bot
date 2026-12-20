@@ -324,8 +324,9 @@ export class Bot {
       const endsAt = new Date(run.ends_at).getTime();
       const fightLimit = Math.max(1, Number(run.fight_limit ?? 300));
       const completedFights = Number(run.stats?.fights ?? 0);
-      if (endsAt <= this.now() || completedFights >= fightLimit) {
-        const reason = completedFights >= fightLimit
+      const limitMode = run.limit_mode === "time" ? "time" : "count";
+      if ((limitMode === "time" && endsAt <= this.now()) || (limitMode === "count" && completedFights >= fightLimit)) {
+        const reason = limitMode === "count"
           ? `Достигнут лимит в ${fightLimit} боёв.`
           : "Истекло выбранное время автобоя.";
         const done = await this.store.autoBattleFinish(id, "completed", reason);
@@ -337,7 +338,7 @@ export class Bot {
         let toys = 0;
         const { r } = await this.mutate(id, (p) => autoBattle(
           p,
-          { mode: "farm", locId: Number(run.loc_id), potionThresholdPct: p.data.ab?.potionThresholdPct ?? 40, maxTurns: 100, maxBattles: Math.min(100, Math.max(1, fightLimit - completedFights)) },
+          { mode: "farm", locId: Number(run.loc_id), potionThresholdPct: p.data.ab?.potionThresholdPct ?? 40, maxTurns: 100, maxBattles: limitMode === "count" ? Math.min(100, Math.max(1, fightLimit - completedFights)) : 100 },
           this.rng, guildBonus(p.guild_level),
           (boss) => { toys += eventWinDrop(p, this.rng, boss, this.now()); },
         ));
@@ -360,7 +361,7 @@ export class Bot {
         };
         await this.store.autoBattleSave(id, stats, new Date(Math.min(this.now() + 60_000, endsAt)).toISOString());
         processed++;
-        if (stats.fights >= fightLimit) {
+        if (limitMode === "count" && stats.fights >= fightLimit) {
           const done = await this.store.autoBattleFinish(id, "completed", `Достигнут лимит в ${fightLimit} боёв.`);
           if (done) await this.send(id, { text: this.autoBattleReport(done) }).catch((e) => console.error("autobattle report", id, e));
           finished++;
