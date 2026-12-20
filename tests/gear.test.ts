@@ -275,6 +275,22 @@ Deno.test("автофарм ограничен числом боёв и трат
   assertEquals(p.data.battle, null);
 });
 
+Deno.test("через бота запускается и останавливается фоновый автофарм на 3 часа", async () => {
+  const t = await makeBot();
+  const U = 1003;
+  await t.press(U, { a: "cls", c: "mage" });
+  await t.press(U, { a: "abstart", l: 1 });
+  const active = (await t.db.query(`select status, extract(epoch from (ends_at - started_at)) as seconds from eltar.auto_battle_runs where player_id = ${U}`)).rows[0] as any;
+  assertEquals(active.status, "active");
+  assertEquals(Number(active.seconds), 10800);
+  assertMatch(t.vk.sent().join("\\n"), /Непрерывный автофарм запущен/);
+  await t.press(U, { a: "abstop" });
+  const stopped = (await t.db.query(`select status, reason from eltar.auto_battle_runs where player_id = ${U}`)).rows[0] as any;
+  assertEquals(stopped.status, "stopped");
+  assertMatch(t.vk.sent().join("\\n"), /Итоги непрерывного автофарма/);
+  await t.db.close();
+});
+
 Deno.test("автобой применяет зелье при достижении пользовательского порога", () => {
   const p = hero("warrior", 20);
   p.data.hp = 1e9;
