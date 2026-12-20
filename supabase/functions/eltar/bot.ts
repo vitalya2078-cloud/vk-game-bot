@@ -95,6 +95,8 @@ const GUILD_RE = /^[\p{L}\p{N} _\-]{3,24}$/u;
 const BAG_PAGE = 6;
 /** дуэли в личке */
 const DUEL_DM = { perDay: 20, ttlMin: 30, stakes: [0, 100, 500, 1000, 5000, 10000] };
+/** Обращение к боту по имени в начале сообщения: «Эль» (от Эльтара) или «Летописец». */
+export const BOT_NAME_RE = /^(?:эль|летописец)(?=$|[\s,:!.?])[\s,:!.?]*/i;
 const NO_KB = inline([]); // правка сообщения без кнопок: старые кнопки исчезают
 
 /**
@@ -391,13 +393,19 @@ export class Bot {
     }
     // В беседе отвечаем только на команды: /…, !…, обращение к боту или кнопку.
     let text = raw.replace(/^\[(club|public)\d+\|[^\]]*\]\s*[,:]?\s*/i, "");
+    // обращение по имени: «Эль, стата», «эль мут 30м», «Летописец, правила»
+    const named = BOT_NAME_RE.test(text);
+    if (named) text = text.replace(BOT_NAME_RE, "");
     const addressed = text !== raw || /^[\/!]/.test(text);
     text = text.replace(/^[\/!]\s*/, "").trim();
+    if (named && !text) text = "меню"; // просто «Эль» - меню
 
     let view: View;
     try {
       if (payload?.command === "start") {
         view = await this.route(m.from_id, m.peer_id, { a: "start" });
+      } else if (inChat && addressed && /^(меню|помощь)$/i.test(text)) {
+        view = { ...(await this.chatMenu(m.peer_id, "act")), fresh: true }; // меню беседы - и тем, у кого нет героя
       } else if (payload && typeof payload.a === "string") {
         view = await this.route(m.from_id, m.peer_id, payload);
       } else {

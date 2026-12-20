@@ -321,3 +321,20 @@ Deno.test("кнопки беседы внизу экрана: включить, 
   assertEquals(t.vk.last().keyboard.one_time, true);
   await t.db.close();
 });
+
+Deno.test("обращение по имени: «Эль, …»", async () => {
+  const t = await makeBot();
+  await say(t, A, "Эль, стата");
+  assertMatch(lastText(t), /📇 \[id601/);
+  await say(t, A, "эль кубики 2d6");
+  assertMatch(lastText(t), /2d6:/);
+  await say(t, A, "Летописец: правила");
+  assertMatch(lastText(t), /Правила/);
+  await say(t, A, "Эль");
+  assertMatch(lastText(t), /Меню беседы/);
+  t.vk.reset();
+  await say(t, A, "эльф пришёл");
+  await say(t, A, "Эль вкусный был");
+  assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, 0, "обычная речь - молчим");
+  await t.db.close();
+});
