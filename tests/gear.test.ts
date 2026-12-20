@@ -5,7 +5,7 @@ import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
 import { BALANCE, CLASS_COMBAT, ClassId, CONSUMABLES, GEAR, KINDS, RARITIES, SLOTS } from "../supabase/functions/eltar/content.ts";
 import {
-  battleTurn, buyCons, buyStock, forge, GameError, itemStats, kindsFor, makeItem, mixDamage, mobPower, newPlayerData,
+  autoBattle, battleTurn, buyCons, buyStock, equip, forge, GameError, itemRequiredLevel, itemStats, kindsFor, makeItem, mixDamage, mobPower, newPlayerData,
   ownKind, pickKind, Player, rerollItem, rollRarity, shopStock, startBattle, stats,
 } from "../supabase/functions/eltar/engine.ts";
 
@@ -214,4 +214,50 @@ Deno.test("повторный бой с боссом: награда меньш�
   assert(again.xp < first.xp / 2, `${again.xp} против ${first.xp}`);
   assertEquals(again.gems, 0);
   assert(BALANCE.boss.repeatReward < BALANCE.boss.reward);
+});
+
+
+Deno.test("уровень предмета и требуемый уровень экипировки проверяются отдельно от редкости", () => {
+  const p = hero("warrior", 20);
+  const it = makeItem(p, () => 0.5, "weapon", 21, 1, 0);
+  assertEquals(itemRequiredLevel(it), 21);
+  p.data.inv.push(it);
+  assertThrows(() => equip(p, it.id), GameError, "нужен 21 уровень");
+  p.level = 21;
+  assertEquals(equip(p, it.id).item.id, it.id);
+});
+
+Deno.test("автобой текущего сражения использует штатный движок и завершает победу", () => {
+  const p = hero("warrior", 20);
+  p.data.hp = 1e9;
+  startBattle(p, 1, () => 0.5);
+  p.data.eq.weapon = { id: 900, slot: "weapon", tier: 1, ilvl: 20, rarity: 0, name: "Тестовый клинок", atk: 100000, def: 0, hp: 0, crit: 0, up: 0 };
+  const r = autoBattle(p, { mode: "current", maxTurns: 5 }, () => 0.5);
+  assertEquals(r.wins, 1);
+  assertEquals(r.fights, 1);
+  assertEquals(r.last?.end, "win");
+  assertEquals(p.data.battle, null);
+});
+
+Deno.test("автофарм ограничен числом боёв и тратит обычную энергию", () => {
+  const p = hero("warrior", 20);
+  p.data.hp = 1e9;
+  p.data.eq.weapon = { id: 901, slot: "weapon", tier: 1, ilvl: 20, rarity: 0, name: "Тестовый клинок", atk: 100000, def: 0, hp: 0, crit: 0, up: 0 };
+  const r = autoBattle(p, { mode: "farm", locId: 1, maxBattles: 3, maxTurns: 30 }, () => 0.5);
+  assertEquals(r.fights, 3);
+  assertEquals(r.wins, 3);
+  assertEquals(p.data.energy, 27);
+  assertEquals(p.data.battle, null);
+});
+
+Deno.test("автобой применяет зелье при достижении пользовательского порога", () => {
+  const p = hero("warrior", 20);
+  p.data.hp = 1e9;
+  startBattle(p, 1, () => 0.5);
+  p.data.eq.weapon = { id: 902, slot: "weapon", tier: 1, ilvl: 20, rarity: 0, name: "Тестовый клинок", atk: 100000, def: 0, hp: 0, crit: 0, up: 0 };
+  p.data.hp = Math.round(stats(p).maxHp * 0.3);
+  const before = p.data.potions.small + p.data.potions.big;
+  const r = autoBattle(p, { mode: "current", potionThresholdPct: 40, maxTurns: 5 }, () => 0.5);
+  assert(r.potionsUsed >= 1);
+  assert(p.data.potions.small + p.data.potions.big < before);
 });

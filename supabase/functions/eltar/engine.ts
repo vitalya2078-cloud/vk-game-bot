@@ -78,6 +78,8 @@ export interface PlayerData {
   potions: { small: number; big: number };
   /** расходники боя: метательные ножи, свитки молнии */
   cons?: Partial<Record<ConsKind, number>>;
+  /** Настройки автобоя; старые профили используют порог 40%. */
+  ab?: { potionThresholdPct?: number };
   /** товар дня в лавке: день (МСК) и купленные номера */
   stk?: { d: string; b: number[] };
   /** руда, травы, камни перемен */
@@ -531,11 +533,17 @@ export function addToInventory(p: Player, it: Item): boolean {
   return true;
 }
 
+export function itemRequiredLevel(it: Item): number {
+  return Math.max(1, Math.floor(Number.isFinite(it.ilvl) ? it.ilvl : 1));
+}
+
 export function equip(p: Player, itemId: number): { item: Item; old?: Item } {
   const idx = p.data.inv.findIndex((i) => i.id === itemId);
   if (idx < 0) throw new GameError("Такого предмета нет в сумке.");
   const it = p.data.inv[idx];
   if (p.data.battle) throw new GameError("Во время боя не переодеться!");
+  const required = itemRequiredLevel(it);
+  if (p.level < required) throw new GameError(`Для этой вещи нужен ${required} уровень героя (сейчас ${p.level}).`);
   const old = p.data.eq[it.slot];
   p.data.inv.splice(idx, 1);
   if (old) p.data.inv.push(old);
@@ -555,7 +563,7 @@ export function bestGear(p: Player): { slot: Slot; item: Item; old?: Item }[] {
   for (const slot of SLOTS) {
     const worn = trial.data.eq[slot];
     let best = worn, bestPow = power(trial);
-    for (const it of trial.data.inv.filter((i) => i.slot === slot)) {
+    for (const it of trial.data.inv.filter((i) => i.slot === slot && p.level >= itemRequiredLevel(i))) {
       trial.data.eq[slot] = it;
       const pw = power(trial);
       if (pw > bestPow) {
@@ -987,6 +995,91 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0)
   b.turn++;
   b.log = [...b.log, ...lines].slice(-6);
   return { lines };
+}
+
+
+export interface AutoBattleOptions {
+  mode: "current" | "farm";
+  locId?: number;
+  potionThresholdPct?: number;
+  maxTurns?: number;
+  maxBattles?: number;
+}
+export interface AutoBattleResult {
+  mode: "current" | "farm";
+  locId: number;
+  fights: number;
+  wins: number;
+  losses: number;
+  turns: number;
+  potionsUsed: number;
+  lines: string[];
+  stop: string;
+  last?: TurnResult;
+}
+
+/** Ограниченный автобой поверх штатных startBattle/battleTurn. */
+export function autoBattle(
+  p: Player, options: AutoBattleOptions, rng: Rng, bonus = 0, onWin?: (boss: boolean) => void,
+): AutoBattleResult {
+  const mode = options.mode;
+  const threshold = Math.max(10, Math.min(90, Math.round(options.potionThresholdPct ?? 40)));
+  const maxTurns = Math.max(1, Math.min(100, Math.floor(options.maxTurns ?? 100)));
+  const maxBattles = Math.max(1, Math.min(5, Math.floor(options.maxBattles ?? 5)));
+  if (p.data.gather) throw new GameError("Сначала завершите сбор ресурсов.");
+  if (mode === "current") {
+    if (!p.data.battle) throw new GameError("Сначала начните обычный бой.");
+    if (p.data.battle.tw) throw new GameError("Автобой пока не запускается в Башне Испытаний.");
+  } else {
+    if (p.data.battle) throw new GameError("Сначала завершите текущий бой.");
+    const loc = locationById(Number(options.locId));
+    if (loc.id === TRIAL.id) throw new GameError("Фарм в Башне не поддерживается.");
+    if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
+  }
+  const out: AutoBattleResult = { mode, locId: p.data.battle?.loc ?? Number(options.locId), fights: 0, wins: 0, losses: 0, turns: 0, potionsUsed: 0, lines: [], stop: "" };
+  const potionsBefore = p.data.potions.small + p.data.potions.big;
+  while (out.turns < maxTurns) {
+    if (!p.data.battle) {
+      if (mode === "current") break;
+      if (out.fights >= maxBattles) { out.stop = "Достигнут лимит боёв за запуск."; break; }
+      if (p.data.energy < BALANCE.fightEnergy) { out.stop = "Закончилась энергия."; break; }
+      if (p.data.hp < stats(p).maxHp * 0.15) { out.stop = "Здоровья недостаточно для следующей вылазки."; break; }
+      try {
+        startBattle(p, Number(options.locId), rng, false);
+        out.fights++;
+      } catch (error) {
+        out.stop = error instanceof Error ? error.message : "Не удалось начать следующий бой.";
+        break;
+      }
+    }
+    const battle = p.data.battle!;
+    if (out.fights === 0) out.fights = 1;
+    const maxHp = stats(p).maxHp;
+    const potionAvailable = p.data.potions.small + p.data.potions.big > 0;
+    const potionAllowed = (battle.pu ?? 0) < potionLimit(battle);
+    const action: BattleAction = potionAvailable && potionAllowed && p.data.hp <= maxHp * threshold / 100
+      ? "potion" : battle.cd <= 0 ? "skill" : "hit";
+    const boss = battle.mob.boss;
+    const tr = battleTurn(p, action, rng, bonus);
+    out.turns++;
+    out.lines.push(...tr.lines);
+    out.last = tr;
+    if (action === "potion" && (p.data.potions.small + p.data.potions.big) < potionsBefore - out.potionsUsed) out.potionsUsed++;
+    if (tr.end === "win") {
+      out.wins++;
+      onWin?.(boss);
+      if (mode === "current") { out.stop = "Текущий бой завершён победой."; break; }
+      continue;
+    }
+    if (tr.end === "lose") {
+      out.losses++;
+      out.stop = "Герой потерпел поражение.";
+      break;
+    }
+    if (tr.end === "fled") { out.stop = "Бой завершён."; break; }
+  }
+  if (!out.stop) out.stop = out.turns >= maxTurns ? "Достигнут лимит ходов за запуск." : "Бой завершён.";
+  return out;
 }
 
 function winRewards(p: Player, rng: Rng, bonus: number): Rewards {
