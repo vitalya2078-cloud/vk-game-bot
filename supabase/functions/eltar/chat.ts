@@ -767,14 +767,13 @@ export class ChatModule {
     set: { text: "настройки" }, log: { text: "журнал" }, mods: { text: "модеры" }, rules: { text: "правила" },
   };
 
-  /** Постоянные кнопки беседы внизу экрана (text-кнопки: ответ приходит новым сообщением). */
+  /** Постоянные кнопки беседы внизу экрана: ответ приходит новым сообщением. */
   static bottomKeyboard() {
-    const k = (label: string, key: string, color: "secondary" | "positive" | "primary" = "secondary") => btn.text(label, { a: "ck", k: key }, color);
+    // callback-кнопки: нажатие не пишет в беседу «@сообщество подпись», ответ приходит от бота
+    const k = (label: string, key: string, color: "secondary" | "positive" | "primary" = "secondary") => btn.cb(label, { a: "ck", k: key }, color);
     return persistent([
-      [k("📋 Меню", "menu", "primary"), k("⭐ Топ реп", "rep"), k("💬 Актив", "msgs")],
-      [k("📇 Моя стата", "me"), k("🟢 Онлайн", "online"), k("📜 Правила", "rules")],
-      [k("❓ Викторина", "quiz", "positive"), k("🌟 Герой дня", "hd"), k("⚔ Мой герой", "hero")],
-      [k("⚙ Настройки беседы", "set", "primary")],
+      [k("📋 Меню", "menu", "primary"), k("📇 Стата", "me"), k("⚙ Настройки", "set", "primary")],
+      [k("⭐ Репутация", "rep"), k("💬 Актив", "msgs"), k("🟢 Онлайн", "online")],
     ]);
   }
 
