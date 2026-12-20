@@ -1587,7 +1587,7 @@ export class Bot {
       ...(next && pg === pages - 1 ? ["", `🔒 ${next.name} - откроется на ${next.minLevel} уровне`] : []),
     ].join("\n");
     const rows: Button[][] = shown.map((l) => [
-      btn.cb(`${l.emoji} ${l.name}`, this.pl({ a: "go", l: l.id }, o), "primary"),
+      btn.cb("⚔ Войти", this.pl({ a: "go", l: l.id }, o), "primary"),
       btn.cb("🤖 Фарм ×5", this.pl({ a: "af", l: l.id }, o), "positive"),
     ]);
     if (pages > 1) {
@@ -1596,8 +1596,13 @@ export class Bot {
       if (pg < pages - 1) nav.push(btn.cb("Дальше ➡", this.pl({ a: "map", pg: pg + 1 }, o)));
       rows.push(nav);
     }
-    // На странице с тремя землями уже 6 кнопок локаций + до 2 кнопок навигации.
-    // Поэтому карта не дублирует кнопку зелья: она доступна в герое и во время боя.
+    // На последней странице с тремя землями остаётся место для зелья;
+    // на средней странице две кнопки навигации занимают этот лимит.
+    const navCount = pages > 1 ? (pg > 0 ? 1 : 0) + (pg < pages - 1 ? 1 : 0) : 0;
+    if (shown.length * 2 + navCount + 3 <= 10) {
+      const drink = this.drinkButton(p, "map", o);
+      if (drink) rows.push([drink]);
+    }
     rows.push([btn.cb("⚙ Автобой", this.pl({ a: "abset" }, o)), btn.cb(`${TRIAL.emoji} Испытание`, this.pl({ a: "tri" }, o), "positive")]);
     return { text, kb: inline(rows) };
   }
