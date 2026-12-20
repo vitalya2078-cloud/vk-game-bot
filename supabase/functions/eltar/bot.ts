@@ -1969,7 +1969,7 @@ export class Bot {
       return { text: "Время ввода истекло. Откройте настройку автобоя заново." };
     }
     if (/^(отмена|отменить|стоп)$/i.test(raw)) return this.cancelAutoBattleSetup(u);
-    if (!/^\\d{1,3}$/.test(raw) || Number(raw) < 1 || Number(raw) > 300) {
+    if (!/^\d{1,3}$/.test(raw) || Number(raw) < 1 || Number(raw) > 300) {
       return { text: "Нужно указать целое число от 1 до 300. Для отмены напишите «отмена»." };
     }
     const { p } = await this.mutate(u, (p) => {
