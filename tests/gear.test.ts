@@ -227,6 +227,31 @@ Deno.test("уровень предмета и требуемый уровень 
   assertEquals(equip(p, it.id).item.id, it.id);
 });
 
+Deno.test("автобой не блокируется активным сбором ресурсов", () => {
+  const p = hero("warrior", 20);
+  p.data.hp = 1e9;
+  p.data.gather = { kind: "ore", start: 1, end: 9999999999999 };
+  p.data.eq.weapon = { id: 903, slot: "weapon", tier: 1, ilvl: 20, rarity: 0, name: "Тестовый клинок", atk: 100000, def: 0, hp: 0, crit: 0, up: 0 };
+  const r = autoBattle(p, { mode: "farm", locId: 1, maxBattles: 1, maxTurns: 10 }, () => 0.5);
+  assertEquals(r.wins, 1);
+  assert(p.data.gather, "сбор ресурсов должен продолжаться");
+});
+
+Deno.test("через бота: настройки автобоя работают во время сбора и клавиатура укладывается в лимит ВК", async () => {
+  const t = await makeBot();
+  const U = 1002;
+  await t.press(U, { a: "cls", c: "mage" });
+  await t.db.query(`update eltar.players set data = jsonb_set(data, '{gather}', '{"kind":"ore","start":1,"end":9999999999999}'::jsonb) where id = ${U}`);
+  await t.press(U, { a: "abset" });
+  let m = t.vk.last("messages.edit");
+  assertMatch(m.message, /Настройки автобоя/);
+  assert(m.keyboard.buttons.flat().length <= 10);
+  await t.press(U, { a: "abp", v: 60 });
+  m = t.vk.last("messages.edit");
+  assertMatch(m.message, /Автозелье: при здоровье ≤ 60%/);
+  await t.db.close();
+});
+
 Deno.test("автобой текущего сражения использует штатный движок и завершает победу", () => {
   const p = hero("warrior", 20);
   p.data.hp = 1e9;
