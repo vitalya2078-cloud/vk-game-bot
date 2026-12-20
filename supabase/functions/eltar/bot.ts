@@ -385,7 +385,9 @@ export class Bot {
     return [
       "📜 Итоги автобоя",
       `⏱ Длительность: ${Math.floor(minutes / 60)} ч ${minutes % 60} мин`,
-      `⚔ Лимит: ${fmt(Number(run.fight_limit ?? 300))} сражений`,
+      ...(run.limit_mode === "time"
+        ? [`⏱ Лимит времени: ${Math.max(1, Math.round((new Date(run.ends_at).getTime() - started) / 60_000))} мин.`]
+        : [`⚔ Лимит боёв: ${fmt(Number(run.fight_limit ?? 300))}`]),
       `⚔ Всего боёв: ${fmt(Number(s.fights ?? 0))}`,
       `🏆 Побед: ${fmt(Number(s.wins ?? 0))}`,
       `☠ Поражений: ${fmt(Number(s.losses ?? 0))}`,
