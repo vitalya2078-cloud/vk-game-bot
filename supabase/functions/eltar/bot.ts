@@ -1668,7 +1668,7 @@ export class Bot {
     ].join("\n");
     const rows: Button[][] = shown.map((l) => [
       btn.cb("⚔ Войти", this.pl({ a: "go", l: l.id }, o), "primary"),
-      btn.cb("🤖 Автофарм 3ч", this.pl({ a: "abstart", l: l.id }, o), "positive"),
+      btn.cb("🤖 3ч фарм", this.pl({ a: "abstart", l: l.id }, o), "positive"),
     ]);
     if (pages > 1) {
       const nav: Button[] = [];
