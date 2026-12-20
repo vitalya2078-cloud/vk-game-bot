@@ -1771,13 +1771,17 @@ export class Bot {
     const threshold = Math.max(10, Math.min(90, Math.round(p.data.ab?.potionThresholdPct ?? 40)));
     const values = [20, 30, 40, 50, 60, 70, 80];
     return {
-      text: ["🤖 Настройки автобоя", "", `🧪 Автозелье: при здоровье ≤ ${threshold}%`,
-        "Зелье расходует ход и учитывает обычный лимит зелий на бой.", "",
-        "Выберите порог. Непрерывный автофарм можно запустить с карты или прямо из обычного боя.",
-        "Он работает в фоне до 3 часов. Остановить можно в любой момент."].join("\n"),
+      text: [
+        "⚙ Настройки автобоя",
+        "",
+        `🧪 Использовать зелье при здоровье ≤ ${threshold}%`,
+        "Зелье расходует ход. За один бой действует обычный лимит.",
+        "",
+        "Выберите порог здоровья для автоматического лечения.",
+      ].join("\n"),
       kb: inline([
         values.slice(0, 4).map((v) => btn.cb(`${v}%${v === threshold ? " ✓" : ""}`, this.pl({ a: "abp", v }, o), v === threshold ? "positive" : "secondary")),
-        [...values.slice(4).map((v) => btn.cb(`${v}%${v === threshold ? " ✓" : ""}`, this.pl({ a: "abp", v }, o), v === threshold ? "positive" : "secondary")), btn.cb("🗺 Карта", this.pl({ a: "map" }, o))],
+        [...values.slice(4).map((v) => btn.cb(`${v}%${v === threshold ? " ✓" : ""}`, this.pl({ a: "abp", v }, o), v === threshold ? "positive" : "secondary")), btn.cb("⬅ К автобою", this.pl({ a: "ab" }, o))],
       ]),
     };
   }
@@ -1788,30 +1792,161 @@ export class Bot {
     return { ...this.autoBattleSettings(p, o), snack: `Порог зелий: ${value}%` };
   }
 
-  private async startContinuousAutoBattle(u: number, locId: number, o?: number): Promise<View> {
-    const { r: selectedLoc } = await this.mutate(u, (p) => {
+  private autoBattleLocationView(p: Player, o?: number, page?: number): View {
+    const open = LOCATIONS.filter((l) => l.id !== TRIAL.id && p.level >= l.minLevel);
+    const per = 3;
+    const pages = Math.max(1, Math.ceil(open.length / per));
+    const pg = page === undefined ? pages - 1 : Math.max(0, Math.min(pages - 1, page));
+    const end = open.length - (pages - 1 - pg) * per;
+    const first = Math.max(0, end - per);
+    const shown = open.slice(first, end);
+    const rows: Button[][] = shown.map((l) => [btn.cb(`${l.emoji} ${l.name}`, this.pl({ a: "abloc", l: l.id }, o), "primary")]);
+    if (pages > 1) {
+      const nav: Button[] = [];
+      if (pg > 0) nav.push(btn.cb("⬅ Ближе", this.pl({ a: "ab", pg: pg - 1 }, o)));
+      if (pg < pages - 1) nav.push(btn.cb("Дальше ➡", this.pl({ a: "ab", pg: pg + 1 }, o)));
+      rows.push(nav);
+    }
+    rows.push([btn.cb("🗺 Карта", this.pl({ a: "map" }, o))]);
+    return {
+      text: ["🤖 Автобой", "", "Выберите землю для сражений.", "Герой будет сражаться с обычными противниками этой земли."].join("\n"),
+      kb: inline(rows),
+    };
+  }
+
+  private async autoBattleSetupStart(u: number, locId: number, o?: number): Promise<View> {
+    const active = await this.store.autoBattleGet(u);
+    if (active?.status === "active") {
+      return {
+        text: ["🤖 Автобой уже запущен.", `⚔ Завершено боёв: ${fmt(Number(active.stats?.fights ?? 0))}`,
+          `⏳ До: ${new Date(active.ends_at).toLocaleString("ru-RU")}`].join("\n"),
+        kb: inline([[btn.cb("⏹ Остановить", this.pl({ a: "abstop" }, o), "negative")]]),
+      };
+    }
+    const { p } = await this.mutate(u, (p) => {
       const loc = locationById(locId);
-      if (loc.id === TRIAL.id) throw new GameError("Автофарм в Башне Испытаний не поддерживается.");
+      if (loc.id === TRIAL.id) throw new GameError("В Башне Испытаний автобой недоступен.");
       if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
-      if (p.data.battle?.tw) throw new GameError("Автофарм в Башне Испытаний не поддерживается.");
-      if (p.data.battle && p.data.battle.loc !== loc.id) throw new GameError("Текущий бой идёт в другой земле.");
-      return p.data.battle?.loc ?? loc.id;
+      if (p.data.battle?.tw) throw new GameError("Сначала завершите Испытание.");
+      if (p.data.battle && p.data.battle.loc !== loc.id) throw new GameError("Сначала завершите текущий бой.");
+      p.data.ab = { ...p.data.ab, setup: { locId: p.data.battle?.loc ?? loc.id } };
     });
-    const previous = await this.store.autoBattleGet(u);
-    const fresh = !previous || previous.status !== "active";
-    const run = await this.store.autoBattleStart(u, selectedLoc);
-    if (!run || run.status !== "active") throw new GameError("Не удалось запустить автофарм.");
+    return this.autoBattleSetupView(p, o);
+  }
+
+  private autoBattleSetupView(p: Player, o?: number): View {
+    const setup = p.data.ab?.setup;
+    if (!setup) return this.autoBattleLocationView(p, o);
+    const loc = locationById(setup.locId);
+    if (setup.maxBattles === undefined) {
+      return {
+        text: [
+          "🤖 Автобой",
+          `🗺 Земля: ${loc.name}`,
+          "",
+          "⚔ Выберите число сражений.",
+          "Можно указать своё число от 1 до 300.",
+        ].join("\n"),
+        kb: inline([
+          [10, 25].map((v) => btn.cb(`${v} боёв`, this.pl({ a: "abcount", v }, o))),
+          [50, 100].map((v) => btn.cb(`${v} боёв`, this.pl({ a: "abcount", v }, o))),
+          [btn.cb("✏ Своё число", this.pl({ a: "abcustom" }, o), "positive")],
+          [btn.cb("✖ Отмена", this.pl({ a: "abcancel" }, o))],
+        ]),
+      };
+    }
     return {
       text: [
-        fresh ? "🤖 Непрерывный автофарм запущен!" : "🤖 Автофарм уже работает.",
-        `🗺 Земля: ${locationById(Number(run.loc_id)).name}`,
-        "⏳ Автоматически выключится через 3 часа.",
-        "Бои идут в фоне. Поражения учитываются, после восстановления герой продолжит сражаться с новым противником.",
+        "🤖 Автобой",
+        `🗺 Земля: ${loc.name}`,
+        `⚔ Лимит сражений: ${fmt(setup.maxBattles)}`,
         "",
-        `⚔ Боёв завершено: ${fmt(Number(run.stats?.fights ?? 0))}`,
+        "⏳ Выберите время работы.",
+        "Автобой остановится при достижении лимита боёв или времени - в зависимости от того, что наступит раньше.",
       ].join("\n"),
-      kb: inline([[btn.cb("⏹ Остановить и получить итоги", this.pl({ a: "abstop" }, o), "negative")]]),
-      snack: fresh ? "Автофарм запущен на 3 часа" : "Автофарм уже активен",
+      kb: inline([
+        [btn.cb("30 минут", this.pl({ a: "abtime", t: 30 }, o)), btn.cb("1 час", this.pl({ a: "abtime", t: 60 }, o))],
+        [btn.cb("2 часа", this.pl({ a: "abtime", t: 120 }, o)), btn.cb("3 часа", this.pl({ a: "abtime", t: 180 }, o))],
+        [btn.cb("↩ Изменить число", this.pl({ a: "abedit" }, o)), btn.cb("🧪 Зелья", this.pl({ a: "abset" }, o))],
+        [btn.cb("✖ Отмена", this.pl({ a: "abcancel" }, o))],
+      ]),
+    };
+  }
+
+  private async setAutoBattleCount(u: number, value: number, o?: number): Promise<View> {
+    if (![10, 25, 50, 100].includes(value)) throw new GameError("Выберите число из списка или задайте своё.");
+    const { p } = await this.mutate(u, (p) => {
+      if (!p.data.ab?.setup) throw new GameError("Настройка автобоя устарела. Откройте её заново.");
+      p.data.ab.setup.maxBattles = value;
+    });
+    return this.autoBattleSetupView(p, o);
+  }
+
+  private async requestAutoBattleCount(u: number, o?: number): Promise<View> {
+    await this.mutate(u, (p) => {
+      if (!p.data.ab?.setup) throw new GameError("Сначала выберите землю.");
+      p.data.ab.setup.awaitingFights = this.now() + 5 * 60_000;
+    });
+    return {
+      text: "Напишите число сражений от 1 до 300 одним сообщением. Для отмены напишите «отмена».",
+      kb: inline([[btn.cb("✖ Отмена", this.pl({ a: "abcancel" }, o))]]),
+    };
+  }
+
+  private async autoBattleNumberInput(u: number, raw: string): Promise<View | null> {
+    const player = await this.store.getPlayer(u);
+    const expiresAt = player?.data.ab?.setup?.awaitingFights;
+    if (!expiresAt) return null;
+    if (this.now() > expiresAt) {
+      await this.mutate(u, (p) => { if (p.data.ab?.setup) delete p.data.ab.setup.awaitingFights; });
+      return { text: "Время ввода истекло. Откройте настройку автобоя заново." };
+    }
+    if (/^(отмена|отменить|стоп)$/i.test(raw)) return this.cancelAutoBattleSetup(u);
+    if (!/^\d{1,3}$/.test(raw) || Number(raw) < 1 || Number(raw) > 300) {
+      return { text: "Нужно указать целое число от 1 до 300. Для отмены напишите «отмена»." };
+    }
+    const { p } = await this.mutate(u, (p) => {
+      if (!p.data.ab?.setup) throw new GameError("Настройка автобоя устарела.");
+      p.data.ab.setup.maxBattles = Number(raw);
+      delete p.data.ab.setup.awaitingFights;
+    });
+    return this.autoBattleSetupView(p);
+  }
+
+  private async cancelAutoBattleSetup(u: number, o?: number): Promise<View> {
+    await this.mutate(u, (p) => { if (p.data.ab) delete p.data.ab.setup; });
+    return { text: "Настройка автобоя отменена.", kb: inline([[btn.cb("🗺 Карта", this.pl({ a: "map" }, o))]]) };
+  }
+
+  private async startContinuousAutoBattle(u: number, durationMinutes: number, o?: number): Promise<View> {
+    if (![30, 60, 120, 180].includes(durationMinutes)) throw new GameError("Выберите время от 30 минут до 3 часов.");
+    const current = await this.store.getPlayer(u);
+    const setup = current?.data.ab?.setup;
+    if (!setup?.maxBattles) throw new GameError("Сначала выберите число сражений.");
+    const locId = setup.locId;
+    const { r: selectedLoc } = await this.mutate(u, (p) => {
+      const loc = locationById(locId);
+      if (loc.id === TRIAL.id || p.data.battle?.tw) throw new GameError("В Башне Испытаний автобой недоступен.");
+      if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
+      if (p.data.battle && p.data.battle.loc !== loc.id) throw new GameError("Сначала завершите текущий бой.");
+      delete p.data.ab?.setup;
+      return loc.id;
+    });
+    const run = await this.store.autoBattleStart(u, selectedLoc, durationMinutes, setup.maxBattles);
+    if (!run || run.status !== "active") throw new GameError("Не удалось запустить автобой.");
+    const duration = durationMinutes < 60 ? `${durationMinutes} мин.` : `${durationMinutes / 60} ч.`;
+    return {
+      text: [
+        "🤖 Автобой запущен",
+        `🗺 Земля: ${locationById(Number(run.loc_id)).name}`,
+        `⚔ Лимит: ${fmt(Number(run.fight_limit))} сражений`,
+        `⏳ Время: ${duration}`,
+        "",
+        "Герой сражается автоматически. После победы начинает следующий бой, поражения тоже учитываются.",
+        "Автобой завершится при достижении одного из выбранных лимитов.",
+      ].join("\n"),
+      kb: inline([[btn.cb("⏹ Остановить и подвести итог", this.pl({ a: "abstop" }, o), "negative")]]),
+      snack: "Автобой запущен",
     };
   }
 
