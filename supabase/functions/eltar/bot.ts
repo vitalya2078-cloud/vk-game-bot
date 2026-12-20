@@ -1597,7 +1597,9 @@ export class Bot {
       rows.push(nav);
     }
     const drinkM = this.drinkButton(p, "map", o);
-    rows.push([btn.cb("⚙ Автобой", this.pl({ a: "abset" }, o)), btn.cb(`${TRIAL.emoji} Испытание`, this.pl({ a: "tri" }, o), "positive"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]);
+    rows.push([btn.cb("⚙ Автобой", this.pl({ a: "abset" }, o)), btn.cb(`${TRIAL.emoji} Испытание`, this.pl({ a: "tri" }, o), "positive")]);
+    // На карте оставляем слот для кнопки зелья: при 3 землях VK допускает не более 10 кнопок.
+    // Переход к герою доступен из главного меню и других экранов.
     if (drinkM) rows.push([drinkM]);
     return { text, kb: inline(rows) };
   }
