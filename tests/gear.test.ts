@@ -275,7 +275,7 @@ Deno.test("автофарм ограничен числом боёв и трат
   assertEquals(p.data.battle, null);
 });
 
-Deno.test("автобой настраивается из обычного боя и соблюдает оба выбранных лимита", async () => {
+Deno.test("автобой из обычного боя предлагает независимый выбор лимита", async () => {
   const t = await makeBot();
   const U = 1004;
   await t.press(U, { a: "cls", c: "mage" });
@@ -283,13 +283,19 @@ Deno.test("автобой настраивается из обычного бо�
   await t.press(U, { a: "ab" });
   const setup = (await t.store.getPlayer(U))?.data.ab?.setup;
   assertEquals(setup?.locId, 1);
-  assert((await t.db.query(`select player_id from eltar.auto_battle_runs where player_id = ${U}`)).rows.length === 0);
-  await t.press(U, { a: "abcount", v: 25 });
+  const modeMessage = t.vk.last("messages.edit");
+  assertMatch(modeMessage.message, /Выберите условие остановки/);
+  assert(modeMessage.keyboard.buttons.flat().some((x: any) => /По количеству боёв/.test(x.action.label)));
+  assert(modeMessage.keyboard.buttons.flat().some((x: any) => /По времени/.test(x.action.label)));
+  await t.press(U, { a: "abmode", m: "time" });
+  const timeMessage = t.vk.last("messages.edit");
+  assert(timeMessage.keyboard.buttons.flat().some((x: any) => /30 минут/.test(x.action.label)));
+  assert(!timeMessage.keyboard.buttons.flat().some((x: any) => /боёв/.test(x.action.label)));
   await t.press(U, { a: "abtime", t: 30 });
-  const active = (await t.db.query(`select status, loc_id, fight_limit, extract(epoch from (ends_at - started_at)) as seconds from eltar.auto_battle_runs where player_id = ${U}`)).rows[0] as any;
+  const active = (await t.db.query(`select status, loc_id, fight_limit, limit_mode, extract(epoch from (ends_at - started_at)) as seconds from eltar.auto_battle_runs where player_id = ${U}`)).rows[0] as any;
   assertEquals(active.status, "active");
   assertEquals(Number(active.loc_id), 1);
-  assertEquals(Number(active.fight_limit), 25);
+  assertEquals(active.limit_mode, "time");
   assertEquals(Number(active.seconds), 1800);
   assert((await t.store.getPlayer(U))?.data.battle, "текущий бой сохраняется для автоматического завершения");
   await t.press(U, { a: "abstop" });
@@ -297,18 +303,19 @@ Deno.test("автобой настраивается из обычного бо�
   await t.db.close();
 });
 
-Deno.test("своё число боёв принимается в диапазоне от 1 до 300", async () => {
+Deno.test("своё число боёв принимается и запускается как отдельный режим", async () => {
   const t = await makeBot();
   const U = 1003;
   await t.press(U, { a: "cls", c: "mage" });
   await t.press(U, { a: "abstart", l: 1 });
+  await t.press(U, { a: "abmode", m: "count" });
   await t.press(U, { a: "abcustom" });
   await t.msg(U, "73");
   assertEquals((await t.store.getPlayer(U))?.data.ab?.setup?.maxBattles, 73);
-  await t.press(U, { a: "abtime", t: 60 });
-  const active = (await t.db.query(`select fight_limit, extract(epoch from (ends_at - started_at)) as seconds from eltar.auto_battle_runs where player_id = ${U}`)).rows[0] as any;
+  await t.press(U, { a: "abcountstart" });
+  const active = (await t.db.query(`select fight_limit, limit_mode from eltar.auto_battle_runs where player_id = ${U}`)).rows[0] as any;
   assertEquals(Number(active.fight_limit), 73);
-  assertEquals(Number(active.seconds), 3600);
+  assertEquals(active.limit_mode, "count");
   await t.db.close();
 });
 
