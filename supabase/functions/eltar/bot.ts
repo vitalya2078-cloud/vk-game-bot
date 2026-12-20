@@ -859,7 +859,7 @@ export class Bot {
       case "act": return this.act(u, String(p.x) as BattleAction, o);
       case "ab": return player.data.battle
         ? this.autoBattleSetupStart(u, Number(player.data.battle.loc), o)
-        : this.autoBattleLocationView(player, o);
+        : this.autoBattleLocationView(player, o, p.pg === undefined ? undefined : Number(p.pg));
       case "af": case "abstart": return this.autoBattleSetupStart(u, Number(p.l), o);
       case "abloc": return this.autoBattleSetupStart(u, Number(p.l), o);
       case "abcount": return this.setAutoBattleCount(u, Number(p.v), o);
@@ -1707,7 +1707,7 @@ export class Bot {
       const drink = this.drinkButton(p, "map", o);
       if (drink) rows.push([drink]);
     }
-    rows.push([btn.cb("🤖 Автобой", this.pl({ a: "ab" }, o), "positive"), btn.cb(`${TRIAL.emoji} Испытание`, this.pl({ a: "tri" }, o), "positive")]);
+    rows.push([btn.cb("🤖 Автобой", this.pl({ a: "ab", pg }, o), "positive"), btn.cb(`${TRIAL.emoji} Испытание`, this.pl({ a: "tri" }, o), "positive")]);
     return { text, kb: inline(rows) };
   }
 
