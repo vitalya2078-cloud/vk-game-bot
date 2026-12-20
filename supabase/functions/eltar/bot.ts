@@ -1901,6 +1901,97 @@ export class Bot {
     return this.autoBattleSetupView(p, o);
   }
 
+  private async setAutoBattleCount(u: number, value: number, o?: number): Promise<View> {
+    if (![10, 25, 50, 100].includes(value)) throw new GameError("Выберите число из списка или задайте своё.");
+    const { p } = await this.mutate(u, (p) => {
+      if (p.data.ab?.setup?.mode !== "count") throw new GameError("Сначала выберите режим по количеству боёв.");
+      p.data.ab.setup.maxBattles = value;
+    });
+    return this.autoBattleSetupView(p, o);
+  }
+
+  private async editAutoBattleCount(u: number, o?: number): Promise<View> {
+    const { p } = await this.mutate(u, (p) => {
+      if (!p.data.ab?.setup) throw new GameError("Настройка автобоя устарела.");
+      p.data.ab.setup.mode = undefined;
+      delete p.data.ab.setup.maxBattles;
+      delete p.data.ab.setup.awaitingFights;
+    });
+    return this.autoBattleSetupView(p, o);
+  }
+
+  private async requestAutoBattleCount(u: number, o?: number): Promise<View> {
+    await this.mutate(u, (p) => {
+      if (p.data.ab?.setup?.mode !== "count") throw new GameError("Сначала выберите режим по количеству боёв.");
+      p.data.ab.setup.awaitingFights = this.now() + 5 * 60_000;
+    });
+    return {
+      text: "Напишите число сражений от 1 до 300 одним сообщением. Для отмены напишите «отмена».",
+      kb: inline([[btn.cb("✖ Отмена", this.pl({ a: "abcancel" }, o))]]),
+    };
+  }
+
+  private async autoBattleNumberInput(u: number, raw: string): Promise<View | null> {
+    const player = await this.store.getPlayer(u);
+    const expiresAt = player?.data.ab?.setup?.awaitingFights;
+    if (!expiresAt) return null;
+    if (this.now() > expiresAt) {
+      await this.mutate(u, (p) => { if (p.data.ab?.setup) delete p.data.ab.setup.awaitingFights; });
+      return { text: "Время ввода истекло. Откройте настройку автобоя заново." };
+    }
+    if (/^(отмена|отменить|стоп)$/i.test(raw)) return this.cancelAutoBattleSetup(u);
+    if (!/^\\d{1,3}$/.test(raw) || Number(raw) < 1 || Number(raw) > 300) {
+      return { text: "Нужно указать целое число от 1 до 300. Для отмены напишите «отмена»." };
+    }
+    const { p } = await this.mutate(u, (p) => {
+      if (p.data.ab?.setup?.mode !== "count") throw new GameError("Настройка автобоя устарела.");
+      p.data.ab.setup.maxBattles = Number(raw);
+      delete p.data.ab.setup.awaitingFights;
+    });
+    return this.autoBattleSetupView(p);
+  }
+
+  private async cancelAutoBattleSetup(u: number, o?: number): Promise<View> {
+    await this.mutate(u, (p) => { if (p.data.ab) delete p.data.ab.setup; });
+    return { text: "Настройка автобоя отменена.", kb: inline([[btn.cb("🗺 Карта", this.pl({ a: "map" }, o))]]) };
+  }
+
+  private async startContinuousAutoBattle(u: number, limit: number, mode: "count" | "time", o?: number): Promise<View> {
+    const active = await this.store.autoBattleGet(u);
+    if (active?.status === "active") throw new GameError("Автобой уже запущен. Сначала остановите его.");
+    const current = await this.store.getPlayer(u);
+    const setup = current?.data.ab?.setup;
+    if (!setup || setup.mode !== mode) throw new GameError("Сначала выберите режим автобоя.");
+    if (mode === "count" && (!Number.isInteger(limit) || limit < 1 || limit > 300)) throw new GameError("Лимит должен быть от 1 до 300 боёв.");
+    if (mode === "time" && ![30, 60, 120, 180].includes(limit)) throw new GameError("Выберите время от 30 минут до 3 часов.");
+    const locId = setup.locId;
+    const { r: selectedLoc } = await this.mutate(u, (p) => {
+      const loc = locationById(locId);
+      if (loc.id === TRIAL.id || p.data.battle?.tw) throw new GameError("В Башне Испытаний автобой недоступен.");
+      if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
+      if (p.data.battle && p.data.battle.loc !== loc.id) throw new GameError("Сначала завершите текущий бой.");
+      delete p.data.ab?.setup;
+      return loc.id;
+    });
+    const durationMinutes = mode === "time" ? limit : 180;
+    const fightLimit = mode === "count" ? limit : 300;
+    const run = await this.store.autoBattleStart(u, selectedLoc, durationMinutes, fightLimit, mode);
+    if (!run || run.status !== "active") throw new GameError("Не удалось запустить автобой.");
+    const detail = mode === "count" ? `⚔ Количество: ${fmt(limit)} боёв` : `⏱ Время: ${limit < 60 ? `${limit} минут` : `${limit / 60} ч.`}`;
+    return {
+      text: [
+        "🤖 Автобой запущен",
+        `🗺 Земля: ${locationById(Number(run.loc_id)).name}`,
+        detail,
+        "",
+        "Герой сражается автоматически. После победы начинает следующий бой, поражения тоже учитываются.",
+        "Для остановки используйте кнопку ниже.",
+      ].join("\\n"),
+      kb: inline([[btn.cb("⏹ Остановить и подвести итог", this.pl({ a: "abstop" }, o), "negative")]]),
+      snack: "Автобой запущен",
+    };
+  }
+
   private async stopContinuousAutoBattle(u: number): Promise<View> {
     const current = await this.store.autoBattleGet(u);
     if (!current || current.status !== "active") return { text: "Активный автобой не найден." };
