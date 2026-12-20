@@ -371,7 +371,7 @@ export class Bot {
         await this.store.autoBattleSave(id, run.stats ?? {}, new Date(Math.min(this.now() + 60_000, endsAt)).toISOString()).catch(() => {});
       }
     }
-    return `непрерывный автобой: обработано ${processed}, завершено ${finished}, ошибок ${errors}`;
+    return `автобой: обработано ${processed}, завершено ${finished}, ошибок ${errors}`;
   }
 
   private autoBattleReport(run: any): string {
@@ -384,6 +384,7 @@ export class Bot {
     return [
       "📜 Итоги автобоя",
       `⏱ Длительность: ${Math.floor(minutes / 60)} ч ${minutes % 60} мин`,
+      `⚔ Лимит: ${fmt(Number(run.fight_limit ?? 300))} сражений`,
       `⚔ Всего боёв: ${fmt(Number(s.fights ?? 0))}`,
       `🏆 Побед: ${fmt(Number(s.wins ?? 0))}`,
       `☠ Поражений: ${fmt(Number(s.losses ?? 0))}`,
@@ -868,6 +869,9 @@ export class Bot {
       case "abcancel": return this.cancelAutoBattleSetup(u, o);
       case "abstop": return this.stopContinuousAutoBattle(u);
       case "abset": return this.autoBattleSettings(player, o);
+      case "abback": return player.data.ab?.setup
+        ? this.autoBattleSetupView(player, o)
+        : player.data.battle ? this.battleView(player, player.data.battle, [], o) : this.autoBattleLocationView(player, o);
       case "abp": return this.setAutoBattleThreshold(u, Number(p.v), o);
       case "bag": return this.bag(player, Number(p.pg ?? 0), o);
       case "it": return this.itemView(player, Number(p.i), o);
@@ -1782,7 +1786,7 @@ export class Bot {
       ].join("\n"),
       kb: inline([
         values.slice(0, 4).map((v) => btn.cb(`${v}%${v === threshold ? " ✓" : ""}`, this.pl({ a: "abp", v }, o), v === threshold ? "positive" : "secondary")),
-        [...values.slice(4).map((v) => btn.cb(`${v}%${v === threshold ? " ✓" : ""}`, this.pl({ a: "abp", v }, o), v === threshold ? "positive" : "secondary")), btn.cb("⬅ К автобою", this.pl({ a: "ab" }, o))],
+        [...values.slice(4).map((v) => btn.cb(`${v}%${v === threshold ? " ✓" : ""}`, this.pl({ a: "abp", v }, o), v === threshold ? "positive" : "secondary")), btn.cb("⬅ Назад", this.pl({ a: "abback" }, o))],
       ]),
     };
   }
@@ -1930,6 +1934,8 @@ export class Bot {
 
   private async startContinuousAutoBattle(u: number, durationMinutes: number, o?: number): Promise<View> {
     if (![30, 60, 120, 180].includes(durationMinutes)) throw new GameError("Выберите время от 30 минут до 3 часов.");
+    const active = await this.store.autoBattleGet(u);
+    if (active?.status === "active") throw new GameError("Автобой уже запущен. Сначала остановите его.");
     const current = await this.store.getPlayer(u);
     const setup = current?.data.ab?.setup;
     if (!setup?.maxBattles) throw new GameError("Сначала выберите число сражений.");
@@ -1962,9 +1968,9 @@ export class Bot {
 
   private async stopContinuousAutoBattle(u: number): Promise<View> {
     const current = await this.store.autoBattleGet(u);
-    if (!current || current.status !== "active") return { text: "Активный автофарм не найден." };
+    if (!current || current.status !== "active") return { text: "Активный автобой не найден." };
     const stopped = await this.store.autoBattleStop(u);
-    if (!stopped) return { text: "Автофарм уже завершён." };
+    if (!stopped) return { text: "Автобой уже завершён." };
     return { text: this.autoBattleReport(stopped), kb: inline([[btn.cb("🗺 Карта", { a: "map" }), btn.cb("👤 Герой", { a: "hero" })]]) };
   }
 
@@ -2039,10 +2045,7 @@ export class Bot {
         ],
         (Object.keys(CONSUMABLES) as ConsKind[]).filter((k) => (p.data.cons?.[k] ?? 0) > 0)
           .map((k) => btn.cb(`${CONSUMABLES[k].e} ${CONSUMABLES[k].name.split(" ")[0]} ×${p.data.cons![k]}`, this.pl({ a: "act", x: k }, o))),
-        [
-          btn.cb("🤖 Автобой", this.pl({ a: "ab" }, o), "positive"),
-          btn.cb("⚙ Порог зелий", this.pl({ a: "abset" }, o)),
-        ],
+        [btn.cb("🤖 Автобой", this.pl({ a: "ab" }, o), "positive")],
         [
           btn.cb(`🧪 Зелье ${Math.min(pots, potLeft)}/${potionLimit(b)}`, this.pl({ a: "act", x: "potion" }, o)),
           trial
