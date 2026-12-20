@@ -7,8 +7,8 @@ import {
   SCALE, SLOT_INFO, Slot, SLOTS, STAT_INFO, STAT_KEYS, StatKey, TRIAL, CONSUMABLES, ConsKind,
 } from "./content.ts";
 import {
-  Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
-  autoEquip, bestGear, drinkPotion, duelSim, free, invMax, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, locationById, minutesToEnergy,
+  Battle, battleTurn, BattleAction, autoBattle, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
+  autoEquip, bestGear, drinkPotion, duelSim, free, invMax, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, itemRequiredLevel, locationById, minutesToEnergy,
   bossProgress, bossReady, landKills, mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
   startGather, stats, tick, TurnResult, upMult, xpToNext, Affix, buyCons, buyStock, findItem, itemStats, shopStock, kindOf, ownKind, rerollCost, rerollItem, Stats,
 } from "./engine.ts";
@@ -764,6 +764,10 @@ export class Bot {
       case "lock": return { text: "", snack: `Откроется с ${locationById(Number(p.l)).minLevel} уровня.` };
       case "go": return this.fight(u, Number(p.l), o, Number(p.b ?? 0) === 1);
       case "act": return this.act(u, String(p.x) as BattleAction, o);
+      case "ab": return this.doAutoBattle(u, "current", undefined, o);
+      case "af": return this.doAutoBattle(u, "farm", Number(p.l), o);
+      case "abset": return this.autoBattleSettings(player, o);
+      case "abp": return this.setAutoBattleThreshold(u, Number(p.v), o);
       case "bag": return this.bag(player, Number(p.pg ?? 0), o);
       case "it": return this.itemView(player, Number(p.i), o);
       case "rr": return this.doReroll(u, Number(p.i), "stone", o);
@@ -1386,7 +1390,7 @@ export class Bot {
   private itemLine(it: Item): string {
     const st = itemStats(it);
     const parts = STAT_KEYS.filter((k) => Math.round(st[k])).map((k) => `${STAT_INFO[k].e}${Math.round(st[k])}${STAT_INFO[k].pct ? "%" : ""}`);
-    return `${RARITIES[it.rarity].emoji} ${it.name}${it.up ? ` +${it.up}` : ""} (${parts.join(" ")})`;
+    return `${RARITIES[it.rarity].emoji} ${it.name}${it.up ? ` +${it.up}` : ""} [ур. ${it.ilvl}; надеть с ${itemRequiredLevel(it)} ур.] (${parts.join(" ")})`;
   }
 
   /** Характеристики героя столбиком. */
@@ -1582,7 +1586,10 @@ export class Bot {
       ...shown.flatMap((l) => [`${l.emoji} ${l.name}`, `      👹 враги ${l.mobLevel[0]}-${l.mobLevel[1]} ур.`, `      ${l.about}`, `      ${this.bossLine(p, l)}`]),
       ...(next && pg === pages - 1 ? ["", `🔒 ${next.name} - откроется на ${next.minLevel} уровне`] : []),
     ].join("\n");
-    const rows: Button[][] = shown.map((l) => [btn.cb(`${l.emoji} ${l.name}`, this.pl({ a: "go", l: l.id }, o), "primary")]);
+    const rows: Button[][] = shown.map((l) => [
+      btn.cb(`${l.emoji} ${l.name}`, this.pl({ a: "go", l: l.id }, o), "primary"),
+      btn.cb("🤖 Фарм ×5", this.pl({ a: "af", l: l.id }, o), "positive"),
+    ]);
     if (pages > 1) {
       const nav: Button[] = [];
       if (pg > 0) nav.push(btn.cb("⬅ Ближе", this.pl({ a: "map", pg: pg - 1 }, o)));
@@ -1590,7 +1597,7 @@ export class Bot {
       rows.push(nav);
     }
     const drinkM = this.drinkButton(p, "map", o);
-    rows.push([btn.cb(`${TRIAL.emoji} Испытание`, this.pl({ a: "tri" }, o), "positive"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]);
+    rows.push([btn.cb("⚙ Автобой", this.pl({ a: "abset" }, o)), btn.cb(`${TRIAL.emoji} Испытание`, this.pl({ a: "tri" }, o), "positive"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]);
     if (drinkM) rows.push([drinkM]);
     return { text, kb: inline(rows) };
   }
@@ -1655,6 +1662,50 @@ export class Bot {
     return this.battleView(p, r, [], o);
   }
 
+
+  private autoBattleSettings(p: Player, o?: number): View {
+    const threshold = Math.max(10, Math.min(90, Math.round(p.data.ab?.potionThresholdPct ?? 40)));
+    const values = [20, 30, 40, 50, 60, 70, 80];
+    return {
+      text: ["🤖 Настройки автобоя", "", `🧪 Автозелье: при здоровье ≤ ${threshold}%`,
+        "Зелье расходует ход и учитывает обычный лимит зелий на бой.", "",
+        "Выберите порог. Автобой текущего сражения доступен в окне боя.",
+        "Фарм запускается с карты: до 5 обычных боёв за один запуск."].join("\n"),
+      kb: inline([
+        values.map((v) => btn.cb(`${v}%${v === threshold ? " ✓" : ""}`, this.pl({ a: "abp", v }, o), v === threshold ? "positive" : "secondary")),
+        [btn.cb("🗺 Карта", this.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))],
+      ]),
+    };
+  }
+
+  private async setAutoBattleThreshold(u: number, value: number, o?: number): Promise<View> {
+    if (!Number.isInteger(value) || value < 10 || value > 90 || value % 10 !== 0) throw new GameError("Порог должен быть от 10 до 90% с шагом 10%.");
+    const { p } = await this.mutate(u, (p) => { p.data.ab = { ...p.data.ab, potionThresholdPct: value }; });
+    return { ...this.autoBattleSettings(p, o), snack: `Порог зелий: ${value}%` };
+  }
+
+  private async doAutoBattle(u: number, mode: "current" | "farm", locId?: number, o?: number): Promise<View> {
+    let toys = 0;
+    const { p, r, ach } = await this.mutate(u, (p) => autoBattle(
+      p, { mode, locId, potionThresholdPct: p.data.ab?.potionThresholdPct ?? 40, maxTurns: 100, maxBattles: 5 },
+      this.rng, guildBonus(p.guild_level), (boss) => { toys += eventWinDrop(p, this.rng, boss, this.now()); },
+    ));
+    const summary = ["🤖 Автобой завершён", `⚔ Сражений: ${r.fights}`, `🏆 Побед: ${r.wins}`,
+      `☠ Поражений: ${r.losses}`, `🧪 Зелий использовано: ${r.potionsUsed}`, `⏱ Ходов: ${r.turns}`,
+      `❤ Здоровье: ${fmt(p.data.hp)}/${fmt(stats(p).maxHp)}`, `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`,
+      ...(toys ? [`${EVENT.token.emoji} Игрушек ярмарки: +${toys}`] : []), `⏹ ${r.stop}`, "",
+      ...r.lines.slice(-18), "", ...achLines(ach)].join("\n");
+    if (mode === "current" && r.last?.end) {
+      const loc = r.last.trial ? TRIAL.id : (r.last.rewards ? (r.last.rewards.firstBoss ? LOCATIONS.find((l) => l.boss.key === r.last!.rewards!.firstBoss)?.id ?? 1 : (p.data.battle?.loc ?? 1)) : 1);
+      return this.battleEnd(p, r.last, loc, o, ach, toys);
+    }
+    if (mode === "current" && p.data.battle) return this.battleView(p, p.data.battle, r.lines.slice(-8), o);
+    return { text: summary, kb: inline([
+      [btn.cb("⚔ Ещё фарм", this.pl({ a: "af", l: locId ?? 1 }, o), "primary"), btn.cb("🗺 Карта", this.pl({ a: "map" }, o))],
+      [btn.cb("⚙ Настройки", this.pl({ a: "abset" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))],
+    ]), snack: `Автобой: побед ${r.wins}` };
+  }
+
   private async act(u: number, action: BattleAction, o?: number): Promise<View> {
     if (!["hit", "skill", "potion", "flee", "leave", "knife", "scroll"].includes(action)) throw new GameError("Неизвестное действие.");
     let loc = 0;
@@ -1704,6 +1755,10 @@ export class Bot {
         ],
         (Object.keys(CONSUMABLES) as ConsKind[]).filter((k) => (p.data.cons?.[k] ?? 0) > 0)
           .map((k) => btn.cb(`${CONSUMABLES[k].e} ${CONSUMABLES[k].name.split(" ")[0]} ×${p.data.cons![k]}`, this.pl({ a: "act", x: k }, o))),
+        [
+          btn.cb("🤖 Автобой", this.pl({ a: "ab" }, o), "positive"),
+          btn.cb("⚙ Порог зелий", this.pl({ a: "abset" }, o)),
+        ],
         [
           btn.cb(`🧪 Зелье ${Math.min(pots, potLeft)}/${potionLimit(b)}`, this.pl({ a: "act", x: "potion" }, o)),
           trial
@@ -1848,6 +1903,7 @@ export class Bot {
       `🔖 Тип: ${kind.name.toLowerCase()} - ${own ? `снаряжение вашего класса, +${Math.round(GEAR.profBonus * 100)}%` : "не вашего класса"}`,
       `💠 Редкость: ${RARITIES[it.rarity].name}`,
       `📏 Уровень предмета: ${it.ilvl}`,
+      `🔒 Минимальный уровень героя: ${itemRequiredLevel(it)}`,
       "",
       "Свойства:",
       ...base.map((k) => statLine(k, raw[k])),
