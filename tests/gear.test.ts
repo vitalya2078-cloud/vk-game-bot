@@ -280,7 +280,7 @@ Deno.test("непрерывный автофарм можно включить �
   const U = 1004;
   await t.press(U, { a: "cls", c: "mage" });
   await t.press(U, { a: "go", l: 1 });
-  await t.press(U, { a: "abstart", l: 1 });
+  await t.press(U, { a: "ab" });
   const run = (await t.db.query(`select status, loc_id from eltar.auto_battle_runs where player_id = ${U}`)).rows[0] as any;
   assertEquals(run.status, "active");
   assertEquals(Number(run.loc_id), 1);
