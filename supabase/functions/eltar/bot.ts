@@ -1770,15 +1770,17 @@ export class Bot {
   }
 
   private async startContinuousAutoBattle(u: number, locId: number, o?: number): Promise<View> {
-    const { p } = await this.mutate(u, (p) => {
+    const { r: selectedLoc } = await this.mutate(u, (p) => {
       const loc = locationById(locId);
       if (loc.id === TRIAL.id) throw new GameError("Автофарм в Башне Испытаний не поддерживается.");
       if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
-      if (p.data.battle) throw new GameError("Сначала завершите текущий бой, затем запускайте автофарм.");
+      if (p.data.battle?.tw) throw new GameError("Автофарм в Башне Испытаний не поддерживается.");
+      if (p.data.battle && p.data.battle.loc !== loc.id) throw new GameError("Текущий бой идёт в другой земле.");
+      return p.data.battle?.loc ?? loc.id;
     });
     const previous = await this.store.autoBattleGet(u);
     const fresh = !previous || previous.status !== "active";
-    const run = await this.store.autoBattleStart(u, locId);
+    const run = await this.store.autoBattleStart(u, selectedLoc);
     if (!run || run.status !== "active") throw new GameError("Не удалось запустить автофарм.");
     return {
       text: [
@@ -1874,7 +1876,7 @@ export class Bot {
         (Object.keys(CONSUMABLES) as ConsKind[]).filter((k) => (p.data.cons?.[k] ?? 0) > 0)
           .map((k) => btn.cb(`${CONSUMABLES[k].e} ${CONSUMABLES[k].name.split(" ")[0]} ×${p.data.cons![k]}`, this.pl({ a: "act", x: k }, o))),
         [
-          btn.cb("🤖 Автобой", this.pl({ a: "ab" }, o), "positive"),
+          btn.cb("🤖 3ч фарм", this.pl({ a: "abstart", l: b.loc }, o), "positive"),
           btn.cb("⚙ Порог зелий", this.pl({ a: "abset" }, o)),
         ],
         [
