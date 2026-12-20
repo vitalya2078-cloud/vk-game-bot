@@ -90,19 +90,3 @@ returns jsonb language sql set search_path = eltar as $$
    where player_id = p_player and status = 'active'
   returning to_jsonb(auto_battle_runs.*);
 $$;
-
-do $do$
-begin
-  -- PGlite tests do not install pg_cron; production Supabase does.
-  if to_regclass('cron.job') is not null
-     and to_regprocedure('cron.schedule(text,text,text)') is not null then
-    execute $q$
-      select cron.schedule(
-        'eltar-autobattle',
-        '* * * * *',
-        'select net.http_get(''https://borubfgvjhntepnijxxo.supabase.co/functions/v1/eltar?autobattle=1'', timeout_milliseconds => 60000)'
-      )
-      where not exists (select 1 from cron.job where jobname = 'eltar-autobattle')
-    $q$;
-  end if;
-end $do$;
