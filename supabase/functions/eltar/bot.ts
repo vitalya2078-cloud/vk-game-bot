@@ -1696,8 +1696,8 @@ export class Bot {
       ...(toys ? [`${EVENT.token.emoji} Игрушек ярмарки: +${toys}`] : []), `⏹ ${r.stop}`, "",
       ...r.lines.slice(-18), "", ...achLines(ach)].join("\n");
     if (mode === "current" && r.last?.end) {
-      const loc = r.last.trial ? TRIAL.id : (r.last.rewards ? (r.last.rewards.firstBoss ? LOCATIONS.find((l) => l.boss.key === r.last!.rewards!.firstBoss)?.id ?? 1 : (p.data.battle?.loc ?? 1)) : 1);
-      return this.battleEnd(p, r.last, loc, o, ach, toys);
+      const endView = this.battleEnd(p, r.last, r.locId, o, ach, toys);
+      return { ...endView, text: `${summary}\n\n${endView.text}` };
     }
     if (mode === "current" && p.data.battle) return this.battleView(p, p.data.battle, r.lines.slice(-8), o);
     return { text: summary, kb: inline([
