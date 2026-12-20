@@ -248,7 +248,7 @@ Deno.test("через бота: настройки автобоя работаю
   assert(m.keyboard.buttons.flat().length <= 10);
   await t.press(U, { a: "abp", v: 60 });
   m = t.vk.last("messages.edit");
-  assertMatch(m.message, /Автозелье: при здоровье ≤ 60%/);
+  assertMatch(m.message, /Использовать зелье при здоровье ≤ 60%/);
   await t.db.close();
 });
 
