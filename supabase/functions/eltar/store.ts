@@ -193,6 +193,26 @@ export class Store {
     }));
   }
 
+  /** Непрерывный автофарм: отдельная запись переживает перезапуски Edge Function. */
+  autoBattleStart(player: number, locId: number): Promise<any> {
+    return this.rpc("g_ab_start", { p_player: player, p_loc: locId });
+  }
+  autoBattleGet(player: number): Promise<any | null> {
+    return this.rpc("g_ab_get", { p_player: player });
+  }
+  autoBattleStop(player: number): Promise<any | null> {
+    return this.rpc("g_ab_stop", { p_player: player });
+  }
+  async autoBattleClaim(limit = 20): Promise<any[]> {
+    return (await this.rpc("g_ab_claim", { p_limit: limit })) ?? [];
+  }
+  autoBattleSave(player: number, stats: Record<string, unknown>, nextAt: string): Promise<any | null> {
+    return this.rpc("g_ab_save", { p_player: player, p_stats: stats, p_next_at: nextAt });
+  }
+  autoBattleFinish(player: number, status: "completed" | "stopped", reason: string): Promise<any | null> {
+    return this.rpc("g_ab_finish", { p_player: player, p_status: status, p_reason: reason });
+  }
+
   async top(by: TopBy, limit = 10): Promise<TopRow[]> {
     return ((await this.rpc("g_top", { p_by: by, p_limit: limit })) ?? []).map((r: any) => ({ ...r, id: Number(r.id), num: r.num == null ? undefined : Number(r.num), gold: Number(r.gold) }));
   }
