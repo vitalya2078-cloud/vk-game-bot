@@ -315,7 +315,7 @@ export class Bot {
     return this.chat.tools.remindSweep();
   }
 
-  /** Один пакет непрерывного автофарма; cron вызывает метод раз в минуту. */
+  /** Один пакет автобоя; cron вызывает метод раз в минуту. */
   async autoBattleSweep(): Promise<string> {
     const runs = await this.store.autoBattleClaim(20);
     let processed = 0, finished = 0, errors = 0;
@@ -1972,28 +1972,6 @@ export class Bot {
     const stopped = await this.store.autoBattleStop(u);
     if (!stopped) return { text: "Автобой уже завершён." };
     return { text: this.autoBattleReport(stopped), kb: inline([[btn.cb("🗺 Карта", { a: "map" }), btn.cb("👤 Герой", { a: "hero" })]]) };
-  }
-
-  private async doAutoBattle(u: number, mode: "current" | "farm", locId?: number, o?: number): Promise<View> {
-    let toys = 0;
-    const { p, r, ach } = await this.mutate(u, (p) => autoBattle(
-      p, { mode, locId, potionThresholdPct: p.data.ab?.potionThresholdPct ?? 40, maxTurns: 100, maxBattles: 5 },
-      this.rng, guildBonus(p.guild_level), (boss) => { toys += eventWinDrop(p, this.rng, boss, this.now()); },
-    ));
-    const summary = ["🤖 Автобой завершён", `⚔ Сражений: ${r.fights}`, `🏆 Побед: ${r.wins}`,
-      `☠ Поражений: ${r.losses}`, `🧪 Зелий использовано: ${r.potionsUsed}`, `⏱ Ходов: ${r.turns}`,
-      `❤ Здоровье: ${fmt(p.data.hp)}/${fmt(stats(p).maxHp)}`, `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`,
-      ...(toys ? [`${EVENT.token.emoji} Игрушек ярмарки: +${toys}`] : []), `⏹ ${r.stop}`, "",
-      ...r.lines.slice(-18), "", ...achLines(ach)].join("\n");
-    if (mode === "current" && r.last?.end) {
-      const endView = this.battleEnd(p, r.last, r.locId, o, ach, toys);
-      return { ...endView, text: `${summary}\n\n${endView.text}` };
-    }
-    if (mode === "current" && p.data.battle) return this.battleView(p, p.data.battle, r.lines.slice(-8), o);
-    return { text: summary, kb: inline([
-      [btn.cb("⚔ Ещё фарм", this.pl({ a: "af", l: locId ?? 1 }, o), "primary"), btn.cb("🗺 Карта", this.pl({ a: "map" }, o))],
-      [btn.cb("⚙ Настройки", this.pl({ a: "abset" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))],
-    ]), snack: `Автобой: побед ${r.wins}` };
   }
 
   private async act(u: number, action: BattleAction, o?: number): Promise<View> {
