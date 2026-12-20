@@ -33,7 +33,7 @@ begin
     select * into r from auto_battle_runs where player_id = p_player;
   end if;
   return to_jsonb(r);
-end $do$;
+end $;
 
 create or replace function eltar.g_ab_get(p_player bigint)
 returns jsonb language sql stable set search_path = eltar as $$
@@ -100,4 +100,4 @@ begin
       $job$select net.http_get('https://borubfgvjhntepnijxxo.supabase.co/functions/v1/eltar?autobattle=1', timeout_milliseconds => 60000)$job$
     );
   end if;
-end $$;
+end $do$;
