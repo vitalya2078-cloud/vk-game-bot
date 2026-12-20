@@ -862,10 +862,12 @@ export class Bot {
         : this.autoBattleLocationView(player, o, p.pg === undefined ? undefined : Number(p.pg));
       case "af": case "abstart": return this.autoBattleSetupStart(u, Number(p.l), o);
       case "abloc": return this.autoBattleSetupStart(u, Number(p.l), o);
+      case "abmode": return this.setAutoBattleMode(u, String(p.m) as "count" | "time", o);
       case "abcount": return this.setAutoBattleCount(u, Number(p.v), o);
+      case "abcountstart": return this.startContinuousAutoBattle(u, Number(player.data.ab?.setup?.maxBattles), "count", o);
       case "abcustom": return this.requestAutoBattleCount(u, o);
       case "abedit": return this.editAutoBattleCount(u, o);
-      case "abtime": return this.startContinuousAutoBattle(u, Number(p.t), o);
+      case "abtime": return this.startContinuousAutoBattle(u, Number(p.t), "time", o);
       case "abcancel": return this.cancelAutoBattleSetup(u, o);
       case "abstop": return this.stopContinuousAutoBattle(u);
       case "abset": return this.autoBattleSettings(player, o);
@@ -1859,6 +1861,21 @@ export class Bot {
       };
     }
     if (setup.mode === "count") {
+      if (setup.maxBattles !== undefined) {
+        return {
+          text: [
+            "🤖 Автобой",
+            `🗺 Земля: ${loc.name}`,
+            `⚔ Количество: ${fmt(setup.maxBattles)} боёв`,
+            "",
+            "Автобой завершится после указанного количества сражений.",
+          ].join("\\n"),
+          kb: inline([
+            [btn.cb("▶ Запустить автобой", this.pl({ a: "abcountstart" }, o), "positive")],
+            [btn.cb("↩ Изменить число", this.pl({ a: "abedit" }, o)), btn.cb("✖ Отмена", this.pl({ a: "abcancel" }, o))],
+          ]),
+        };
+      }
       return {
         text: [
           "🤖 Автобой",
@@ -1866,7 +1883,7 @@ export class Bot {
           "",
           "⚔ Выберите количество боёв.",
           "Можно выбрать значение кнопкой или ввести своё число от 1 до 300.",
-        ].join("\n"),
+        ].join("\\n"),
         kb: inline([
           [10, 25].map((v) => btn.cb(`${v} боёв`, this.pl({ a: "abcount", v }, o))),
           [50, 100].map((v) => btn.cb(`${v} боёв`, this.pl({ a: "abcount", v }, o))),
