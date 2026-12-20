@@ -1007,6 +1007,7 @@ export interface AutoBattleOptions {
 }
 export interface AutoBattleResult {
   mode: "current" | "farm";
+  locId: number;
   fights: number;
   wins: number;
   losses: number;
@@ -1035,7 +1036,7 @@ export function autoBattle(
     if (loc.id === TRIAL.id) throw new GameError("Фарм в Башне не поддерживается.");
     if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
   }
-  const out: AutoBattleResult = { mode, fights: 0, wins: 0, losses: 0, turns: 0, potionsUsed: 0, lines: [], stop: "" };
+  const out: AutoBattleResult = { mode, locId: p.data.battle?.loc ?? Number(options.locId), fights: 0, wins: 0, losses: 0, turns: 0, potionsUsed: 0, lines: [], stop: "" };
   const potionsBefore = p.data.potions.small + p.data.potions.big;
   while (out.turns < maxTurns) {
     if (!p.data.battle) {
