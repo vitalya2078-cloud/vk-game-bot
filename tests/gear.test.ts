@@ -291,6 +291,17 @@ Deno.test("через бота запускается и останавлива�
   await t.db.close();
 });
 
+Deno.test("непрерывный автофарм лечится зельем между боями при заданном пороге", () => {
+  const p = hero("warrior", 20);
+  p.data.hp = 1;
+  p.data.potions.small = 1;
+  p.data.eq.weapon = { id: 904, slot: "weapon", tier: 1, ilvl: 20, rarity: 0, name: "Тестовый клинок", atk: 100000, def: 0, hp: 0, crit: 0, up: 0 };
+  const r = autoBattle(p, { mode: "farm", locId: 1, maxBattles: 1, maxTurns: 10, potionThresholdPct: 40 }, () => 0.5);
+  assertEquals(r.wins, 1);
+  assertEquals(r.potionsUsed, 1);
+  assertEquals(p.data.potions.small, 0);
+});
+
 Deno.test("автобой применяет зелье при достижении пользовательского порога", () => {
   const p = hero("warrior", 20);
   p.data.hp = 1e9;
