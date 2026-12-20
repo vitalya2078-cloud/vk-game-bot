@@ -873,7 +873,7 @@ export class Bot {
       case "abstop": return this.stopContinuousAutoBattle(u);
       case "abset": return this.autoBattleSettings(player, o);
       case "abback": return player.data.ab?.setup
-        ? this.autoBattleSetupView(player, o)
+        ? this.backAutoBattleMode(u, o)
         : player.data.battle ? this.battleView(player, player.data.battle, [], o) : this.autoBattleLocationView(player, o);
       case "abp": return this.setAutoBattleThreshold(u, Number(p.v), o);
       case "bag": return this.bag(player, Number(p.pg ?? 0), o);
@@ -1906,6 +1906,17 @@ export class Bot {
         [btn.cb("↩ Назад", this.pl({ a: "abback" }, o)), btn.cb("✖ Отмена", this.pl({ a: "abcancel" }, o))],
       ]),
     };
+  }
+
+  private async backAutoBattleMode(u: number, o?: number): Promise<View> {
+    const { p } = await this.mutate(u, (p) => {
+      if (!p.data.ab?.setup) throw new GameError("Настройка автобоя устарела.");
+      p.data.ab.setup.mode = undefined;
+      delete p.data.ab.setup.maxBattles;
+      delete p.data.ab.setup.durationMinutes;
+      delete p.data.ab.setup.awaitingFights;
+    });
+    return this.autoBattleSetupView(p, o);
   }
 
   private async setAutoBattleMode(u: number, mode: "count" | "time", o?: number): Promise<View> {
