@@ -315,6 +315,84 @@ export class Bot {
     return this.chat.tools.remindSweep();
   }
 
+  /** Один пакет непрерывного автофарма; cron вызывает метод раз в минуту. */
+  async autoBattleSweep(): Promise<string> {
+    const runs = await this.store.autoBattleClaim(20);
+    let processed = 0, finished = 0, errors = 0;
+    for (const run of runs) {
+      const id = Number(run.player_id);
+      const endsAt = new Date(run.ends_at).getTime();
+      if (endsAt <= this.now()) {
+        const done = await this.store.autoBattleFinish(id, "completed", "Автоматическое выключение через 3 часа");
+        if (done) await this.send(id, { text: this.autoBattleReport(done) }).catch((e) => console.error("autobattle report", id, e));
+        finished++;
+        continue;
+      }
+      try {
+        let toys = 0;
+        const { r } = await this.mutate(id, (p) => autoBattle(
+          p,
+          { mode: "farm", locId: Number(run.loc_id), potionThresholdPct: p.data.ab?.potionThresholdPct ?? 40, maxTurns: 100, maxBattles: 100 },
+          this.rng, guildBonus(p.guild_level),
+          (boss) => { toys += eventWinDrop(p, this.rng, boss, this.now()); },
+        ));
+        const prev = run.stats ?? {};
+        const items = { ...(prev.items ?? {}) } as Record<string, number>;
+        for (const [name, count] of Object.entries(r.items ?? {})) items[name] = (items[name] ?? 0) + Number(count);
+        const stats = {
+          fights: Number(prev.fights ?? 0) + r.fights,
+          wins: Number(prev.wins ?? 0) + r.wins,
+          losses: Number(prev.losses ?? 0) + r.losses,
+          turns: Number(prev.turns ?? 0) + r.turns,
+          potionsUsed: Number(prev.potionsUsed ?? 0) + r.potionsUsed,
+          gold: Number(prev.gold ?? 0) + r.goldEarned,
+          goldLost: Number(prev.goldLost ?? 0) + r.goldLost,
+          xp: Number(prev.xp ?? 0) + r.xpEarned,
+          gems: Number(prev.gems ?? 0) + r.gemsEarned,
+          stones: Number(prev.stones ?? 0) + r.stonesEarned,
+          toys: Number(prev.toys ?? 0) + toys,
+          items,
+        };
+        await this.store.autoBattleSave(id, stats, new Date(Math.min(this.now() + 60_000, endsAt)).toISOString());
+        processed++;
+      } catch (e) {
+        errors++;
+        await this.store.logError("autobattle", `player ${id}: ${String((e as Error)?.stack ?? e)}`).catch(() => {});
+        await this.store.autoBattleSave(id, run.stats ?? {}, new Date(Math.min(this.now() + 60_000, endsAt)).toISOString()).catch(() => {});
+      }
+    }
+    return `непрерывный автобой: обработано ${processed}, завершено ${finished}, ошибок ${errors}`;
+  }
+
+  private autoBattleReport(run: any): string {
+    const s = run.stats ?? {};
+    const items = Object.entries(s.items ?? {}).map(([name, count]) => `• ${name} ×${count}`);
+    const reason = run.reason ?? "Завершено";
+    const started = new Date(run.started_at).getTime();
+    const ended = new Date(run.finished_at ?? this.now()).getTime();
+    const minutes = Math.max(0, Math.round((ended - started) / 60_000));
+    return [
+      "📜 Итоги непрерывного автофарма",
+      `⏱ Длительность: ${Math.floor(minutes / 60)} ч ${minutes % 60} мин`,
+      `⚔ Всего боёв: ${fmt(Number(s.fights ?? 0))}`,
+      `🏆 Побед: ${fmt(Number(s.wins ?? 0))}`,
+      `☠ Поражений: ${fmt(Number(s.losses ?? 0))}`,
+      `🧪 Зелий использовано: ${fmt(Number(s.potionsUsed ?? 0))}`,
+      `⏱ Ходов: ${fmt(Number(s.turns ?? 0))}`,
+      "",
+      "🎒 Получено:",
+      `• ${fmt(Number(s.gold ?? 0))} 🪙 золота`,
+      `• ${fmt(Number(s.xp ?? 0))} ✨ опыта`,
+      `• ${fmt(Number(s.gems ?? 0))} 💎 кристаллов`,
+      `• ${fmt(Number(s.stones ?? 0))} 🔮 камней перемен`,
+      ...(Number(s.goldLost ?? 0) ? [`• Потеряно при поражениях: ${fmt(Number(s.goldLost))} 🪙`] : []),
+      ...(Number(s.toys ?? 0) ? [`• ${fmt(Number(s.toys))} 🎁 событийных жетонов`] : []),
+      ...(items.length ? ["• Предметы:", ...items] : ["• Предметы: не выпали"]),
+      "",
+      `⏹ ${reason}`,
+    ].join("\n");
+  }
+
   /** Расписание (cron): мировой босс, сезон, напоминания. */
   tick(): Promise<string> {
     return runTick({
@@ -766,6 +844,8 @@ export class Bot {
       case "act": return this.act(u, String(p.x) as BattleAction, o);
       case "ab": return this.doAutoBattle(u, "current", undefined, o);
       case "af": return this.doAutoBattle(u, "farm", Number(p.l), o);
+      case "abstart": return this.startContinuousAutoBattle(u, Number(p.l), o);
+      case "abstop": return this.stopContinuousAutoBattle(u);
       case "abset": return this.autoBattleSettings(player, o);
       case "abp": return this.setAutoBattleThreshold(u, Number(p.v), o);
       case "bag": return this.bag(player, Number(p.pg ?? 0), o);
@@ -1588,7 +1668,7 @@ export class Bot {
     ].join("\n");
     const rows: Button[][] = shown.map((l) => [
       btn.cb("⚔ Войти", this.pl({ a: "go", l: l.id }, o), "primary"),
-      btn.cb("🤖 Фарм ×5", this.pl({ a: "af", l: l.id }, o), "positive"),
+      btn.cb("🤖 Автофарм 3ч", this.pl({ a: "abstart", l: l.id }, o), "positive"),
     ]);
     if (pages > 1) {
       const nav: Button[] = [];
@@ -1675,7 +1755,7 @@ export class Bot {
       text: ["🤖 Настройки автобоя", "", `🧪 Автозелье: при здоровье ≤ ${threshold}%`,
         "Зелье расходует ход и учитывает обычный лимит зелий на бой.", "",
         "Выберите порог. Автобой текущего сражения доступен в окне боя.",
-        "Фарм запускается с карты: до 5 обычных боёв за один запуск."].join("\n"),
+        "Непрерывный автофарм запускается с карты на 3 часа и работает в фоне. Остановить можно в любой момент."].join("\n"),
       kb: inline([
         values.slice(0, 4).map((v) => btn.cb(`${v}%${v === threshold ? " ✓" : ""}`, this.pl({ a: "abp", v }, o), v === threshold ? "positive" : "secondary")),
         [...values.slice(4).map((v) => btn.cb(`${v}%${v === threshold ? " ✓" : ""}`, this.pl({ a: "abp", v }, o), v === threshold ? "positive" : "secondary")), btn.cb("🗺 Карта", this.pl({ a: "map" }, o))],
@@ -1687,6 +1767,38 @@ export class Bot {
     if (!Number.isInteger(value) || value < 10 || value > 90 || value % 10 !== 0) throw new GameError("Порог должен быть от 10 до 90% с шагом 10%.");
     const { p } = await this.mutate(u, (p) => { p.data.ab = { ...p.data.ab, potionThresholdPct: value }; });
     return { ...this.autoBattleSettings(p, o), snack: `Порог зелий: ${value}%` };
+  }
+
+  private async startContinuousAutoBattle(u: number, locId: number, o?: number): Promise<View> {
+    const { p } = await this.mutate(u, (p) => {
+      const loc = locationById(locId);
+      if (loc.id === TRIAL.id) throw new GameError("Автофарм в Башне Испытаний не поддерживается.");
+      if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
+      if (p.data.battle) throw new GameError("Сначала завершите текущий бой, затем запускайте автофарм.");
+    });
+    const run = await this.store.autoBattleStart(u, locId);
+    if (!run || run.status !== "active") throw new GameError("Не удалось запустить автофарм.");
+    const fresh = this.now() - new Date(run.started_at).getTime() < 10_000;
+    return {
+      text: [
+        fresh ? "🤖 Непрерывный автофарм запущен!" : "🤖 Автофарм уже работает.",
+        `🗺 Земля: ${locationById(Number(run.loc_id)).name}`,
+        "⏳ Автоматически выключится через 3 часа.",
+        "Бои идут в фоне. Поражения учитываются, после восстановления герой продолжит сражаться с новым противником.",
+        "",
+        `⚔ Боёв завершено: ${fmt(Number(run.stats?.fights ?? 0))}`,
+      ].join("\n"),
+      kb: inline([[btn.cb("⏹ Остановить и получить итоги", this.pl({ a: "abstop" }, o), "negative")]]),
+      snack: fresh ? "Автофарм запущен на 3 часа" : "Автофарм уже активен",
+    };
+  }
+
+  private async stopContinuousAutoBattle(u: number): Promise<View> {
+    const current = await this.store.autoBattleGet(u);
+    if (!current || current.status !== "active") return { text: "Активный автофарм не найден." };
+    const stopped = await this.store.autoBattleStop(u);
+    if (!stopped) return { text: "Автофарм уже завершён." };
+    return { text: this.autoBattleReport(stopped), kb: inline([[btn.cb("🗺 Карта", { a: "map" }), btn.cb("👤 Герой", { a: "hero" })]]) };
   }
 
   private async doAutoBattle(u: number, mode: "current" | "farm", locId?: number, o?: number): Promise<View> {
