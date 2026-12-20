@@ -842,8 +842,11 @@ export class Bot {
       case "lock": return { text: "", snack: `Откроется с ${locationById(Number(p.l)).minLevel} уровня.` };
       case "go": return this.fight(u, Number(p.l), o, Number(p.b ?? 0) === 1);
       case "act": return this.act(u, String(p.x) as BattleAction, o);
-      case "ab": return this.doAutoBattle(u, "current", undefined, o);
-      case "af": return this.doAutoBattle(u, "farm", Number(p.l), o);
+      // Старые кнопки «Автобой» и «Фарм ×5» тоже запускают новый непрерывный режим.
+      case "ab": return player.data.battle
+        ? this.startContinuousAutoBattle(u, Number(player.data.battle.loc), o)
+        : { text: "Запустите автофарм с карты выбранной земли." };
+      case "af": return this.startContinuousAutoBattle(u, Number(p.l), o);
       case "abstart": return this.startContinuousAutoBattle(u, Number(p.l), o);
       case "abstop": return this.stopContinuousAutoBattle(u);
       case "abset": return this.autoBattleSettings(player, o);
