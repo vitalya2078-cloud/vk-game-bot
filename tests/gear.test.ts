@@ -248,7 +248,7 @@ Deno.test("через бота: настройки автобоя работаю
   assert(m.keyboard.buttons.flat().length <= 10);
   await t.press(U, { a: "abp", v: 60 });
   m = t.vk.last("messages.edit");
-  assertMatch(m.message, /Автозелье: при здоровье ≤ 60%/);
+  assertMatch(m.message, /Использовать зелье при здоровье ≤ 60%/);
   await t.db.close();
 });
 
@@ -273,6 +273,87 @@ Deno.test("автофарм ограничен числом боёв и трат
   assertEquals(r.wins, 3);
   assertEquals(p.data.energy, 27);
   assertEquals(p.data.battle, null);
+});
+
+Deno.test("автобой из обычного боя предлагает независимый выбор лимита", async () => {
+  const t = await makeBot();
+  const U = 1004;
+  await t.press(U, { a: "cls", c: "mage" });
+  await t.press(U, { a: "go", l: 1 });
+  await t.press(U, { a: "ab" });
+  const setup = (await t.store.getPlayer(U))?.data.ab?.setup;
+  assertEquals(setup?.locId, 1);
+  const modeMessage = t.vk.last("messages.edit");
+  assertMatch(modeMessage.message, /Выберите условие остановки/);
+  assert(modeMessage.keyboard.buttons.flat().some((x: any) => /По количеству боёв/.test(x.action.label)));
+  assert(modeMessage.keyboard.buttons.flat().some((x: any) => /По времени/.test(x.action.label)));
+  await t.press(U, { a: "abmode", m: "count" });
+  const countMessage = t.vk.last("messages.edit");
+  assert(countMessage.keyboard.buttons.flat().some((x: any) => /3 боёв/.test(x.action.label)));
+  assert(countMessage.keyboard.buttons.flat().some((x: any) => /10 боёв/.test(x.action.label)));
+  assert(!countMessage.keyboard.buttons.flat().some((x: any) => /час|минут/.test(x.action.label)));
+  await t.press(U, { a: "abmode", m: "time" });
+  const timeMessage = t.vk.last("messages.edit");
+  assert(timeMessage.keyboard.buttons.flat().some((x: any) => /30 минут/.test(x.action.label)));
+  assert(!timeMessage.keyboard.buttons.flat().some((x: any) => /боёв/.test(x.action.label)));
+  await t.press(U, { a: "abtime", t: 30 });
+  const active = (await t.db.query(`select status, loc_id, fight_limit, limit_mode, extract(epoch from (ends_at - started_at)) as seconds from eltar.auto_battle_runs where player_id = ${U}`)).rows[0] as any;
+  assertEquals(active.status, "active");
+  assertEquals(Number(active.loc_id), 1);
+  assertEquals(active.limit_mode, "time");
+  assertEquals(Number(active.seconds), 1800);
+  assert((await t.store.getPlayer(U))?.data.battle, "текущий бой сохраняется для автоматического завершения");
+  await t.press(U, { a: "abstop" });
+  assertMatch(t.vk.sent().join("\\n"), /Итоги автобоя/);
+  await t.db.close();
+});
+
+Deno.test("своё число боёв принимается и запускается как отдельный режим", async () => {
+  const t = await makeBot();
+  const U = 1003;
+  await t.press(U, { a: "cls", c: "mage" });
+  await t.press(U, { a: "abstart", l: 1 });
+  await t.press(U, { a: "abmode", m: "count" });
+  await t.press(U, { a: "abcustom" });
+  await t.msg(U, "7");
+  assertEquals((await t.store.getPlayer(U))?.data.ab?.setup?.maxBattles, 7);
+  await t.press(U, { a: "abcountstart" });
+  const active = (await t.db.query(`select fight_limit, limit_mode from eltar.auto_battle_runs where player_id = ${U}`)).rows[0] as any;
+  assertEquals(Number(active.fight_limit), 7);
+  assertEquals(active.limit_mode, "count");
+  await t.db.close();
+});
+
+Deno.test("дневная квота ограничивает десять запусков, а не количество боёв", async () => {
+  const t = await makeBot();
+  const U = 1004;
+  await t.press(U, { a: "cls", c: "mage" });
+  let first: any;
+  for (let i = 0; i < 10; i++) {
+    const use = await t.store.autoBattleDailyTake(U, 1);
+    if (i === 0) first = use;
+    assertEquals(Number(use.reserved), 1);
+    assertEquals(Number(use.remaining), 9 - i);
+  }
+  const eleventh = await t.store.autoBattleDailyTake(U, 1);
+  assertEquals(Number(eleventh.reserved), 0);
+  assertEquals(Number(eleventh.remaining), 0);
+  await t.store.autoBattleDailyRelease(U, first.day, 1);
+  const afterRelease = await t.store.autoBattleDailyTake(U, 1);
+  assertEquals(Number(afterRelease.reserved), 1);
+  assertEquals(Number(afterRelease.remaining), 0);
+  await t.db.close();
+});
+
+Deno.test("непрерывный автофарм лечится зельем между боями при заданном пороге", () => {
+  const p = hero("warrior", 20);
+  p.data.hp = 1;
+  p.data.potions.small = 1;
+  p.data.eq.weapon = { id: 904, slot: "weapon", tier: 1, ilvl: 20, rarity: 0, name: "Тестовый клинок", atk: 100000, def: 0, hp: 0, crit: 0, up: 0 };
+  const r = autoBattle(p, { mode: "farm", locId: 1, maxBattles: 1, maxTurns: 10, potionThresholdPct: 40 }, () => 0.5);
+  assertEquals(r.wins, 1);
+  assertEquals(r.potionsUsed, 1);
+  assertEquals(p.data.potions.small, 0);
 });
 
 Deno.test("автобой применяет зелье при достижении пользовательского порога", () => {

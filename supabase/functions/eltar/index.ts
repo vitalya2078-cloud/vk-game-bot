@@ -186,6 +186,15 @@ Deno.serve(async (req) => {
       }
       return text(out.join("\n"));
     }
+    if (url.searchParams.get("autobattle") === "1") {
+      // непрерывный автофарм: pg_cron каждую минуту обрабатывает активные сессии
+      try {
+        return text(await bot.autoBattleSweep());
+      } catch (e) {
+        console.error("autobattle", e);
+        return text(`автофарм: ошибка - ${(e as Error).message}`, 500);
+      }
+    }
     if (url.searchParams.get("tick") === "1") {
       // расписание (pg_cron раз в 10 минут): мировой босс, сезон, напоминания
       try {
