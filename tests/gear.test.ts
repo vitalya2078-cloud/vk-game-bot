@@ -310,12 +310,29 @@ Deno.test("своё число боёв принимается и запуска
   await t.press(U, { a: "abstart", l: 1 });
   await t.press(U, { a: "abmode", m: "count" });
   await t.press(U, { a: "abcustom" });
-  await t.msg(U, "73");
-  assertEquals((await t.store.getPlayer(U))?.data.ab?.setup?.maxBattles, 73);
+  await t.msg(U, "7");
+  assertEquals((await t.store.getPlayer(U))?.data.ab?.setup?.maxBattles, 7);
   await t.press(U, { a: "abcountstart" });
   const active = (await t.db.query(`select fight_limit, limit_mode from eltar.auto_battle_runs where player_id = ${U}`)).rows[0] as any;
-  assertEquals(Number(active.fight_limit), 73);
+  assertEquals(Number(active.fight_limit), 7);
   assertEquals(active.limit_mode, "count");
+  await t.db.close();
+});
+
+Deno.test("дневная квота автобоя общая и не превышает десяти сражений", async () => {
+  const t = await makeBot();
+  const U = 1004;
+  await t.press(U, { a: "cls", c: "mage" });
+  const first = await t.store.autoBattleDailyTake(U, 7);
+  assertEquals(Number(first.reserved), 7);
+  assertEquals(Number(first.remaining), 3);
+  const second = await t.store.autoBattleDailyTake(U, 10);
+  assertEquals(Number(second.reserved), 3);
+  assertEquals(Number(second.remaining), 0);
+  await t.store.autoBattleDailyRelease(U, first.day, 2);
+  const third = await t.store.autoBattleDailyTake(U, 10);
+  assertEquals(Number(third.reserved), 2);
+  assertEquals(Number(third.remaining), 0);
   await t.db.close();
 });
 
