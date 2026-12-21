@@ -7,6 +7,17 @@ create table if not exists eltar.auto_battle_daily (
 );
 alter table eltar.auto_battle_daily enable row level security;
 
+-- Do not grant a fresh quota to an autobattle session already running on rollout day.
+insert into eltar.auto_battle_daily(player_id, day, used)
+select player_id,
+       (now() at time zone 'Europe/Moscow')::date,
+       least(10, greatest(0, coalesce((stats->>'fights')::integer, 0)))
+  from eltar.auto_battle_runs
+ where (started_at at time zone 'Europe/Moscow')::date = (now() at time zone 'Europe/Moscow')::date
+   and coalesce((stats->>'fights')::integer, 0) > 0
+on conflict (player_id, day) do update
+  set used = greatest(auto_battle_daily.used, excluded.used);
+
 create or replace function eltar.g_ab_daily_take(p_player bigint, p_requested integer default 0)
 returns jsonb language plpgsql set search_path = eltar as $$
 declare
