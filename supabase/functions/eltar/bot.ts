@@ -420,7 +420,7 @@ export class Bot {
         if (unused > 0) await this.store.autoBattleDailyRelease(id, reservation.day, unused);
         fightsCommitted = true;
         const prev = run.stats ?? {};
-        const stats = {
+        const runStats = {
           fights: Number(prev.fights ?? 0) + r.fights,
           wins: Number(prev.wins ?? 0) + r.wins,
           losses: Number(prev.losses ?? 0) + r.losses,
@@ -434,10 +434,10 @@ export class Bot {
           toys: 0,
           items: {},
         };
-        await this.store.autoBattleSave(id, stats, new Date(Math.min(this.now() + 60_000, endsAt)).toISOString());
+        await this.store.autoBattleSave(id, runStats, new Date(Math.min(this.now() + 60_000, endsAt)).toISOString());
         processed++;
 
-        const countLimitReached = limitMode === "count" && stats.fights >= fightLimit;
+        const countLimitReached = limitMode === "count" && runStats.fights >= fightLimit;
         const dailyLimitReached = reservation.remaining + unused === 0;
         const timeLimitReached = limitMode === "time" && endsAt <= this.now();
         if (countLimitReached || dailyLimitReached || timeLimitReached) {
