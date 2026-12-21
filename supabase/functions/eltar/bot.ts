@@ -322,7 +322,7 @@ export class Bot {
     for (const run of runs) {
       const id = Number(run.player_id);
       const endsAt = new Date(run.ends_at).getTime();
-      const fightLimit = Math.max(1, Number(run.fight_limit ?? 300));
+      const fightLimit = Math.max(1, Math.min(10, Number(run.fight_limit ?? 10)));
       const completedFights = Number(run.stats?.fights ?? 0);
       const limitMode = run.limit_mode === "time" ? "time" : "count";
       if ((limitMode === "time" && endsAt <= this.now()) || (limitMode === "count" && completedFights >= fightLimit)) {
@@ -334,17 +334,89 @@ export class Bot {
         finished++;
         continue;
       }
+
+      let reservation: { day: string; reserved: number; remaining: number } | null = null;
       try {
-        let toys = 0;
-        const { r } = await this.mutate(id, (p) => autoBattle(
-          p,
-          { mode: "farm", locId: Number(run.loc_id), potionThresholdPct: p.data.ab?.potionThresholdPct ?? 40, maxTurns: 100, maxBattles: limitMode === "count" ? Math.min(100, Math.max(1, fightLimit - completedFights)) : 100 },
-          this.rng, guildBonus(p.guild_level),
-          (boss) => { toys += eventWinDrop(p, this.rng, boss, this.now()); },
-        ));
+        const requested = limitMode === "count" ? Math.min(10, fightLimit - completedFights) : 10;
+        const quota = await this.store.autoBattleDailyTake(id, requested);
+        reservation = { day: quota.day, reserved: Number(quota.reserved ?? 0), remaining: Number(quota.remaining ?? 0) };
+        if (reservation.reserved <= 0) {
+          const done = await this.store.autoBattleFinish(id, "completed", "Достигнут дневной лимит автобоя: 10 сражений.");
+          if (done) await this.send(id, { text: this.autoBattleReport(done) }).catch((e) => console.error("autobattle report", id, e));
+          finished++;
+          continue;
+        }
+
+        const { r } = await this.mutate(id, (p) => {
+          // Автобой не выдаёт экипировку, питомцев, кристаллы и событийные награды.
+          const inventoryBefore = structuredClone(p.data.inv);
+          const petsBefore = structuredClone(p.data.pets ?? []);
+          const activePetBefore = p.data.pet;
+          const gemsBefore = p.gems;
+          const legendBefore = p.data.c?.legend;
+          const levelBefore = p.level;
+          const hpBefore = p.data.hp;
+
+          const result = autoBattle(
+            p,
+            {
+              mode: "farm",
+              locId: Number(run.loc_id),
+              potionThresholdPct: p.data.ab?.potionThresholdPct ?? 40,
+              maxTurns: 100,
+              maxBattles: reservation!.reserved,
+            },
+            this.rng,
+            guildBonus(p.guild_level),
+          );
+
+          // Оставляем две трети обычных ресурсов за победы.
+          const goldAllowed = Math.floor(result.goldEarned * 2 / 3);
+          p.gold -= result.goldEarned - goldAllowed;
+          result.goldEarned = goldAllowed;
+
+          const xpAllowed = Math.floor(result.xpEarned * 2 / 3);
+          let xpToRemove = result.xpEarned - xpAllowed;
+          const levelAfterBattle = p.level;
+          while (xpToRemove > 0) {
+            if (p.xp >= xpToRemove) {
+              p.xp -= xpToRemove;
+              xpToRemove = 0;
+            } else {
+              xpToRemove -= p.xp;
+              if (p.level > levelBefore) {
+                p.level--;
+                p.xp = xpToNext(p.level);
+              } else {
+                p.xp = 0;
+                xpToRemove = 0;
+              }
+            }
+          }
+          if (p.level < levelAfterBattle) p.data.hp = Math.min(hpBefore, stats(p).maxHp);
+          result.xpEarned = xpAllowed;
+
+          const stonesAllowed = Math.floor(result.stonesEarned * 2 / 3);
+          p.data.mats.stone = Math.max(0, (p.data.mats.stone ?? 0) - (result.stonesEarned - stonesAllowed));
+          result.stonesEarned = stonesAllowed;
+
+          // Сохраняем боевую статистику, но убираем запрещённые виды добычи.
+          p.data.inv = inventoryBefore;
+          p.gems = gemsBefore;
+          p.data.pets = petsBefore;
+          if (activePetBefore === undefined) delete p.data.pet;
+          else p.data.pet = activePetBefore;
+          if (legendBefore === undefined && p.data.c) delete p.data.c.legend;
+          else if (p.data.c) p.data.c.legend = legendBefore;
+
+          result.items = {};
+          result.gemsEarned = 0;
+          return result;
+        });
+
+        const unused = Math.max(0, reservation.reserved - r.fights);
+        if (unused > 0) await this.store.autoBattleDailyRelease(id, reservation.day, unused);
         const prev = run.stats ?? {};
-        const items = { ...(prev.items ?? {}) } as Record<string, number>;
-        for (const [name, count] of Object.entries(r.items ?? {})) items[name] = (items[name] ?? 0) + Number(count);
         const stats = {
           fights: Number(prev.fights ?? 0) + r.fights,
           wins: Number(prev.wins ?? 0) + r.wins,
@@ -354,21 +426,31 @@ export class Bot {
           gold: Number(prev.gold ?? 0) + r.goldEarned,
           goldLost: Number(prev.goldLost ?? 0) + r.goldLost,
           xp: Number(prev.xp ?? 0) + r.xpEarned,
-          gems: Number(prev.gems ?? 0) + r.gemsEarned,
+          gems: 0,
           stones: Number(prev.stones ?? 0) + r.stonesEarned,
-          toys: Number(prev.toys ?? 0) + toys,
-          items,
+          toys: 0,
+          items: {},
         };
         await this.store.autoBattleSave(id, stats, new Date(Math.min(this.now() + 60_000, endsAt)).toISOString());
         processed++;
-        if (limitMode === "count" && stats.fights >= fightLimit) {
-          const done = await this.store.autoBattleFinish(id, "completed", `Достигнут лимит в ${fightLimit} боёв.`);
+
+        const countLimitReached = limitMode === "count" && stats.fights >= fightLimit;
+        const dailyLimitReached = reservation.remaining === 0;
+        const timeLimitReached = limitMode === "time" && endsAt <= this.now();
+        if (countLimitReached || dailyLimitReached || timeLimitReached) {
+          const reason = countLimitReached
+            ? `Достигнут лимит в ${fightLimit} боёв.`
+            : dailyLimitReached
+              ? "Достигнут дневной лимит автобоя: 10 сражений."
+              : "Истекло выбранное время автобоя.";
+          const done = await this.store.autoBattleFinish(id, "completed", reason);
           if (done) await this.send(id, { text: this.autoBattleReport(done) }).catch((e) => console.error("autobattle report", id, e));
           finished++;
         }
       } catch (e) {
         errors++;
         await this.store.logError("autobattle", `player ${id}: ${String((e as Error)?.stack ?? e)}`).catch(() => {});
+        // При ошибке после резерва не возвращаем попытки: это безопаснее, чем допустить обход дневного ограничения.
         await this.store.autoBattleSave(id, run.stats ?? {}, new Date(Math.min(this.now() + 60_000, endsAt)).toISOString()).catch(() => {});
       }
     }
