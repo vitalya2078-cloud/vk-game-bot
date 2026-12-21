@@ -351,7 +351,7 @@ export class Bot {
         const { r } = await this.mutate(id, (p) => {
           // Автобой не выдаёт экипировку, питомцев, кристаллы и событийные награды.
           const inventoryBefore = structuredClone(p.data.inv);
-          const petsBefore = structuredClone(p.data.pets ?? []);
+          const petsBefore = p.data.pets === undefined ? undefined : structuredClone(p.data.pets);
           const activePetBefore = p.data.pet;
           const gemsBefore = p.gems;
           const legendBefore = p.data.c?.legend;
@@ -404,7 +404,8 @@ export class Bot {
           // Сохраняем боевую статистику, но убираем запрещённые виды добычи.
           p.data.inv = inventoryBefore;
           p.gems = gemsBefore;
-          p.data.pets = petsBefore;
+          if (petsBefore === undefined) delete p.data.pets;
+          else p.data.pets = petsBefore;
           if (activePetBefore === undefined) delete p.data.pet;
           else p.data.pet = activePetBefore;
           if (legendBefore === undefined && p.data.c) delete p.data.c.legend;
@@ -1968,6 +1969,7 @@ export class Bot {
           "",
           "⚔ Выберите количество боёв.",
           "Можно выбрать значение кнопкой или ввести своё число от 1 до 10.",
+          "Общий дневной лимит автобоя — 10 сражений.",
         ].join("\n"),
         kb: inline([
           [3, 5].map((v) => btn.cb(`${v} боёв`, this.pl({ a: "abcount", v }, o))),
