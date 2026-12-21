@@ -336,6 +336,7 @@ export class Bot {
       }
 
       let reservation: { day: string; reserved: number; remaining: number } | null = null;
+      let fightsCommitted = false;
       try {
         const requested = limitMode === "count" ? Math.min(10, fightLimit - completedFights) : 10;
         const quota = await this.store.autoBattleDailyTake(id, requested);
@@ -416,6 +417,7 @@ export class Bot {
 
         const unused = Math.max(0, reservation.reserved - r.fights);
         if (unused > 0) await this.store.autoBattleDailyRelease(id, reservation.day, unused);
+        fightsCommitted = true;
         const prev = run.stats ?? {};
         const stats = {
           fights: Number(prev.fights ?? 0) + r.fights,
@@ -450,7 +452,9 @@ export class Bot {
       } catch (e) {
         errors++;
         await this.store.logError("autobattle", `player ${id}: ${String((e as Error)?.stack ?? e)}`).catch(() => {});
-        // При ошибке после резерва не возвращаем попытки: это безопаснее, чем допустить обход дневного ограничения.
+        if (reservation && !fightsCommitted && reservation.reserved > 0) {
+          await this.store.autoBattleDailyRelease(id, reservation.day, reservation.reserved).catch(() => {});
+        }
         await this.store.autoBattleSave(id, run.stats ?? {}, new Date(Math.min(this.now() + 60_000, endsAt)).toISOString()).catch(() => {});
       }
     }
@@ -468,7 +472,7 @@ export class Bot {
       `⏱ Длительность: ${Math.floor(minutes / 60)} ч ${minutes % 60} мин`,
       ...(run.limit_mode === "time"
         ? [`⏱ Лимит времени: ${Math.max(1, Math.round((new Date(run.ends_at).getTime() - started) / 60_000))} мин.`]
-        : [`⚔ Лимит боёв: ${fmt(Number(run.fight_limit ?? 300))}`]),
+        : [`⚔ Лимит боёв: ${fmt(Number(run.fight_limit ?? 10))}`]),
       `⚔ Всего боёв: ${fmt(Number(s.fights ?? 0))}`,
       `🏆 Побед: ${fmt(Number(s.wins ?? 0))}`,
       `☠ Поражений: ${fmt(Number(s.losses ?? 0))}`,
