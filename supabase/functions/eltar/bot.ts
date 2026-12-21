@@ -1969,7 +1969,7 @@ export class Bot {
         "⏱ Выберите продолжительность автобоя.",
       ].join("\n"),
       kb: inline([
-        [[30, 60, 120, 180].map((t) => btn.cb(t === 30 ? "30 мин." : t === 60 ? "1 час" : `${t / 60} часа`, this.pl({ a: "abtime", t }, o)))],
+        [30, 60, 120, 180].map((t) => btn.cb(t === 30 ? "30 мин." : t === 60 ? "1 час" : `${t / 60} часа`, this.pl({ a: "abtime", t }, o))),
         [btn.cb("↩ Назад", this.pl({ a: "abback" }, o)), btn.cb("✖ Отмена", this.pl({ a: "abcancel" }, o))],
       ]),
     };
@@ -2056,45 +2056,49 @@ export class Bot {
   private async startContinuousAutoBattle(u: number, limit: number, mode: "count" | "time", o?: number): Promise<View> {
     const active = await this.store.autoBattleGet(u);
     if (active?.status === "active") throw new GameError("Автобой уже запущен. Сначала остановите его.");
-    const dailyQuota = await this.store.autoBattleDailyTake(u, 1);
-    if (Number(dailyQuota.reserved ?? 0) !== 1) throw new GameError("На сегодня исчерпан лимит использования автобоя: 10 запусков.");
     const current = await this.store.getPlayer(u);
     const setup = current?.data.ab?.setup;
     if (!setup || setup.mode !== mode) throw new GameError("Сначала выберите режим автобоя.");
     if (mode === "count" && (!Number.isInteger(limit) || limit < 1 || limit > 300)) throw new GameError("Лимит должен быть от 1 до 300 боёв.");
     if (mode === "time" && ![30, 60, 120, 180].includes(limit)) throw new GameError("Выберите время от 30 минут до 3 часов.");
     const locId = setup.locId;
-    const { r: selectedLoc } = await this.mutate(u, (p) => {
-      const loc = locationById(locId);
-      if (loc.id === TRIAL.id || p.data.battle?.tw) throw new GameError("В Башне Испытаний автобой недоступен.");
-      if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
-      if (p.data.battle && p.data.battle.loc !== loc.id) throw new GameError("Сначала завершите текущий бой.");
-      delete p.data.ab?.setup;
-      return loc.id;
-    });
-    const durationMinutes = mode === "time" ? limit : 180;
-    const fightLimit = mode === "count" ? limit : 10;
-    let run: any;
+
+    // Один запуск — одно использование дневного лимита, независимо от числа боёв.
+    const dailyQuota = await this.store.autoBattleDailyTake(u, 1);
+    if (Number(dailyQuota.reserved ?? 0) !== 1) throw new GameError("На сегодня исчерпан лимит использования автобоя: 10 запусков.");
+
     try {
-      run = await this.store.autoBattleStart(u, selectedLoc, durationMinutes, fightLimit, mode);
+      const { r: selectedLoc } = await this.mutate(u, (p) => {
+        const loc = locationById(locId);
+        if (loc.id === TRIAL.id || p.data.battle?.tw) throw new GameError("В Башне Испытаний автобой недоступен.");
+        if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
+        if (p.data.battle && p.data.battle.loc !== loc.id) throw new GameError("Сначала завершите текущий бой.");
+        delete p.data.ab?.setup;
+        return loc.id;
+      });
+      const durationMinutes = mode === "time" ? limit : 180;
+      const fightLimit = mode === "count" ? limit : 300;
+      const run = await this.store.autoBattleStart(u, selectedLoc, durationMinutes, fightLimit, mode);
       if (!run || run.status !== "active") throw new GameError("Не удалось запустить автобой.");
+      const detail = mode === "count"
+        ? `⚔ Количество: ${fmt(limit)} боёв`
+        : `⏱ Время: ${limit < 60 ? `${limit} минут` : `${limit / 60} ч.`}`;
+      return {
+        text: [
+          "🤖 Автобой запущен",
+          `🗺 Земля: ${locationById(Number(run.loc_id)).name}`,
+          detail,
+          "",
+          "Доступно не более 10 запусков автобоя в сутки. За победы начисляются только ресурсы в уменьшенном размере.",
+          "Экипировка, питомцы, кристаллы и событийные награды не выпадают. Для остановки используйте кнопку ниже.",
+        ].join("\n"),
+        kb: inline([[btn.cb("⏹ Остановить и подвести итог", this.pl({ a: "abstop" }, o), "negative")]]),
+        snack: "Автобой запущен",
+      };
     } catch (e) {
       await this.store.autoBattleDailyRelease(u, dailyQuota.day, 1).catch(() => {});
       throw e;
     }
-    const detail = mode === "count" ? `⚔ Количество: ${fmt(limit)} боёв` : `⏱ Время: ${limit < 60 ? `${limit} минут` : `${limit / 60} ч.`}`;
-    return {
-      text: [
-        "🤖 Автобой запущен",
-        `🗺 Земля: ${locationById(Number(run.loc_id)).name}`,
-        detail,
-        "",
-        "Доступно не более 10 запусков автобоя в сутки. За победы начисляются только ресурсы в уменьшенном размере.",
-        "Экипировка, питомцы, кристаллы и событийные награды не выпадают. Для остановки используйте кнопку ниже.",
-      ].join("\n"),
-      kb: inline([[btn.cb("⏹ Остановить и подвести итог", this.pl({ a: "abstop" }, o), "negative")]]),
-      snack: "Автобой запущен",
-    };
   }
 
   private async stopContinuousAutoBattle(u: number): Promise<View> {
