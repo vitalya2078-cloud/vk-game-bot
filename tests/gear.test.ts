@@ -287,6 +287,11 @@ Deno.test("автобой из обычного боя предлагает не
   assertMatch(modeMessage.message, /Выберите условие остановки/);
   assert(modeMessage.keyboard.buttons.flat().some((x: any) => /По количеству боёв/.test(x.action.label)));
   assert(modeMessage.keyboard.buttons.flat().some((x: any) => /По времени/.test(x.action.label)));
+  await t.press(U, { a: "abmode", m: "count" });
+  const countMessage = t.vk.last("messages.edit");
+  assert(countMessage.keyboard.buttons.flat().some((x: any) => /3 боёв/.test(x.action.label)));
+  assert(countMessage.keyboard.buttons.flat().some((x: any) => /10 боёв/.test(x.action.label)));
+  assert(!countMessage.keyboard.buttons.flat().some((x: any) => /час|минут/.test(x.action.label)));
   await t.press(U, { a: "abmode", m: "time" });
   const timeMessage = t.vk.last("messages.edit");
   assert(timeMessage.keyboard.buttons.flat().some((x: any) => /30 минут/.test(x.action.label)));
