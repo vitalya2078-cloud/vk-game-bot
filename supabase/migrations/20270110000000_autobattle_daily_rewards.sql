@@ -91,7 +91,7 @@ begin
     now() + make_interval(mins => case when p_mode = 'time' then p_duration_minutes else 180 end),
     now(), null, 'active',
     '{"fights":0,"wins":0,"losses":0,"turns":0,"potionsUsed":0,"gold":0,"goldLost":0,"xp":0,"gems":0,"stones":0,"toys":0,"items":{}}'::jsonb,
-    null, null, case when p_mode = 'count' then p_fight_limit else 300 end, p_mode
+    null, null, case when p_mode = 'count' then p_fight_limit else 18000 end, p_mode
   )
   on conflict (player_id) do update set
     loc_id = excluded.loc_id, started_at = excluded.started_at, ends_at = excluded.ends_at,
