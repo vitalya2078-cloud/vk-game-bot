@@ -322,7 +322,7 @@ export class Bot {
     for (const run of runs) {
       const id = Number(run.player_id);
       const endsAt = new Date(run.ends_at).getTime();
-      const fightLimit = Math.max(1, Math.min(300, Number(run.fight_limit ?? 300)));
+      const fightLimit = Math.max(1, Math.min(18_000, Number(run.fight_limit ?? 18_000)));
       const completedFights = Number(run.stats?.fights ?? 0);
       const limitMode = run.limit_mode === "time" ? "time" : "count";
       if ((limitMode === "time" && endsAt <= this.now()) || (limitMode === "count" && completedFights >= fightLimit)) {
@@ -423,11 +423,14 @@ export class Bot {
         processed++;
 
         const countLimitReached = limitMode === "count" && runStats.fights >= fightLimit;
+        const safetyLimitReached = runStats.fights >= fightLimit;
         const timeLimitReached = limitMode === "time" && endsAt <= this.now();
-        if (countLimitReached || timeLimitReached) {
+        if (countLimitReached || safetyLimitReached || timeLimitReached) {
           const reason = countLimitReached
             ? `Достигнут лимит в ${fightLimit} боёв.`
-            : "Истекло выбранное время автобоя.";
+            : safetyLimitReached
+              ? "Достигнут технический предел сражений за один запуск."
+              : "Истекло выбранное время автобоя.";
           const done = await this.store.autoBattleFinish(id, "completed", reason);
           if (done) await this.send(id, { text: this.autoBattleReport(done) }).catch((e) => console.error("autobattle report", id, e));
           finished++;
@@ -2023,7 +2026,7 @@ export class Bot {
       p.data.ab.setup.awaitingFights = this.now() + 5 * 60_000;
     });
     return {
-      text: "Напишите число сражений от 1 до 10 одним сообщением. Для отмены напишите «отмена».",
+      text: "Напишите число сражений от 1 до 300 одним сообщением. Для отмены напишите «отмена».",
       kb: inline([[btn.cb("✖ Отмена", this.pl({ a: "abcancel" }, o))]]),
     };
   }
@@ -2077,7 +2080,7 @@ export class Bot {
         return loc.id;
       });
       const durationMinutes = mode === "time" ? limit : 180;
-      const fightLimit = mode === "count" ? limit : 300;
+      const fightLimit = mode === "count" ? limit : 18_000;
       const run = await this.store.autoBattleStart(u, selectedLoc, durationMinutes, fightLimit, mode);
       if (!run || run.status !== "active") throw new GameError("Не удалось запустить автобой.");
       const detail = mode === "count"
