@@ -416,9 +416,9 @@ export class Bot {
           return result;
         });
 
+        fightsCommitted = true;
         const unused = Math.max(0, reservation.reserved - r.fights);
         if (unused > 0) await this.store.autoBattleDailyRelease(id, reservation.day, unused);
-        fightsCommitted = true;
         const prev = run.stats ?? {};
         const runStats = {
           fights: Number(prev.fights ?? 0) + r.fights,
