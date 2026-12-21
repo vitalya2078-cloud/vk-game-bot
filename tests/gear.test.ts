@@ -324,20 +324,24 @@ Deno.test("своё число боёв принимается и запуска
   await t.db.close();
 });
 
-Deno.test("дневная квота автобоя общая и не превышает десяти сражений", async () => {
+Deno.test("дневная квота ограничивает десять запусков, а не количество боёв", async () => {
   const t = await makeBot();
   const U = 1004;
   await t.press(U, { a: "cls", c: "mage" });
-  const first = await t.store.autoBattleDailyTake(U, 7);
-  assertEquals(Number(first.reserved), 7);
-  assertEquals(Number(first.remaining), 3);
-  const second = await t.store.autoBattleDailyTake(U, 10);
-  assertEquals(Number(second.reserved), 3);
-  assertEquals(Number(second.remaining), 0);
-  await t.store.autoBattleDailyRelease(U, first.day, 2);
-  const third = await t.store.autoBattleDailyTake(U, 10);
-  assertEquals(Number(third.reserved), 2);
-  assertEquals(Number(third.remaining), 0);
+  let first: any;
+  for (let i = 0; i < 10; i++) {
+    const use = await t.store.autoBattleDailyTake(U, 1);
+    if (i === 0) first = use;
+    assertEquals(Number(use.reserved), 1);
+    assertEquals(Number(use.remaining), 9 - i);
+  }
+  const eleventh = await t.store.autoBattleDailyTake(U, 1);
+  assertEquals(Number(eleventh.reserved), 0);
+  assertEquals(Number(eleventh.remaining), 0);
+  await t.store.autoBattleDailyRelease(U, first.day, 1);
+  const afterRelease = await t.store.autoBattleDailyTake(U, 1);
+  assertEquals(Number(afterRelease.reserved), 1);
+  assertEquals(Number(afterRelease.remaining), 0);
   await t.db.close();
 });
 
