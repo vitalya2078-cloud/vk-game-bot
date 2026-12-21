@@ -203,6 +203,12 @@ export class Store {
   autoBattleGet(player: number): Promise<any | null> {
     return this.rpc("g_ab_get", { p_player: player });
   }
+  autoBattleDailyTake(player: number, requested = 0): Promise<{ day: string; used: number; reserved: number; remaining: number; daily_limit: number }> {
+    return this.rpc("g_ab_daily_take", { p_player: player, p_requested: requested });
+  }
+  autoBattleDailyRelease(player: number, day: string, count: number): Promise<number> {
+    return this.rpc("g_ab_daily_release", { p_player: player, p_day: day, p_count: count });
+  }
   autoBattleStop(player: number): Promise<any | null> {
     return this.rpc("g_ab_stop", { p_player: player });
   }
