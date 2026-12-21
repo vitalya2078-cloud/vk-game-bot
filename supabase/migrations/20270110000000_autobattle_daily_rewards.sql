@@ -11,10 +11,10 @@ alter table eltar.auto_battle_daily enable row level security;
 insert into eltar.auto_battle_daily(player_id, day, used)
 select player_id,
        (now() at time zone 'Europe/Moscow')::date,
-       least(10, greatest(0, coalesce((stats->>'fights')::integer, 0)))
+       1
   from eltar.auto_battle_runs
  where (started_at at time zone 'Europe/Moscow')::date = (now() at time zone 'Europe/Moscow')::date
-   and coalesce((stats->>'fights')::integer, 0) > 0
+   and status = 'active'
 on conflict (player_id, day) do update
   set used = greatest(auto_battle_daily.used, excluded.used);
 
@@ -79,8 +79,8 @@ begin
   if p_mode = 'time' and p_duration_minutes not in (30, 60, 120, 180) then
     raise exception 'Недопустимая длительность автобоя';
   end if;
-  if p_mode = 'count' and (p_fight_limit < 1 or p_fight_limit > 10) then
-    raise exception 'Лимит автобоя должен быть от 1 до 10 сражений';
+  if p_mode = 'count' and (p_fight_limit < 1 or p_fight_limit > 300) then
+    raise exception 'Лимит автобоя должен быть от 1 до 300 сражений';
   end if;
   insert into auto_battle_runs (
     player_id, loc_id, started_at, ends_at, next_at, lease_until,
@@ -91,7 +91,7 @@ begin
     now() + make_interval(mins => case when p_mode = 'time' then p_duration_minutes else 180 end),
     now(), null, 'active',
     '{"fights":0,"wins":0,"losses":0,"turns":0,"potionsUsed":0,"gold":0,"goldLost":0,"xp":0,"gems":0,"stones":0,"toys":0,"items":{}}'::jsonb,
-    null, null, case when p_mode = 'count' then p_fight_limit else 10 end, p_mode
+    null, null, case when p_mode = 'count' then p_fight_limit else 300 end, p_mode
   )
   on conflict (player_id) do update set
     loc_id = excluded.loc_id, started_at = excluded.started_at, ends_at = excluded.ends_at,
