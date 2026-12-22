@@ -140,7 +140,25 @@ export class UnionEvents {
     if (e.over) return { text: "🌋 Это нашествие уже закончилось.", kb: inline([]), snack: "Нашествие закончилось" };
     if (e.status === "won") return this.win(e, peer);
     const v = await this.raidView(e, `${KINDS[kind].e} ${me ? me.name : "Новобранец"} наносит ${e.dealt}${e.good ? ", точно в слабое место!" : ""}`);
-    return { ...v, snack: `−${e.dealt}${e.good ? ", в слабое место!" : ""}${me ? "" : ". С героем удар сильнее"}` };
+    const from = `${KINDS[kind].e} ${me ? me.name : "Новобранец"} из «${this.title(e, peer)}» наносит ${e.dealt}`;
+    return { ...v, after: () => this.refresh(e, peer, from), snack: `−${e.dealt}${e.good ? ", в слабое место!" : ""}${me ? "" : ". С героем удар сильнее"}` };
+  }
+
+  /**
+   * Показать удар во всех беседах союза. Пока правили, могли ударить ещё: тогда правим снова уже везде,
+   * поэтому последней всегда остаётся свежая картина.
+   */
+  private async refresh(shown: UEvent, peer: number, note: string): Promise<void> {
+    let skip = peer, hp = shown.hp;
+    for (let i = 0; i < 4; i++) {
+      const e = await this.d.store.uevGet(peer, this.d.now());
+      if (!e || e.id !== shown.id || (i > 0 && e.hp === hp)) return;
+      if (e.hp !== hp) skip = 0;
+      const v = await this.raidView(e, e.hp === shown.hp ? note : "");
+      const to = e.chats.filter((c) => c.peer_id !== skip);
+      for (let k = 0; k < to.length; k += 10) await Promise.all(to.slice(k, k + 10).map((c) => this.d.cards.sync(c.peer_id, `uev:${e.id}`, v)));
+      hp = e.hp;
+    }
   }
 
   /** Золото в казну: не больше одного приза вида в день на беседу, чтобы не собирать его сменой союзов. */

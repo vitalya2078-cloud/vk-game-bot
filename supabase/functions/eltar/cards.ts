@@ -119,6 +119,15 @@ export class Cards {
     return this.store.cardBody(peer, slot, { text: v.text, kb: v.kb }, this.until(slot, v));
   }
 
+  /** Обновить живую карточку на месте, откуда бы её ни меняли. Нет карточки - ничего. */
+  async sync(peer: number, slot: string, v: View): Promise<void> {
+    const cmid = await this.update(peer, slot, v);
+    if (!cmid) return;
+    await this.vk.call("messages.edit", {
+      peer_id: peer, conversation_message_id: cmid, cmid, message: v.text.slice(0, 4000), disable_mentions: 1, dont_parse_links: 1, ...(v.kb ? { keyboard: v.kb } : {}),
+    }).catch((e) => console.error("card sync", peer, e));
+  }
+
   /** Поднять карточки, которые увело вверх перепиской. */
   async bump(peer: number, cmid: number): Promise<void> {
     for (const c of await this.store.cardDue(peer, cmid, STICK.gap, STICK.secs, this.now())) {

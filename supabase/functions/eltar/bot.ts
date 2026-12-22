@@ -65,6 +65,8 @@ export interface View {
   priv?: boolean;
   /** короткая пометка вызвавшему в беседе: у каждого участника только одна, новая сменяет старую */
   note?: boolean;
+  /** что сделать после показа ответа на кнопку (например, обновить другие беседы) */
+  after?: () => Promise<void>;
 }
 
 export interface BotDeps {
@@ -582,6 +584,7 @@ export class Bot {
     } else {
       await this.edit(ev.peer_id, ev.conversation_message_id, view);
     }
+    await view.after?.().catch((e) => console.error("after", e));
   }
 
   // ================= текстовые команды =================

@@ -120,8 +120,21 @@ Deno.test("нашествие: приходит во все беседы, бью
   const hit = kbPayloads(card).find((p) => p.a === "uh")!;
   await say(t, ADMIN, "Эль, ивент состязание", C2);
   assertMatch(last(t), /уже идёт/);
+  t.vk.reset();
   await t.press(U, hit, C1);
+  // удар виден и там, где не били: правится та же карточка, новых сообщений нет
+  const hp1 = (await t.store.uevGet(C1, t.now()))!.hp;
+  const edits = (c: number) => t.vk.calls.filter((x) => x.method === "messages.edit" && x.params.peer_id === c).map((x) => x.params);
+  assertEquals([edits(C1).length, edits(C2).length, to(t, C2).length], [1, 1, 0]);
+  assertMatch(edits(C2)[0].message, /из «Таверна» наносит/);
+  assert(edits(C2)[0].message.replace(/\D/g, "").includes(String(hp1)));
   await t.press(V, hit, C2);
+  assertMatch(edits(C1).at(-1)!.message, /из «Замок» наносит/);
+  // два удара сразу: в обеих беседах остаётся последнее здоровье
+  t.advance(21_000);
+  await Promise.all([t.press(U, hit, C1), t.press(V, hit, C2)]);
+  const hp2 = (await t.store.uevGet(C1, t.now()))!.hp;
+  for (const c of [C1, C2]) assert(edits(c).at(-1)!.message.replace(/\D/g, "").includes(String(hp2)), "свежее здоровье");
   const e = (await t.store.uevGet(C1, t.now()))!;
   assertEquals(e.hits.length, 2);
   assert(e.chats.every((c) => c.pts > 0));
@@ -169,5 +182,16 @@ Deno.test("состязание: очки игр, итоги по расписа
     await t.press(U, { a: "ue", k }, C1);
     assertMatch(last(t), /Казна|Ивенты союза|Все беседы/);
   }
+  await t.db.close();
+});
+
+Deno.test("ночная копия: герои и казна бесед", async () => {
+  const t = await setup([U]);
+  await say(t, U, "казна положить 500", C1);
+  const r = (await t.db.query<{ r: { players: number; chats: number } }>("select eltar.g_backup() r")).rows[0].r;
+  assertEquals([r.players, r.chats], [1, 3]);
+  const b = (await t.db.query<{ g: string }>("select row->>'bank_gold' g from eltar.chats_backup where peer_id = $1", [C1])).rows;
+  assertEquals(b, [{ g: "500" }]);
+  await t.db.query("select eltar.g_backup()"); // повтор за тот же день заменяет копию
   await t.db.close();
 });
