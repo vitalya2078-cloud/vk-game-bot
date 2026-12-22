@@ -1,7 +1,8 @@
 // Экраны: карта земель, башня, герой со снаряжением и сумкой, вещь, город. Бой - в battle.js.
 import { tidy } from "./lines.js";
 import { h, icon, img, num, call, press as rawPress, sheet, closeSheets, confirmBox, toast, calm, pick, vibrate } from "./core.js";
-import { placeGroups, placesOf, paintScene } from "./places.js";
+import { placeGroups, placeTile, placesOf, paintScene, rails } from "./places.js";
+import { book } from "./book.js";
 import { renderView } from "./view.js";
 import { battle } from "./battle.js";
 import { emptyCell, itemCell, itemSub, statIcon } from "./items.js";
@@ -16,36 +17,42 @@ const mins = (m) => m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч${m % 60 ?
 
 // ---------------- карта ----------------
 
-let pickLand = 0; // раскрытая земля
+let pickLand = 0; // выбранная земля
 const map = {
-  id: "map", tab: "map",
-  render(root, ctx) { pickLand = 0; draw(root, ctx); },
-  update(ctx) { const root = document.querySelector(".page"); draw(root, ctx); },
+  id: "map", tab: "map", stage: true,
+  render(root, ctx) { pickLand = 0; this.root = root; draw(root, ctx); },
+  update(ctx) { draw(this.root, ctx); },
 };
 function draw(root, ctx) {
-  const { state } = ctx, x = state.hero, open = state.map.filter((l) => l.open), next = state.map.find((l) => !l.open);
+  const { state } = ctx, open = state.map.filter((l) => l.open), next = state.map.find((l) => !l.open);
   const l = open.find((q) => q.id === pickLand) ?? open.find((q) => q.current) ?? open.at(-1);
   pickLand = l.id;
-  paintScene(ctx, { pic: l.pic, title: l.name, sub: LANDS[l.id]?.mood ?? l.about, low: true, land: l.id });
-
-  const box = h("section", { class: "panel panel--rich stack mland", data: { land: l.id } });
-  const levels = l.mobs ? `Враги ${l.mobs[0]}-${l.mobs[1]} ур.` : "";
-  box.append(h("p", { class: "line" }, h("span", { class: "grow", text: levels }), h("span", { class: "tag" }, icon("energy"), "бой за 1")));
-  if (l.boss) box.append(h("div", { class: "meter" }, h("p", { class: "meter__cap" }, h("span", { text: l.boss.name }), h("b", { text: l.bossReady ? "ждёт вызова" : l.bossDone ? `повержен, снова через ${Math.max(0, l.boss.need - l.boss.done)}` : `${l.boss.done} из ${l.boss.need}` })), bar(l.boss.done / l.boss.need)));
-  box.append(...fightButtons(ctx, l));
+  paintScene(ctx, { pic: l.pic, title: l.name, sub: LANDS[l.id]?.mood ?? l.about, land: l.id });
+  rails(ctx, "map", "trials", "heroes");
+  const step = (d) => { const to = open[open.indexOf(l) + d]; if (to) { pickLand = to.id; draw(root, ctx); } };
+  let x0 = null;
+  ctx.scene.ontouchstart = (e) => { x0 = e.touches[0].clientX; };
+  ctx.scene.ontouchend = (e) => { const dx = x0 === null ? 0 : e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 60) step(dx < 0 ? 1 : -1); };
 
   const meet = state.next?.find((n) => n.p?.a === "rd");
-  const rows = [...open].reverse();
-  const list = h("ol", { class: "route" });
-  if (next) list.append(h("li", { class: "is-end" }, landRow(next, ctx, l)));
-  for (const q of rows) list.append(h("li", null, landRow(q, ctx, l)));
-  const keep = root.querySelector(".mland") && scrollY;
+  const signal = state.auto ? h("button", { class: "go", type: "button", on: { click: go(ctx, { a: "ab" }) } }, icon("auto"), h("span", null, h("b", { text: "Герой в пути" }), h("span", { text: !state.auto.left ? "Автобой идёт" : state.auto.unit === "min" ? `Вернётся через ${mins(state.auto.left)}` : `Осталось ${state.auto.left} ${plural(state.auto.left, "бой", "боя", "боёв")}` })), icon("next"))
+    : meet ? h("button", { class: "go mmeet", type: "button", on: { click: go(ctx, meet.p) } }, icon("lantern"), h("span", null, h("b", { text: "Вас кто-то ждёт" }), h("span", { text: meet.why || SECTIONS.rd })), icon("next")) : null;
   root.replaceChildren(...[
-    state.auto && h("button", { class: "go", type: "button", on: { click: go(ctx, { a: "ab" }) } }, icon("auto"), h("span", null, h("b", { text: "Герой в пути" }), h("span", { text: !state.auto.left ? "Автобой идёт" : state.auto.unit === "min" ? `Вернётся через ${mins(state.auto.left)}` : `Осталось ${state.auto.left} ${plural(state.auto.left, "бой", "боя", "боёв")}` })), icon("next")),
-    meet && h("button", { class: "go mmeet", type: "button", on: { click: go(ctx, meet.p) } }, icon("lantern"), h("span", null, h("b", { text: "Вас кто-то ждёт" }), h("span", { text: meet.why || SECTIONS.rd })), icon("next")),
-    box, h("h2", { class: "rule", text: "Карта земель" }), h("div", { class: "paper" }, list), ...placeGroups(ctx, "map"),
+    trail(ctx, root, open, next, l), signal,
+    h("p", { class: "line mfacts" }, h("span", { class: "grow", text: l.mobs ? `Враги ${l.mobs[0]}-${l.mobs[1]} ур.` : "" }), h("span", { class: "tag" }, icon("energy"), "бой за 1")),
+    l.boss && h("div", { class: "meter mboss" }, h("p", { class: "meter__cap" }, h("span", { text: l.boss.name }), h("b", { text: l.bossReady ? "ждёт вызова" : l.bossDone ? `повержен, снова через ${Math.max(0, l.boss.need - l.boss.done)}` : `${l.boss.done} из ${l.boss.need}` })), bar(l.boss.done / l.boss.need)),
+    ...fightButtons(ctx, l),
   ].filter(Boolean));
-  if (keep) scrollTo(0, keep);
+}
+/** Тропа: пять ближайших земель, выбранная в середине. */
+function trail(ctx, root, open, next, l) {
+  const all = next ? [...open, next] : open, i = all.indexOf(l), from = Math.max(0, Math.min(i - 2, all.length - 5));
+  return h("nav", { class: "trail", aria: { label: "Карта земель" } }, all.slice(from, from + 5).map((q) => {
+    const sign = !q.open ? "lock" : q.bossReady ? "boss" : q.bossDone ? "check" : null;
+    return h("button", { class: "spot" + (q === l ? " is-here" : "") + (q.open ? "" : " is-shut"), type: "button", data: { land: q.id }, aria: { current: q === l ? "true" : null, disabled: q.open ? null : "true", label: `${q.name}, ${q.open ? `уровни ${q.mobs?.[0] ?? q.minLevel}-${q.mobs?.[1] ?? ""}${q.bossReady ? ", босс ждёт" : ""}` : `откроется с ${q.minLevel} уровня`}` },
+      on: { click: () => { if (!q.open) return toast(`${q.name}: с ${q.minLevel} уровня`); pickLand = q.id; draw(root, ctx); } } },
+    h("img", { src: img(q.pic), alt: "" }), sign && h("span", { class: "spot__sign" }, icon(sign)));
+  }));
 }
 function fightButtons(ctx, l) {
   const { state } = ctx, x = state.hero, hp = x.hp / x.maxHp, pots = (x.potions?.small ?? 0) + (x.potions?.big ?? 0);
@@ -62,29 +69,16 @@ function fightButtons(ctx, l) {
   const fight = { a: "go", l: l.id }, first = l.bossReady && !l.bossDone;
   const a = btn("В бой", go(ctx, fight), first ? "btn--wide" : "btn--main btn--wide", "strike");
   const b = l.bossReady && btn("Бросить вызов", go(ctx, l.boss?.p ?? { a: "go", l: l.id, b: 1 }), first ? "btn--main btn--wide" : "btn--negative btn--wide", "boss");
-  return [first ? b : a, hp < .3 && h("p", { class: "small warn", text: "Вы ранены. Лучше сначала подлечиться" }), first ? a : b].filter(Boolean);
+  return [h("div", { class: "mduel" }, first ? b : a, first ? a : b), hp < .3 && h("p", { class: "small warn", text: "Вы ранены. Лучше сначала подлечиться" })].filter(Boolean);
 }
-function landRow(l, ctx, on) {
-  const here = l.id === on.id, sign = !l.open ? "lock" : l.bossReady ? "boss" : l.bossDone ? "check" : null;
-  return h("button", { class: "land" + (here ? " is-here" : "") + (l.open ? "" : " is-shut"), type: "button", data: { land: l.id }, aria: { current: here ? "true" : null, disabled: l.open ? null : "true" },
-    on: { click: () => {
-      if (!l.open) return toast(`${l.name}: с ${l.minLevel} уровня`);
-      pickLand = l.id;
-      draw(document.querySelector(".page"), ctx);
-      scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" });
-    } } },
-  h("span", { class: "land__pic" }, h("img", { src: img(l.pic), alt: "", loading: "lazy" }), sign && h("span", { class: "land__sign" }, icon(sign))),
-  h("span", null, h("span", { class: "land__name", text: l.name }), h("span", { class: "land__sub", text: l.open ? `Уровни ${l.mobs?.[0] ?? l.minLevel}-${l.mobs?.[1] ?? ""}` : `Откроется с ${l.minLevel} уровня` }),
-    h("span", { class: "wrap" }, l.open && l.bossReady ? h("span", { class: "tag tag--hot" }, icon("boss"), "Босс ждёт") : l.bossDone ? h("span", { class: "tag", text: "Босс повержен" }) : null)));
-}
-
 // ---------------- башня ----------------
 
 const tower = {
   id: "tower", tab: "map",
-  render(root, ctx) {
+  render(page, ctx) {
+    const root = h("div", { class: "stack" });
     const { state, view } = ctx, t = state.tower ?? { best: 0, left: 0, energy: 3 }, x = state.hero;
-    paintScene(ctx, { pic: "loc_99", title: "Башня Испытаний", sub: LANDS[99].mood, land: 99 });
+    paintScene(ctx, { pic: "loc_99", title: "Башня Испытаний", sub: LANDS[99].mood, land: 99, low: true });
     const free = t.left >= 99, no = t.left < 1 ? "Башня закрыта до полуночи по Москве" : x.energy < t.energy ? `Нужно ${t.energy} энергии, у вас ${x.energy}.${x.energyIn ? ` Хватит через ${mins(x.energyIn + (t.energy - x.energy - 1) * 4)}` : ""}` : "";
     const lines = (view?.text ?? "").split("\n"), part = (head) => { const i = lines.findIndex((s) => s.includes(head)); if (i < 0) return []; const e = lines.findIndex((s, j) => j > i && !s.trim()); return lines.slice(i + 1, e < 0 ? undefined : e); };
     const rules = part("📜 Правила").map((s) => s.replace(/^•\s*/, "")), top = part("🏆 Лучшие"), links = (view?.rows ?? []).flat().filter((r) => r.p?.a === "top");
@@ -94,9 +88,10 @@ const tower = {
       btn(no ? "Войти" : h("span", null, "Войти", h("small", { text: `за ${t.energy} энергии, здоровье восполнится` })), no ? () => toast(no) : go(ctx, { a: "trS" }), "btn--main btn--wide", "tower"),
       no && h("p", { class: "small warn", text: no })));
     if (no) root.querySelector(".btn--main").setAttribute("aria-disabled", "true");
-    if (rules.length) root.append(h("details", { class: "panel tmore" }, h("summary", { class: "h2", text: "Правила" }), h("ul", { class: "log" }, rules.map((s) => h("li", { text: s })))));
+    if (rules.length) root.append(h("section", { class: "panel" }, h("h2", { class: "panel__head h2" }, icon("book"), h("span", { text: "Правила" })), h("ul", { class: "log" }, rules.map((s) => h("li", { text: s })))));
     if (top.length) root.append(h("section", { class: "panel" }, h("h2", { class: "panel__head h2" }, icon("crown"), h("span", { text: "Лучшие" })), top.map((s) => h("p", { class: "tline", text: s }))));
-    root.append(h("div", { class: "row" }, links.map((r) => btn("Топ башни", go(ctx, r.p), "", "crown")), btn("К карте", () => ctx.go("map"), "", "map")));
+    root.append(h("div", { class: "row is-pin" }, links.map((r) => btn("Топ башни", go(ctx, r.p), "", "crown")), btn("К карте", () => ctx.go("map"), "", "map")));
+    page.append(book(root, { fill: true, key: "tower" }));
   },
 };
 
@@ -107,9 +102,8 @@ const hero = {
   id: "hero", tab: "hero",
   render(root, ctx) { heroRoot = root; paintHero(root, ctx); },
   update(ctx) {
-    const old = ctx.prev, y = scrollY, a = ctx.p?.a;
+    const old = ctx.prev, a = ctx.p?.a;
     paintHero(heroRoot, ctx);
-    scrollTo(0, y);
     if (!old?.gear || !(a === "eq" || a === "eqB" || a === "fgT" || a === "fg")) return;
     // изменённые ячейки вспыхивают по очереди
     let n = 0;
@@ -131,30 +125,33 @@ const hero = {
 };
 function paintHero(root, ctx) {
   const { state } = ctx, x = state.hero, g = state.gear, fight = !!state.battle;
-  paintScene(ctx, { pic: "cls_" + x.cls, title: x.name, sub: `${x.clsName}, ${x.level} уровень${x.title ? `, «${x.title}»` : ""}`, low: true });
+  paintScene(ctx, { pic: "cls_" + x.cls, title: x.name, sub: `${x.clsName}, ${x.level} уровень${x.title ? `, «${x.title}»` : ""}` });
+  ctx.scene.classList.add("scene--wide");
   const grow = placesOf(state, "hero", "growth").some((p) => p.dot && !p.locked);
-  const tabs = h("div", { class: "htabs", role: "tablist" }, [["gear", "Вещи", g.inv.some((i) => i.better)], ["grow", "Рост", grow]].map(([id, name, dot]) =>
-    h("button", { class: "htab", type: "button", role: "tab", aria: { selected: String(sub === id) }, on: { click: () => { sub = id; paintHero(root, ctx); } } }, h("span", { text: name }), dot && sub !== id && h("i", { class: "dot" }))));
+  const tabs = h("div", { class: "htabs", role: "tablist" }, [["gear", "Герой", false], ["bag", "Сумка", g.inv.some((i) => i.better)], ["stats", "Свойства", false], ["grow", "Рост", grow]].map(([id, name, dot]) =>
+    h("button", { class: "htab", type: "button", role: "tab", aria: { selected: String(sub === id) }, on: { click: () => { sub = id; filter = ""; paintHero(root, ctx); } } }, h("span", { text: name }), dot && sub !== id && h("i", { class: "dot" }))));
   const power = h("p", { class: "hpower" }, icon("power"), h("span", { class: "muted", text: "Сила" }), h("b", { text: num(x.power) }));
   if (sub === "grow") {
-    root.replaceChildren(tabs, power, stats(x), ...placeGroups(ctx, "hero"));
-    return;
+    return void root.replaceChildren(tabs, book(h("div", { class: "stack" }, placeGroups(ctx, "hero").map((q) => q.lastElementChild)), { fill: true, key: "hero-grow" }));
   }
-  const slot = (s) => h("div", { class: "hslot", data: { slot: s.slot } }, s.item ? itemCell(s.item, { on: () => openItem(ctx, s.item, s) }) : emptyCell(s, () => { filter = s.slot; paintHero(root, ctx); }), h("span", { class: "hslot__n", text: s.name }));
+  if (sub === "stats") return void root.replaceChildren(tabs, power, book(h("div", { class: "stack" }, stats(x)), { fill: true, key: "hero-stats" }));
+  const slot = (s) => h("div", { class: "hslot", data: { slot: s.slot } }, s.item ? itemCell(s.item, { on: () => openItem(ctx, s.item, s) }) : emptyCell(s, () => { sub = "bag"; filter = s.slot; paintHero(root, ctx); }), h("span", { class: "hslot__n", text: s.name }));
   const doll = h("div", { class: "doll hdoll" }, g.slots.slice(0, 3).map(slot), h("div", { class: "doll__hero" }, h("img", { src: img("cls_" + x.cls), alt: "" })), g.slots.slice(3).map(slot));
   const better = g.inv.filter((i) => i.better).length;
   const full = g.inv.length >= g.invMax;
   const shown = g.inv.filter((i) => !filter || i.slot === filter);
   const slots = [["", "Все", "bag"], ...g.slots.map((s) => [s.slot, s.name, s.slot])];
-  const bag = h("section", { class: "stack hbag" },
-    h("div", { class: "line" }, h("h2", { class: "h1 grow", text: "Сумка" }), h("span", { class: "tag" + (full ? " tag--hot" : ""), text: `${g.inv.length} из ${g.invMax}` }),
-      g.inv.some((i) => i.rar < 2) && h("button", { class: "btn", type: "button", on: { click: (e) => junk(ctx, e.currentTarget) }, disabled: fight }, "Продать старьё")),
-    full && h("p", { class: "small bad", text: "Сумка полна: новая добыча пропадёт" }),
-    g.inv.length ? h("div", { class: "hfilter", role: "group", aria: { label: "Показать" } }, slots.map(([id, name, ic]) => h("button", { class: "hfil", type: "button", aria: { pressed: String(filter === id), label: name }, on: { click: () => { filter = id; paintHero(root, ctx); } } }, icon(ic)))) : null,
-    shown.length ? h("div", { class: "bagged" }, shown.map((i) => itemCell(i, { level: x.level, on: () => openItem(ctx, i) })))
-      : h("div", { class: "empty" }, h("span", { class: "empty__sign" }, icon("bag")), h("p", { text: g.inv.length ? "Таких вещей в сумке нет" : pick(EMPTY.bag) }), g.inv.length ? btn("Показать все", () => { filter = ""; paintHero(root, ctx); }) : btn("В бой", () => ctx.go("map"), "btn--primary", "strike")));
-  root.replaceChildren(...[tabs, fight && h("p", { class: "bmsg bmsg--warn" }, h("span", { class: "bmsg__in", text: "Переодеться можно после боя" })), doll, power,
-    better && !fight ? btn(better === 1 ? "Надеть лучшее" : `Надеть лучшее: ${better} ${plural(better, "вещь", "вещи", "вещей")}`, go(ctx, { a: "eqB" }), "btn--main btn--wide", "up") : null, bag].filter(Boolean));
+  if (sub === "bag") {
+    root.replaceChildren(...[tabs,
+      h("div", { class: "line" }, h("span", { class: "tag" + (full ? " tag--hot" : "") }, icon("bag"), `${g.inv.length} из ${g.invMax}`), h("span", { class: "grow small bad", text: full ? "Сумка полна" : "" }),
+        g.inv.some((i) => i.rar < 2) && h("button", { class: "btn", type: "button", on: { click: (e) => junk(ctx, e.currentTarget) }, disabled: fight }, "Продать старьё")),
+      g.inv.length ? h("div", { class: "hfilter", role: "group", aria: { label: "Показать" } }, slots.map(([id, name, ic]) => h("button", { class: "hfil", type: "button", aria: { pressed: String(filter === id), label: name }, on: { click: () => { filter = id; paintHero(root, ctx); } } }, icon(ic)))) : null,
+      shown.length ? book(h("div", { class: "stack" }, h("div", { class: "bagged" }, shown.map((i) => itemCell(i, { level: x.level, on: () => openItem(ctx, i) })))), { fill: true, key: "bag" + filter })
+        : h("div", { class: "empty" }, h("span", { class: "empty__sign" }, icon("bag")), h("p", { text: g.inv.length ? "Таких вещей в сумке нет" : pick(EMPTY.bag) }), g.inv.length ? btn("Показать все", () => { filter = ""; paintHero(root, ctx); }) : btn("В бой", () => ctx.go("map"), "btn--primary", "strike"))].filter(Boolean));
+    return;
+  }
+  root.replaceChildren(...[tabs, fight && h("p", { class: "small warn center", text: "Переодеться можно после боя" }), doll, power,
+    better && !fight ? btn(better === 1 ? "Надеть лучшее" : `Надеть лучшее: ${better} ${plural(better, "вещь", "вещи", "вещей")}`, go(ctx, { a: "eqB" }), "btn--main btn--wide", "up") : null].filter(Boolean));
 }
 function stats(x) {
   const s = x.stats, r = (v) => Math.round(v * 10) / 10;
@@ -170,9 +167,9 @@ async function junk(ctx, from) {
 
 /** Лист рисуем сразу из того, что есть: без запроса. Редкие действия - по кнопке «Ещё». */
 function openItem(ctx, x, slot) {
-  const box = h("div", { class: "stack" });
+  const box = h("div", { class: "stack" }), own = { close: () => s.close() };
+  itemBody(box, ctx, x, slot, null, own);
   const s = sheet(box, { title: x.name });
-  itemBody(box, ctx, x, slot, null, s);
 }
 /** Продажа насовсем: про редкую и заточенную вещь спрашиваем всегда. */
 async function sell(ctx, x, from) {
@@ -195,15 +192,15 @@ function itemBody(box, ctx, x, slot, rows, own) {
     h("div", { class: "panel" }, h("dl", { class: "stats" }, lines.map(([n, v, d]) => h("div", null, icon(statIcon(n)), h("dt", { text: n }), h("dd", null, v, d && h("span", { class: "idiff " + (d.v > 0 ? "good" : "bad"), text: " " + sign(d) }))))),
       !worn && x.diff?.length ? h("p", { class: "small muted inote", text: "Рядом - разница с надетой вещью" }) : null),
     fight && h("p", { class: "small warn", text: "Переодеться можно после боя" }),
-    worn ? btn("Заточить", (e) => act({ a: "fgV", s: slot.slot }, e.currentTarget), "btn--main btn--wide", "forge")
-      : btn("Надеть", (e) => shut ? toast(`Можно надеть с ${x.need} уровня`) : act({ a: "eq", i: x.i }, e.currentTarget), (x.better ? "btn--main" : "btn--primary") + " btn--wide", "up"),
+    worn ? btn("Заточить", (e) => act({ a: "fgV", s: slot.slot }, e.currentTarget), "btn--main btn--wide is-pin", "forge")
+      : btn("Надеть", (e) => shut ? toast(`Можно надеть с ${x.need} уровня`) : act({ a: "eq", i: x.i }, e.currentTarget), (x.better ? "btn--main" : "btn--primary") + " btn--wide is-pin", "up"),
   ].filter(Boolean));
   const main = box.lastElementChild;
   if (!worn && (shut || fight)) main.setAttribute("aria-disabled", "true");
   if (fight) main.disabled = true;
   if (worn) return;
   const extra = rows?.flat().filter((r) => r.p && !["eq", "sell", "bag", "hero", "map", "it", "brg", "nx"].includes(r.p.a)) ?? null;
-  box.append(h("div", { class: "row" }, h("button", { class: "btn", type: "button", disabled: fight, on: { click: (e) => sell(ctx, x, e.currentTarget) } }, icon("gold"), h("span", null, "Продать", h("small", { text: `за ${num(x.sell)}` }))),
+  box.append(h("div", { class: "row is-pin" }, h("button", { class: "btn", type: "button", disabled: fight, on: { click: (e) => sell(ctx, x, e.currentTarget) } }, icon("gold"), h("span", null, "Продать", h("small", { text: `за ${num(x.sell)}` }))),
     !extra && btn("Ещё", async (e) => { const f = e.currentTarget; const r = await rawPress({ a: "it", i: x.i }, { from: f }); if (r) own?.close(); }, "", "gear")));
   if (extra?.length) box.append(h("div", { class: "rows" }, extra.map((r) => btn(r.l.replace(/^[^\p{L}\p{N}]+/u, ""), go(ctx, r.p), "btn--wide"))));
 }
@@ -222,7 +219,7 @@ const item = {
 
 let deal = null; // { day, state: "wait"|"ok"|"no", text, p, l }
 const town = {
-  id: "town", tab: "town",
+  id: "town", tab: "town", stage: true,
   render(root, ctx) { this.root = root; paintTown(root, ctx); },
   update(ctx) { paintTown(this.root, ctx); },
   leave() { this.root = null; },
@@ -236,9 +233,15 @@ function readDeal(view) {
   const [, off = "", own = ""] = lines[i].match(/скидка дня\s*(\d+\s*%)?\s*[:.]?\s*(.*)$/i) ?? [];
   return { day: day(), state: "ok", off, text: tidy(own || lines[i + 1] || ""), p: main?.p };
 }
+let block = "shop"; // квартал
+const BLOCKS = [["shop", "Лавка", "market", "Торговый квартал", ["shop"]], ["craft", "Мастера", "forge", "Улица мастеров", ["craft", "trade"]], ["tavern", "Таверна", "tavern", "Таверна", ["tavern"]]];
 function paintTown(root, ctx) {
-  if (ctx.view?.at === "shop") deal = readDeal(ctx.view);
-  paintScene(ctx, { pic: "market", title: "Торговый квартал", sub: SECTIONS.shop, low: true });
+  if (ctx.view?.at === "shop") { deal = readDeal(ctx.view); block = "shop"; }
+  const list = BLOCKS.map((b) => ({ id: b[0], name: b[1], pic: b[2], title: b[3], items: b[4].flatMap((g) => placesOf(ctx.state, "town", g)) })).filter((b) => b.items.length);
+  const now = list.find((b) => b.id === block) ?? list[0];
+  if (!now) return void root.replaceChildren(h("p", { class: "center muted", text: "Город ещё спит" }));
+  const zel = (ctx.state.hero.potions?.small ?? 0) + (ctx.state.hero.potions?.big ?? 0);
+  paintScene(ctx, { pic: now.pic, title: now.title, sub: now.id === "tavern" ? "Играют только на игровое золото" : now.id === "craft" ? "Сталь, зелья и честный торг" : SECTIONS.shop, nodes: [h("span", { class: "tag tpots" }, icon("potion"), String(zel), h("span", { class: "sr", text: " зелий в сумке" }))] });
   const spot = h("div", { class: "tdeal" });
   const show = () => {
     if (!deal || deal.state === "wait") spot.replaceChildren(h("div", { class: "panel", aria: { busy: "true" } }, h("span", { class: "bone" })));
@@ -246,9 +249,8 @@ function paintTown(root, ctx) {
     else spot.replaceChildren(h("button", { class: "go", type: "button", on: { click: (e) => ctx.press(deal.p ?? { a: "shop" }, { from: e.currentTarget }) } }, icon("chest"), h("span", null, h("b", { text: deal.off ? `Скидка дня: ${deal.off}` : "Скидка дня" }), h("span", { text: deal.text })), icon("next")));
   };
   show();
-  root.replaceChildren(h("p", { class: "line tpurse" }, h("span", { class: "coin" }, icon("gold"), num(ctx.state.hero.gold)), h("span", { class: "coin coin--gem" }, icon("gem"), num(ctx.state.hero.gems)), h("span", { class: "grow" }), h("span", { class: "small muted", text: "Зелий: " + ((ctx.state.hero.potions?.small ?? 0) + (ctx.state.hero.potions?.big ?? 0)) })), spot,
-    ...placeGroups(ctx, "town", { skip: ["tavern"] }), ...placeGroups(ctx, "town", { only: ["tavern"] }), h("p", { class: "small muted tnote", text: "В таверне играют только на игровое золото" }));
-  if (!placesOf(ctx.state, "town", "tavern").length) root.querySelector(".tnote").remove();
+  const tabs = h("div", { class: "htabs", role: "tablist" }, list.map((b) => h("button", { class: "htab", type: "button", role: "tab", aria: { selected: String(b === now) }, on: { click: () => { block = b.id; paintTown(root, { ...ctx, view: null }); } } }, h("span", { text: b.name }), b !== now && b.items.some((q) => q.dot && !q.locked) && h("i", { class: "dot" }))));
+  root.replaceChildren(...[list.length > 1 && tabs, now.id === "shop" && spot, h("div", { class: "tiles" }, now.items.map((q) => placeTile(q, ctx.press)))].filter(Boolean));
   if (deal?.day !== day()) {
     // тихий вопрос о скидке: кнопки при этом живые
     deal = { day: day(), state: "wait" };

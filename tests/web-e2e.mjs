@@ -1,7 +1,7 @@
 // Сквозная проверка сайта на стенде server/webdev.ts в настоящем браузере.
-//   node tests/web-e2e.mjs [http://127.0.0.1:4190] [--shots папка] [--only 12] [--wide] [--vk]
+//   node tests/web-e2e.mjs [http://127.0.0.1:4190] [--shots папка] [--only 12] [--wide] [--vk] [--size 360x600]
 // Новичок: ворота -> класс -> имя -> бой -> подарки -> Лагерь. Затем каждый раздел героями 1, 12, 60 и 200 уровня.
-// Ловит: ошибки консоли, горизонтальную прокрутку, потерянные слова и кнопки, мелкие кнопки, служебные слова на экране.
+// Ловит: ошибки консоли, любую прокрутку и обрезанные экраны, потерянные слова и кнопки, мелкие кнопки, служебные слова на экране.
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 
@@ -12,7 +12,8 @@ const args = process.argv.slice(2), opt = (k) => { const i = args.indexOf(k); re
 const BASE = (args.find((a) => /^http/.test(a)) ?? "http://127.0.0.1:4190").replace(/\/$/, "");
 const SHOTS = opt("--shots"), ONLY = opt("--only"), WIDE = args.includes("--wide"), VK = args.includes("--vk") ? `&vk=${WIDE ? "desktop_web" : "mobile_android"}` : "";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-const view = WIDE ? { width: 1280, height: 800 } : { width: 360, height: 740 };
+const SIZE = opt("--size")?.split("x").map(Number);
+const view = SIZE ? { width: SIZE[0], height: SIZE[1] } : WIDE ? { width: 1280, height: 800 } : { width: 360, height: 740 };
 const problems = [];
 const bad = (where, what) => { problems.push(`${where}: ${what}`); console.log(`  ✗ ${where}: ${what}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -37,7 +38,20 @@ async function check(page) {
       const r = e.getBoundingClientRect();
       if (r.width && seen(e) && !e.closest(".cards,.sr,svg,[class*=scroll]") && (r.right > innerWidth + 2 || r.left < -2)) { out.push(`вылез за край: ${e.className} «${e.textContent.slice(0, 30)}»`); break; }
     }
-    for (const b of document.querySelectorAll(".btn,.tile,.go,.tab,.act,.ent.is-link")) {
+    // игра живёт на одном экране: ни прокрутки, ни обрезанного
+    if (d.scrollHeight > innerHeight + 1) out.push(`страница прокручивается: ${d.scrollHeight}`);
+    const box = main.getBoundingClientRect(), base = document.querySelector(".tabs"), floor = base && !base.hidden && innerWidth < 960 && base.offsetWidth > base.offsetHeight ? base.getBoundingClientRect().top : innerHeight;
+    if (box.bottom > floor + 1.5) out.push(`пульт ниже экрана на ${Math.round(box.bottom - floor)}`);
+    for (const e of main.children) { const r = e.getBoundingClientRect(); if (r.height && seen(e) && r.bottom > floor + 1.5) { out.push(`не влезло по высоте: ${e.className} на ${Math.round(r.bottom - floor)}`); break; } }
+    for (const e of document.querySelectorAll(".book")) {
+      if (!seen(e)) continue;
+      if (e.querySelector(".leaf.is-tall:not([hidden])")) out.push("неделимый блок выше страницы");
+      const v = e.querySelector(".book__view"), l = e.querySelector(".leaf:not([hidden])");
+      if (l && l.getBoundingClientRect().height > v.clientHeight + 2) out.push(`страница книги обрезана: ${l.offsetHeight} из ${v.clientHeight}, ${e.closest(".sheet") ? "лист" : main.dataset.screen} «${l.textContent.slice(0, 40)}»`);
+    }
+    const sc = document.querySelector(".is-stage > .scene");
+    if (sc && seen(sc) && sc.offsetHeight < 84) out.push(`сцены почти не видно: ${sc.offsetHeight}`);
+    for (const b of document.querySelectorAll(".btn,.tile,.go,.tab,.act,.ent.is-link,.medal")) {
       const r = b.getBoundingClientRect();
       if (seen(b) && r.width && (r.height < 43.5 || r.width < 40)) { out.push(`мелкая кнопка ${Math.round(r.width)}×${Math.round(r.height)} «${b.textContent.slice(0, 30)}»`); break; }
       if (seen(b) && !b.textContent.trim() && !b.getAttribute("aria-label")) { out.push(`кнопка без имени: ${b.className}`); break; }
@@ -134,7 +148,9 @@ async function hero(lv, cls) {
       const need = r.view.rows.flat().filter((b) => !/^◀/.test(b.l) && !["nx", "cat", "card", "brg", "tut", "web"].includes(b.p?.a)).length, drawn = await page.evaluate(() => document.querySelectorAll(".view button:not(.cmd), .view a").length);
       if (drawn < need) bad(page.where, `кнопок ${drawn} из ${need}`);
     }
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${tag(key)}.png`, fullPage: !WIDE });
+    // пролистать книгу до конца: каждая страница должна влезать
+    for (let i = 0; i < 40 && await page.evaluate(() => { const b = [...document.querySelectorAll(".page .book,.sheet.is-open .book")].at(-1); const on = !!b?.turn(1); b?.getAnimations({ subtree: true }).forEach((a) => a.playState === "running" && a.effect.getTiming().iterations === 1 && a.finish()); return on; }); i++) await check(page);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${tag(key)}.png` });
     await sleep(Math.max(0, 440 - (Date.now() - t0))); // сервер отвечает не чаще 12 раз за 5 секунд
   }
   // назад из раздела, обрыв связи и повтор, выход
@@ -155,6 +171,7 @@ async function hero(lv, cls) {
     if (await page.$("text=Выйти")) bad(page.where, "в ВК лишняя кнопка «Выйти»");
     return void await page.context().close();
   }
+  await page.evaluate(() => { const b = document.querySelector(".sheet.is-open .book"); while (b?.turn(1)); });
   await page.click("text=Выйти"); await sleep(350); await page.click(".sheet.is-open >> nth=-1 >> .btn--negative >> nth=-1"); await sleep(500);
   if (await page.evaluate(() => localStorage.getItem("eltar.s")) || await screen(page) !== "gate") bad(page.where, "сессия не забыта");
   await page.context().close();
