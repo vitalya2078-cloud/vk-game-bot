@@ -134,7 +134,7 @@ function layer(c, cls) { c.className = cls; c.getAnimations?.().forEach((a) => a
 export const prepare = (mob, land) => void engrave(mob, land);
 
 /** Рунный круг: кольца, засечки и знаки, похожие на резьбу. */
-function runes(seed) {
+export function runes(seed) {
   const s = document.createElementNS(NS, "svg");
   s.setAttribute("viewBox", "-100 -100 200 200");
   s.setAttribute("class", "brune");

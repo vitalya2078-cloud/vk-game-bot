@@ -3,6 +3,7 @@ import * as core from "./core.js";
 import { VK, vkAllow, vkInit } from "./vk.js";
 import { h, disk, confirmBox, icon, img, num, store, subscribe, press, say, refresh, toast, sheet, closeSheets, closeTop, sheetOpen, call, setSession, isBusy, calm } from "./core.js";
 import { paintScene, tabDot } from "./places.js";
+import { book, forget } from "./book.js";
 import { renderView, viewTitle, parentPress } from "./view.js";
 import { words } from "./lines.js";
 import { screens as mine, settingsSheet, isNewbie } from "./screens-a.js";
@@ -26,7 +27,6 @@ const BARE = new Set(["gate", "class", "name", "newbie"]);
 let cur = { id: "", screen: null, view: null, over: false }, tab = "camp";
 let item = null; // лист вещи: { sheet, root }
 let hint = null; // лист с вопросом вместо экрана
-const scrolls = {};
 const notes = [];
 
 // ---------------- контекст экрана ----------------
@@ -47,7 +47,7 @@ const plain = {
     root.append(h("div", { class: "crumb" },
       h("button", { class: "btn btn--icon", type: "button", aria: { label: "Назад" }, on: { click: up } }, icon("back")),
       h("h1", { class: "h1 grow", text: v ? viewTitle(v) : TABS.find((t) => t[0] === tab)?.[2] ?? "Эльтар" })));
-    if (v) root.append(renderView(v, ctx, { title: false }));
+    if (v) root.append(book(renderView(v, ctx, { title: false }), { fill: true, key: v.at }));
     else root.append(h("div", { class: "empty" }, h("span", { class: "empty__sign" }, icon("book")), h("p", { text: ERRORS.bad[1] }),
       h("button", { class: "btn btn--primary", type: "button", text: ERRORS.back, on: { click: () => go("camp") } })));
   },
@@ -56,9 +56,9 @@ const plain = {
 function show(id, { view = cur.view, ctx, keep = false } = {}) {
   const same = cur.id === id && cur.screen, sc = id === "view" ? plain : screens[id] ?? plain;
   const sameView = same && id === "view" && cur.view?.at === view?.at;
-  const y = scrollY;
+  if (!sameView && view?.at) forget(view.at);
   if (!same) {
-    if (cur.id) { scrolls[cur.id] = y; try { cur.screen?.leave?.(); } catch (e) { console.error(e); } }
+    if (cur.id) try { cur.screen?.leave?.(); } catch (e) { console.error(e); }
     closeSheets();
   }
   cur = { id, screen: sc, view, over: false };
@@ -71,12 +71,8 @@ function show(id, { view = cur.view, ctx, keep = false } = {}) {
     page.replaceChildren();
     page.removeAttribute("aria-busy");
     page.dataset.screen = id;
-    page.style.minHeight = same ? page.offsetHeight + "px" : "";
     guarded(() => sc.render(page, c), c);
-    page.style.minHeight = "";
-    if (same && (id !== "view" || sameView)) scrollTo(0, y);
-    else {
-      scrollTo(0, id === "view" ? 0 : scrolls[id] ?? 0);
+    if (!same || id === "view" && !sameView) {
       if (!calm()) { page.classList.remove("is-in"); void page.offsetWidth; page.classList.add("is-in"); }
       page.focus({ preventScroll: true });
     }
@@ -102,7 +98,7 @@ function idleScene() {
 function go(id) {
   if (!store.state?.hero) return;
   if (id === "map" && store.state.battle) id = "battle";
-  if (cur.id === id && !sheetOpen()) { scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); return; }
+  if (cur.id === id && !sheetOpen()) return;
   closeSheets();
   show(id, { view: null });
 }
@@ -208,9 +204,8 @@ function showItem(view, ctx) {
   if (!item) {
     if (cur.id !== "hero" && cur.id !== "view" && screens.hero) show("hero", { view: null });
     closeSheets();
-    const root = h("div", { class: "stack" });
-    item = { root, view };
-    item.sheet = sheet(root, { title: viewTitle(view), onClose: () => { screens.item?.leave?.(); item = null; } });
+    item = { view };
+    item.sheet = sheet(h("div", { class: "stack" }), { title: viewTitle(view), onClose: () => { screens.item?.leave?.(); item = null; } });
   }
   item.view = view;
   frame();
@@ -218,8 +213,9 @@ function showItem(view, ctx) {
 }
 function paintItem(ctx, view) {
   const c = ctxOf({ ...ctx, view });
-  item.root.replaceChildren();
-  try { screens.item.render(item.root, c); } catch (e) { console.error(e); item?.root.replaceChildren(renderView(view, c, { title: false })); }
+  const root = h("div", { class: "stack" });
+  try { screens.item.render(root, c); } catch (e) { console.error(e); root.replaceChildren(renderView(view, c, { title: false })); }
+  item?.sheet?.book.put(root);
 }
 
 /** Вести, которые бот прислал бы отдельным сообщением: по одной, и никогда поверх боя. */
@@ -240,6 +236,7 @@ function frame() {
   const s = store.state, hero = s?.hero, bare = BARE.has(cur.id) || !hero, fight = cur.id === "battle";
   app.classList.toggle("is-bare", bare);
   app.classList.toggle("is-battle", fight);
+  app.classList.toggle("is-stage", !!cur.screen?.stage);
   app.classList.toggle("no-tabs", bare || (hero && isNewbie(s)));
   const land = fight && s.battle ? s.battle.loc : s?.map?.find((l) => l.current)?.id;
   if (land) app.dataset.land = land;

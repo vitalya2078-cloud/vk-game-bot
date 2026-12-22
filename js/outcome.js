@@ -2,6 +2,7 @@
 import { h, icon, num, calm, settings, disk, toast, pick, vibrate } from "./core.js";
 import { itemCell, itemSub } from "./items.js";
 import { play } from "./sfx.js";
+import { book } from "./book.js";
 import { tidy } from "./lines.js";
 import { BATTLE } from "./texts.js";
 
@@ -100,7 +101,7 @@ export function showEnd(b, ctx, end, { foeHp, meHp, was }) {
 
   // ---- содержимое
   const title = win ? (newbie ? BATTLE.first.win.split(". ")[0] : boss ? "Победа" : pick(BATTLE.win)) : left ? "Вы спустились с башни" : pick(BATTLE.lose);
-  const box = h("div", { class: "bend" }, h("h1", { class: "h-title bend__t", text: title }));
+  const box = h("div", { class: "stack bend__in" }), bend = h("div", { class: "bend" }, h("h1", { class: "h-title bend__t", text: title }));
   const saga = o.saga.length ? h("div", { class: "paper" }, h("p", { class: "saga" + (win && o.saga.join("").length > 90 && /^[\p{L}]/u.test(o.saga[0]) ? " saga--cap" : ""), text: o.saga.join("\n") })) : null;
   if (win && saga) box.append(saga);
   else if (newbie && win) box.append(h("p", { class: "muted bend__s", text: BATTLE.first.win.split(". ").slice(1).join(". ") }));
@@ -129,11 +130,13 @@ export function showEnd(b, ctx, end, { foeHp, meHp, was }) {
     const row = h("div", { class: "line bsound" }, icon("sound"), h("span", { class: "grow small", text: "Включить звуки боя?" }), btn("Включить", () => { settings.sound = true; play("level"); row.remove(); }));
     box.append(row);
   }
-  b.root.replaceChildren(box, dock);
-  if (!calm()) [...box.children].forEach((c, i) => c.animate([{ opacity: 0, transform: "translate3d(0,14px,0)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: Math.min(6, i) * 60, fill: "backwards", easing: "cubic-bezier(.2,.75,.25,1)" }));
-  box.setAttribute("tabindex", "-1");
-  box.focus({ preventScroll: true });
-  if (up) { const t = setTimeout(() => { b.timers.delete(t); if (b.root.contains(box)) levelUp(b, ctx, o); }, calm() ? 0 : 900); b.timers.add(t); }
+  const rise = [bend.firstChild, ...box.children];
+  bend.append(book(box, { room: () => innerHeight * (innerHeight <= 480 ? .93 : .76) - 76 - dock.offsetHeight - bend.firstChild.offsetHeight - 34 }));
+  b.root.replaceChildren(bend, dock);
+  if (!calm()) rise.forEach((c, i) => c.animate([{ opacity: 0, transform: "translate3d(0,14px,0)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: Math.min(6, i) * 60, fill: "backwards", easing: "cubic-bezier(.2,.75,.25,1)" }));
+  bend.setAttribute("tabindex", "-1");
+  bend.focus({ preventScroll: true });
+  if (up) { const t = setTimeout(() => { b.timers.delete(t); if (b.root.contains(bend)) levelUp(b, ctx, o); }, calm() ? 0 : 900); b.timers.add(t); }
 }
 const many = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c;
 const waveWord = (n) => many(n, "волна", "волны", "волн");

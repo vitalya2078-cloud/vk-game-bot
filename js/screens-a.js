@@ -1,7 +1,8 @@
 // Экраны каркаса: ворота, вступление, класс, имя, порог и первые шаги, лагерь, люди, настройки.
 import { VK } from "./vk.js";
 import { h, icon, img, num, settings, vibrate, sheet, confirmBox, pick, disk, press, calm, refresh } from "./core.js";
-import { placeGroups, placesOf, paintScene, lookOf, tabOf, IN_SETTINGS } from "./places.js";
+import { placesOf, placeTile, paintScene, lookOf, rails, IN_SETTINGS } from "./places.js";
+import { book } from "./book.js";
 import { words } from "./lines.js";
 import { renderView, rich, speech } from "./view.js";
 import { FORMS, NAME, field, openForm, searchBox } from "./forms.js";
@@ -17,21 +18,22 @@ const mainBtn = (text, ic, fn, extra = {}) => { const el = h("button", { class: 
 // ---------------- ворота ----------------
 
 const gate = {
-  id: "gate",
+  id: "gate", stage: true,
   render(root, ctx) {
     if (ctx.kind === "net") {
-      paintScene(ctx, { pic: "loc_99", title: "Туман на дороге", sub: "Ответа от Летописца пока нет." });
+      paintScene(ctx, { pic: "loc_99", blob: true, title: "Туман на дороге", sub: "Ответа от Летописца пока нет." });
       root.append(h("div", { class: "paper" }, h("p", { class: "saga", text: pick(ERRORS.net) + "." })), mainBtn(ERRORS.retry, "counter", (el) => { el.classList.add("is-busy"); ctx.retry(); }));
       return;
     }
     const g = GATE[ctx.kind] ?? GATE.guest;
-    paintScene(ctx, { pic: g.pic, title: g.title });
+    paintScene(ctx, { pic: g.pic, blob: true, title: g === GATE.guest ? ["Хроники ", h("em", { text: "Эльтара" })] : g.title });
     if (ctx.kind === "vk") return void root.append(h("div", { class: "paper" }, h("p", { class: "saga saga--cap", text: g.lines.join("\n") })));
     root.append(
       h("div", { class: "paper" }, h("p", { class: "saga saga--cap", text: g.lines.join("\n") })),
       h("a", { class: "btn btn--main btn--wide", href: GATE.link, target: "_blank", rel: "noopener noreferrer" }, icon("key"), h("span", { text: g.button })),
-      h("section", { class: "panel" }, h("h2", { class: "panel__head h2", text: "Как войти" }), h("ol", { class: "steps-list" }, GATE.how.map((t, i) => h("li", null, h("span", { class: "ent__n", text: i + 1 }), h("span", { text: t }))))),
-      h("p", { class: "small muted center", text: GATE.note }), h("p", { class: "small muted center", text: GATE.safe }));
+      h("div", { class: "pills" }, [["hero", "8 классов"], ["boss", "Бои и боссы"], ["guild", "Друзья и гильдии"]].map(([i, t]) => h("span", { class: "pill" }, icon(i), t))),
+      h("button", { class: "btn btn--wide", type: "button", on: { click: () => sheet(h("div", { class: "stack" }, h("ol", { class: "steps-list" }, GATE.how.map((t, i) => h("li", null, h("span", { class: "ent__n", text: i + 1 }), h("span", { text: t })))),
+        h("p", { class: "small muted", text: GATE.note }), h("p", { class: "small muted", text: GATE.safe })), { title: "Как войти" }) } }, icon("quest"), "Как войти"));
   },
 };
 
@@ -42,7 +44,7 @@ const EASY = ["warrior", "paladin"];
 let intro = 0, chosen = 0;
 
 const klass = {
-  id: "class",
+  id: "class", stage: true,
   render(root, ctx) { this.ctx = ctx; this.root = root; intro = disk.get("intro") ? INTRO.length : 0; intro < INTRO.length ? this.page() : this.card(); },
   update(ctx) { this.ctx = ctx; },
   page() {
@@ -57,33 +59,30 @@ const klass = {
       !end ? h("button", { class: "btn btn--wide", type: "button", text: INTRO_BUTTONS.skip, on: { click: () => this.done() } }) : "");
     this.root.querySelector(".btn--main").focus({ preventScroll: true });
   },
-  done() { disk.set("intro", "1"); this.card(); scrollTo(0, 0); },
+  done() { disk.set("intro", "1"); this.card(); },
   list() { const l = this.ctx.state?.classes ?? []; return ORDER.map((id) => l.find((x) => x.id === id)).filter(Boolean); },
-  turn(d) { const n = this.list().length; chosen = (chosen + d + n) % n; this.card(d); scrollTo({ top: 0 }); },
+  turn(d) { const n = this.list().length; chosen = (chosen + d + n) % n; this.card(d); },
   card(dir = 0) {
     const all = this.list(), c = all[chosen];
     if (!c) { this.root.replaceChildren(mainBtn(ERRORS.retry, "counter", () => refresh())); return; }
     const t = CLASSES[c.id] ?? { line: c.about, play: c.about }, diff = Number(c.diff) || t.diff || 1;
     const badge = EASY.includes(c.id) ? h("span", { class: "tag tag--hot" }, icon("check"), "Для первого раза") : null;
     paintScene(this.ctx, { pic: c.pic, nodes: [h("div", { class: "scene__cap" }, badge, h("h1", { class: "h-title", text: c.name }), h("p", { text: t.line }))] });
-    const more = h("div", { class: "stack" });
-    const open = h("button", { class: "btn btn--wide", type: "button", text: "Подробнее: числа", on: { click: async () => {
+    const open = h("button", { class: "btn", type: "button", text: "Числа", on: { click: async () => {
       const r = await press({ a: "clsV", c: c.id, f: 1 }, { from: open });
-      if (!r?.view || !more.isConnected) return;
+      if (!r?.view || !open.isConnected) return;
       const v = { ...r.view, rows: [], text: r.view.text.split("\n").slice(2).join("\n") };
-      more.replaceChildren(renderView(v, this.ctx, { title: false }));
+      sheet(renderView(v, this.ctx, { title: false }), { title: c.name });
     } } });
-    more.append(open);
     const play = mainBtn("Играть: " + c.name, null, (el) => press(c.p, { from: el }));
     const arrow = (d, name) => h("button", { class: "btn btn--icon", type: "button", aria: { label: name }, on: { click: () => this.turn(d) } }, icon(d < 0 ? "back" : "next"));
     this.root.replaceChildren(
       h("div", { class: "stack" + (dir ? dir > 0 ? " from-right" : " from-left" : "") },
         h("p", { class: "sr", role: "status", text: `${c.name}, класс ${chosen + 1} из ${all.length}` }),
-        h("div", { class: "line diff" }, h("span", { class: "stars", aria: { hidden: "true" } }, [1, 2, 3].map((i) => h("i", { class: i <= diff ? "is-on" : "" }))), h("span", { text: DIFF[diff] }), h("span", { class: "muted grow right", text: c.role })),
-        h("div", { class: "paper" }, h("p", { text: t.play })),
+        h("div", { class: "line diff" }, h("span", { class: "stars", aria: { hidden: "true" } }, [1, 2, 3].map((i) => h("i", { class: i <= diff ? "is-on" : "" }))), h("span", { text: DIFF[diff] }), h("span", { class: "grow" }), open),
+        h("p", { class: "kplay", text: t.play }),
         h("section", { class: "panel" }, h("div", { class: "panel__head" }, icon("skill"), h("h2", { class: "h2", text: c.skill.name })), h("p", { text: cap(c.skill.about).replace(/×(\d+)\.(\d)/g, "×$1,$2") }),
-          h("div", { class: "proscons" }, h("p", { class: "good" }, icon("up"), h("span", { text: cap(c.pros) })), h("p", { class: "bad" }, icon("close"), h("span", { text: cap(c.cons) })))),
-        more),
+          h("div", { class: "proscons" }, h("p", { class: "good" }, icon("up"), h("span", { text: cap(c.pros) })), h("p", { class: "bad" }, icon("close"), h("span", { text: cap(c.cons) }))))),
       h("div", { class: "dock dock--pick" }, h("div", { class: "dots", aria: { hidden: "true" } }, all.map((_, i) => h("i", { class: i === chosen ? "is-on" : "" }))),
         h("div", { class: "line" }, arrow(-1, "Предыдущий класс"), play, arrow(1, "Следующий класс"))));
     // листаем пальцем
@@ -96,7 +95,7 @@ const klass = {
       x0 = null;
       if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.6) this.turn(dx < 0 ? 1 : -1);
     };
-    this.keys ??= (e) => { if (e.key === "ArrowRight") this.turn(1); else if (e.key === "ArrowLeft") this.turn(-1); };
+    this.keys ??= (e) => { if (document.documentElement.classList.contains("has-sheet")) return; if (e.key === "ArrowRight") this.turn(1); else if (e.key === "ArrowLeft") this.turn(-1); };
     removeEventListener("keydown", this.keys);
     addEventListener("keydown", this.keys);
     new Image().src = img(all[(chosen + 1) % all.length].pic);
@@ -107,10 +106,10 @@ const klass = {
 // ---------------- имя ----------------
 
 const nameScreen = {
-  id: "name",
+  id: "name", stage: true,
   render(root, ctx) {
     const x = ctx.state.hero, was = x.name;
-    paintScene(ctx, { pic: "cls_" + x.cls, low: true });
+    paintScene(ctx, { pic: "cls_" + x.cls, blob: true });
     const f = field({ ...NAME, name: "Имя героя" }, was);
     f.input.setAttribute("enterkeyhint", "done");
     const btn = h("button", { class: "btn btn--main btn--wide", type: "submit" }, icon("quest"), h("span", { text: "Вписать" }));
@@ -132,7 +131,7 @@ const nameScreen = {
 const gifts = (s) => h("p", { class: "gift" }, words(s));
 
 const newbie = {
-  id: "newbie",
+  id: "newbie", stage: true,
   render(root, ctx) {
     const s = ctx.state, x = s.hero, t = x.tut;
     const box = (...n) => root.replaceChildren(...n.filter(Boolean));
@@ -164,7 +163,7 @@ const newbie = {
     paintScene(ctx, { pic: "treasure", title: "Подарок ждёт", low: true });
     vibrate([15, 40, 15]);
     const more = ctx.view?.at === "daily" ? { ...ctx.view, rows: [] } : null;
-    box(more && renderView(more, ctx, { title: false }),
+    box(more && book(renderView(more, ctx, { title: false }), { room: () => innerHeight * (innerHeight < 700 ? .2 : .3) }),
       h("div", { class: "panel panel--rich center chest" }, !more && h("span", { class: "empty__sign" }, icon("chest")), h("p", { class: "h2", text: t.i === 0 ? BATTLE.first.win : "Шаг пройден!" }), t.i > 0 && h("p", { class: "muted" }, icon("check"), " " + t.title), gifts(t.gift)),
       h("p", { class: "center small muted", text: `Первые шаги: ${t.i + 1} из ${t.n}` }),
       mainBtn(t.i === 0 ? "Открыть подарок" : "Забрать подарок", "chest", (el) => press(t.p, { from: el })));
@@ -194,20 +193,21 @@ function goRow(t, ctx) {
 const iconOf = (p) => ({ go: p.b ? "boss" : "hunt", map: "map", eqB: "weapon", drink: "potion", rd: "compass", fate: "book", tal: "skill", ptc: "pet", gc: "key", hsG: "lantern", exC: "pet", bdC: "town", mnG: "book", faC: "lantern", wbC: "boss", bag: "bag", tut: "chest" })[p.a] ?? lookOf(p.a);
 
 const camp = {
-  id: "camp", tab: "camp",
+  id: "camp", tab: "camp", stage: true,
   update(ctx) { this.draw(ctx); },
   render(root, ctx) { this.root = root; this.draw(ctx); },
   draw(ctx) {
     const s = ctx.state, x = s.hero, t = x.tut, land = s.map?.find((l) => l.current);
     const pet = s.pet && h("button", { class: "camp__pet", type: "button", aria: { label: `${s.pet.name}, уровень ${s.pet.level}` }, on: { click: (e) => ctx.press({ a: "pets" }, { from: e.currentTarget }) } }, h("img", { src: img(s.pet.pic), alt: "" }), h("span", { class: "face__lvl", text: s.pet.level }));
-    paintScene(ctx, { pic: land?.pic ?? "loc_1", title: x.name, sub: [x.clsName, `сила ${num(x.power)}`, x.title && `«${x.title}»`, x.guild && `гильдия «${x.guild.name ?? x.guild}»`].filter(Boolean).join(", "), nodes: [pet].filter(Boolean) });
+    paintScene(ctx, { bg: land?.pic ?? "loc_1", pic: `cls_${x.cls}`, blob: true, title: x.name, sub: [x.clsName, `сила ${num(x.power)}`, x.title && `«${x.title}»`, x.guild && `гильдия «${x.guild.name ?? x.guild}»`].filter(Boolean).join(", "), nodes: [pet].filter(Boolean) });
+    rails(ctx, "camp", "take", "free");
 
     const tips = (s.next ?? []).filter((n) => n.p?.a !== "tut" && !(s.battle && ["map", "go", "act"].includes(n.p?.a)) && !(t && !t.ready && n.p?.a === t.p.a));
     const out = [];
     let main = false;
     if (s.battle) { main = true; out.push(h("div", { class: "panel panel--rich stack" }, h("p", null, h("b", { text: s.battle.mob.name }), ": бой ждёт вашего хода"), mainBtn("Вернуться в бой", "strike", () => ctx.go("battle")))); }
     const line = campLine(s);
-    if (line) out.push(speech(line.who, h("p", { class: "say__text", text: line.text })));
+    if (line && (!t || innerHeight >= 780)) out.push(speech(line.who, h("p", { class: "say__text", text: line.text })));
     if (t) {
       const go = t.ready ? mainBtn("Забрать подарок", "chest", (el) => ctx.press(t.p, { from: el })) : mainBtn(noEmoji(t.b), iconOf(t.p), (el) => ctx.press(t.p, { from: el }));
       if (main) go.className = "btn btn--primary btn--wide";
@@ -216,9 +216,12 @@ const camp = {
         h("span", { class: "bar bar--xp", role: "meter", aria: { label: "Первые шаги", valuemin: 0, valuemax: t.n, valuenow: t.i }, style: { "--v": (t.i + (t.ready ? 1 : 0)) / t.n } }), h("p", { class: "muted", text: t.ready ? t.title : t.hint }), gifts(t.gift), go));
     }
     if (!main && tips.length) { const n = tips.shift(); out.push(h("div", { class: "stack stack--tight" }, mainBtn(noEmoji(n.b), iconOf(n.p), (el) => ctx.press(n.p, { from: el })), n.why && h("p", { class: "center small muted" }, rich(cap(n.why))))); main = true; }
-    if (tips.length) out.push(h("section", { class: "stack" }, h("h2", { class: "rule", text: "Что дальше" }), h("div", { class: "stack stack--tight" }, tips.slice(0, 3).map((n) => goRow(n, ctx)))));
-    if (!main) out.push(h("div", { class: "empty" }, h("p", { text: "Все дела сделаны. Костёр горит, можно отдыхать." + (x.energy < x.energyMax ? ` Полная энергия через ${span((x.energyMax - x.energy - 1) * 4 + x.energyIn)}.` : "") })));
-    out.push(...placeGroups(ctx, "camp"));
+    if (tips.length) {
+      const list = () => h("div", { class: "stack stack--tight" }, tips.slice(0, 5).map((n) => goRow(n, ctx)));
+      out.push(h("section", { class: "stack only-wide" }, h("h2", { class: "rule", text: "Что дальше" }), h("div", { class: "stack stack--tight" }, tips.slice(0, 3).map((n) => goRow(n, ctx)))));
+      out.push(h("button", { class: "goals only-phone", type: "button", on: { click: () => sheet(list(), { title: "Что дальше" }) } }, icon("quest"), h("span", { class: "grow", text: "Что дальше: " + noEmoji(tips[0].b).toLowerCase() }), h("span", { class: "tag", text: Math.min(5, tips.length) })));
+    }
+    if (!main) out.push(h("div", { class: "camp__rest" }, h("p", { class: "center muted", text: "Все дела сделаны. Костёр горит, можно отдыхать." + (x.energy < x.energyMax ? ` Полная энергия через ${span((x.energyMax - x.energy - 1) * 4 + x.energyIn)}.` : "") })));
     this.root.replaceChildren(...out);
   },
 };
@@ -227,15 +230,14 @@ const span = (m) => m >= 60 ? `${Math.floor(m / 60)} ч ${m % 60} мин` : `${m
 // ---------------- люди ----------------
 
 const people = {
-  id: "people", tab: "people",
+  id: "people", tab: "people", stage: true,
   render(root, ctx) {
-    paintScene(ctx, { pic: "guild", low: true, title: "Люди", sub: "Вместе дорога короче" });
-    const x = ctx.state.hero, fr = ctx.state.places?.find((p) => p.key === "fr");
+    paintScene(ctx, { pic: "guild", title: "Люди", sub: `Ваш номер: ${ctx.state.hero.num}. Назовите его другу` });
+    const fr = ctx.state.places?.find((p) => p.key === "fr");
     const act = (kind) => h("button", { class: "tile", type: "button", on: { click: () => openForm(kind) } }, icon(FORMS[kind].icon), h("span", { text: FORMS[kind].title }));
     root.append(
       fr?.dot ? mainBtn("Ответить на заявки", "hero", (el) => ctx.press(fr.p, { from: el })) : mainBtn("Позвать друга", "guild", (el) => ctx.press({ a: "inv" }, { from: el })),
-      ...placeGroups(ctx, "people"),
-      h("section", { class: "stack" }, h("h2", { class: "rule", text: "По номеру героя" }), h("p", { class: "small muted center" }, "Ваш номер: ", h("b", { class: "warn pickable", text: x.num }), ". Назовите его другу."), h("div", { class: "tiles" }, ["find", "pm", "gift", "send"].map(act))));
+      h("div", { class: "tiles" }, placesOf(ctx.state, "people", "circle").map((q) => placeTile(q, ctx.press)), ["find", "pm", "gift", "send"].map(act)));
   },
 };
 

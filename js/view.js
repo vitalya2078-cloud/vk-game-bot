@@ -222,7 +222,9 @@ function drawEntry(e, ctx) {
     for (const c of el.querySelectorAll(".cmd")) c.replaceWith(c.textContent);
     return el;
   }
-  return h("div", { class: cls }, sign || s ? h("span", { class: "ent__left" }, sign, signOf(s)) : null, body,
+  // одно короткое действие - справа от строки, как в лавке
+  const side = btns.length === 1 && [...(btns[0].label ?? btns[0].b.l)].length <= 13;
+  return h("div", { class: cls + (side ? " is-side" : "") }, sign || s ? h("span", { class: "ent__left" }, sign, signOf(s)) : null, body,
     btns.length ? h("div", { class: "ent__btns" }, btns.map((x) => viewButton(x.b, ctx, { label: x.label }))) : null);
 }
 
@@ -263,7 +265,7 @@ function drawBlocks(blocks, ctx, was) {
     const cards = !head && b.every((e) => e.subs.length || e.btns);
     if (cards && merge) { merge.append(...drawEntries(b, ctx, was)); continue; }
     if (head && /^\S*\s*Правила$/u.test(head)) {
-      out.push(h("details", { class: "panel rules" }, h("summary", null, h("span", { class: "h2", text: bare(head) })), h("div", { class: "ents" }, drawEntries(rest, ctx, was))));
+      out.push(h("section", { class: "panel rules" }, h("div", { class: "panel__head" }, icon("book"), h("h2", { class: "h2", text: bare(head) })), h("div", { class: "ents" }, drawEntries(rest, ctx, was))));
       merge = null;
       continue;
     }

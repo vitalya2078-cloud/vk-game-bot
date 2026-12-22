@@ -1,4 +1,5 @@
 // Ядро клиента: разметка, хранилище, связь с сервером, всплывашки и листы. Экранов здесь нет.
+import { sheetBook } from "./book.js";
 import { ERRORS } from "./texts.js";
 import { VK } from "./vk.js";
 
@@ -200,13 +201,16 @@ export function sheet(node, { title = "", onClose, foot } = {}) {
   const x = h("button", { class: "btn btn--icon", type: "button", aria: { label: "Закрыть" }, on: { click: () => me.close() } }, icon("close"));
   const body = h("div", { class: "sheet__body", role: "dialog", tabindex: "-1", aria: { modal: "true", labelledby: id } },
     h("div", { class: "sheet__head" }, h("h2", { class: "h1", id, text: title }), x),
-    h("div", { class: "sheet__scroll" }, node),
+    h("div", { class: "sheet__scroll" }),
     foot && h("div", { class: "sheet__foot" }, foot));
+  // формы оставляем как есть: они короткие, а клавиатура не любит перестановок
+  const pages = node && !node.matches("form") ? sheetBook(node, body) : null;
+  if (node) body.children[1].append(pages ?? node);
   const el = h("div", { class: "sheet" },
     h("button", { class: "sheet__veil", type: "button", tabindex: "-1", aria: { label: "Закрыть" }, on: { click: () => me.close() } }), body);
   let gone = false;
   const me = {
-    el, body,
+    el, body, book: pages,
     close() {
       if (gone) return;
       gone = true;
@@ -215,6 +219,7 @@ export function sheet(node, { title = "", onClose, foot } = {}) {
       setTimeout(() => el.remove(), calm() ? 0 : 260);
       document.documentElement.classList.toggle("has-sheet", sheets.length > 0);
       if (back?.isConnected) back.focus({ preventScroll: true });
+      pages?.dispatchEvent(new Event("gone"));
       onClose?.();
       document.dispatchEvent(new Event("sheets"));
     },
