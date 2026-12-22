@@ -102,6 +102,10 @@ export interface PlayerData {
     ask?: { l: number; until: number };
     /** день (МСК) последней ручной победы над боссом земли: награда автобоя выше */
     bd?: string;
+    /** автобоёв за день (МСК): от них зависит усталость */
+    f?: { d: string; n: number };
+    /** энергия автобоя у героя без ограничений: сколько есть и когда считали */
+    en?: { e: number; t: number };
     /** сундуки похода за день (МСК) */
     ch?: { d: string; n: number };
     /** настройка прошлой версии, удаляется при запуске */
@@ -450,6 +454,24 @@ export function minutesToEnergy(p: Player, now: number): number {
   const step = BALANCE.energyRegenMin * MIN;
   return Math.max(1, Math.ceil((p.data.enTs + step - now) / MIN));
 }
+
+/** Без ограничений играют только руками: в автобое энергия у всех одна, иначе бои идут без пауз и ломают экономику. */
+function autoLedger(p: Player, now: number): { e: number; t: number } {
+  const step = BALANCE.energyRegenMin * MIN, x = p.data.ab?.en ?? { e: BALANCE.energyMax, t: now };
+  const got = Math.max(0, Math.floor((now - x.t) / step));
+  return x.e + got >= BALANCE.energyMax ? { e: BALANCE.energyMax, t: now } : { e: x.e + got, t: x.t + got * step };
+}
+/** Энергия для автобоя и минуты до следующей единицы. */
+export const autoEnergy = (p: Player, now: number): number => free(p) ? autoLedger(p, now).e : p.data.energy;
+export function minutesToAutoEnergy(p: Player, now: number): number {
+  if (!free(p)) return minutesToEnergy(p, now);
+  const x = autoLedger(p, now);
+  return x.e >= BALANCE.energyMax ? 0 : Math.max(1, Math.ceil((x.t + BALANCE.energyRegenMin * MIN - now) / MIN));
+}
+
+export const autoFights = (p: Player, day: string): number => p.data.ab?.f?.d === day ? p.data.ab.f.n : 0;
+/** Доля награды от усталости: чем больше автобоёв за день, тем меньше. */
+export const autoTired = (n: number): number => BALANCE.autoTired.find((x) => n >= x.from)?.k ?? 1;
 
 // ---------- опыт ----------
 
@@ -1085,6 +1107,9 @@ export interface AutoBattleOptions {
   /** поражений подряд до этого вызова и сколько их терпеть */
   streak?: number;
   maxStreak?: number;
+  /** сейчас и день по Москве: для энергии и усталости */
+  now?: number;
+  day?: string;
   /** после стольких ходов новый бой не начинать (ограничение одного вызова) */
   maxTurns?: number;
 }
@@ -1115,6 +1140,7 @@ export interface AutoBattleResult {
 export function autoBattle(p: Player, opt: AutoBattleOptions, rng: Rng, bonus = 0): AutoBattleResult {
   const d = p.data;
   const maxTurns = opt.maxTurns ?? 100;
+  const now = opt.now ?? d.enTs, day = opt.day ?? "";
   const th = opt.potionThresholdPct;
   // между боями герой не выходит слабее этой доли здоровья: ждёт или пьёт
   const need = Math.max(20, th || 30) / 100;
@@ -1132,17 +1158,23 @@ export function autoBattle(p: Player, opt: AutoBattleOptions, rng: Rng, bonus = 
         out.potionsUsed++;
       }
       if (d.hp <= stats(p).maxHp * need) { out.wait = "hp"; break; }
-      if (d.nl) d.energy = BALANCE.energyMax;
-      if (d.energy < BALANCE.fightEnergy) { out.wait = "energy"; break; }
+      if (autoEnergy(p, now) < BALANCE.fightEnergy) { out.wait = "energy"; break; }
+      if (free(p)) {
+        const x = autoLedger(p, now);
+        d.energy = BALANCE.energyMax;
+        d.ab = { ...d.ab, en: { ...x, e: x.e - BALANCE.fightEnergy } };
+      }
       startBattle(p, opt.locId, rng, false);
+      if (free(p)) d.energy = BALANCE.energyMax;
     }
     const b: Battle = d.battle!;
     if (b.tw || b.mob.boss || b.loc !== opt.locId) { out.halt = "Вы начали другой бой."; break; }
     if (out.turns >= maxTurns * 3) break; // очень долгий бой продолжится в следующий раз
     const drink = th > 0 && pots() > 0 && (b.pu ?? 0) < potionLimit(b) && d.hp <= stats(p).maxHp * th / 100;
     if (drink) out.potionsUsed++;
-    const tr = battleTurn(p, drink ? "potion" : b.cd <= 0 ? "skill" : "hit", rng, bonus, opt.reward ?? BALANCE.autoReward);
+    const tr = battleTurn(p, drink ? "potion" : b.cd <= 0 ? "skill" : "hit", rng, bonus, (opt.reward ?? BALANCE.autoReward) * autoTired(autoFights(p, day)));
     out.turns++;
+    if (day && (tr.end === "win" || tr.end === "lose")) d.ab = { ...d.ab, f: { d: day, n: autoFights(p, day) + 1 } };
     if (tr.end === "win") {
       out.fights++;
       out.wins++;
@@ -1179,18 +1211,18 @@ function pet0(p: Player): boolean {
 }
 
 /** Находки автобоя вместо вещей: травы, руда, малое зелье и трофеи, проданные на месте. */
-function autoFinds(p: Player, rng: Rng, lvl: number): NonNullable<Rewards["auto"]> {
+function autoFinds(p: Player, rng: Rng, lvl: number, k: number): NonNullable<Rewards["auto"]> {
   const a = BALANCE.autoLoot;
   const out: NonNullable<Rewards["auto"]> = {};
-  if (rng() < a.mat) {
+  if (rng() < a.mat * k) {
     out.mat = rng() < 0.5 ? "herb" : "ore";
     p.data.mats[out.mat]++;
   }
-  if (rng() < a.potion) {
+  if (rng() < a.potion * k) {
     out.potion = true;
     p.data.potions.small++;
   }
-  if (rng() < a.trophy) {
+  if (rng() < a.trophy * k) {
     out.trophy = Math.round((4 + lvl * 3) * a.trophyPrice);
     p.gold += out.trophy;
   }
@@ -1207,7 +1239,7 @@ function winRewards(p: Player, rng: Rng, bonus: number, auto = 0): Rewards {
   const loc = locationById(b.loc);
   // повторный бой с уже побеждённым боссом земли: награда и добыча скромнее
   const again = mob.boss && b.tw === undefined && (p.data.bk?.[mob.key] ?? 0) > 0;
-  const k = (mob.boss ? (again ? BALANCE.boss.repeatReward : BALANCE.boss.reward) : mob.elite ? BALANCE.elite.reward : 1) * scaleReward(mob.pw) * (auto || 1);
+  const k = (mob.boss ? (again ? BALANCE.boss.repeatReward : BALANCE.boss.reward) : mob.elite ? BALANCE.elite.reward : 1) * (auto ? Math.min(BALANCE.autoScaleMax, scaleReward(mob.pw)) * auto : scaleReward(mob.pw));
   const md = mods(p);
   const xp = Math.round((12 + mob.lvl * 7) * k * (1 + bonus + md.xp));
   const gold = Math.round((6 + mob.lvl * 4.5) * k * (0.75 + rng() * 0.5) * (1 + bonus + md.gold));
@@ -1252,7 +1284,7 @@ function winRewards(p: Player, rng: Rng, bonus: number, auto = 0): Rewards {
       r.itemLost = true;
     }
   }
-  if (auto) r.auto = autoFinds(p, rng, mob.lvl);
+  if (auto) r.auto = autoFinds(p, rng, mob.lvl, Math.min(1, auto / BALANCE.autoReward));
   r.levelUps = addXp(p, xp);
   return r;
 }

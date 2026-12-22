@@ -4,7 +4,7 @@ import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
 import { afterAction, questProgress, snapshot } from "../supabase/functions/eltar/progress.ts";
 import { BALANCE } from "../supabase/functions/eltar/content.ts";
-import { autoBattle, battleTurn, newPlayerData, Player, startBattle, stats } from "../supabase/functions/eltar/engine.ts";
+import { autoFights, autoTired, autoBattle, battleTurn, newPlayerData, Player, startBattle, stats } from "../supabase/functions/eltar/engine.ts";
 
 const MIN = 60_000;
 const BLADE = { id: 900, slot: "weapon", tier: 1, ilvl: 1, rarity: 0, name: "Клинок", atk: 100000, def: 0, hp: 0, crit: 0, up: 0 };
@@ -44,6 +44,7 @@ Deno.test("порция: награда за тот же бой - две тре�
   const p = hero(), q = hero();
   startBattle(p, 1, () => 0.5);
   startBattle(q, 1, () => 0.5);
+  p.data.battle!.mob.pw = q.data.battle!.mob.pw = 1; // без надбавки за усиленного врага: у неё в автобое свой предел
   const full = battleTurn(q, "skill", () => 0.5).rewards!;
   const got = autoBattle(p, opt({ maxBattles: 1 }), () => 0.5);
   assert(Math.abs(got.xp - full.xp * 2 / 3) <= 1, `${got.xp} против ${full.xp}`);
@@ -173,13 +174,13 @@ Deno.test("через бота: 10 запусков в сутки, у владе
   await strong(t, V, { nl: true });
   for (let i = 0; i < 12; i++) {
     await t.press(U, { a: "abgo", l: 1, n: 1 });
-    await t.press(V, { a: "abgo", l: 1, n: 40 });
+    await t.press(V, { a: "abgo", l: 1, n: 1 });
   }
   assertEquals(await t.store.autoBattleUsed(U, t.now()), 10);
   assertEquals(await t.store.autoBattleUsed(V, t.now()), 0);
   const won = async (u: number) => (await t.store.getPlayer(u))!.data.wins;
   assertEquals(await won(U), 10);
-  assertEquals(await won(V), 480);
+  assertEquals(await won(V), 12);
   await t.press(U, { a: "abloc", l: 1 });
   assert(!acts(view(t)).includes("abgo"));
   t.advance(24 * 60 * MIN);
@@ -232,7 +233,7 @@ Deno.test("через бота: зелья, старые кнопки, босс 
 
 Deno.test("награды: находки есть, победы не идут в сезон, гильдию и достижения", () => {
   const p = hero();
-  p.data.nl = true;
+  p.data.energy = 2000;
   const before = { h: p.data.mats.herb, o: p.data.mats.ore, k: p.data.kills, d: p.data.deaths, pot: p.data.potions.small };
   const s = snapshot(p);
   const r = autoBattle(p, opt({ maxBattles: 1000, maxTurns: 1e6, potionThresholdPct: 0 }), seeded(5));
@@ -302,6 +303,9 @@ Deno.test("через бота: сундук похода за 25 боёв бе�
     const p = (await t.store.getPlayer(U))!;
     p.data.energy = 30;
     await t.store.savePlayer(p);
+    const v = (await t.store.getPlayer(V))!;
+    delete v.data.ab?.en;
+    await t.store.savePlayer(v);
   };
   const got: boolean[] = [], own: boolean[] = [];
   for (let i = 0; i < 3; i++) {
@@ -314,9 +318,39 @@ Deno.test("через бота: сундук похода за 25 боёв бе�
     own.push(/Сундук похода/.test(view(t).message));
   }
   assertEquals(got, [true, true, false]);
-  assertEquals(own, [true, true, true]);
+  assertEquals(own, [true, true, false], "и герою без ограничений");
   await refill();
   await t.press(U, { a: "abgo", l: 1, n: 24 });
   assert(!/Сундук/.test(view(t).message));
   await t.db.close();
+});
+
+Deno.test("экономика: без ограничений бои не идут без пауз, усталость и надбавка за врага ограничены", () => {
+  const now = Date.UTC(2026, 11, 22), day = "2026-12-22", p = hero();
+  p.data.nl = true;
+  const go = (at: number, d = day) => autoBattle(p, opt({ maxBattles: 1e6, maxTurns: 1e6, now: at, day: d }), seeded(3));
+  const a = go(now);
+  assertEquals([a.fights, a.wait, p.data.energy], [BALANCE.energyMax, "energy", BALANCE.energyMax], "ручная энергия цела");
+  assertEquals(go(now + 60_000).fights, 0);
+  assertEquals(go(now + 40 * 60_000).fights, 10, "+1 каждые 4 минуты, как у всех");
+  assertEquals(autoFights(p, day), 40);
+  assertEquals([0, 149, 150, 299, 300].map(autoTired), [1, 1, 0.5, 0.5, 0.25]);
+  // тот же бой после 150 автобоёв приносит половину, на следующий день снова полностью
+  const one = (n: number, d: string) => {
+    const q = hero();
+    q.data.ab = { f: { d: day, n } };
+    return autoBattle(q, opt({ maxBattles: 1, now, day: d }), () => 0.5).xp;
+  };
+  assert(Math.abs(one(150, day) - one(0, day) / 2) <= 1);
+  assertEquals(one(150, "2026-12-23"), one(0, day));
+  // усиленный враг: руками надбавка полная, в автобое не выше предела
+  const x = (pw: number, auto: boolean) => {
+    const q = hero();
+    startBattle(q, 1, () => 0.5);
+    q.data.battle!.mob.pw = pw;
+    q.data.battle!.mob.hp = 1;
+    return auto ? autoBattle(q, opt({ maxBattles: 1 }), () => 0.5).xp : battleTurn(q, "hit", () => 0.5).rewards!.xp;
+  };
+  assert(x(6, false) > x(1, false) * 4.9);
+  assert(Math.abs(x(6, true) / x(1, true) - BALANCE.autoScaleMax) < 0.05);
 });

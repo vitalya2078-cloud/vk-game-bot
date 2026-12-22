@@ -4,7 +4,9 @@
 // Не даёт: вещи, кристаллы, питомцев, игрушки, очки сезона и гильдии, достижения за победы. Задания дня - вполовину.
 
 import { BALANCE, LOCATIONS, TRIAL } from "./content.ts";
-import { autoBattle, free, GameError, guildBonus, locationById, minutesToEnergy, Player, stats } from "./engine.ts";
+import {
+  autoBattle, GameError, guildBonus, locationById, minutesToAutoEnergy, Player, stats, autoEnergy, autoFights, autoTired,
+} from "./engine.ts";
 import { msk } from "./chat2.ts";
 import { achLines, Ctx } from "./features.ts";
 import type { AchDef } from "./meta.ts";
@@ -169,6 +171,15 @@ export class AutoModule {
     return p.data.ab?.bd === mskDay(this.c.now());
   }
 
+  /** Усталость: сколько автобоёв сегодня и какая доля награды. */
+  private tired(p: Player, rules = false): string[] {
+    const n = autoFights(p, mskDay(this.c.now())), k = autoTired(n), [low, mid] = BALANCE.autoTired;
+    return [
+      ...(rules ? [`Усталость: с ${mid.from + 1}-го автобоя за день половина награды, с ${low.from + 1}-го четверть. В полночь по Москве сбрасывается.`] : []),
+      ...(k < 1 || rules ? [`😮‍💨 Автобоёв сегодня: ${n}${k < 1 ? `, награда ×${String(k).replace(".", ",")}` : ""}`] : []),
+    ];
+  }
+
   private check(p: Player, locId: number) {
     const loc = locationById(locId);
     if (loc.id === TRIAL.id || p.data.battle?.tw) throw new GameError("В башне автобоя нет: сначала завершите Испытание.");
@@ -192,7 +203,7 @@ export class AutoModule {
       `${loc.emoji} ${loc.name}`,
       "",
       `❤ Здоровье: ${fmt(p.data.hp)}/${fmt(stats(p).maxHp)}`,
-      p.data.nl ? "⚡ Энергия: без ограничений" : `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`,
+      `⚡ Энергия${p.data.nl ? " автобоя" : ""}: ${autoEnergy(p, this.c.now())}/${BALANCE.energyMax}`,
       `🧪 Зелья: ${pots}, ${th ? `пить при здоровье до ${th}%` : "не пить"}`,
       ...(left === null ? [] : [`🎟 Запусков на сегодня: ${left} из ${AUTO.daily}`]),
       "",
@@ -201,10 +212,11 @@ export class AutoModule {
       ...(this.bossToday(p) ? [] : [`• победите босса земли сами: до полуночи будет ${BOSS_PCT}`]),
       "• травы, руда, иногда зелье",
       "• трофеи: сразу продаются за золото",
-      `• сундук похода: от ${BALANCE.autoChest.fights} боёв без поражений${p.data.nl ? "" : `, до ${BALANCE.autoChest.daily} в день`}`,
+      `• сундук похода: от ${BALANCE.autoChest.fights} боёв без поражений, до ${BALANCE.autoChest.daily} в день`,
       "Вещи, кристаллы, очки сезона и достижения за победы даёт только ручной бой.",
       "",
-      ...(p.data.nl ? [] : [`Один бой стоит ${BALANCE.fightEnergy} ⚡. Кончится энергия - герой подождёт: +1 каждые ${BALANCE.energyRegenMin} мин.`]),
+      `Один бой стоит ${BALANCE.fightEnergy} ⚡. Кончится энергия - герой подождёт: +1 каждые ${BALANCE.energyRegenMin} мин.`,
+      ...this.tired(p, true),
       `После ${AUTO.lossStreak} поражений подряд герой вернётся сам.`,
       "",
       left === 0 ? "На сегодня запуски кончились, новые будут после полуночи по Москве." : "Сколько сражаться? Нажмите, и бой начнётся.",
@@ -312,14 +324,14 @@ export class AutoModule {
     return chest ? { ...done, chest } : done;
   }
 
-  /** Сундук похода: достаточно боёв, ни одного поражения, не больше нормы за день (владельцу - без нормы). */
+  /** Сундук похода: достаточно боёв, ни одного поражения, не больше нормы за день. */
   private async chest(u: number, s: AutoStats): Promise<Chest | null> {
     const cfg = BALANCE.autoChest;
     if (s.fights < cfg.fights || s.losses) return null;
     const day = mskDay(this.c.now());
     const { r } = await this.c.mutateBg(u, (p) => {
       const n = p.data.ab?.ch?.d === day ? p.data.ab.ch.n : 0;
-      if (n >= cfg.daily && !free(p)) return null;
+      if (n >= cfg.daily) return null;
       const mats = () => cfg.mats[0] + Math.floor(this.c.rng() * (cfg.mats[1] - cfg.mats[0] + 1));
       const c: Chest = { gold: questReward(p.level).gold, herb: mats(), ore: mats(), stone: this.c.rng() < cfg.stone ? 1 : 0 };
       p.gold += c.gold;
@@ -350,6 +362,7 @@ export class AutoModule {
         autoBattle(p, {
           locId: Number(r.loc_id), potionThresholdPct: autoThreshold(p), streak: s.streak, maxStreak: AUTO.lossStreak,
           maxBattles: Number(r.fight_limit) - s.fights,
+          now: this.c.now(), day: mskDay(this.c.now()),
           reward: this.bossToday(p) ? BALANCE.autoRewardBoss : BALANCE.autoReward,
         }, this.c.rng, guildBonus(p.guild_level)));
       s.fights += x.fights;
@@ -366,7 +379,7 @@ export class AutoModule {
       s.wait = x.wait;
       s.err = 0;
       s.ach = [...s.ach, ...achLines(ach as AchDef[]).filter(Boolean)].slice(-12);
-      if (x.wait === "energy") next = Math.max(next, this.c.now() + minutesToEnergy(p, this.c.now()) * 60_000);
+      if (x.wait === "energy") next = Math.max(next, this.c.now() + minutesToAutoEnergy(p, this.c.now()) * 60_000);
       reason = x.halt ?? this.limitReason(r, s.fights);
     } catch (e) {
       if (!(e instanceof GameError)) await this.c.store.logError("autobattle", `player ${id}: ${String((e as Error)?.stack ?? e)}`).catch(() => {});
@@ -419,7 +432,7 @@ export class AutoModule {
     const loc = locationById(Number(r.loc_id));
     const leftMin = (new Date(r.ends_at).getTime() - this.c.now()) / 60_000;
     const state = s.wait === "energy"
-      ? `💤 Ждёт энергию: следующий бой примерно через ${span(Math.max(1, minutesToEnergy(p, this.c.now())))}`
+      ? `💤 Ждёт энергию: следующий бой примерно через ${span(Math.max(1, minutesToAutoEnergy(p, this.c.now())))}`
       : s.wait === "hp" ? "💤 Отдыхает и лечится перед следующим боем" : "⚔ Сражается";
     return {
       text: [
@@ -436,7 +449,8 @@ export class AutoModule {
         ...this.loot(s),
         "",
         `❤ Здоровье: ${fmt(p.data.hp)}/${fmt(stats(p).maxHp)}`,
-        ...(p.data.nl ? [] : [`⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`]),
+        `⚡ Энергия${p.data.nl ? " автобоя" : ""}: ${autoEnergy(p, this.c.now())}/${BALANCE.energyMax}`,
+        ...this.tired(p),
         "",
         "Можно закрыть чат: итоги придут сообщением.",
       ].join("\n"),
