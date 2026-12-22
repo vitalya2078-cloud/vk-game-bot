@@ -82,6 +82,18 @@ export const btn = {
 // ---------- ширина подписей ----------
 // Сколько «знаков» помещается в одну кнопку сообщения на телефоне, если в ряду n кнопок (эмодзи = 2 знака).
 // Подобрано по скриншотам ВК на Android: в ряду из 4 кнопок «🎲 50» влезает, «🎲 100» уже нет.
+/** Пункты списка с пояснениями (строки с отступом) разделяем пустой строкой, чтобы не слипались. */
+export function spaced(text: string): string {
+  const a = text.split("\n"), sub = (s: string | undefined) => !!s && /^ {6}\S/.test(s);
+  const out: string[] = [];
+  a.forEach((s, i) => {
+    out.push(s);
+    if (sub(s) && a[i + 1]?.trim() && !sub(a[i + 1])) out.push("");
+  });
+  const r = out.join("\n");
+  return r.length <= 4000 ? r : text.slice(0, 4000);
+}
+
 const FIT: Record<number, number> = { 1: 28, 2: 13, 3: 8, 4: 5, 5: 3 };
 const EMOJI = /\p{Extended_Pictographic}/u;
 

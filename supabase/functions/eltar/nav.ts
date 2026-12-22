@@ -4,7 +4,7 @@ import { BALANCE, LOCATIONS, TRIAL } from "./content.ts";
 import { giftReady } from "./donut.ts";
 import { addXp, bestGear, bossReady, free, invMax, makeItem, minutesToEnergy, Player, Rng, stats } from "./engine.ts";
 import { awakenOpen } from "./event.ts";
-import { baitLeft, contracts } from "./life.ts";
+import { baitLeft, canBuild, contracts } from "./life.ts";
 import { homeStock, HOME } from "./meta3.ts";
 import { ARENA } from "./meta.ts";
 import { arenaLeft, openTalentTier, questProgress, trialLeft } from "./progress.ts";
@@ -98,7 +98,7 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   add(!d.gather, "⛏ Начать промысел", { a: "gather" }, "ресурсы, пока вас нет");
   add(d.pets?.length && !d.pex, "🐾 Экспедиция", { a: "ex" }, "питомец принесёт добычу");
   add(baitLeft(p, x.now) >= 3, "🎣 Порыбачить", { a: "fsh" }, `наживок: ${free(p) ? "без счёта" : baitLeft(p, x.now)}, без энергии`);
-  add(p.level >= HOME.level && !d.home, "🏡 Построить дом", { a: "hs" }, "бонусы и свой урожай");
+  add(p.level >= HOME.level && canBuild(p), d.home ? "🏡 Улучшить дом" : "🏡 Построить дом", { a: "hs" }, d.home ? "мастера свободны, ресурсов хватает" : "бонусы и свой урожай");
   add(p.level >= ARENA.minLevel && arenaLeft(p, x.now) > 0, "🏟 Арена", { a: "arena" }, "бои за рейтинг, без энергии");
   add(p.level >= 5 && !p.guild_id, "🏰 Вступить в гильдию", { a: "guild" }, "прибавка к золоту и опыту");
   return out;

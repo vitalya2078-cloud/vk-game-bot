@@ -5,7 +5,7 @@ import {
   BALANCE, CLASS_COMBAT, CLASSES, ClassId, CONSUMABLES, ConsKind, DEFAULT_KIND, DmgType, GATHER, GATHER_HOURS, GatherKind, GEAR, Kind, KINDS,
   LOCATIONS, LocationDef, MOB_DT, RARITIES, SCALE, SHOP_GEAR_PRICE_PER_LEVEL, Slot, SLOTS, STAT_KEYS, StatKey, TIER_WORDS, TRIAL,
 } from "./content.ts";
-import { lifeMods, PET, petLevel, petMod, Pull, Room, roomLevel } from "./meta3.ts";
+import { homeSync, lifeMods, PET, petLevel, petMod, Pull, Room, roomLevel } from "./meta3.ts";
 import { BOSS_PET, CounterKey, GEAR_CRAFT, PET_DROP_CHANCE, PETS, TALENT_TIERS, TalentMod } from "./meta.ts";
 import { AWAKEN, BESTIARY, passTier } from "./meta2.ts";
 
@@ -156,8 +156,8 @@ export interface PlayerData {
   pex?: { id: string; h: number; e: number };
   /** рыбалка: наживка и время, рыба в садке и её цена, всего поймано, рекорды (граммы), поклёвка */
   fish?: { c: number; t: number; n: number; v: number; got: number; rec: Record<string, number>; q?: { x: Pull; s: number } };
-  /** дом: уровни комнат, время последнего сбора */
-  home?: { l: Partial<Record<Room, number>>; t: number };
+  /** дом: уровни комнат, время последнего сбора, b - идёт стройка (комната, когда закончится) */
+  home?: { l: Partial<Record<Room, number>>; t: number; b?: { r: Room; e: number } };
   /** контракты недели: чудище, земля, сколько нужно и есть, уровень героя при выдаче, награда взята */
   ct?: { w: number; l: { m: string; l: number; need: number; n: number; lv: number; d?: 1 }[] };
   /** звёзды перерождения */
@@ -169,7 +169,7 @@ export interface PlayerData {
   ar?: number;
   arD?: { day: string; n: number };
   /** напоминания: когда что отправлено; noN - выключены; nb - ВК не даёт писать */
-  nt?: { en?: number; g?: number; d?: number };
+  nt?: { en?: number; g?: number; d?: number; h?: number; x?: number };
   noN?: boolean;
   nb?: boolean;
   /**
@@ -379,6 +379,7 @@ export function tick(p: Player, now: number): void {
     d.energy = BALANCE.energyMax;
     d.enTs = now;
   }
+  homeSync(d, now);
   const s = stats(p);
   if (d.hp > s.maxHp) d.hp = s.maxHp;
   if (!d.battle && d.hp < s.maxHp) {

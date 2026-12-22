@@ -72,7 +72,27 @@ export const ROOMS: Record<Room, { e: string; name: string; per: string; gives: 
 };
 export const ROOM_KEYS = Object.keys(ROOMS) as Room[];
 export const roomLevel = (d: PlayerData, r: Room) => d.home?.l[r] ?? 0;
-export const roomCost = (next: number) => ({ gold: 300 * next * next, ore: 3 * next });
+/** Минут стройки: от 10 минут до полусуток. */
+const BUILD_MIN = [10, 30, 60, 120, 180, 240, 360, 480, 600, 720];
+/** Уровень комнаты: цена, время и какой нужен уровень героя (5, 10, 15 ... 50). */
+export const roomCost = (next: number) => ({ gold: 300 * next * next, ore: 3 * next, min: BUILD_MIN[next - 1] ?? 720, hero: HOME.level * next });
+
+/** Стройка закончилась: комната растёт, урожай до этого момента считается по старому уровню. */
+export function homeSync(d: PlayerData, now: number): Room | null {
+  const b = d.home?.b;
+  if (!d.home || !b || now < b.e) return null;
+  if (b.r === "garden" || b.r === "mine") {
+    const s = homeStock(d, b.e), empty = !roomLevel(d, "garden") && !roomLevel(d, "mine");
+    if (s.herb + s.ore > 0 || empty) {
+      d.mats.herb += s.herb;
+      d.mats.ore += s.ore;
+      d.home.t = b.e;
+    }
+  }
+  d.home.l = { ...d.home.l, [b.r]: roomLevel(d, b.r) + 1 };
+  delete d.home.b;
+  return b.r;
+}
 
 export function homeStock(d: PlayerData, now: number): { herb: number; ore: number } {
   if (!d.home) return { herb: 0, ore: 0 };

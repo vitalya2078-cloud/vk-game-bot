@@ -6,7 +6,7 @@ import { weekId } from "./event.ts";
 import { achLines, Ctx } from "./features.ts";
 import { PETS } from "./meta.ts";
 import {
-  bestSet, CONTRACT, FISH, FISHING, FishDef, HOME, homeStock, kg, modText, PET, petLevel, petMod, petNeed, Pull, PULL_KEYS, PULLS, REBIRTH,
+  bestSet, CONTRACT, FISH, FISHING, FishDef, HOME, homeStock, homeSync, kg, modText, PET, petLevel, petMod, petNeed, Pull, PULL_KEYS, PULLS, REBIRTH,
   Room, ROOM_KEYS, roomCost, roomLevel, ROOMS, SET_BONUS, setName, TRIP,
 } from "./meta3.ts";
 import { givePet } from "./progress.ts";
@@ -119,28 +119,34 @@ export function feedPet(p: Player, what: "f" | "h"): { name: string; xp: number;
   return { name: pet.name, xp, lvl, up: lvl > was };
 }
 
+/** Начать стройку. Комната заработает, когда мастера закончат (homeSync). */
 export function buildRoom(p: Player, r: Room, now: number): number {
   if (!ROOMS[r]) throw new GameError("Такой комнаты нет.");
-  if (p.level < HOME.level && !p.data.home) throw new GameError(`Свой дом можно построить с ${HOME.level} уровня.`);
+  homeSync(p.data, now);
+  const b = p.data.home?.b;
+  if (b) throw new GameError(`Мастера заняты: ${ROOMS[b.r].name.toLowerCase()}, ещё ${span(b.e - now)}.`);
   const next = roomLevel(p.data, r) + 1;
   if (next > HOME.max) throw new GameError("Эта комната уже улучшена до предела.");
   const c = roomCost(next);
+  if (heroFor(p) < c.hero) throw new GameError(`Для этого нужен ${c.hero} уровень героя, у вас ${p.level}.`);
   if (p.gold < c.gold) throw new GameError(`Не хватает золота: нужно ${fmt(c.gold)} 🪙, у вас ${fmt(p.gold)}.`);
   if (p.data.mats.ore < c.ore) throw new GameError(`Не хватает руды: нужно ${c.ore}, у вас ${p.data.mats.ore}. Её добывают на промысле.`);
-  // урожай, выросший до стройки, сразу уходит в запас: иначе он посчитается по новому уровню
-  if (p.data.home && (r === "garden" || r === "mine")) {
-    const s = homeStock(p.data, now);
-    if (s.herb + s.ore > 0 || !roomLevel(p.data, "garden") && !roomLevel(p.data, "mine")) {
-      p.data.mats.herb += s.herb;
-      p.data.mats.ore += s.ore;
-      p.data.home.t = now;
-    }
-  }
   p.gold -= c.gold;
   p.data.mats.ore -= c.ore;
   p.data.home ??= { l: {}, t: now };
-  p.data.home.l = { ...p.data.home.l, [r]: next };
+  p.data.home.b = { r, e: now + c.min * MIN };
   return next;
+}
+
+/** Переродившийся уже доказал свой уровень: стройка для него открыта. */
+const heroFor = (p: Player) => (p.data.rb ? Math.max(p.level, REBIRTH.level) : p.level);
+
+/** Можно ли сейчас что-то построить. */
+export function canBuild(p: Player): boolean {
+  return !p.data.home?.b && ROOM_KEYS.some((r) => {
+    const n = roomLevel(p.data, r) + 1, c = roomCost(n);
+    return n <= HOME.max && heroFor(p) >= c.hero && p.gold >= c.gold && p.data.mats.ore >= c.ore;
+  });
 }
 
 export function collectHome(p: Player, now: number): { herb: number; ore: number } {
@@ -268,7 +274,7 @@ export class Life {
         `🎯 Контракты - охота недели${ct ? ` ❗ готово: ${ct}` : ""}`,
         `🎣 Рыбалка - наживок: ${free(p) ? "без счёта" : `${baitLeft(p, now)}/${FISHING.bait}`}`,
         `🐾 Экспедиция - ${trip}`,
-        `🏡 Дом - ${stock.herb + stock.ore ? "❗ урожай созрел" : d.home ? "комнаты и бонусы" : "постройте свой"}`,
+        `🏡 Дом - ${stock.herb + stock.ore ? "❗ урожай созрел" : d.home?.b ? `стройка, ещё ${span(d.home.b.e - now)}` : d.home ? "комнаты и бонусы" : "постройте свой"}`,
         "⛏ Промысел - руда и травы",
       ].join("\n"),
       kb: inline([
@@ -433,28 +439,36 @@ export class Life {
   // ---------- дом ----------
 
   home(p: Player, o?: number, prefix: string[] = []): View {
-    const d = p.data, s = homeStock(d, this.c.now());
-    const lines = [...this.pre(prefix), "🏡 Дом героя", `🪙 ${fmt(p.gold)}   ⛏ ${d.mats.ore}`, ""];
+    const now = this.c.now(), d = p.data, s = homeStock(d, now), b = d.home?.b;
+    const lines = [...this.pre(prefix), "🏡 Дом героя", "", `🪙 Золото: ${fmt(p.gold)}`, `⛏ Руда: ${d.mats.ore}`, ""];
+    if (b) lines.push(`🔨 Строится: ${ROOMS[b.r].name.toLowerCase()}, ур. ${roomLevel(d, b.r) + 1}`, `⏳ Осталось: ${span(b.e - now)}`, "");
     const btns: Button[] = [];
     for (const r of ROOM_KEYS) {
       const R = ROOMS[r], l = roomLevel(d, r), c = roomCost(l + 1);
-      lines.push(`${R.e} ${R.name}${l ? `, ур. ${l}` : ""}`, `      ${l ? R.gives(l) : R.per}`, `      ${l >= HOME.max ? "лучше некуда" : `${l ? "улучшить" : "построить"}: ${fmt(c.gold)} 🪙, ${c.ore} ⛏`}`);
-      if (l < HOME.max) btns.push(btn.cb(`${R.e} ${l ? `Ур. ${l + 1}` : "Построить"}`, this.c.pl({ a: "hsU", r }, o), p.gold >= c.gold && d.mats.ore >= c.ore ? "positive" : "secondary"));
+      lines.push(`${R.e} ${R.name}${l ? `, ур. ${l}` : ""}`, `      ${l ? R.gives(l) : R.per}`);
+      if (b?.r === r) lines.push("      🔨 идёт стройка");
+      else if (l >= HOME.max) lines.push("      лучше некуда");
+      else if (heroFor(p) < c.hero) lines.push(`      🔒 ур. ${l + 1} с ${c.hero} уровня героя`);
+      else {
+        lines.push(`      ${l ? "улучшить" : "построить"}: ${fmt(c.gold)} 🪙, ${c.ore} ⛏`, `      время: ${span(c.min * MIN)}`);
+        if (!b) btns.push(btn.cb(`${R.e} ${l ? `Ур. ${l + 1}` : "Построить"}`, this.c.pl({ a: "hsU", r }, o), p.gold >= c.gold && d.mats.ore >= c.ore ? "positive" : "secondary"));
+      }
+      lines.push("");
     }
     const rows: Button[][] = [];
     if (s.herb + s.ore) {
-      lines.push("", `🧺 Созрело: ${s.herb} 🌿, ${s.ore} ⛏`);
+      lines.push("🧺 Созрело:", ...(s.herb ? [`+${s.herb} 🌿 трав`] : []), ...(s.ore ? [`+${s.ore} ⛏ руды`] : []));
       rows.push([btn.cb("🧺 Собрать урожай", this.c.pl({ a: "hsG" }, o), "positive")]);
     }
     for (let i = 0; i < btns.length; i += 2) rows.push(btns.slice(i, i + 2));
     rows.push([this.back(o)]);
-    return { text: lines.join("\n"), kb: inline(rows) };
+    return { text: lines.join("\n").trimEnd(), kb: inline(rows) };
   }
 
   async homeUp(u: number, r: string, o?: number): Promise<View> {
     const { p, r: l } = await this.c.mutate(u, (p) => buildRoom(p, r as Room, this.c.now()));
     const R = ROOMS[r as Room];
-    return { ...this.home(p, o, [`🔨 ${R.name}: уровень ${l}`, R.gives(l)]), snack: `${R.name}: ур. ${l}` };
+    return { ...this.home(p, o, [`🔨 Мастера взялись за дело: ${R.name.toLowerCase()}, ур. ${l}`, `Будет готово через ${span(roomCost(l).min * MIN)}`]), snack: `Готово через ${span(roomCost(l).min * MIN)}` };
   }
 
   async homeGet(u: number, o?: number): Promise<View> {

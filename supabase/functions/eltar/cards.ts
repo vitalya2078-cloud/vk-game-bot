@@ -3,6 +3,7 @@
 // у каждой общей игры (набег, клад, лобби, крестики) одна карточка. Живые сообщения бот держит внизу чата.
 
 import type { Store } from "./store.ts";
+import { spaced } from "./vk.ts";
 import type { Keyboard, VkApi } from "./vk.ts";
 import type { View } from "./bot.ts";
 
@@ -77,7 +78,7 @@ export class Cards {
   /** Отправка с номером сообщения в беседе: ВК возвращает его только для peer_ids, ошибка приходит внутри ответа. */
   private async post(peer: number, v: { text: string; kb?: unknown }): Promise<number> {
     const r = await this.vk.call<unknown>("messages.send", {
-      peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), message: v.text.slice(0, 4000),
+      peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), message: spaced(v.text),
       disable_mentions: 1, dont_parse_links: 1, ...(v.kb ? { keyboard: v.kb } : {}),
     });
     const x = Array.isArray(r) ? r[0] : null;
@@ -124,7 +125,7 @@ export class Cards {
     const cmid = await this.update(peer, slot, v);
     if (!cmid) return;
     await this.vk.call("messages.edit", {
-      peer_id: peer, conversation_message_id: cmid, cmid, message: v.text.slice(0, 4000), disable_mentions: 1, dont_parse_links: 1, ...(v.kb ? { keyboard: v.kb } : {}),
+      peer_id: peer, conversation_message_id: cmid, cmid, message: spaced(v.text), disable_mentions: 1, dont_parse_links: 1, ...(v.kb ? { keyboard: v.kb } : {}),
     }).catch((e) => console.error("card sync", peer, e));
   }
 
@@ -140,7 +141,7 @@ export class Cards {
       }
       if (JSON.stringify(cur) !== JSON.stringify(c.body)) {
         await this.vk.call("messages.edit", {
-          peer_id: peer, conversation_message_id: fresh, cmid: fresh, message: cur.text, disable_mentions: 1, dont_parse_links: 1, ...(cur.kb ? { keyboard: cur.kb } : {}),
+          peer_id: peer, conversation_message_id: fresh, cmid: fresh, message: spaced(cur.text), disable_mentions: 1, dont_parse_links: 1, ...(cur.kb ? { keyboard: cur.kb } : {}),
         }).catch((e) => console.error("card sync", e));
       }
       await this.remove(peer, [c.cmid]);

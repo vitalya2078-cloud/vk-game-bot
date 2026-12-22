@@ -31,7 +31,7 @@ import { achLines, FEATURE_WORDS, Features } from "./features.ts";
 import { maybeSpawn, sendTo } from "./world.ts";
 import { runTick } from "./notify.ts";
 import { CHAT_PEER, ChatModule } from "./chat.ts";
-import { bar, btn, Button, fmt, HIDE_KB, inline, Keyboard, mention, Payload, persistent, VkApi } from "./vk.ts";
+import { bar, btn, Button, fmt, HIDE_KB, inline, Keyboard, mention, Payload, persistent, VkApi, spaced } from "./vk.ts";
 import { awakenOpen, addToys, eventActive, eventWinDrop, weekId } from "./event.ts";
 import { AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
@@ -3426,7 +3426,7 @@ export class Bot {
     const base = {
       peer_id: peer,
       random_id: Math.floor(Math.random() * 2_000_000_000),
-      message: v.text.slice(0, 4000),
+      message: spaced(v.text),
       disable_mentions: 1,
       dont_parse_links: 1,
     };
@@ -3476,7 +3476,7 @@ export class Bot {
     try {
       await this.vk.call("messages.edit", {
         peer_id: peer, conversation_message_id: cmid, cmid,
-        message: v.text.slice(0, 4000), keep_forward_messages: 1, disable_mentions: 1, dont_parse_links: 1,
+        message: spaced(v.text), keep_forward_messages: 1, disable_mentions: 1, dont_parse_links: 1,
         ...(v.photo ? { attachment: v.photo } : {}),
         ...(v.kb ? { keyboard: v.kb } : {}),
       });

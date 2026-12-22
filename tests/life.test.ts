@@ -2,9 +2,11 @@
 
 import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
-import { invMax, makeItem, mods, newPlayerData, Player, stats } from "../supabase/functions/eltar/engine.ts";
+import { invMax, makeItem, mods, newPlayerData, Player, stats, tick } from "../supabase/functions/eltar/engine.ts";
 import { SLOTS } from "../supabase/functions/eltar/content.ts";
 import { baitLeft, buildRoom, castRod, claimContract, claimTrip, collectHome, contracts, feedPet, pullRod, rebirth, sellFish, startTrip } from "../supabase/functions/eltar/life.ts";
+import { dueNotices, markNotices } from "../supabase/functions/eltar/progress.ts";
+import { spaced } from "../supabase/functions/eltar/vk.ts";
 import { HOME, petLevel, roomCost } from "../supabase/functions/eltar/meta3.ts";
 
 const NOW = Date.UTC(2026, 11, 22, 12), H = 3_600_000;
@@ -51,25 +53,47 @@ Deno.test("питомец: корм, рост бонуса; в экспедиц�
   assertThrows(() => startTrip(p, "wolf", 100, NOW));
 });
 
-Deno.test("дом: цена, предел, бонусы, урожай без накрутки", () => {
-  const p = hero();
+Deno.test("дом: цена, время, уровень героя, один мастер, урожай без накрутки", () => {
+  const p = hero(20), MINUTE = 60_000;
   p.data.mats.ore = 10_000;
   const m = invMax(p);
   buildRoom(p, "store", NOW);
-  assertEquals(invMax(p), m + 2);
   assertEquals(p.gold, 1e6 - roomCost(1).gold);
+  assertEquals(invMax(p), m, "пока строится, бонуса нет");
+  assertThrows(() => buildRoom(p, "bed", NOW), Error, "Мастера заняты");
+  tick(p, NOW + 9 * MINUTE);
+  assertEquals(invMax(p), m);
+  tick(p, NOW + 10 * MINUTE);
+  assertEquals(invMax(p), m + 2);
   buildRoom(p, "garden", NOW + 40 * H);
+  tick(p, NOW + 41 * H);
   assertThrows(() => collectHome(p, NOW + 41 * H), Error, "созрел");
-  // стройка после суток: урожай старого уровня уже в запасе, новый копится с нуля
+  // улучшение: урожай до конца стройки по старому уровню, дальше по новому
   const h = p.data.mats.herb;
-  buildRoom(p, "garden", NOW + 64 * H);
+  buildRoom(p, "garden", NOW + 40 * H + 10 * MINUTE + 24 * H);
+  tick(p, NOW + 1000 * H);
   assertEquals(p.data.mats.herb, h + 3);
   assertEquals(collectHome(p, NOW + 1000 * H).herb, 2 * 3 * HOME.capHours / 24);
-  for (let i = 0; i < 9; i++) buildRoom(p, "bed", NOW);
-  buildRoom(p, "bed", NOW);
-  assertThrows(() => buildRoom(p, "bed", NOW), Error, "предела");
-  assertThrows(() => buildRoom({ ...hero(4) }, "bed", NOW), Error, "5 уровня");
+  let now = NOW + 1000 * H;
+  for (let i = 0; i < 4; i++) buildRoom(p, "bed", now), now += 24 * H;
+  assertThrows(() => buildRoom(p, "bed", now), Error, "25 уровень");
+  p.level = 50;
+  for (let i = 4; i < HOME.max; i++) buildRoom(p, "bed", now), now += 24 * H;
+  assertThrows(() => buildRoom(p, "bed", now), Error, "предела");
+  assertThrows(() => buildRoom(hero(4), "bed", NOW), Error, "5 уровень");
   assertThrows(() => buildRoom(p, "x" as never, NOW));
+  // напоминание, когда стройка закончена, - один раз
+  const q = hero(20);
+  q.data.mats.ore = 99;
+  buildRoom(q, "bed", NOW);
+  assertEquals(dueNotices(q, NOW + H), ["home"]);
+  markNotices(q, ["home"], NOW + H);
+  assertEquals(dueNotices(q, NOW + H), []);
+});
+
+Deno.test("списки: между пунктами с пояснениями пустая строка", () => {
+  assertEquals(spaced("А\n      раз\n      два\nБ\n      три\n\nв"), "А\n      раз\n      два\n\nБ\n      три\n\nв");
+  assertEquals(spaced("• а\n• б"), "• а\n• б");
 });
 
 Deno.test("комплект: 3, 5 и 6 вещей одной земли", () => {
@@ -130,8 +154,8 @@ Deno.test("бот: все занятия открываются с одного 
   t.advance(2 * H);
   assert(kbPayloads(await go({ a: "nx" })).some((x) => x.a === "exC"));
   assertMatch((await go({ a: "exC" })).message, /Добыча экспедиции/);
-  assertMatch((await go({ a: "hsU", r: "garden" })).message, /Грядка: уровень 1/);
-  t.advance(24 * H);
+  assertMatch((await go({ a: "hsU", r: "garden" })).message, /Мастера взялись[\s\S]*Осталось: 10 мин/);
+  t.advance(25 * H);
   assertMatch((await go({ a: "hsG" })).message, /\+3 🌿/);
   assertMatch((await go({ a: "ct" })).message, /Контракты недели/);
   assertMatch((await go({ a: "set" })).message, /Комплекты/);
