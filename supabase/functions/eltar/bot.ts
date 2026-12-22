@@ -21,7 +21,7 @@ import { AutoModule } from "./auto.ts";
 import { ChatGames } from "./chatgames.ts";
 import { chatCommands, guideChat, guideDm } from "./help.ts";
 import { ChatPanel } from "./chat4.ts";
-import { Cards, personalPress, personalText, slotOf, toPersonal, viewSlot } from "./cards.ts";
+import { Cards, personalPress, personalText, slotOf, viewSlot } from "./cards.ts";
 import { achLines, FEATURE_WORDS, Features } from "./features.ts";
 import { maybeSpawn, sendTo } from "./world.ts";
 import { runTick } from "./notify.ts";
@@ -58,10 +58,8 @@ export interface View {
   card?: string;
   /** до какого времени карточка живая и держится внизу чата */
   until?: number;
-  /** ответ личный (в личку); с кнопки, если есть snack, хватит всплывашки */
+  /** ответ личный (в сообщение участника); с кнопки, если есть snack, хватит всплывашки */
   priv?: boolean;
-  /** зовёт в личку создать героя: в самой личке вместо этого - начало игры */
-  invite?: boolean;
   /** короткая пометка вызвавшему в беседе: у каждого участника только одна, новая сменяет старую */
   note?: boolean;
 }
@@ -481,7 +479,7 @@ export class Bot {
     if (!view.text) return;
     if (!inChat) await this.send(m.peer_id, view);
     else if (!view.photo && !view.tpl && (view.priv || view.note || (payload?.a ? personalPress(payload) : personalText(said)))) {
-      await this.whisper(m.from_id, m.peer_id, view, { text: true });
+      await this.personal(m.from_id, m.peer_id, view);
     } else await this.publish(m.peer_id, { ...view, fresh: true });
   }
 
@@ -496,37 +494,13 @@ export class Bot {
     }
   }
 
-  /**
-   * Личный ответ из беседы: в личку вызвавшему. Личка закрыта - в беседе, одним сообщением на человека.
-   * Возвращает текст всплывашки.
-   */
-  private async whisper(u: number, chat: number, v: View, from: { cmid?: number; text?: boolean }): Promise<string | undefined> {
+  /** Личный ответ в беседе: у участника одно сообщение. Нажал в своём - правим его, иначе новое внизу, а прежнее исчезает. */
+  private async personal(u: number, chat: number, v: View, cmid?: number): Promise<void> {
     const slot = `u:${u}`;
-    if (v.note) {
-      await this.cards.show(chat, slot, v);
-      return v.snack;
-    }
-    try {
-      let out = toPersonal(v, chat);
-      if (v.invite) out = (await this.store.getPlayer(u)) ? { text: "🎮 Вся игра здесь, кнопки внизу.", kb: this.mainKeyboard() } : this.welcome(u);
-      await this.send(u, out);
-    } catch (e) {
-      console.error("whisper", u, (e as Error).message);
-      if (from.cmid && !v.fresh && (await this.cards.live(chat, slot)) === from.cmid) {
-        await this.edit(chat, from.cmid, v);
-        return v.snack;
-      }
-      await this.cards.show(chat, slot, { ...v, text: `${v.text}\n\n📩 Чтобы такие ответы видели только вы, напишите боту в личку «начать».` });
-      return v.snack;
-    }
-    const first = !(await this.store.cardSet(chat, `dm:${u}`, {
-      cmid: 0, body: {}, stick: false, solo: false, until: this.now() + 86_400_000, now: this.now(),
-    })).length;
-    // команда текстом не даёт всплывашки: первый раз подскажем, где ответ
-    if (from.text && first) {
-      await this.cards.show(chat, slot, { text: `📩 ${await this.chat.link(u)}, ответ у вас в личке. Личные ответы теперь всегда приходят туда.`, kb: inline([[await this.dmLink()]]) });
-    }
-    return v.snack ?? "📩 Ответ у вас в личке";
+    if (cmid && !v.note && (await this.cards.live(chat, slot)) === cmid) {
+      await this.cards.update(chat, slot, v);
+      await this.edit(chat, cmid, v);
+    } else await this.cards.show(chat, slot, v);
   }
 
   /** Общее сообщение беседы. Карточки игр правим на месте, даже если нажали на старую копию. */
@@ -554,9 +528,6 @@ export class Bot {
 
     let view: View | null = null;
     let snack: string | undefined;
-    // меню беседы, открытое в личке: кнопки помнят беседу (cp), доступ сутки с последнего вызова из неё
-    const fromDm = ev.peer_id < CHAT_PEER && Number(payload.cp) >= CHAT_PEER;
-    const chat = fromDm ? Number(payload.cp) : ev.peer_id;
     if (this.tooFast(ev.user_id)) {
       snack = "Не так быстро 🙂";
     } else if (payload.o !== undefined && Number(payload.o) !== ev.user_id) {
@@ -565,24 +536,11 @@ export class Bot {
       snack = "Кнопка устарела.";
     } else {
       try {
-        if (fromDm && !(await this.store.cardGet(chat, `dm:${ev.user_id}`, this.now()).then((x) => x !== null))) {
-          throw new GameError("Кнопка устарела. Вызовите меню в беседе заново.");
-        }
-        view = await this.route(ev.user_id, chat, payload);
+        if (ev.peer_id < CHAT_PEER && payload.cp) throw new GameError("Меню беседы теперь в самой беседе: «Эль, меню».");
+        view = await this.route(ev.user_id, ev.peer_id, payload);
         snack = view.snack;
-        const own = !view.photo && !view.tpl && (view.priv || view.note || personalPress(payload));
-        if (chat >= CHAT_PEER && view.text) {
-          if ((view.priv || view.note) && view.snack) view = null;
-          else if (fromDm && own) view = toPersonal(view, chat);
-          else if (own) {
-            snack = await this.whisper(ev.user_id, chat, view, { cmid: ev.conversation_message_id });
-            view = null;
-          } else if (fromDm) {
-            await this.publish(chat, { ...view, fresh: true });
-            snack = view.snack ?? "Отправлено в беседу";
-            view = null;
-          }
-        }
+        // личному с короткой пометкой хватит всплывашки
+        if (ev.peer_id >= CHAT_PEER && (view.priv || view.note) && view.snack) view = null;
       } catch (e) {
         snack = this.errorText(e).slice(0, 90);
       }
@@ -592,7 +550,9 @@ export class Bot {
       ...(snack ? { event_data: { type: "show_snackbar", text: snack.slice(0, 90) } } : {}),
     }).catch((e) => console.error("eventAnswer", e));
     if (!view || !view.text) return;
-    if (ev.peer_id >= CHAT_PEER) {
+    if (ev.peer_id >= CHAT_PEER && !view.photo && !view.tpl && (view.priv || view.note || personalPress(payload))) {
+      await this.personal(ev.user_id, ev.peer_id, view, ev.conversation_message_id);
+    } else if (ev.peer_id >= CHAT_PEER) {
       await this.publish(ev.peer_id, view, { cmid: ev.conversation_message_id, payload });
     } else if (view.fresh || view.tpl || !ev.conversation_message_id) {
       await this.send(ev.peer_id, view);
@@ -1668,7 +1628,7 @@ export class Bot {
   /** Ответ в беседе на полную игру: она в сообщениях сообщества. */
   private async toDm(text?: string): Promise<View> {
     return {
-      priv: true, invite: true,
+      priv: true,
       text: text ?? [
         "🎮 Полная игра - в сообщениях сообщества:",
         "походы и башня, сумка и лавка, кузница, мировой босс, арена, задания, гильдии.",
@@ -1729,6 +1689,13 @@ export class Bot {
     return { text: "⚙ Настройки беседы отправил вам в личку.", snack: "⚙ Настройки у вас в личке", note: true };
   }
 
+  /** Экран открылся на месте меню: даём вернуться, если кнопка помещается. */
+  private backToMenu(v: View, tab: string): View {
+    const rows = (v.kb as Keyboard | undefined)?.buttons ?? [];
+    if (rows.length > 5 || rows.flat().length > 9) return v;
+    return { ...v, kb: inline([...rows, [btn.cb("⬅ Меню", { a: "cm", t: tab })]]) };
+  }
+
   private async chatMenuAction(u: number, peer: number, tab: string, k: string): Promise<View> {
     if (peer < CHAT_PEER) return this.route(u, peer, { a: "start" });
     // игра
@@ -1736,11 +1703,11 @@ export class Bot {
       const p = await this.store.getPlayer(u);
       // общее меню не затираем: только всплывающая подсказка
       if (!p) return { text: "", snack: "У вас нет героя: создайте его в личке сообщества" };
-      return { ...(await this.chatHero(p)), fresh: true };
+      return { ...this.backToMenu(await this.chatHero(p), tab), fresh: true };
     }
     if (k === "set") return { ...(await this.openPanel(u, peer)), fresh: true };
     if (ChatGames.LABEL[k]) return this.chatGame(u, peer, k);
-    if (k === "top") return { ...(await this.top("level", undefined, peer)), fresh: true };
+    if (k === "top") return { ...this.backToMenu(await this.top("level", undefined, peer), tab), fresh: true };
     if (k === "dun" || k === "tour") return { ...(await this.party.open(u, peer, k === "tour" ? "tour" : "dungeon")), fresh: true };
     // команды беседы: списки правятся на месте под меню, события приходят отдельным сообщением
     const cmd = ChatModule.MENU_CMD[k];

@@ -1,6 +1,6 @@
 // Порядок в беседе. ВК не умеет показывать сообщение одному участнику, поэтому:
-// личные ответы (стата, меню, герой, списки) уходят вызвавшему в личку, а в беседе остаётся всплывашка;
-// общие карточки (набег, клад, лобби, крестики) живут в одном сообщении, и бот держит его внизу чата.
+// у каждого участника одно личное сообщение (стата, меню, герой, списки): новый ответ заменяет прежний;
+// у каждой общей игры (набег, клад, лобби, крестики) одна карточка. Живые сообщения бот держит внизу чата.
 
 import type { Store } from "./store.ts";
 import type { Keyboard, VkApi } from "./vk.ts";
@@ -42,13 +42,16 @@ export function viewSlot(v: View): string | null {
 
 const PERSONAL_KEYS = new Set(["menu", "hero", "top", "fort", "prey", "me", "rep", "msgs", "week", "chats", "bans", "notes", "online", "trig", "staff", "pairs", "log", "mods", "rules"]);
 
+/** Личное сообщение держится внизу столько минут после последнего обращения. */
+export const OWN_MIN = 3;
+
 /** Кнопка с личным ответом? */
 export function personalPress(p: P): boolean {
   if (["cm", "cc", "hlp", "help", "top", "start", "hero"].includes(String(p.a))) return true;
   return ["cmA", "ck", "cgm"].includes(String(p.a)) && PERSONAL_KEYS.has(String(p.k));
 }
 
-// Справка, списки и личные данные. Игры, действия, браки, модерация и правила остаются общими.
+// Справка, списки и личные данные: идут в личное сообщение участника. Игры, действия, браки, модерация и правила - общие.
 const PERSONAL_RE = new RegExp(`^(?:${[
   "меню", "помощь", "справка", "help", "команды.*", "застава", "добыча", "начать", "старт", "start",
   "реп", "репутация", "топ(?: .*)?", "рейтинг(?: .*)?", "стата(?: .*)?", "статистика(?: .*)?", "кто я", "актив(?: .*)?",
@@ -64,23 +67,6 @@ const PERSONAL_RE = new RegExp(`^(?:${[
 
 export function personalText(text: string): boolean {
   return PERSONAL_RE.test(text.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim());
-}
-
-const BOUND = new Set(["cm", "cmA", "cc", "hlp", "help", "cgm", "top"]);
-
-/** Вид для лички: кнопки помнят беседу, ссылка «Играть в личке» не нужна, нижняя клавиатура беседы не приходит. */
-export function toPersonal(v: View, peer: number): View {
-  const kb = v.kb as Keyboard | undefined;
-  if (!kb) return v;
-  if (!kb.inline) return { ...v, kb: undefined };
-  const rows = kb.buttons.map((r) => r.flatMap((b) => {
-    const a = b.action as { type: string; payload?: string };
-    if (a.type === "open_link") return [];
-    if (!a.payload) return [b];
-    const p = JSON.parse(a.payload) as P;
-    return [BOUND.has(String(p.a)) ? { ...b, action: { ...a, payload: JSON.stringify({ ...p, cp: peer }) } } as typeof b : b];
-  })).filter((r) => r.length);
-  return { ...v, kb: rows.length ? { ...kb, buttons: rows } : undefined };
 }
 
 export class Cards {
@@ -106,18 +92,18 @@ export class Cards {
   private until(slot: string, v: View): number {
     if (v.until) return v.until;
     const kind = slot.split(":")[0];
-    return this.now() + (kind === "party" ? 10 : kind === "ttt" ? 15 : 24 * 60) * MIN;
+    return this.now() + (kind === "party" ? 10 : kind === "ttt" ? 15 : kind === "u" ? OWN_MIN : 24 * 60) * MIN;
   }
 
-  private stick(slot: string): boolean {
-    return /^(raid|dig|party|ttt):/.test(slot);
+  private stick(slot: string, v: View): boolean {
+    return !v.note && /^(raid|dig|party|ttt|u):/.test(slot);
   }
 
   /** Новая карточка внизу чата, прежняя исчезает. */
   async show(peer: number, slot: string, v: View): Promise<void> {
     const cmid = await this.post(peer, v);
     const old = await this.store.cardSet(peer, slot, {
-      cmid, body: { text: v.text, kb: v.kb }, stick: this.stick(slot), solo: /^(raid|dig):/.test(slot), until: this.until(slot, v), now: this.now(),
+      cmid, body: { text: v.text, kb: v.kb }, stick: this.stick(slot, v), solo: /^(raid|dig):/.test(slot), until: this.until(slot, v), now: this.now(),
     });
     await this.remove(peer, old.filter((x) => x !== cmid));
   }

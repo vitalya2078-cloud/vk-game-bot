@@ -21,7 +21,7 @@ Deno.test("рейтинг бесед: очки, места, названия б�
 
   await t.msg(102, "/рейтинг бесед", { peer_id: C2 });
   let m = t.vk.last("messages.send");
-  assertEquals(m.peer_id, 102, "список - лично вызвавшему");
+  assertEquals(m.peer_id, C2);
   assertMatch(m.message, /Рейтинг бесед за 7 дней/);
   // C1: 9 сообщений + 3×50 + 1×100 = 259; C2: 3 (с самой командой) + 3×50 = 153
   assertMatch(m.message, /🥇 Клан Волков all\n\s+⭐ 259 очк\.\s+💬 9\s+👥 3\s+⚔ 1/);

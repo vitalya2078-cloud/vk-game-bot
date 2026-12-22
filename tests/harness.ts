@@ -69,9 +69,8 @@ export class FakeVk implements VkApi {
   /** номер последнего сообщения, отправленного карточкой */
   cmid = 1000;
 
-  /** Последний вызов. Подсказку «ответ у вас в личке» (раз в сутки) пропускаем: важен сам ответ. */
   last(method = "messages.send") {
-    const c = [...this.calls].reverse().find((x) => x.method === method && !/^📩 \[id\d+\|/.test(String(x.params.message ?? "")));
+    const c = [...this.calls].reverse().find((x) => x.method === method);
     if (!c) throw new Error(`no ${method} call`);
     return c.params;
   }

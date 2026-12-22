@@ -1,8 +1,8 @@
-// Порядок в беседе: личные ответы в личку, одна заметка на человека, карточки игр держатся внизу чата.
+// Порядок в беседе: одно личное сообщение на человека, карточки игр держатся внизу чата.
 
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
-import { personalText, STICK } from "../supabase/functions/eltar/cards.ts";
+import { OWN_MIN, personalText, STICK } from "../supabase/functions/eltar/cards.ts";
 
 const CHAT = 2_000_000_070, A = 901, B = 902;
 type T = Awaited<ReturnType<typeof makeBot>>;
@@ -16,53 +16,48 @@ Deno.test("что считается личным", () => {
   for (const w of ["набег", "охота", "викторина", "мут 10м", "варн", "правила", "брак", "кто герой", "обнять", "созыв", "#устав"]) assert(!personalText(w), w);
 });
 
-Deno.test("личное уходит в личку: подсказка раз в сутки, с кнопки - всплывашка", async () => {
+Deno.test("личное: одно сообщение на человека в беседе, в личку ничего, вкладки правят его же", async () => {
   const t = await makeBot();
   await t.press(A, { a: "cls", c: "warrior" });
   t.vk.reset();
-  await say(t, A, "Эль, стата", 1);
-  assertEquals(t.vk.last().peer_id, A);
-  assertEquals(toChat(t).length, 1);
-  assertMatch(toChat(t)[0].params.message, /ответ у вас в личке/);
-  await say(t, A, "Эль, герой", 2);
-  assertEquals(toChat(t).length, 1, "второй раз беседу не трогаем");
-  await t.press(A, { a: "ck", k: "hero" }, CHAT);
-  assertMatch(snack(t), /у вас в личке/);
-  assertEquals(toChat(t).length, 1);
-  await t.db.close();
-});
-
-Deno.test("личка закрыта: одно сообщение на человека, вкладки правят его же", async () => {
-  const t = await makeBot();
-  t.vk.blocked.add(A);
   await say(t, A, "Эль, меню", 1);
   const first = t.vk.cmid;
-  assertMatch(toChat(t).at(-1)!.params.message, /напишите боту в личку/);
-  await t.press(A, { a: "cm", t: "fun" }, CHAT, first);
-  assertEquals(t.vk.last("messages.edit").cmid, first);
+  assertMatch(toChat(t)[0].params.message, /^🏛 Меню беседы/, "без подписи, чей вызов");
+  await t.press(A, { a: "cm", t: "game" }, CHAT, first);
+  await t.press(A, { a: "cmA", t: "game", k: "hero" }, CHAT, first);
+  const e = t.vk.last("messages.edit");
+  assertEquals(e.cmid, first);
+  assert(kbPayloads(e).some((p) => p.a === "cm"), "есть возврат в меню");
   await say(t, A, "Эль, стата", 2);
   assertEquals(deleted(t), [String(first)], "прежний ответ убран");
-  // чужое меню: второй участник получает своё, это не трогает
+  // чужое сообщение: второй участник получает своё, это не трогает
   const mine = t.vk.cmid;
   await t.press(B, { a: "cm", t: "fun" }, CHAT, mine);
-  assertEquals(t.vk.last().peer_id, B);
-  // ошибки команд тоже по одной на человека
+  assertMatch(t.vk.last().message, /Досуг/);
+  assertEquals(deleted(t).length, 1);
+  // ошибки команд заменяют своё же сообщение
   await say(t, A, "Эль, мут 10м", 3);
   assertEquals(deleted(t).at(-1), String(mine));
+  assert(t.vk.calls.every((c) => c.method !== "messages.send" || c.params.peer_id === CHAT), "в личку ничего не ушло");
   await t.db.close();
 });
 
-Deno.test("меню беседы из лички: доступ сутки и только с вызова из беседы, после кика закрыт", async () => {
+Deno.test("личное сообщение держится внизу, пока им пользуются, потом остаётся на месте", async () => {
   const t = await makeBot();
-  const rep = { a: "cmA", t: "act", k: "rep", cp: CHAT };
-  await t.press(A, rep);
-  assertMatch(snack(t), /Вызовите меню в беседе/);
   await say(t, A, "Эль, меню", 1);
-  await t.press(A, rep);
-  assertMatch(t.vk.last("messages.edit").message, /Меню беседы/);
-  await t.bot.chat.kick(CHAT, A);
-  await t.press(A, rep);
-  assertMatch(snack(t), /Вызовите меню в беседе/);
+  const c = t.vk.cmid;
+  t.vk.reset();
+  t.advance(30_000);
+  await say(t, B, "ку", c + STICK.gap);
+  assertEquals(toChat(t).length, 1);
+  assertEquals(deleted(t), [String(c)]);
+  t.vk.reset();
+  t.advance(OWN_MIN * 60_000);
+  await say(t, B, "ку", 9000);
+  assertEquals(toChat(t).length, 0);
+  // меню из лички прошлой версии
+  await t.press(A, { a: "cm", t: "fun", cp: CHAT });
+  assertMatch(snack(t), /в самой беседе/);
   await t.db.close();
 });
 
