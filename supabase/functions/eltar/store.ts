@@ -1,6 +1,7 @@
 // Доступ к базе: все операции - SQL-функции g_* (см. supabase/migrations).
 // В бою используется supabase.rpc, в тестах - PGlite с той же схемой.
 
+import type { GoldReport } from "./goldstat.ts";
 import { AUC } from "./auction.ts";
 import type { AucLot } from "./auction.ts";
 import type { Family } from "./bonds.ts";
@@ -487,6 +488,11 @@ export class Store {
     return !!(await this.rpc("g_transfer", { p_from: from, p_to: to, p_amount: amount }))?.ok;
   }
 
+  /** Ставка дуэли: проигравший отдаёт amount, победитель получает без fee, fee сгорает. Идёт в дневной лимит переводов. */
+  async duelPay(from: number, to: number, amount: number, fee: number): Promise<boolean> {
+    return !!(await this.rpc("g_duel_pay", { p_from: from, p_to: to, p_amount: amount, p_fee: fee }))?.ok;
+  }
+
   guildCreate(leader: number, name: string, cost: number, minLevel: number): Promise<GuildRow> {
     return this.rpc("g_guild_create", { p_leader: leader, p_name: name, p_cost: cost, p_min_level: minLevel });
   }
@@ -663,6 +669,10 @@ export class Store {
   }
   dailyReport(): Promise<Record<string, any>> {
     return this.rpc("g_daily_report", {});
+  }
+  /** Золото за сутки: появилось, потрачено, всего у героев (считает триггер в базе). */
+  goldReport(): Promise<GoldReport> {
+    return this.rpc("g_gold_report", {});
   }
   async refCount(inviter: number): Promise<{ all: number; rewarded: number }> {
     const r = await this.rpc("g_ref_count", { p_inviter: inviter });

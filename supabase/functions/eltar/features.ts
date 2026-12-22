@@ -2,7 +2,7 @@
 // мировой босс, рынок, приглашения. Правила - в progress.ts / world.ts, хранение - store.ts.
 
 import { BALANCE, CLASSES, LOCATIONS, RARITIES, SLOT_INFO, Slot } from "./content.ts";
-import { duelSim, free, GameError, invMax, Item, Player, power, Rng, sellPrice, upMult } from "./engine.ts";
+import { duelSim, free, GameError, invMax, Item, paidToday, Player, power, Rng, sellPrice, upMult } from "./engine.ts";
 import {
   AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, MARKET, QUESTS, REFERRAL, TALENT_RESET_GEMS, TALENT_TIERS, WB,
 } from "./meta.ts";
@@ -251,7 +251,7 @@ export class Features {
       p.data.c = { ...(p.data.c ?? {}), arena: (p.data.c?.arena ?? 0) + 1 };
       let gold = 0;
       if (win) {
-        gold = arenaReward(p.level);
+        gold = paidToday(p, "arena", BALANCE.paid.arena) ? arenaReward(p.level) : 0;
         p.gold += gold;
         p.data.c.arenaWin = (p.data.c.arenaWin ?? 0) + 1;
       }

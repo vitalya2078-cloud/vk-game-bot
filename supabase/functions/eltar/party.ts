@@ -6,6 +6,7 @@ import { BALANCE, CLASSES, SLOTS } from "./content.ts";
 import {
   addToInventory, addXp, bump, duelSim, GameError, makeItem, mixDamage, Player, randInt, Rng, rollRarity, skillCooldown,
   skillOut, stats, tick, tierForLevel,
+  paidToday,
 } from "./engine.ts";
 import { DUNGEON, DUNGEONS, EVENT, TOURNAMENT } from "./meta2.ts";
 import { addToys, eventActive } from "./event.ts";
@@ -103,15 +104,15 @@ export function simulateDungeon(players: Player[], rng: Rng): DungeonResult {
 }
 
 /** Награда участнику подземелья (внутри mutate). */
-export function dungeonReward(p: Player, win: boolean, level: number, tier: number, rng: Rng, now: number): string {
+export function dungeonReward(p: Player, win: boolean, level: number, tier: number, rng: Rng, now: number, paid = true): string {
   bump(p, "dungeon");
   const k = win ? 1 : 0.3;
   const xp = Math.round((40 + level * 18) * k);
-  const gold = Math.round((30 + level * 14) * k);
+  const gold = paid ? Math.round((30 + level * 14) * k) : 0; // сверх дневной нормы - только опыт
   p.gold += gold;
-  const parts = [`+${fmt(xp)} ✨`, `+${fmt(gold)} 🪙`];
-  if (win) {
-    bump(p, "dungeonWin");
+  const parts = [`+${fmt(xp)} ✨`, paid ? `+${fmt(gold)} 🪙` : "🎭 сверх дневной нормы, без золота и вещей"];
+  if (win) bump(p, "dungeonWin");
+  if (win && paid) {
     if (rng() < 0.5) {
       const slots = SLOTS;
       const it = makeItem(p, rng, slots[randInt(rng, 0, slots.length - 1)], level, tier, rollRarity(rng, 2, p.level));
@@ -284,7 +285,7 @@ export class PartyModule {
     lines.push("");
     const sorted = [...ready].sort((a, b) => (res.dmg[b.id] ?? 0) - (res.dmg[a.id] ?? 0));
     for (const p of sorted) {
-      const { r, ach } = await this.d.mutate(p.id, (x) => dungeonReward(x, res.win, level, tier, this.d.rng, this.d.now()));
+      const { r, ach } = await this.d.mutate(p.id, (x) => dungeonReward(x, res.win, level, tier, this.d.rng, this.d.now(), paidToday(x, "dungeon", BALANCE.paid.dungeon)));
       lines.push(`${CLASSES[p.cls].emoji} ${p.name}: урон ${fmt(res.dmg[p.id] ?? 0)}`, r, ...ach.map((a) => `   • 🏅 ${a.name}`), "");
     }
     if (out.length) lines.push("", ...out);

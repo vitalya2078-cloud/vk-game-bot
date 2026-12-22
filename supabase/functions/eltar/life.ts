@@ -6,18 +6,18 @@ import { eventActive, weekId } from "./event.ts";
 import { EVENT } from "./meta2.ts";
 import { achLines, Ctx } from "./features.ts";
 import {
-  bestSet, CONTRACT, FISH, FISHING, FishDef, HOME, homeStock, homeSync, kg, modText, PET, petLevel, petMod, petNeed, Pull, PULL_KEYS, PULLS, REBIRTH, tripsOf,
+  bestSet, CONTRACT, FISH, FISHING, FishDef, HOME, HOME_TAX, homeStock, roomSum, tidyBonus, tidyNow, homeSync, kg, modText, PET, petLevel, petMod, petNeed, Pull, PULL_KEYS, PULLS, REBIRTH, tripsOf,
   Room, ROOM_KEYS, roomCost, roomLevel, ROOMS, SET_BONUS, setName, TRIP,
 } from "./meta3.ts";
-import { givePet, questProgress } from "./progress.ts";
+import { givePet, mskDay, questProgress, questReward } from "./progress.ts";
 import { btn, Button, fmt, inline } from "./vk.ts";
 import type { View } from "./bot.ts";
 
-const MIN = 60_000;
+const MIN = 60_000, DAY = 1440 * MIN;
 const SEP = ["", "━━━━━━━━━━━━"];
 
 export const LIFE_WORDS: Record<string, string> = {
-  "занятия": "act0", "рыбалка": "fsh", "рыбачить": "fsh", "удочка": "fsh", "дом": "hs", "домик": "hs",
+  "занятия": "act0", "рыбалка": "fsh", "рыбачить": "fsh", "удочка": "fsh", "дом": "hs", "домик": "hs", "налог": "hsT", "налоги": "hsT",
   "экспедиция": "ex", "экспедиции": "ex", "контракты": "ct", "контракт": "ct", "комплект": "set", "комплекты": "set", "набор": "set",
   "перерождение": "rb", "переродиться": "rb", "кормить": "pets", "покормить": "pets", "походы питомцев": "ex", "поход питомца": "ex",
 };
@@ -55,7 +55,7 @@ export function castRod(p: Player, rng: Rng, now: number): void {
   f.q = { x, s: randInt(rng, 0, PULLS[x].signs.length - 1) };
 }
 
-export interface Catch { right: Pull; ok: boolean; fish?: FishDef; g?: number; record?: boolean; first?: boolean; gold?: number; chest?: { gold: number; ore: number }; stone?: boolean; cat?: boolean }
+export interface Catch { free?: boolean; right: Pull; ok: boolean; fish?: FishDef; g?: number; record?: boolean; first?: boolean; gold?: number; chest?: { gold: number; ore: number }; stone?: boolean; cat?: boolean }
 
 export function pullRod(p: Player, x: Pull, rng: Rng, now: number): Catch {
   const f = fishSync(p, now);
@@ -70,11 +70,17 @@ export function pullRod(p: Player, x: Pull, rng: Rng, now: number): Catch {
   const size = Math.pow(rng(), Math.max(1.2, 2.2 - f.got / 200)) * (ok ? 1 : 0.4);
   const g = Math.round(def.g[0] + (def.g[1] - def.g[0]) * size);
   const gold = Math.max(1, Math.round((6 + p.level * 3) * def.k * (0.7 + 0.6 * size)));
-  Object.assign(out, { fish: def, g, gold, first: !f.rec[def.id], record: g > (f.rec[def.id] ?? 0) });
+  // герой без ограничений ловит сколько хочет, но сверх дневной нормы - только ради рекордов
+  const day = mskDay(now);
+  if (f.d?.d !== day) f.d = { d: day, n: 0 };
+  const paid = !free(p) || ++f.d.n <= FISHING.paid;
+  Object.assign(out, { fish: def, g, gold: paid ? gold : 0, ...(paid ? {} : { free: true }), first: !f.rec[def.id], record: g > (f.rec[def.id] ?? 0) });
   if (out.record) f.rec[def.id] = g;
+  f.got++;
+  if (f.got >= FISHING.catAfter) out.cat = givePet(p, "cat");
+  if (!paid) return out;
   f.n++;
   f.v += gold;
-  f.got++;
   if (rng() < FISHING.chest) {
     out.chest = { gold: Math.round((6 + p.level * 4.5) * 5), ore: 3 };
     p.gold += out.chest.gold;
@@ -84,7 +90,6 @@ export function pullRod(p: Player, x: Pull, rng: Rng, now: number): Catch {
     out.stone = true;
     p.data.mats.stone = (p.data.mats.stone ?? 0) + 1;
   }
-  if (f.got >= FISHING.catAfter) out.cat = givePet(p, "cat");
   return out;
 }
 
@@ -134,6 +139,34 @@ export function collectHome(p: Player, now: number): { herb: number; ore: number
   p.data.mats.ore += s.ore;
   p.data.home!.t = now;
   return s;
+}
+
+/** Налог за неделю: уровень героя и комнаты. */
+export const homeTax = (p: Player) => questReward(p.level).gold * roomSum(p.data);
+export const taxOpen = (p: Player) => heroFor(p) >= HOME_TAX.level && roomSum(p.data) >= HOME_TAX.rooms;
+/** Можно ли платить сейчас: вперёд - не больше чем на две недели. */
+export const taxDue = (p: Player, now: number) => taxOpen(p) && (p.data.home?.tx?.e ?? 0) - now <= HOME_TAX.days * DAY;
+
+export function payTax(p: Player, now: number, seen: number): { gold: number; until: number } {
+  homeSync(p.data, now);
+  if (!taxOpen(p)) throw new GameError(`Налог платят с ${HOME_TAX.level} уровня, когда в доме есть ${HOME_TAX.rooms} уровней комнат.`);
+  if (!taxDue(p, now)) throw new GameError("Уже оплачено вперёд. Загляните позже.");
+  const gold = homeTax(p), h = p.data.home!;
+  if (seen !== gold) throw new GameError("Сумма изменилась. Откройте налог заново.");
+  if (p.gold < gold) throw new GameError(`Не хватает золота: нужно ${fmt(gold)} 🪙, у вас ${fmt(p.gold)}.`);
+  p.gold -= gold;
+  if (h.tx && now < h.tx.e) h.tx = { f: h.tx.f, e: h.tx.e + HOME_TAX.days * DAY };
+  else {
+    // старый срок прошёл: урожай по нему убираем в запасы, новый считается с нуля
+    const s = homeStock(p.data, now);
+    if (s.herb + s.ore > 0) {
+      p.data.mats.herb += s.herb;
+      p.data.mats.ore += s.ore;
+      h.t = now;
+    }
+    h.tx = { f: now, e: now + HOME_TAX.days * DAY };
+  }
+  return { gold, until: h.tx.e };
 }
 
 /** Контракты недели: три чудища из открытых земель. Старые с понедельника сменяются. */
@@ -273,7 +306,7 @@ export class Life {
     const f = r.fish!;
     return {
       ...this.fishing(p, o, [
-        `${f.e} ${f.name}!`, `⚖ Вес: ${kg(r.g!)}${r.first ? " (новый вид!)" : r.record ? " (рекорд!)" : ""}`, `🪙 Цена: ${fmt(r.gold!)}`,
+        `${f.e} ${f.name}!`, `⚖ Вес: ${kg(r.g!)}${r.first ? " (новый вид!)" : r.record ? " (рекорд!)" : ""}`, r.free ? "🎭 Дневная норма позади: рыбу отпустили" : `🪙 Цена: ${fmt(r.gold!)}`,
         ...(r.chest ? ["", "🧰 На крючке ещё и сундучок:", `+${fmt(r.chest.gold)} 🪙`, `+${r.chest.ore} ⛏ руды`] : []),
         ...(r.stone ? ["🔮 В рыбе блеснул камень перемен!"] : []),
         ...(r.cat ? ["", "🐈 На запах рыбы пришёл Рыжий кот и остался с вами!"] : []),
@@ -305,6 +338,7 @@ export class Life {
     const now = this.c.now(), d = p.data, s = homeStock(d, now), b = d.home?.b;
     const lines = [...this.pre(prefix), "🏡 Дом героя", "", `🪙 Золото: ${fmt(p.gold)}`, `⛏ Руда: ${d.mats.ore}`, ""];
     if (b) lines.push(`🔨 Строится: ${ROOMS[b.r].name.toLowerCase()}, ур. ${roomLevel(d, b.r) + 1}`, `⏳ Осталось: ${span(b.e - now)}`, "");
+    if (tidyNow(d)) lines.push("✨ Ухоженный дом", `      +${Math.round(tidyBonus(d) * 100)}% опыта и здоровья, урожай ×2`, `      ещё ${span(d.home!.tx!.e - now)}`, "");
     const btns: Button[] = [];
     for (const r of ROOM_KEYS) {
       const R = ROOMS[r], l = roomLevel(d, r), c = roomCost(l + 1);
@@ -321,8 +355,12 @@ export class Life {
     const rows: Button[][] = [];
     if (s.herb + s.ore) {
       lines.push("🧺 Созрело:", ...(s.herb ? [`+${s.herb} 🌿 трав`] : []), ...(s.ore ? [`+${s.ore} ⛏ руды`] : []));
-      rows.push([btn.cb("🧺 Собрать урожай", this.c.pl({ a: "hsG" }, o), "positive")]);
     }
+    const top = [
+      ...(s.herb + s.ore ? [btn.cb("🧺 Собрать", this.c.pl({ a: "hsG" }, o), "positive")] : []),
+      ...(taxOpen(p) ? [btn.cb("🕯 Налог", this.c.pl({ a: "hsT" }, o), tidyNow(d) ? "secondary" : "primary")] : []),
+    ];
+    if (top.length) rows.push(top);
     for (let i = 0; i < btns.length; i += 2) rows.push(btns.slice(i, i + 2));
     rows.push([this.back(o)]);
     return { text: lines.join("\n").trimEnd(), kb: inline(rows) };
@@ -332,6 +370,33 @@ export class Life {
     const { p, r: l } = await this.c.mutate(u, (p) => buildRoom(p, r as Room, this.c.now()));
     const R = ROOMS[r as Room];
     return { ...this.home(p, o, [`🔨 Мастера взялись за дело: ${R.name.toLowerCase()}, ур. ${l}`, `Будет готово через ${span(roomCost(l).min * MIN)}`]), snack: `Готово через ${span(roomCost(l).min * MIN)}` };
+  }
+
+  /** Налог на дом: что даёт и сколько стоит. */
+  tax(p: Player, o?: number, prefix: string[] = []): View {
+    const now = this.c.now(), d = p.data, on = tidyNow(d), cost = homeTax(p), b = Math.round(tidyBonus(d) * 100);
+    const back = btn.cb("🏡 Дом", this.c.pl({ a: "hs" }, o));
+    if (!taxOpen(p)) {
+      return {
+        text: ["🕯 Налог на дом", "", "Откроется, когда:", `• герой дорастёт до ${HOME_TAX.level} уровня`, `• уровни комнат в сумме дадут ${HOME_TAX.rooms}, сейчас ${roomSum(d)}`].join("\n"),
+        kb: inline([[back]]),
+      };
+    }
+    return {
+      text: [
+        ...this.pre(prefix), "🕯 Налог на дом", "",
+        "Заплатите на неделю, и слуги приведут дом в порядок:", `• +${b}% опыта`, `• +${b}% здоровья`, "• грядка и мастерская дают вдвое больше", "",
+        `🪙 Цена: ${fmt(cost)}`, `🪙 С собой: ${fmt(p.gold)}`, on ? `✨ Оплачено: ещё ${span(d.home!.tx!.e - now)}` : "✨ Сейчас: не оплачено", "",
+        "Платить не обязательно: комнаты работают и так, долгов не бывает.",
+        "Чем выше герой и комнаты, тем больше налог и бонус.",
+      ].join("\n"),
+      kb: inline([...(taxDue(p, now) ? [[btn.cb(on ? "🕯 Продлить на неделю" : "🕯 Оплатить неделю", this.c.pl({ a: "hsP", s: cost }, o), p.gold >= cost ? "positive" : "secondary")]] : []), [back]]),
+    };
+  }
+
+  async taxPay(u: number, seen: number, o?: number): Promise<View> {
+    const { p, r } = await this.c.mutate(u, (p) => payTax(p, this.c.now(), seen));
+    return { ...this.tax(p, o, ["✨ Дом сияет чистотой!", `−${fmt(r.gold)} 🪙`]), snack: "Налог оплачен" };
   }
 
   async homeGet(u: number, o?: number): Promise<View> {
@@ -418,6 +483,8 @@ export class Life {
       case "fsR": return this.catches(p, o);
       case "hs": return this.home(p, o);
       case "hsU": return this.homeUp(u, String(x.r), o);
+      case "hsT": return this.tax(p, o);
+      case "hsP": return this.taxPay(u, Number(x.s), o);
       case "hsG": return this.homeGet(u, o);
       case "ct": return this.contracts(p, o);
       case "ctC": return this.contractGet(u, Number(x.i), o);

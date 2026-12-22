@@ -1,7 +1,7 @@
 // Торговый квартал: эликсиры, ресурсы с ценой дня, сундуки за золото, роскошь, гномий банк.
 // Зелья, снаряжение и товар дня - в bot.ts. Всё только за игровое золото, цены растут вместе с героем.
 
-import { addToInventory, free, GameError, invMax, Item, makeItem, Player, Rng, seeded, shopGearPrice, tierForLevel } from "./engine.ts";
+import { addToInventory, free, GameError, invMax, Item, makeItem, Player, potionPrice, Rng, seeded, shopGearPrice, tierForLevel } from "./engine.ts";
 import { mskDay, questReward } from "./progress.ts";
 import { EXTRA_TITLES } from "./meta2.ts";
 import { btn, Button, fmt, inline, Payload } from "./vk.ts";
@@ -132,7 +132,7 @@ export function openChest(p: Player, k: Chest, day: string, rng: Rng, seen?: num
     return { text: `🪙 Золото: ${fmt(g)}` };
   }
   if (what === "pot") {
-    const big = Math.max(1, Math.min(8, Math.round(full * 0.6 / 95))), small = Math.max(1, Math.min(12, big));
+    const big = Math.max(1, Math.min(8, Math.round(full * 0.6 / (potionPrice(p.level, "small") + potionPrice(p.level, "big"))))), small = Math.max(1, Math.min(12, big));
     p.data.potions.big += big;
     p.data.potions.small += small;
     return { text: `🧪 Зелья: ${small} малых, ${big} больших` };

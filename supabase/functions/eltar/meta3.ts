@@ -93,6 +93,8 @@ export function bestSet(d: PlayerData): { tier: number; n: number } | null {
 
 export type Room = "bed" | "hearth" | "hall" | "store" | "garden" | "mine";
 export const HOME = { level: 5, max: 10, capHours: 48 };
+/** Налог на дом: по желанию, раз в неделю. Не заплатил - комнаты работают как раньше, просто нет бонуса. */
+export const HOME_TAX = { level: 20, rooms: 6, days: 7 };
 export const ROOMS: Record<Room, { e: string; name: string; per: string; gives: (l: number) => string; mod?: TalentMod }> = {
   bed: { e: "🛏", name: "Спальня", per: "+1% здоровья", gives: (l) => `+${l}% здоровья`, mod: { hp: 0.01 } },
   hearth: { e: "🔥", name: "Очаг", per: "+1% опыта", gives: (l) => `+${l}% опыта`, mod: { xp: 0.01 } },
@@ -108,8 +110,14 @@ const BUILD_MIN = [10, 30, 60, 120, 180, 240, 360, 480, 600, 720];
 /** Уровень комнаты: цена, время и какой нужен уровень героя (5, 10, 15 ... 50). */
 export const roomCost = (next: number) => ({ gold: 300 * next * next, ore: 3 * next, min: BUILD_MIN[next - 1] ?? 720, hero: HOME.level * next });
 
+export const roomSum = (d: PlayerData) => ROOM_KEYS.reduce((s, r) => s + roomLevel(d, r), 0);
+/** Бонус ухоженного дома к опыту и здоровью, доля. Золота в нём нет: иначе налог окупал бы сам себя. */
+export const tidyBonus = (d: PlayerData) => Math.floor(roomSum(d) / 6) / 100;
+export const tidyNow = (d: PlayerData) => !!d.home?.tx && !d.home.tx.off;
+
 /** Стройка закончилась: комната растёт, урожай до этого момента считается по старому уровню. */
 export function homeSync(d: PlayerData, now: number): Room | null {
+  if (d.home?.tx && now >= d.home.tx.e) d.home.tx.off = 1;
   const b = d.home?.b;
   if (!d.home || !b || now < b.e) return null;
   if (b.r === "garden" || b.r === "mine") {
@@ -127,13 +135,17 @@ export function homeSync(d: PlayerData, now: number): Room | null {
 
 export function homeStock(d: PlayerData, now: number): { herb: number; ore: number } {
   if (!d.home) return { herb: 0, ore: 0 };
-  const h = Math.max(0, Math.min(HOME.capHours, (now - d.home.t) / H));
+  const x = d.home.tx, end = Math.min(now, d.home.t + HOME.capHours * H);
+  // под ухоженным домом урожай вдвое больше
+  const tidy = x ? Math.max(0, Math.min(end, x.e) - Math.max(d.home.t, x.f)) : 0;
+  const h = Math.max(0, end - d.home.t + tidy) / H;
   return { herb: Math.floor((roomLevel(d, "garden") * 3 * h) / 24), ore: Math.floor((roomLevel(d, "mine") * 2 * h) / 24) };
 }
 
 // ---------------- рыбалка ----------------
 
-export const FISHING = { bait: 10, regenMin: 20, wrong: 0.35, catAfter: 10, chest: 0.05, stone: 0.03 };
+/** paid - улов за день, за который платят герою без ограничений: столько наживки набегает за сутки у всех */
+export const FISHING = { bait: 10, regenMin: 20, paid: 72, wrong: 0.35, catAfter: 10, chest: 0.05, stone: 0.03 };
 
 export interface FishDef { id: string; name: string; e: string; w: number; g: [number, number]; k: number }
 export const FISH: FishDef[] = [
@@ -196,6 +208,7 @@ export function lifeMods(d: PlayerData): TalentMod[] {
     const l = roomLevel(d, r), m = ROOMS[r].mod;
     if (l && m) out.push(times(m, l));
   }
+  if (tidyNow(d) && tidyBonus(d)) out.push({ xp: tidyBonus(d), hp: tidyBonus(d) });
   if (d.rb) out.push(times(REBIRTH.mod, d.rb));
   return out;
 }

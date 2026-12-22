@@ -8,7 +8,7 @@ import {
 } from "./content.ts";
 import {
   Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
-  autoEquip, bestGear, drinkPotion, duelSim, free, invMax, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, itemRequiredLevel, locationById, minutesToEnergy,
+  autoEquip, bestGear, brewPrice, canMaster, potionPrice, drinkPotion, duelSim, free, invMax, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, itemRequiredLevel, locationById, minutesToEnergy,
   bossProgress, bossReady, landKills, mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
   startGather, stats, tick, TurnResult, upMult, xpToNext, Affix, buyCons, buyStock, findItem, itemStats, shopStock, kindOf, ownKind, rerollCost, rerollItem, Stats,
 } from "./engine.ts";
@@ -43,7 +43,8 @@ import { contracts, Life, LIFE_WORDS } from "./life.ts";
 import { PET_ROUTES, Pets } from "./pets.ts";
 import { bankSync, buffLines, Economy, ECO_WORDS } from "./economy.ts";
 import { Casino, checkStake, countGame, GAME_WORDS } from "./casino.ts";
-import { Treasury } from "./treasury.ts";
+import { goldLimit, Treasury } from "./treasury.ts";
+import { goldLines } from "./goldstat.ts";
 import type { SocialCtx } from "./social.ts";
 import { Social, who } from "./social.ts";
 import { Donut, giftReady, takeGems, passDue, passLine, passRefill, passRefillsLeft, passRename, passTick } from "./donut.ts";
@@ -383,7 +384,10 @@ export class Bot {
 
   /** Утренняя сводка владельцу за последние сутки. */
   async dailyReport(): Promise<string> {
-    const r = await this.store.dailyReport();
+    const [r, g] = await Promise.all([
+      this.store.dailyReport(),
+      this.store.goldReport().catch((e) => (console.error("goldReport", e), null)),
+    ]);
     const n = (k: string) => fmt(Number(r[k] ?? 0));
     const day = new Date(this.now()).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit" });
     const newbies: { name: string; num: number; level: number }[] = r.newbies ?? [];
@@ -398,6 +402,7 @@ export class Bot {
       `• играли за неделю: ${n("active_week")}`,
       `• новых приглашений: ${n("refs_day")}`,
       ...(r.top ? [`• сильнейший: ${r.top.name} (ID ${r.top.num}), ${r.top.level} ур.`] : []),
+      ...(g ? goldLines(g) : []),
       "",
       "💳 Деньги",
       `• активных донов: ${n("donors")}`,
@@ -1565,7 +1570,7 @@ export class Bot {
       "⚔ Походы по десяти землям: от Шепчущего леса до Изнанки мира, пошаговые бои и боссы.",
       "⚔🪄 Физический и магический урон, своя защита от каждого, уклонение и второй ход.",
       "🎒 Шесть мест под снаряжение, свои типы вещей у каждого класса, семь редкостей.",
-      "⚒ Заточка до +10 за золото, перековка свойств камнями перемен.",
+      "⚒ Заточка до +15 за золото, перековка свойств камнями перемен.",
       "⛏ Промыслы: руда и травы, пока вы заняты своими делами.",
       `🛡 ${Object.keys(CLASSES).length} классов героев со своими умениями.`,
       "🏰 Гильдии с общей казной и бонусами.",
@@ -2198,7 +2203,7 @@ export class Bot {
     const lines = [...r.lines, ""];
     if (r.end === "win" && r.rewards) {
       const w = r.rewards;
-      lines.push("🎁 Награда:", `• +${fmt(w.xp)} ✨`, `• +${fmt(w.gold)} 🪙`, ...(w.gems ? [`• +${w.gems} 💎`] : []), ...(w.stones ? [`• +${w.stones} 🔮 камень перемен`] : []));
+      lines.push("🎁 Награда:", `• +${fmt(w.xp)} ✨`, w.unpaid ? "• 🎭 сверх дневной нормы: без золота и вещей" : `• +${fmt(w.gold)} 🪙`, ...(w.gems ? [`• +${w.gems} 💎`] : []), ...(w.stones ? [`• +${w.stones} 🔮 камень перемен`] : []));
       if (w.item) {
         lines.push(w.itemLost
           ? `🎁 ${this.itemLine(w.item)} - сумка полна, добыча потеряна!`
@@ -2510,6 +2515,7 @@ export class Bot {
   // ================= лавка, кузница, алхимик =================
 
   private shop(p: Player, o?: number): View {
+    const ps = potionPrice(p.level, "small"), pb = potionPrice(p.level, "big");
     const cons = (Object.keys(CONSUMABLES) as ConsKind[]).map((k) => {
       const c = CONSUMABLES[k];
       return `${c.e} ${c.name} (удар ×${String(c.mult).replace(".", ",")}, ${c.magic ? "магией" : "физический"}) - ${fmt(c.price(p.level))} 🪙, с собой ${p.data.cons?.[k] ?? 0}/${c.max}`;
@@ -2517,8 +2523,8 @@ export class Bot {
     const text = [
       "🧪 Зелья и припасы",
       "",
-      `🧪 Зелье лечения (+${BALANCE.potionSmall.heal * 100}% ❤) - ${BALANCE.potionSmall.price} 🪙`,
-      `⚗ Большое зелье (+${BALANCE.potionBig.heal * 100}% ❤) - ${BALANCE.potionBig.price} 🪙`,
+      `🧪 Зелье лечения (+${BALANCE.potionSmall.heal * 100}% ❤) - ${fmt(ps)} 🪙`,
+      `⚗ Большое зелье (+${BALANCE.potionBig.heal * 100}% ❤) - ${fmt(pb)} 🪙`,
       ...cons,
       "",
       `🪙 Золото: ${fmt(p.gold)}`,
@@ -2527,7 +2533,7 @@ export class Bot {
     return {
       text,
       kb: inline([
-        [btn.cb(`🧪 ×1 · ${BALANCE.potionSmall.price}`, this.pl({ a: "bp", k: "s", q: 1 }, o)), btn.cb(`🧪 ×5 · ${BALANCE.potionSmall.price * 5}`, this.pl({ a: "bp", k: "s", q: 5 }, o)), btn.cb(`⚗ · ${BALANCE.potionBig.price}`, this.pl({ a: "bp", k: "b", q: 1 }, o))],
+        [btn.cb(`🧪 ×1 · ${ps}`, this.pl({ a: "bp", k: "s", q: 1 }, o)), btn.cb(`🧪 ×5 · ${ps * 5}`, this.pl({ a: "bp", k: "s", q: 5 }, o)), btn.cb(`⚗ · ${pb}`, this.pl({ a: "bp", k: "b", q: 1 }, o))],
         (Object.keys(CONSUMABLES) as ConsKind[]).map((k) => btn.cb(`${CONSUMABLES[k].e} ${CONSUMABLES[k].name.split(" ")[1] ?? ""} · ${fmt(CONSUMABLES[k].price(p.level))}`.replace(/  +/g, " "), this.pl({ a: "bc", k }, o))),
         [btn.cb("◀ Лавка", this.pl({ a: "shop" }, o)), btn.cb("⚗ Алхимик", this.pl({ a: "alch" }, o))],
       ]),
@@ -2603,6 +2609,10 @@ export class Bot {
         lines.push(`${SLOT_INFO[sl].emoji} ${this.itemLine(it)} - предел`);
         continue;
       }
+      if (it.up >= BALANCE.forgeSoft && !canMaster(p)) {
+        lines.push(`${SLOT_INFO[sl].emoji} ${this.itemLine(it)}`, `   🔒 +${it.up + 1} с ${BALANCE.forgeMaster.level} уровня героя`);
+        continue;
+      }
       const c = forgeCost(it);
       const risk = c.drop ? ` ⚠ −${c.drop2 ? "1-2" : "1"}` : "";
       lines.push(`${SLOT_INFO[sl].emoji} ${this.itemLine(it)}`, `   → +${it.up + 1}: 🪙 ${fmt(c.gold)}   🎲 ${Math.round(c.chance * 100)}%${risk}`);
@@ -2612,6 +2622,7 @@ export class Bot {
       "",
       "Заточка - только за золото, +8% к свойствам за уровень.",
       "До +3 всегда удачно. Дальше шанс падает, а неудача откатывает заточку на уровень (с +7 бывает и на два).",
+      `Выше +${BALANCE.forgeSoft}, с ${BALANCE.forgeMaster.level} уровня героя: дорого и удаётся редко, зато неудача ничего не портит. +4% за уровень.`,
     );
     return {
       text: lines.join("\n"),
@@ -2658,8 +2669,8 @@ export class Bot {
         "🌿 Хижина алхимички Иветты",
         "«Принеси травы - сварю. Не принесёшь - не сварю.»",
         "",
-        `🧪 Зелье: ${s.herbs} 🌿 + ${s.craftGold} 🪙`,
-        `⚗ Большое зелье: ${b.herbs} 🌿 + ${b.craftGold} 🪙`,
+        `🧪 Зелье: ${s.herbs} 🌿 + ${fmt(brewPrice(p.level, "small"))} 🪙`,
+        `⚗ Большое зелье: ${b.herbs} 🌿 + ${fmt(brewPrice(p.level, "big"))} 🪙`,
         "",
         `🌿 Травы: ${p.data.mats.herb}`,
         `🧪 Зелья: ${p.data.potions.small} малых, ${p.data.potions.big} больших`,
@@ -3002,6 +3013,7 @@ export class Bot {
     if (stake < 0 || (stake > BALANCE.duelMaxStake && !free(me))) throw new GameError(`Ставка - до ${fmt(BALANCE.duelMaxStake)} 🪙.`);
     if (!foe) throw new GameError("У этого игрока ещё нет героя.");
     if (me.gold < stake) throw new GameError("У вас нет столько золота для ставки.");
+    await this.duelLimit([me, foe], stake);
     const d = await this.store.duelCreate(m.peer_id, u, target, stake);
     return {
       text: [
@@ -3011,6 +3023,15 @@ export class Bot {
       ].join("\n"),
       kb: inline([[btn.cb("⚔ Принять", { a: "duelA", d: d.id }, "positive"), btn.cb("✖ Отказаться", { a: "duelD", d: d.id }, "negative")]]),
     };
+  }
+
+  /** Проигранная ставка идёт в тот же дневной лимит, что и переводы золота: иначе дуэль обходит его. */
+  private async duelLimit(ps: Player[], stake: number): Promise<void> {
+    if (stake <= 0 || ps.some(free)) return;
+    for (const p of ps) {
+      const left = Math.max(0, goldLimit(p, this.now()) - await this.store.goldSentToday(p.id));
+      if (stake > left) throw new GameError(left ? `${p.name} может поставить сегодня не больше ${fmt(left)} 🪙.` : `${p.name}: лимит ставок на сегодня исчерпан.`);
+    }
   }
 
   private async duelAnswer(u: number, id: number, accept: boolean): Promise<View> {
@@ -3030,11 +3051,13 @@ export class Bot {
       await tell(a.id, { text });
       return { text, snack: "Не хватает золота", ...(dm ? { kb: NO_KB } : {}) };
     }
+    await this.duelLimit([a, b], d.stake);
     const sim = duelSim(a, b, this.rng);
     const win = sim.winner === 0 ? a : b;
     const lose = sim.winner === 0 ? b : a;
     let paid = d.stake === 0;
-    if (d.stake > 0) paid = await this.store.transfer(lose.id, win.id, d.stake);
+    const fee = Math.ceil(d.stake * BALANCE.duelFee);
+    if (d.stake > 0) paid = await this.store.duelPay(lose.id, win.id, d.stake, fee);
     await this.mutate(win.id, (p) => { p.pvp++; });
     await this.mutate(lose.id, (p) => { p.data.pvpL++; });
     const log = sim.log.length > 8 ? [...sim.log.slice(0, 3), "…", ...sim.log.slice(-4)] : sim.log;
@@ -3043,7 +3066,7 @@ export class Bot {
       "━━━━━━━━━━━━",
       ...log,
       "━━━━━━━━━━━━",
-      `🏆 Победа за ${nm(win)}!${d.stake ? paid ? ` Забирает ${fmt(d.stake)} 🪙` : " (ставку проигравший уже потратил)" : ""}`,
+      `🏆 Победа за ${nm(win)}!${d.stake ? paid ? ` Забирает ${fmt(d.stake - fee)} 🪙 (${fmt(fee)} ушло судьям)` : " (ставку проигравший уже потратил)" : ""}`,
     ].join("\n");
     if (!dm) return { text, snack: "Дуэль сыграна!" };
     const again = (foe: Player) => inline([[btn.cb("🔁 Реванш", { a: "dlS", t: foe.id }, "negative"), btn.cb("👤 Профиль", { a: "pmP", t: foe.id })]]);
@@ -3063,7 +3086,8 @@ export class Bot {
       text: [
         "🤺 Дуэль",
         "",
-        "Бой один на один, проходит сразу, энергию не тратит. Ставку проигравший отдаёт победителю.",
+        "Бой один на один, проходит сразу, энергию не тратит. Ставку проигравший отдаёт победителю, 5% берут судьи.",
+        "Ставки ограничены тем же дневным лимитом, что и переводы золота.",
         `Вызов ждёт ответа ${DUEL_DM.ttlMin} минут, в день можно бросить ${DUEL_DM.perDay} вызовов.`,
         "",
         friends.length ? "Кого из друзей вызываем?" : "Друзей пока нет.",
@@ -3105,6 +3129,7 @@ export class Bot {
     if (foe.banned) throw new GameError("Этот герой заблокирован.");
     if (foe.data.blk?.includes(u)) throw new GameError("Этот игрок не принимает от вас вызовы.");
     if (foe.gold < stake) throw new GameError(`У соперника нет ${fmt(stake)} 🪙 для такой ставки.`);
+    if (meNow) await this.duelLimit([meNow, foe], stake);
     const day = mskDay(this.now());
     const { p: me } = await this.mutate(u, (p) => {
       if (p.gold < stake) throw new GameError("У вас нет столько золота для ставки.");

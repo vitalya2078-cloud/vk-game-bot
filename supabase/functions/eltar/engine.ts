@@ -195,9 +195,11 @@ export interface PlayerData {
   pst?: Record<string, number>;
   psk?: Record<string, [number, number, number]>;
   /** рыбалка: наживка и время, рыба в садке и её цена, всего поймано, рекорды (граммы), поклёвка */
-  fish?: { c: number; t: number; n: number; v: number; got: number; rec: Record<string, number>; q?: { x: Pull; s: number } };
+  fish?: { d?: { d: string; n: number }; c: number; t: number; n: number; v: number; got: number; rec: Record<string, number>; q?: { x: Pull; s: number } };
+  /** герой без ограничений: сколько наград взято за день (МСК) */
+  pd?: { d: string; n: Record<string, number> };
   /** дом: уровни комнат, время последнего сбора, b - идёт стройка (комната, когда закончится) */
-  home?: { l: Partial<Record<Room, number>>; t: number; b?: { r: Room; e: number } };
+  home?: { l: Partial<Record<Room, number>>; t: number; b?: { r: Room; e: number }; tx?: { f: number; e: number; off?: 1 } };
   /** контракты недели: чудище, земля, сколько нужно и есть, уровень героя при выдаче, награда взята */
   ct?: { w: number; l: { m: string; l: number; need: number; n: number; lv: number; d?: 1 }[] };
   /** звёзды перерождения */
@@ -285,7 +287,8 @@ export interface Stats {
 }
 
 export function upMult(item: Item): number {
-  return 1 + item.up * 0.08;
+  // мастерская заточка (+11 и выше) прибавляет вдвое меньше
+  return 1 + Math.min(item.up, BALANCE.forgeSoft) * 0.08 + Math.max(0, item.up - BALANCE.forgeSoft) * 0.04;
 }
 
 /** Тип вещи (у вещей старого образца - по слоту). */
@@ -412,6 +415,17 @@ export function free(p: Player): boolean {
   return p.data.nl === true;
 }
 
+/**
+ * Положена ли награда. Обычному герою - всегда (у него свои лимиты), герою без ограничений - пока не вышла дневная норма.
+ * Каждый вызов считает одну награду; день сменяет tick().
+ */
+export function paidToday(p: Player, k: string, norm: number): boolean {
+  if (!free(p)) return true;
+  const x = p.data.pd ??= { d: "", n: {} };
+  x.n[k] = (x.n[k] ?? 0) + 1;
+  return x.n[k] <= norm;
+}
+
 /** Размер сумки героя. */
 export function invMax(p: Player): number {
   return free(p) ? 500 : BALANCE.inventoryMax + 2 * roomLevel(p.data, "store") + 5 * (p.data.bagX ?? 0);
@@ -423,6 +437,8 @@ export function tick(p: Player, now: number): void {
   if (d.nl) {
     d.energy = BALANCE.energyMax;
     d.enTs = now;
+    const day = new Date(now + 180 * MIN).toISOString().slice(0, 10); // по Москве
+    if (d.pd?.d !== day) d.pd = { d: day, n: {} };
   }
   homeSync(d, now);
   const s = stats(p);
@@ -619,7 +635,7 @@ export function rerollItem(p: Player, id: number, pay: "stone" | "gems", rng: Rn
 }
 
 export function sellPrice(it: Item): number {
-  return Math.round((4 + it.ilvl * 3) * RARITIES[it.rarity].mult * (1 + it.up * 0.25));
+  return Math.round((4 + it.ilvl * 3) * RARITIES[it.rarity].mult * (1 + Math.min(it.up, BALANCE.forgeSoft) * 0.25));
 }
 
 export function addToInventory(p: Player, it: Item): boolean {
@@ -813,9 +829,11 @@ export function refPower(p: Player): number {
   return power(fake);
 }
 
-/** Во сколько раз усилить врага под героя (1 - обычный враг). */
+/** Во сколько раз усилить врага под героя (1 - обычный враг). Мастерская заточка врага не усиливает: герою просто легче. */
 export function mobScale(p: Player): number {
-  const k = Math.pow(power(p) / Math.max(1, refPower(p)), SCALE.exp);
+  const top = Object.values(p.data.eq).some((x) => x && x.up > BALANCE.forgeSoft);
+  const eq = top ? Object.fromEntries(Object.entries(p.data.eq).map(([k, x]) => [k, x && { ...x, up: Math.min(x.up, BALANCE.forgeSoft) }])) : p.data.eq;
+  const k = Math.pow(power(top ? { ...p, data: { ...p.data, eq } } : p) / Math.max(1, refPower(p)), SCALE.exp);
   return Math.round(Math.max(1, Math.min(SCALE.max, k)) * 100) / 100;
 }
 
@@ -871,6 +889,8 @@ export function potionLimit(b: Battle): number {
 export type BattleAction = "hit" | "skill" | "potion" | "flee" | "leave" | "knife" | "scroll";
 
 export interface Rewards {
+  /** сверх дневной нормы (герой без ограничений): только опыт */
+  unpaid?: boolean;
   xp: number; gold: number; item?: Item; itemLost?: boolean; gems: number; levelUps: number;
   /** первая победа над этим боссом земли (открыта глава летописи) */
   firstBoss?: string;
@@ -1240,9 +1260,10 @@ function winRewards(p: Player, rng: Rng, bonus: number, auto = 0): Rewards {
   // повторный бой с уже побеждённым боссом земли: награда и добыча скромнее
   const again = mob.boss && b.tw === undefined && (p.data.bk?.[mob.key] ?? 0) > 0;
   const k = (mob.boss ? (again ? BALANCE.boss.repeatReward : BALANCE.boss.reward) : mob.elite ? BALANCE.elite.reward : 1) * (auto ? Math.min(BALANCE.autoScaleMax, scaleReward(mob.pw)) * auto : scaleReward(mob.pw));
+  const paid = paidToday(p, "fight", BALANCE.paid.fight) || (mob.boss && !again);
   const md = mods(p);
   const xp = Math.round((12 + mob.lvl * 7) * k * (1 + bonus + md.xp));
-  const gold = Math.round((6 + mob.lvl * 4.5) * k * (0.75 + rng() * 0.5) * (1 + bonus + md.gold));
+  const gold = Math.round((6 + mob.lvl * 4.5) * k * (0.75 + rng() * 0.5) * (1 + bonus + md.gold) * (paid ? 1 : 0));
   p.gold += gold;
   p.data.wins++;
   bump(p, auto ? "autoKills" : "kills");
@@ -1254,10 +1275,10 @@ function winRewards(p: Player, rng: Rng, bonus: number, auto = 0): Rewards {
   let gems = 0;
   if (mob.boss && !again && rng() < BALANCE.gemFromBossChance) gems = 1;
   p.gems += gems;
-  const r: Rewards = { xp, gold, gems, levelUps: 0 };
+  const r: Rewards = { xp, gold, gems, levelUps: 0, ...(paid ? {} : { unpaid: true }) };
   // камни перемен: с босса земли всегда (иногда два), с мини-босса - по шансу
   const stones = mob.boss && !again ? 1 + (rng() < GEAR.stoneBossExtra ? 1 : 0) : (mob.elite || again) && rng() < GEAR.stoneElite ? 1 : 0;
-  if (stones && (!auto || rng() < auto)) {
+  if (stones && paid && (!auto || rng() < auto)) {
     p.data.mats.stone = (p.data.mats.stone ?? 0) + stones;
     r.stones = stones;
   }
@@ -1275,7 +1296,7 @@ function winRewards(p: Player, rng: Rng, bonus: number, auto = 0): Rewards {
       r.pet = pet;
     }
   }
-  if (!auto && ((mob.boss && !again) || mob.elite || rng() < (again ? 0.6 : BALANCE.lootChance))) {
+  if (!auto && paid && ((mob.boss && !again) || mob.elite || rng() < (again ? 0.6 : BALANCE.lootChance))) {
     const slot = SLOTS[randInt(rng, 0, SLOTS.length - 1)];
     const item = makeItem(p, rng, slot, mob.lvl, loc.tier, rollRarity(rng, mob.boss && !again ? 2 : mob.elite || again ? 1 : 0, p.level));
     if (addToInventory(p, item)) r.item = item;
@@ -1284,7 +1305,7 @@ function winRewards(p: Player, rng: Rng, bonus: number, auto = 0): Rewards {
       r.itemLost = true;
     }
   }
-  if (auto) r.auto = autoFinds(p, rng, mob.lvl, Math.min(1, auto / BALANCE.autoReward));
+  if (auto && paid) r.auto = autoFinds(p, rng, mob.lvl, Math.min(1, auto / BALANCE.autoReward));
   r.levelUps = addXp(p, xp);
   return r;
 }
@@ -1367,8 +1388,9 @@ export function trialFinish(p: Player, died: boolean): TrialResult {
   const waves = (b.tw ?? 1) - 1;
   const keep = died ? TRIAL.loseKeep : 1;
   const xp = Math.round((b.tb?.xp ?? 0) * keep);
-  const gold = Math.round((b.tb?.gold ?? 0) * keep);
-  const gems = Math.floor(waves / TRIAL.gemsEvery);
+  const paid = paidToday(p, "trial", BALANCE.paid.trial);
+  const gold = paid ? Math.round((b.tb?.gold ?? 0) * keep) : 0;
+  const gems = paid ? Math.floor(waves / TRIAL.gemsEvery) : 0;
   p.gold += gold;
   p.gems += gems;
   const best = waves > (p.data.trB ?? 0);
@@ -1380,8 +1402,18 @@ export function trialFinish(p: Player, died: boolean): TrialResult {
 
 // ---------- лавка, алхимия, кузница ----------
 
+/** Цены алхимии: до 10 уровня как были, дальше растут вместе с героем. */
+export function potionPrice(level: number, kind: "small" | "big"): number {
+  const x = Math.max(0, level - 10);
+  return kind === "big" ? BALANCE.potionBig.price + 8 * x : BALANCE.potionSmall.price + 3 * x;
+}
+export function brewPrice(level: number, kind: "small" | "big"): number {
+  const x = Math.max(0, level - 10);
+  return kind === "big" ? BALANCE.potionBig.craftGold + Math.round(1.6 * x) : BALANCE.potionSmall.craftGold + Math.round(0.6 * x);
+}
+
 export function buyPotion(p: Player, kind: "small" | "big", qty: number): number {
-  const price = (kind === "big" ? BALANCE.potionBig.price : BALANCE.potionSmall.price) * qty;
+  const price = potionPrice(p.level, kind) * qty;
   if (p.gold < price) throw new GameError(`Не хватает золота: нужно ${price} 🪙`);
   p.gold -= price;
   p.data.potions[kind] += qty;
@@ -1391,15 +1423,16 @@ export function buyPotion(p: Player, kind: "small" | "big", qty: number): number
 export function craftPotion(p: Player, kind: "small" | "big"): void {
   const cfg = kind === "big" ? BALANCE.potionBig : BALANCE.potionSmall;
   if (p.data.mats.herb < cfg.herbs) throw new GameError(`Нужно ${cfg.herbs} 🌿 трав (есть ${p.data.mats.herb}).`);
-  if (p.gold < cfg.craftGold) throw new GameError(`Нужно ${cfg.craftGold} 🪙 за работу алхимика.`);
+  const fee = brewPrice(p.level, kind);
+  if (p.gold < fee) throw new GameError(`Нужно ${fmtN(fee)} 🪙 за работу алхимика.`);
   p.data.mats.herb -= cfg.herbs;
-  p.gold -= cfg.craftGold;
+  p.gold -= fee;
   p.data.potions[kind]++;
   bump(p, "craft");
 }
 
 export function shopGearPrice(level: number): number {
-  return 40 + level * SHOP_GEAR_PRICE_PER_LEVEL;
+  return 40 + level * SHOP_GEAR_PRICE_PER_LEVEL + 22 * Math.max(0, level - 10);
 }
 
 export function buyGear(p: Player, slot: Slot, rng: Rng): Item {
@@ -1415,18 +1448,31 @@ export function buyGear(p: Player, slot: Slot, rng: Rng): Item {
 /** Заточка за золото: цена и шанс на следующий уровень; при неудаче - откат (drop уровней, drop2 - шанс отката на два). */
 export function forgeCost(it: Item): { gold: number; chance: number; drop: number; drop2: number } {
   const n = it.up + 1;
+  if (it.up >= BALANCE.forgeSoft) {
+    // мастерская заточка: дорого и редко удаётся, зато неудача ничего не портит
+    const m = BALANCE.forgeMaster, i = Math.min(it.up - BALANCE.forgeSoft, m.k.length - 1);
+    return { gold: m.k[i] * (60 + 20 * it.ilvl), chance: m.chance[i], drop: 0, drop2: 0 };
+  }
   return {
-    gold: Math.round(40 * n * Math.max(1, it.tier) * (1 + it.rarity * 0.3)),
+    // не дешевле прибавки к цене продажи: точить на продажу невыгодно
+    gold: Math.max(
+      Math.round(40 * n * Math.max(1, it.tier) * (1 + it.rarity * 0.3)),
+      Math.round(0.3 * n * (4 + 3 * it.ilvl) * RARITIES[it.rarity].mult),
+    ),
     chance: GEAR.forgeChance[n - 1] ?? GEAR.forgeChance[GEAR.forgeChance.length - 1],
     drop: it.up >= 3 ? 1 : 0,
     drop2: it.up >= 7 ? GEAR.forgeDrop2 : 0,
   };
 }
 
+/** Открыта ли мастерская заточка (+11 и выше). */
+export const canMaster = (p: Player) => p.level >= BALANCE.forgeMaster.level || !!p.data.rb;
+
 export function forge(p: Player, slot: Slot, rng: Rng): { ok: boolean; item: Item; lost: number } {
   const it = p.data.eq[slot];
   if (!it) throw new GameError("В этом слоте ничего не надето.");
   if (it.up >= BALANCE.forgeMax) throw new GameError(`Предмет уже заточен до +${BALANCE.forgeMax}.`);
+  if (it.up >= BALANCE.forgeSoft && !canMaster(p)) throw new GameError(`Заточка выше +${BALANCE.forgeSoft} открывается с ${BALANCE.forgeMaster.level} уровня героя.`);
   const c = forgeCost(it);
   if (p.gold < c.gold) throw new GameError(`Нужно ${c.gold} 🪙 кузнецу.`);
   p.gold -= c.gold;

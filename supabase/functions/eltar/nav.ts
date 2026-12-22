@@ -7,8 +7,8 @@ import { giftReady } from "./donut.ts";
 import { addXp, bestGear, bossReady, free, invMax, makeItem, minutesToEnergy, Player, Rng, stats } from "./engine.ts";
 import { awakenOpen } from "./event.ts";
 import { duoCalls, mentorReady } from "./bonds.ts";
-import { baitLeft, canBuild, contracts } from "./life.ts";
-import { homeStock, HOME } from "./meta3.ts";
+import { baitLeft, canBuild, contracts, homeTax, taxOpen } from "./life.ts";
+import { homeStock, HOME, tidyNow } from "./meta3.ts";
 import { ARENA } from "./meta.ts";
 import { arenaLeft, mskDay, openTalentTier, questProgress, questReward, trialLeft } from "./progress.ts";
 import { fmt } from "./vk.ts";
@@ -143,6 +143,7 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   add(idlePets(p).length, "🐾 Поход питомца", { a: "ex" }, "принесёт золото, руду или травы");
   add(baitLeft(p, x.now) >= 3, "🎣 Порыбачить", { a: "fsh" }, `наживок: ${free(p) ? "без счёта" : baitLeft(p, x.now)}, без энергии`);
   add(p.level >= HOME.level && canBuild(p), d.home ? "🏡 Улучшить дом" : "🏡 Построить дом", { a: "hs" }, d.home ? "мастера свободны, ресурсов хватает" : "бонусы и свой урожай");
+  add(taxOpen(p) && !tidyNow(d) && p.gold >= homeTax(p) * 2, "🕯 Налог на дом", { a: "hsT" }, "неделя бонусов к опыту и здоровью");
   add(p.level >= ARENA.minLevel && arenaLeft(p, x.now) > 0, "🏟 Арена", { a: "arena" }, "бои за рейтинг, без энергии");
   add(p.level >= 5 && !p.guild_id, "🏰 Вступить в гильдию", { a: "guild" }, "прибавка к золоту и опыту");
   return out;
@@ -202,7 +203,7 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["пробужд", "класс"], b: "✨ Пробуждение", a: { a: "aw" }, t: "путь класса" },
   { w: ["питом", "животн", "зверь"], b: "🐾 Питомцы", a: { a: "pets" }, t: "спутники с бонусами" },
   { w: ["рыб", "удоч", "порыбач", "наживк", "улов"], b: "🎣 Рыбалка", a: { a: "fsh" }, t: "лови рыбу без энергии" },
-  { w: ["дом", "комнат", "постро", "грядк", "урожа", "кладов"], b: "🏡 Дом", a: { a: "hs" }, t: "комнаты и бонусы" },
+  { w: ["дом", "комнат", "постро", "грядк", "урожа", "кладов", "налог"], b: "🏡 Дом", a: { a: "hs" }, t: "комнаты и бонусы" },
   { w: ["экспедиц", "путешеств"], b: "🐾 Походы питомцев", a: { a: "ex" }, t: "питомцы ищут ресурсы" },
   { w: ["корм", "покорм"], b: "🐾 Питомцы", a: { a: "pets" }, t: "накормить и вырастить" },
   { w: ["контракт", "охот"], b: "🎯 Контракты", a: { a: "ct" }, t: "охота недели" },
@@ -304,7 +305,7 @@ export function similar(text: string, max = 3): typeof FIND {
 /** Какая картинка (assets/media) у экрана. Свои картинки (боссы, питомцы, герой) экраны ставят сами. */
 const PICS: Record<string, string> = {
   shop: "shop shP bgV bg stk bc bp elx res lux bnk", forge: "forge fg cgV cg rrV", alch: "alch cr", market: "mkt lot my auc auL auM", arena: "arena arF dlF",
-  guild: "guild gd gu gw", guard: "gb gbH", home: "hs hsU hsG", fishing: "fsh fsC fsP fsS fsR", gather: "gather gs gc", treasure: "daily chs chO pgf", quests: "q qc ct ctC wk",
+  guild: "guild gd gu gw", guard: "gb gbH", home: "hs hsU hsG hsT hsP", fishing: "fsh fsC fsP fsS fsR", gather: "gather gs gc", treasure: "daily chs chO pgf", quests: "q qc ct ctC wk",
   fair: "ev evB",
 };
 const PIC: Record<string, string> = {};

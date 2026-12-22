@@ -185,8 +185,9 @@ export class Bonds {
     for (const [p, o] of [[me, he], [he, me]] as const) {
       const { r } = await this.c.mutate(p.id, (x) => {
         const lvl = Math.min(avg, x.level + DUO.over); // слабому не платим как сильному
-        const text = dungeonReward(x, res.win, lvl, tierForLevel(lvl), this.c.rng, now);
-        const plus = Math.round((30 + lvl * 14) * (res.win ? 1 : 0.3) * bondOf(x, o.id) / 100);
+        const paid = (x.data.duo?.d === day ? x.data.duo.n : 0) <= DUO.daily;
+        const text = dungeonReward(x, res.win, lvl, tierForLevel(lvl), this.c.rng, now, paid);
+        const plus = Math.round((30 + lvl * 14) * (res.win ? 1 : 0.3) * bondOf(x, o.id) / 100) * (paid ? 1 : 0);
         x.gold += plus;
         x.data.bond = { ...x.data.bond, [o.id]: (x.data.bond?.[o.id] ?? 0) + 1 };
         return `${text}${plus ? `\n   • +${fmt(plus)} 🪙 за близость` : ""}`;

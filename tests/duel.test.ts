@@ -44,8 +44,8 @@ Deno.test("дуэль в личке: вызов по ID со ставкой, и�
   assertMatch(lastTo(t, A).message, /Победа за/);
   assert(kbPayloads(lastTo(t, A)).some((p) => p.a === "dlS" && p.t === B), "кнопка реванша");
   const a = (await t.store.getPlayer(A))!, b = (await t.store.getPlayer(B))!;
-  assertEquals(a.gold + b.gold, 2000);
-  assertEquals(Math.abs(a.gold - b.gold), 200);
+  assertEquals(a.gold + b.gold, 1995, "5% ставки берут судьи");
+  assertEquals(Math.abs(a.gold - b.gold), 195);
   assertEquals(a.pvp + b.pvp, 1);
   await t.press(B, accept);
   assertMatch(snack(t), /закрыт/);

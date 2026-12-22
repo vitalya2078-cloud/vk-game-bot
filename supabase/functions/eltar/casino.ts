@@ -147,6 +147,10 @@ function useTry(p: Player, k: string, day: string): GameState {
   return g;
 }
 
+/** Герой без ограничений играет без счёта, но награда - только за попытки дневной нормы. */
+export const triesPaid = (g: GameState, k: string) => (g.f?.[k] ?? 0) <= TRIES;
+const NO_PAY = "🎭 Сверх дневной нормы играем без награды";
+
 export const GAME_WORDS: Record<string, string> = {
   "игры": "gm", "казино": "gm", "миниигры": "gm", "играть": "gm", "руны": "sl0", "слоты": "sl0", "автомат": "sl0", "барабаны": "sl0",
   "очко": "bj", "21": "bj", "карты": "bj", "блэкджек": "bj", "гонки": "rc", "скачки": "rc", "лестница": "dr", "двери": "dr",
@@ -166,6 +170,7 @@ export class Casino {
   private home(o?: number): Button {
     return this.b("◀ Игры", { a: "gm" }, o);
   }
+  private prize = (gold: number) => (gold ? `🪙 +${fmt(gold)}` : NO_PAY);
   private pre(x: string[]): string[] {
     return x.length ? [...x, "", "━━━━━━━━━━━━"] : [];
   }
@@ -423,14 +428,14 @@ export class Casino {
       l.g = [];
       const ok = lockHint(l.c, l.t[l.t.length - 1])[0] === 3;
       if (!ok && l.t.length < LOCK_TRIES) return null;
-      const gold = ok ? Math.round(unit(p) * [1.4, 1.2, 1, 0.8, 0.6][l.t.length - 1]) : 0;
+      const paid = triesPaid(g, "lk"), gold = ok && paid ? Math.round(unit(p) * [1.4, 1.2, 1, 0.8, 0.6][l.t.length - 1]) : 0;
       p.gold += gold;
       delete g.lk;
-      return { ok, gold, n: l.t.length, c: l.c };
+      return { ok, gold, paid, n: l.t.length, c: l.c };
     });
     if (!r) return this.lock(p, o);
     const code = r.c.map((i) => RUNES[i]).join(" ");
-    return { ...this.lock(p, o, r.ok ? ["🔓 Замок открыт!", `Руны: ${code}`, `Попыток: ${r.n}`, `🪙 +${fmt(r.gold)}`] : ["🔒 Замок заклинило.", `Верные руны: ${code}`]), snack: r.ok ? `🔓 Открыто! +${fmt(r.gold)} 🪙` : "🔒 Не вышло" };
+    return { ...this.lock(p, o, r.ok ? ["🔓 Замок открыт!", `Руны: ${code}`, `Попыток: ${r.n}`, this.prize(r.gold)] : ["🔒 Замок заклинило.", `Верные руны: ${code}`]), snack: r.ok ? `🔓 Открыто!${r.gold ? ` +${fmt(r.gold)} 🪙` : ""}` : "🔒 Не вышло" };
   }
 
   // ---------- копи ----------
@@ -479,16 +484,16 @@ export class Casino {
           if (m.o.length < 7) return null;
         }
       } else if (!m.o.length) throw new GameError("Сначала откройте клетку.");
-      const gold = Math.round(this.haul(p, m.o.length) * (boom ? 0.5 : 1)), ore = m.o.length === 7 ? 10 : 0;
+      const paid = triesPaid(g, "mi"), gold = paid ? Math.round(this.haul(p, m.o.length) * (boom ? 0.5 : 1)) : 0, ore = paid && m.o.length === 7 ? 10 : 0;
       p.gold += gold;
       p.data.mats.ore += ore;
       delete g.mn;
-      return { boom, gold, ore, m };
+      return { boom, gold, ore, paid, m };
     });
     if (!r) return this.mines(p, o);
     const map = [0, 3, 6].map((k) => [k, k + 1, k + 2].map((i) => r.m.t.includes(i) ? "💣" : r.m.o.includes(i) ? "🟩" : "⬜").join(""));
     const head = r.boom ? "💥 Ловушка! Половина добычи пропала." : r.ore ? "🏆 Копи пройдены целиком!" : "⛏ Вы поднялись с добычей.";
-    return { ...this.mines(p, o, [head, "", ...map, "", `🪙 +${fmt(r.gold)}`, ...(r.ore ? [`⛏ Руда: +${r.ore}`] : [])]), snack: `${r.boom ? "💥 Ловушка!" : "⛏ Добыча ваша!"} +${fmt(r.gold)} 🪙` };
+    return { ...this.mines(p, o, [head, "", ...map, "", this.prize(r.gold), ...(r.ore ? [`⛏ Руда: +${r.ore}`] : [])]), snack: `${r.boom ? "💥 Ловушка!" : r.paid ? "⛏ Добыча ваша!" : "⛏ Спуск окончен"}${r.gold ? ` +${fmt(r.gold)} 🪙` : ""}` };
   }
 
   // ---------- маг ----------
@@ -526,7 +531,7 @@ export class Casino {
       if (w < 0) m.b++;
       m.n++;
       m.h = mood(rng);
-      const end = m.a >= 3 || m.b >= 3, gold = end ? Math.round(unit(p) * (m.a >= 3 ? 1 : 0.1 * m.a)) : 0;
+      const end = m.a >= 3 || m.b >= 3, paid = triesPaid(g, "mg"), gold = end && paid ? Math.round(unit(p) * (m.a >= 3 ? 1 : 0.1 * m.a)) : 0;
       if (end) {
         p.gold += gold;
         delete g.mg;
@@ -535,7 +540,7 @@ export class Casino {
     });
     if (!r) return this.mage(p, o);
     const s = `${MAGIC[r.i]} против: ${MAGIC[r.foe]}`, res = r.w > 0 ? "✅ Раунд ваш!" : r.w < 0 ? "❌ Раунд за магом" : "🤝 Чары равны";
-    return { ...this.mage(p, o, [s, res, ...(r.end ? ["", r.a >= 3 ? `🏆 Победа ${r.a}:${r.b}!` : `Фальк победил ${r.b}:${r.a}`, ...(r.gold ? [`🪙 +${fmt(r.gold)}`] : [])] : [])]), snack: r.end ? (r.a >= 3 ? `🏆 Победа! +${fmt(r.gold)} 🪙` : "Фальк победил") : res };
+    return { ...this.mage(p, o, [s, res, ...(r.end ? ["", r.a >= 3 ? `🏆 Победа ${r.a}:${r.b}!` : `Фальк победил ${r.b}:${r.a}`, ...(r.gold ? [`🪙 +${fmt(r.gold)}`] : r.a >= 3 ? [NO_PAY] : [])] : [])]), snack: r.end ? (r.a >= 3 ? `🏆 Победа!${r.gold ? ` +${fmt(r.gold)} 🪙` : ""}` : "Фальк победил") : res };
   }
 
   // ================= маршруты =================

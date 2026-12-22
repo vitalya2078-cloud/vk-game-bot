@@ -104,8 +104,8 @@ Deno.test("кузница тратит ресурсы и не уходит вы�
   p.data.eq.weapon = makeItem(p, rng, "weapon", 1, 1, 0);
   p.data.mats.ore = 10_000;
   p.gold = 1_000_000;
-  for (let i = 0; i < 200 && p.data.eq.weapon!.up < BALANCE.forgeMax; i++) forge(p, "weapon", rng);
-  assertEquals(p.data.eq.weapon!.up, BALANCE.forgeMax);
+  for (let i = 0; i < 200 && p.data.eq.weapon!.up < BALANCE.forgeSoft; i++) forge(p, "weapon", rng);
+  assertEquals(p.data.eq.weapon!.up, BALANCE.forgeSoft, "новичку выше нельзя");
   let threw = false;
   try { forge(p, "weapon", rng); } catch { threw = true; }
   assert(threw);
@@ -360,8 +360,8 @@ Deno.test("дуэль в беседе: только вызванный може�
   await t.press(V, accept, CHAT);
   assertMatch(t.vk.last("messages.edit").message, /Победа за/);
   const a = (await t.store.getPlayer(U))!, b = (await t.store.getPlayer(V))!;
-  assertEquals(a.gold + b.gold, before, "золото не появляется из воздуха");
-  assertEquals(Math.abs(a.gold - b.gold), 200);
+  assertEquals(a.gold + b.gold, before - 5, "золото не появляется из воздуха, 5% ставки берут судьи");
+  assertEquals(Math.abs(a.gold - b.gold), 195);
   assertEquals(a.pvp + b.pvp, 1);
   // повторно принять нельзя
   t.vk.reset();

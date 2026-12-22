@@ -125,7 +125,7 @@ export class ChatGames {
   take(p: Player, k: Limit, max: number): boolean {
     const day = mskDay(this.d.now());
     const c = p.data.cg?.d === day ? p.data.cg : { ...p.data.cg, d: day, r: 0, h: 0, g: 0, u: 0, w: 0, m: 0 };
-    if ((c[k] ?? 0) >= max && !free(p)) return false;
+    if ((c[k] ?? 0) >= max) return false;
     p.data.cg = { ...c, [k]: (c[k] ?? 0) + 1 };
     return true;
   }
@@ -258,9 +258,10 @@ export class ChatGames {
     const { p, r } = await this.d.mutate(u, (p) => {
       const last = p.data.cg?.ht ?? 0;
       if (!free(p) && now - last < HUNT.cdMin * 60_000) throw new GameError(`Герой отдыхает. Охота через ${wait(Math.ceil((last + HUNT.cdMin * 60_000 - now) / 1000))}`);
-      if (!this.take(p, "h", HUNT.daily)) throw new GameError(`На сегодня охота закончена: ${HUNT.daily} из ${HUNT.daily}`);
-      p.data.cg!.ht = now;
-      const gold = Math.round(questReward(p.level).gold * q.g * k);
+      const paid = this.take(p, "h", HUNT.daily);
+      if (!paid && !free(p)) throw new GameError(`На сегодня охота закончена: ${HUNT.daily} из ${HUNT.daily}`);
+      p.data.cg = { ...p.data.cg!, ht: now };
+      const gold = paid ? Math.round(questReward(p.level).gold * q.g * k) : 0; // без ограничений охотятся сколько угодно, платят по норме
       p.gold += gold;
       return { gold, kg: Math.round((q.kg[0] + this.d.rng() * (q.kg[1] - q.kg[0])) * (1 + Math.min(0.2, p.level / 500))), left: HUNT.daily - (p.data.cg!.h ?? 0) };
     });
@@ -273,7 +274,7 @@ export class ChatGames {
         `🏹 ${p.name} выходит на охоту`,
         "",
         `${q.e} Добыча: ${q.n}, ${fmt(r.kg)} кг`,
-        `🪙 Скупщик даёт: ${fmt(r.gold)}`,
+        r.gold ? `🪙 Скупщик даёт: ${fmt(r.gold)}` : "🎭 Сверх дневной нормы: охота ради рекорда",
         "",
         top[0]?.u === u ? "🏆 Это лучшая добыча дня!" : `🏆 Лучшая добыча дня: ${names.get(top[0].u)}, ${fmt(top[0].kg)} кг`,
         "Лучший охотник дня получит приз завтра.",
@@ -361,7 +362,7 @@ export class ChatGames {
     if (d.taken) return { text: "", snack: "Здесь уже копали" };
     if (d.limit) return { text: "", snack: "Ваши попытки кончились, теперь очередь друзей" };
     const { p, r } = await this.d.mutate(u, (p) => {
-      this.take(p, "g", DIG.daily);
+      if (!this.take(p, "g", DIG.daily)) return "сверх дневной нормы, без награды";
       const gold = (x: number) => {
         const g = Math.round(questReward(p.level).gold * x * k);
         p.gold += g;
