@@ -443,9 +443,9 @@ Deno.test("беседа: меню с вкладками, кнопки нажим
   assertMatch(t.vk.last().message, /отправил вам в личку/);
   const dm = t.vk.calls.filter((c) => c.method === "messages.send" && c.params.peer_id === U).at(-1)!.params;
   assert(kbPayloads(dm).every((p) => p.a === "ck" && p.c === CHAT));
-  // помощь в беседе - тоже меню
+  // помощь в беседе - путеводитель, меню отдельно
   await t.msg(U, "/помощь", { peer_id: CHAT });
-  assertMatch(t.vk.last().message, /Меню беседы/);
+  assertMatch(t.vk.last().message, /Как обратиться/);
   // все вкладки: не больше 10 кнопок
   for (const tab of ["act", "mar", "fun", "game", "more"]) {
     await t.press(U, { a: "cm", t: tab }, CHAT);
@@ -563,7 +563,7 @@ Deno.test("справка: кнопка в меню, вкладки игра/б�
   assert(kbPayloads(created).some((p) => p.a === "cat" && p.c === "more"), "кнопка «Ещё» в главном меню");
   await t.press(U, { a: "cat", c: "more" });
   assert(kbPayloads(t.vk.last("messages.edit")).some((p) => p.a === "help"), "«Команды» - в разделе «Ещё»");
-  await t.msg(U, "помощь");
+  await t.msg(U, "команды");
   let v = t.vk.last();
   assertMatch(v.message, /Приключения/);
   let tabs = kbPayloads(v).filter((p) => p.a === "help").map((p) => p.t);

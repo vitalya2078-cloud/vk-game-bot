@@ -1,0 +1,80 @@
+// «помощь» и «команды»: в личке и в беседе, с героем и без, без обращения, вкладки, длина, отключение.
+
+import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { kbPayloads, makeBot } from "./harness.ts";
+
+const CHAT = 2_000_000_060, A = 801, N = 802;
+
+Deno.test("помощь и команды в личке: и новичку, и герою; вкладки", async () => {
+  const t = await makeBot();
+  for (const hero of [false, true]) {
+    if (hero) await t.press(A, { a: "cls", c: "mage" });
+    await t.msg(A, "помощь");
+    assertMatch(t.vk.last().message, /С чего начать/);
+    for (const [k, re] of [["power", /Как стать сильнее/], ["faq", /Частые вопросы/], ["start", /С чего начать/]] as const) {
+      await t.press(A, { a: "hlp", t: k });
+      const e = t.vk.last("messages.edit");
+      assertMatch(e.message, re);
+      assert(!/[—–]/.test(e.message));
+    }
+    await t.msg(A, "команды");
+    assertMatch(t.vk.last().message, /Приключения[\s\S]*автобой/);
+  }
+  await t.press(A, { a: "cat", c: "more" });
+  const more = kbPayloads(t.vk.last("messages.edit")).map((p) => p.a);
+  assert(more.includes("hlp") && more.includes("help"));
+  await t.db.close();
+});
+
+Deno.test("помощь и команды в беседе: без обращения и без героя, вкладки листает любой", async () => {
+  const t = await makeBot();
+  t.vk.chatAdmins = [A];
+  for (const w of ["помощь", "Эль, помощь", "/помощь"]) {
+    t.vk.reset();
+    await t.msg(N, w, { peer_id: CHAT });
+    assertMatch(t.vk.last().message, /Как обратиться/, w);
+  }
+  for (const w of ["команды", "Эль, команды", "команды беседы"]) {
+    t.vk.reset();
+    await t.msg(N, w, { peer_id: CHAT });
+    assertMatch(t.vk.last().message, /Команды беседы[\s\S]*набег/, w);
+  }
+  const tabs = kbPayloads(t.vk.last()).filter((p) => p.a === "cc");
+  assertEquals(tabs.map((p) => p.t), ["game", "ppl", "fun", "use"]);
+  assert(tabs.every((p) => p.o === undefined), "без админской вкладки и без владельца");
+  for (const p of tabs) {
+    await t.press(A, p, CHAT);
+    assert(!/[—–]/.test(t.vk.last("messages.edit").message));
+  }
+  assertMatch(t.vk.last("messages.edit").message, /Полезное/);
+  // слово внутри фразы разговору не мешает
+  t.vk.reset();
+  await t.msg(N, "нужна помощь с уроками", { peer_id: CHAT });
+  await t.msg(N, "команды играют завтра", { peer_id: CHAT });
+  assertEquals(t.vk.sent().length, 0);
+  await t.db.close();
+});
+
+// Каждое слово из списка беседы бот должен понимать: справка не обещает лишнего.
+Deno.test("команды из списка беседы действительно отвечают", async () => {
+  const t = await makeBot();
+  t.vk.chatAdmins = [A];
+  await t.press(A, { a: "cls", c: "warrior" });
+  await t.press(N, { a: "cls", c: "mage" });
+  const words = ["набег", "охота", "добыча", "клад", "застава", "подземелье", "герой", "топ", "реп", "топ реп", "стата", "стата 30", "кто я", "актив", "актив день",
+    "актив неделя", "актив 30", "рейтинг бесед", "браки", "награды", "дни рождения", "айди", "викторина", "рулетка", "пара дня", "герой дня", "монетка", "кубик",
+    "кубики 2d6", "ролл 100", "шар да?", "кто герой", "шанс дождя", "выбери чай или сок", "выбери от 1 до 100", "напомни 30м чай", "напоминания",
+    "опрос Идём? | да | нет", "заметки", "триггеры", "праздники", "правила", "онлайн", "население", "старожилы", "новички", "молчуны 7", "состав", "ранги",
+    "почта", "мой др 12.05", "прозвище Лис", "о себе люблю чай", "команды модерации", "кости 10"];
+  const bad: string[] = [];
+  for (const w of words) {
+    t.advance(5000);
+    t.vk.reset();
+    await t.msg(A, `Эль, ${w}`, { peer_id: CHAT });
+    const last = t.vk.sent().at(-1) ?? "";
+    if (!last || /не понял|Меню беседы/.test(last)) bad.push(`${w}: ${last.slice(0, 60)}`);
+  }
+  assertEquals(bad, []);
+  await new Promise((r) => setTimeout(r, 100));
+  await t.db.close();
+});

@@ -19,6 +19,7 @@ import {
 } from "./progress.ts";
 import { AutoModule } from "./auto.ts";
 import { ChatGames } from "./chatgames.ts";
+import { chatCommands, guideChat, guideDm } from "./help.ts";
 import { ChatPanel } from "./chat4.ts";
 import { achLines, FEATURE_WORDS, Features } from "./features.ts";
 import { maybeSpawn, sendTo } from "./world.ts";
@@ -440,7 +441,7 @@ export class Bot {
     try {
       if (payload?.command === "start") {
         view = await this.route(m.from_id, m.peer_id, { a: "start" });
-      } else if (inChat && addressed && /^(меню|помощь)$/i.test(text)) {
+      } else if (inChat && addressed && /^меню$/i.test(text)) {
         view = { ...(await this.chatMenu(m.peer_id, "act")), fresh: true }; // меню беседы - и тем, у кого нет героя
       } else if (payload && typeof payload.a === "string") {
         view = await this.route(m.from_id, m.peer_id, payload);
@@ -452,7 +453,10 @@ export class Bot {
           text = pr.text;
         }
         const game = inChat && addressed ? ChatGames.WORDS[text.toLowerCase()] : undefined;
-        if (inChat && /^настройки( беседы)?$/i.test(text)) view = await this.openPanel(m.from_id, m.peer_id);
+        // справка в беседе - и без обращения, и тем, у кого нет героя
+        if (inChat && /^(помощь|справка|help)$/i.test(text)) view = guideChat(await this.dmLink());
+        else if (inChat && /^команды( беседы)?$/i.test(text)) view = chatCommands("game");
+        else if (inChat && /^настройки( беседы)?$/i.test(text)) view = await this.openPanel(m.from_id, m.peer_id);
         else if (game) view = { ...(await this.games.play(m.from_id, m.peer_id, game)), fresh: true };
         else view = (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
       }
@@ -535,7 +539,7 @@ export class Bot {
       "дар": "daily", "бонус": "daily",
       "таверна": "tavern",
       "топ": "top", "рейтинг": "top",
-      "помощь": "help", "команды": "help", "help": "help",
+      "помощь": "hlp", "справка": "hlp", "help": "hlp", "команды": "help",
     };
     const clean = word?.replace(/^[^\p{L}\p{N}]+/u, "") ?? "";
     for (const [k, v] of Object.entries(FEATURE_WORDS)) if (!(k in map)) map[k] = v;
@@ -657,7 +661,7 @@ export class Bot {
     // ждём ник после создания героя: незнакомый текст в личке - это ник
     const me = await this.store.getPlayer(u);
     if (me?.data.askName && this.now() - me.data.askName < 3_600_000) return this.initialName(u, text);
-    return { text: `Летописец не понял вас. Напишите «помощь» - покажу все команды.`, kb: this.mainKeyboard() };
+    return { text: `Летописец не понял вас. Напишите «помощь» - подскажу, что делать, или «команды» - покажу весь список.`, kb: this.mainKeyboard() };
   }
 
   // ================= маршрутизация действий =================
@@ -670,7 +674,8 @@ export class Bot {
     if (inChat && (a === "cls" || a === "clsV" || a === "about")) {
       return this.toDm("🎮 Героя создают в сообщениях сообщества: там вся игра. А в беседе потом можно звать друзей на дуэли, подземелья и турниры.");
     }
-    if (inChat && a === "help") return this.chatMenu(peer, String(p.t ?? "act"));
+    if (a === "hlp") return inChat ? guideChat(await this.dmLink()) : guideDm(String(p.t ?? "start"));
+    if (a === "cc" || (inChat && a === "help")) return chatCommands(String(p.t ?? "game"));
     if (a === "cm") return this.chatMenu(peer, String(p.t ?? "act"));
     if (a === "cmA") return this.chatMenuAction(u, peer, String(p.t ?? "act"), String(p.k ?? ""));
     if (a === "ck" && !inChat) {
@@ -1419,7 +1424,8 @@ export class Bot {
         ...(gift ? ["🎀 Подарок покровителя ждёт!"] : []),
         `🔔 Напоминания: ${p.data.noN ? "выключены" : "включены"}`,
         "✏ Ник - сменить имя героя",
-        "❓ Команды - все команды по разделам",
+        "❓ Помощь - с чего начать и ответы на вопросы",
+        "📜 Команды - все команды по разделам",
         "📖 Об игре - что это за мир",
         ...(owner ? ["🏦 Фонд - ваша комиссия с переводов"] : []),
       ].join("\n"),
@@ -1428,7 +1434,7 @@ export class Bot {
         ...(gift ? [b("🎀 Подарок", { a: "pgf" }, "positive")] : []),
         b(p.data.noN ? "🔔 Включить" : "🔕 Выключить", { a: "ntf", v: p.data.noN ? 1 : 0 }),
         b("✏ Ник", { a: "how", k: "nick" }),
-        b("❓ Команды", { a: "help" }), b("📖 Об игре", { a: "about" }),
+        b("❓ Помощь", { a: "hlp" }), b("📜 Команды", { a: "help" }), b("📖 Об игре", { a: "about" }),
         ...(owner ? [b("🏦 Фонд", { a: "fund" })] : []),
       ])),
     };
@@ -2899,6 +2905,7 @@ export class Bot {
         "⚔ Приключения",
         "• поход - карта и бои (10 земель, уровни до 1000)",
         `• испытание - башня с волнами врагов, ${TRIAL.perDay} попытки в день`,
+        "• автобой - герой сражается сам",
         "• герой - профиль и игровой ID",
         "• зелье - выпить вне боя",
         `• в бою: до ${BALANCE.potionLimit.mob} зелий, с мини-боссом ${BALANCE.potionLimit.elite}, с боссом ${BALANCE.potionLimit.boss}, в башне ${BALANCE.potionLimit.trialWave} на волну`,
@@ -2916,6 +2923,7 @@ export class Bot {
         "• топ - рейтинги и сезон месяца",
         "",
         "👥 В беседах",
+        "• /набег, /охота, /клад, /застава - игры всей беседой",
         "• /подземелье - поход группой 2-4 героя",
         "• /турнир 100 - сетка дуэлей 4-8 героев",
         "• /дуэль 100 - ответом на сообщение игрока",
