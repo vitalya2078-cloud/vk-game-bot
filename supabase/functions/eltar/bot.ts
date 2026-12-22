@@ -7,7 +7,7 @@ import {
   SCALE, SLOT_INFO, Slot, SLOTS, STAT_INFO, STAT_KEYS, StatKey, TRIAL, CONSUMABLES, ConsKind,
 } from "./content.ts";
 import {
-  Battle, battleTurn, BattleAction, autoBattle, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
+  Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
   autoEquip, bestGear, drinkPotion, duelSim, free, invMax, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, itemRequiredLevel, locationById, minutesToEnergy,
   bossProgress, bossReady, landKills, mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
   startGather, stats, tick, TurnResult, upMult, xpToNext, Affix, buyCons, buyStock, findItem, itemStats, shopStock, kindOf, ownKind, rerollCost, rerollItem, Stats,
@@ -17,6 +17,7 @@ import { AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, PETS, REFERRAL, seasonName, TALE
 import {
   afterAction, arenaRating, mskDay, openTalentTier, seasonId, seasonTitle, snapshot, titleOf, trialLeft, trialStart,
 } from "./progress.ts";
+import { AutoModule } from "./auto.ts";
 import { achLines, FEATURE_WORDS, Features } from "./features.ts";
 import { maybeSpawn, sendTo } from "./world.ts";
 import { runTick } from "./notify.ts";
@@ -175,6 +176,7 @@ export class Bot {
   readonly donut: Donut;
   readonly treasury: Treasury;
   readonly social: Social;
+  readonly auto: AutoModule;
   private upload: PhotoUploader;
 
   constructor(deps: BotDeps) {
@@ -241,6 +243,16 @@ export class Bot {
       attachment: (k) => this.attachment(k),
       groupId: () => this.groupIdFn(),
       sendView: (peer, v) => this.send(peer, v),
+    });
+    this.auto = new AutoModule({
+      store: this.store, vk: this.vk, rng: this.rng, now: this.now,
+      mutate: (id, fn) => this.mutate(id, fn),
+      mutateBg: (id, fn) => this.mutate(id, fn, true),
+      pl: (p, o) => this.pl(p, o),
+      itemLine: (it) => this.itemLine(it),
+      attachment: (k) => this.attachment(k),
+      groupId: () => this.groupIdFn(),
+      send: (peer, v) => this.send(peer, v),
     });
   }
 
@@ -315,161 +327,9 @@ export class Bot {
     return this.chat.tools.remindSweep();
   }
 
-  /** Один пакет автобоя; cron вызывает метод раз в минуту. */
-  async autoBattleSweep(): Promise<string> {
-    const runs = await this.store.autoBattleClaim(20);
-    let processed = 0, finished = 0, errors = 0;
-    for (const run of runs) {
-      const id = Number(run.player_id);
-      const endsAt = new Date(run.ends_at).getTime();
-      const fightLimit = Math.max(1, Math.min(18_000, Number(run.fight_limit ?? 18_000)));
-      const completedFights = Number(run.stats?.fights ?? 0);
-      const limitMode = run.limit_mode === "time" ? "time" : "count";
-      if ((limitMode === "time" && endsAt <= this.now()) || (limitMode === "count" && completedFights >= fightLimit)) {
-        const reason = limitMode === "count"
-          ? `Достигнут лимит в ${fightLimit} боёв.`
-          : "Истекло выбранное время автобоя.";
-        const done = await this.store.autoBattleFinish(id, "completed", reason);
-        if (done) await this.send(id, { text: this.autoBattleReport(done) }).catch((e) => console.error("autobattle report", id, e));
-        finished++;
-        continue;
-      }
-
-      try {
-        const { r } = await this.mutate(id, (p) => {
-          // Автобой не выдаёт экипировку, питомцев, кристаллы и событийные награды.
-          const inventoryBefore = structuredClone(p.data.inv);
-          const petsBefore = p.data.pets === undefined ? undefined : structuredClone(p.data.pets);
-          const activePetBefore = p.data.pet;
-          const gemsBefore = p.gems;
-          const legendBefore = p.data.c?.legend;
-          const levelBefore = p.level;
-
-          const result = autoBattle(
-            p,
-            {
-              mode: "farm",
-              locId: Number(run.loc_id),
-              potionThresholdPct: p.data.ab?.potionThresholdPct ?? 40,
-              maxTurns: 100,
-              maxBattles: Math.min(100, Math.max(1, fightLimit - completedFights)),
-            },
-            this.rng,
-            guildBonus(p.guild_level),
-          );
-
-          // Оставляем две трети обычных ресурсов за победы.
-          const goldAllowed = Math.floor(result.goldEarned * 2 / 3);
-          p.gold -= result.goldEarned - goldAllowed;
-          result.goldEarned = goldAllowed;
-
-          const xpAllowed = Math.floor(result.xpEarned * 2 / 3);
-          let xpToRemove = result.xpEarned - xpAllowed;
-          const levelAfterBattle = p.level;
-          const hpAfterBattle = p.data.hp;
-          while (xpToRemove > 0) {
-            if (p.xp >= xpToRemove) {
-              p.xp -= xpToRemove;
-              xpToRemove = 0;
-            } else {
-              xpToRemove -= p.xp;
-              if (p.level > levelBefore) {
-                p.level--;
-                p.xp = xpToNext(p.level);
-              } else {
-                p.xp = 0;
-                xpToRemove = 0;
-              }
-            }
-          }
-          if (p.level < levelAfterBattle) p.data.hp = Math.min(hpAfterBattle, stats(p).maxHp);
-          result.xpEarned = xpAllowed;
-
-          const stonesAllowed = Math.floor(result.stonesEarned * 2 / 3);
-          p.data.mats.stone = Math.max(0, (p.data.mats.stone ?? 0) - (result.stonesEarned - stonesAllowed));
-          result.stonesEarned = stonesAllowed;
-
-          // Сохраняем боевую статистику, но убираем запрещённые виды добычи.
-          p.data.inv = inventoryBefore;
-          p.gems = gemsBefore;
-          if (petsBefore === undefined) delete p.data.pets;
-          else p.data.pets = petsBefore;
-          if (activePetBefore === undefined) delete p.data.pet;
-          else p.data.pet = activePetBefore;
-          if (legendBefore === undefined && p.data.c) delete p.data.c.legend;
-          else if (p.data.c) p.data.c.legend = legendBefore;
-
-          result.items = {};
-          result.gemsEarned = 0;
-          return result;
-        });
-
-        const prev = run.stats ?? {};
-        const runStats = {
-          fights: Number(prev.fights ?? 0) + r.fights,
-          wins: Number(prev.wins ?? 0) + r.wins,
-          losses: Number(prev.losses ?? 0) + r.losses,
-          turns: Number(prev.turns ?? 0) + r.turns,
-          potionsUsed: Number(prev.potionsUsed ?? 0) + r.potionsUsed,
-          gold: Number(prev.gold ?? 0) + r.goldEarned,
-          goldLost: Number(prev.goldLost ?? 0) + r.goldLost,
-          xp: Number(prev.xp ?? 0) + r.xpEarned,
-          gems: 0,
-          stones: Number(prev.stones ?? 0) + r.stonesEarned,
-          toys: 0,
-          items: {},
-        };
-        await this.store.autoBattleSave(id, runStats, new Date(Math.min(this.now() + 60_000, endsAt)).toISOString());
-        processed++;
-
-        const countLimitReached = limitMode === "count" && runStats.fights >= fightLimit;
-        const safetyLimitReached = runStats.fights >= fightLimit;
-        const timeLimitReached = limitMode === "time" && endsAt <= this.now();
-        if (countLimitReached || safetyLimitReached || timeLimitReached) {
-          const reason = countLimitReached
-            ? `Достигнут лимит в ${fightLimit} боёв.`
-            : safetyLimitReached
-              ? "Достигнут технический предел сражений за один запуск."
-              : "Истекло выбранное время автобоя.";
-          const done = await this.store.autoBattleFinish(id, "completed", reason);
-          if (done) await this.send(id, { text: this.autoBattleReport(done) }).catch((e) => console.error("autobattle report", id, e));
-          finished++;
-        }
-      } catch (e) {
-        errors++;
-        await this.store.logError("autobattle", `player ${id}: ${String((e as Error)?.stack ?? e)}`).catch(() => {});
-        await this.store.autoBattleSave(id, run.stats ?? {}, new Date(Math.min(this.now() + 60_000, endsAt)).toISOString()).catch(() => {});
-      }
-    }
-    return `автобой: обработано ${processed}, завершено ${finished}, ошибок ${errors}`;
-  }
-
-  private autoBattleReport(run: any): string {
-    const s = run.stats ?? {};
-    const reason = run.reason ?? "Завершено";
-    const started = new Date(run.started_at).getTime();
-    const ended = new Date(run.finished_at ?? this.now()).getTime();
-    const minutes = Math.max(0, Math.round((ended - started) / 60_000));
-    return [
-      "📜 Итоги автобоя",
-      `⏱ Длительность: ${Math.floor(minutes / 60)} ч ${minutes % 60} мин`,
-      ...(run.limit_mode === "time"
-        ? [`⏱ Лимит времени: ${Math.max(1, Math.round((new Date(run.ends_at).getTime() - started) / 60_000))} мин.`]
-        : [`⚔ Лимит боёв: ${fmt(Number(run.fight_limit ?? 10))}`]),
-      `⚔ Всего боёв: ${fmt(Number(s.fights ?? 0))}`,
-      `🏆 Побед: ${fmt(Number(s.wins ?? 0))}`,
-      `☠ Поражений: ${fmt(Number(s.losses ?? 0))}`,
-      `🧪 Зелий использовано: ${fmt(Number(s.potionsUsed ?? 0))}`,
-      `⏱ Ходов: ${fmt(Number(s.turns ?? 0))}`,
-      "",
-      "🎒 Получено:",
-      `• ${fmt(Number(s.gold ?? 0))} 🪙 золота`,
-      `• ${fmt(Number(s.xp ?? 0))} ✨ опыта`,
-      `• ${fmt(Number(s.stones ?? 0))} 🔮 камней перемен`,
-      ...(Number(s.goldLost ?? 0) ? [`• Потеряно при поражениях: ${fmt(Number(s.goldLost))} 🪙`] : []),
-      "",
-      `⏹ ${reason}`,
-    ].join("\n");
+  /** Автобой: шаг по расписанию (раз в минуту). */
+  autoBattleSweep(): Promise<string> {
+    return this.auto.sweep();
   }
 
   /** Расписание (cron): мировой босс, сезон, напоминания. */
@@ -534,8 +394,11 @@ export class Bot {
     if (m.from_id < 0) return; // сообщения от сообществ не обрабатываем
     if (!inChat && this.tooFast(m.from_id)) return;
     if (!inChat && raw) {
-      const setupInput = await this.autoBattleNumberInput(m.from_id, raw).catch((e) => ({ text: this.errorText(e) }));
-      if (setupInput) { if (setupInput.text) await this.send(m.peer_id, setupInput); return; }
+      const v = await this.auto.input(m.from_id, raw).catch((e) => ({ text: this.errorText(e) }));
+      if (v) {
+        await this.send(m.peer_id, v);
+        return;
+      }
     }
     if (m.ref && !inChat) await this.refFromLink(m.from_id, m.ref).catch((e) => console.error("ref", e));
     if (inChat) {
@@ -652,6 +515,7 @@ export class Bot {
       "начать": "start", "старт": "start", "start": "start", "меню": "start", "привет": "start",
       "герой": "hero", "профиль": "hero", "проф": "hero",
       "поход": "map", "бой": "map", "охота": "map", "карта": "map",
+      "автобой": "ab", "авто": "ab",
       "испытание": "tri", "испытания": "tri", "башня": "tri",
       "сумка": "bag", "инвентарь": "bag", "инв": "bag",
       "снаряжение": "cat:gear", "состязания": "cat:pvp", "еще": "cat:more", "ещё": "cat:more", "☰": "cat:more", "⚙": "cat:more",
@@ -913,6 +777,12 @@ export class Bot {
       if (!CHAT_GAME.has(a)) return { ...(await this.toDm()), snack: "Вся игра - в личке сообщества" };
     }
 
+    // пока идёт автобой, ручной бой закрыт: иначе расписание и игрок ходят одним героем
+    if (a === "go" || a === "act" || a === "trS" || (a === "map" && player.data.battle)) {
+      const busy = await this.auto.busy(player, o);
+      if (busy) return busy;
+    }
+
     switch (a) {
       case "start": {
         const h = await this.hero(player, o);
@@ -925,24 +795,17 @@ export class Bot {
       case "lock": return { text: "", snack: `Откроется с ${locationById(Number(p.l)).minLevel} уровня.` };
       case "go": return this.fight(u, Number(p.l), o, Number(p.b ?? 0) === 1);
       case "act": return this.act(u, String(p.x) as BattleAction, o);
-      case "ab": return player.data.battle
-        ? this.autoBattleSetupStart(u, Number(player.data.battle.loc), o)
-        : this.autoBattleLocationView(player, o, p.pg === undefined ? undefined : Number(p.pg));
-      case "af": case "abstart": return this.autoBattleSetupStart(u, Number(p.l), o);
-      case "abloc": return this.autoBattleSetupStart(u, Number(p.l), o);
-      case "abmode": return this.setAutoBattleMode(u, String(p.m) as "count" | "time", o);
-      case "abcount": return this.setAutoBattleCount(u, Number(p.v), o);
-      case "abcountstart": return this.startContinuousAutoBattle(u, Number(player.data.ab?.setup?.maxBattles), "count", o);
-      case "abcustom": return this.requestAutoBattleCount(u, o);
-      case "abedit": return this.editAutoBattleCount(u, o);
-      case "abtime": return this.startContinuousAutoBattle(u, Number(p.t), "time", o);
-      case "abcancel": return this.cancelAutoBattleSetup(u, o);
-      case "abstop": return this.stopContinuousAutoBattle(u);
-      case "abset": return this.autoBattleSettings(player, o);
-      case "abback": return player.data.ab?.setup
-        ? this.backAutoBattleMode(u, o)
-        : player.data.battle ? this.battleView(player, player.data.battle, [], o) : this.autoBattleLocationView(player, o);
-      case "abp": return this.setAutoBattleThreshold(u, Number(p.v), o);
+      case "ab": return this.auto.open(player, o, p.pg === undefined ? undefined : Number(p.pg));
+      case "abl": return this.auto.lands(player, o);
+      case "abloc": return this.auto.setup(player, Number(p.l), o);
+      case "abgo": return p.t ? this.auto.start(u, Number(p.l), "time", Number(p.t), o) : this.auto.start(u, Number(p.l), "count", Number(p.n), o);
+      case "abask": return this.auto.ask(u, Number(p.l), o);
+      case "abset": return this.auto.settings(player, p.l ? Number(p.l) : undefined, o);
+      case "abp": return this.auto.setThreshold(u, Number(p.v), p.l ? Number(p.l) : undefined, o);
+      case "abstop": return this.auto.stop(u, o);
+      // кнопки прошлой версии настройки, оставшиеся в переписке
+      case "af": case "abstart": case "abmode": case "abcount": case "abcountstart": case "abcustom": case "abedit":
+      case "abtime": case "abcancel": case "abback": return this.auto.open(player, o);
       case "bag": return this.bag(player, Number(p.pg ?? 0), o);
       case "it": return this.itemView(player, Number(p.i), o);
       case "rr": return this.doReroll(u, Number(p.i), "stone", o);
@@ -1035,7 +898,8 @@ export class Bot {
    * Изменить героя: перечитать → действие → сезонные очки и достижения → сохранить с проверкой version.
    * ach - открытые этим действием достижения (кристаллы уже начислены).
    */
-  private async mutate<R>(id: number, fn: (p: Player) => R): Promise<{ p: Player; r: R; ach: AchDef[] }> {
+  /** bg - действие по расписанию, а не самого игрока: отметка «боту нельзя писать» остаётся. */
+  private async mutate<R>(id: number, fn: (p: Player) => R, bg = false): Promise<{ p: Player; r: R; ach: AchDef[] }> {
     for (let i = 0; i < 4; i++) {
       const p = await this.store.getPlayer(id);
       if (!p) throw new GameError("Сначала создайте героя - напишите «начать».");
@@ -1045,7 +909,9 @@ export class Bot {
       passTick(p, now);
       const before = snapshot(p);
       const r = fn(p);
+      const noWrite = p.data.nb;
       const post = afterAction(p, before, now);
+      if (bg && noWrite !== undefined) p.data.nb = noWrite;
       const saved = await this.store.savePlayer(p);
       if (saved) {
         if (post.refTrigger) await this.referralReward(id).catch((e) => console.error("ref", e));
@@ -1770,14 +1636,12 @@ export class Bot {
       if (pg < pages - 1) nav.push(btn.cb("Дальше ➡", this.pl({ a: "map", pg: pg + 1 }, o)));
       rows.push(nav);
     }
-    // На последней странице с тремя землями остаётся место для зелья;
-    // на средней странице две кнопки навигации занимают этот лимит.
-    const navCount = pages > 1 ? (pg > 0 ? 1 : 0) + (pg < pages - 1 ? 1 : 0) : 0;
-    if (shown.length * 2 + navCount + 3 <= 10) {
-      const drink = this.drinkButton(p, "map", o);
-      if (drink) rows.push([drink]);
-    }
-    rows.push([btn.cb("🤖 Автобой", this.pl({ a: "ab", pg }, o), "positive"), btn.cb(`${TRIAL.emoji} Испытание`, this.pl({ a: "tri" }, o), "positive")]);
+    const drinkM = this.drinkButton(p, "map", o);
+    rows.push([
+      btn.cb(p.data.ab?.run ? "🤖 Бой идёт" : "🤖 Автобой", this.pl({ a: "ab" }, o), "positive"),
+      btn.cb(`${TRIAL.emoji} Испытание`, this.pl({ a: "tri" }, o), "positive"),
+    ]);
+    rows.push([...(drinkM ? [drinkM] : []), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]);
     return { text, kb: inline(rows) };
   }
 
@@ -1841,277 +1705,6 @@ export class Bot {
     return this.battleView(p, r, [], o);
   }
 
-
-  private autoBattleSettings(p: Player, o?: number): View {
-    const threshold = Math.max(10, Math.min(90, Math.round(p.data.ab?.potionThresholdPct ?? 40)));
-    const values = [20, 30, 40, 50, 60, 70, 80];
-    return {
-      text: [
-        "⚙ Настройки автобоя",
-        "",
-        `🧪 Использовать зелье при здоровье ≤ ${threshold}%`,
-        "Зелье расходует ход. За один бой действует обычный лимит.",
-        "",
-        "Выберите порог здоровья для автоматического лечения.",
-      ].join("\n"),
-      kb: inline([
-        values.slice(0, 4).map((v) => btn.cb(`${v}%${v === threshold ? " ✓" : ""}`, this.pl({ a: "abp", v }, o), v === threshold ? "positive" : "secondary")),
-        [...values.slice(4).map((v) => btn.cb(`${v}%${v === threshold ? " ✓" : ""}`, this.pl({ a: "abp", v }, o), v === threshold ? "positive" : "secondary")), btn.cb("⬅ Назад", this.pl({ a: "abback" }, o))],
-      ]),
-    };
-  }
-
-  private async setAutoBattleThreshold(u: number, value: number, o?: number): Promise<View> {
-    if (!Number.isInteger(value) || value < 10 || value > 90 || value % 10 !== 0) throw new GameError("Порог должен быть от 10 до 90% с шагом 10%.");
-    const { p } = await this.mutate(u, (p) => { p.data.ab = { ...p.data.ab, potionThresholdPct: value }; });
-    return { ...this.autoBattleSettings(p, o), snack: `Порог зелий: ${value}%` };
-  }
-
-  private autoBattleLocationView(p: Player, o?: number, page?: number): View {
-    const open = LOCATIONS.filter((l) => l.id !== TRIAL.id && p.level >= l.minLevel);
-    const per = 3;
-    const pages = Math.max(1, Math.ceil(open.length / per));
-    const pg = page === undefined ? pages - 1 : Math.max(0, Math.min(pages - 1, page));
-    const end = open.length - (pages - 1 - pg) * per;
-    const first = Math.max(0, end - per);
-    const shown = open.slice(first, end);
-    const rows: Button[][] = shown.map((l) => [btn.cb(`${l.emoji} ${l.name}`, this.pl({ a: "abloc", l: l.id }, o), "primary")]);
-    if (pages > 1) {
-      const nav: Button[] = [];
-      if (pg > 0) nav.push(btn.cb("⬅ Ближе", this.pl({ a: "ab", pg: pg - 1 }, o)));
-      if (pg < pages - 1) nav.push(btn.cb("Дальше ➡", this.pl({ a: "ab", pg: pg + 1 }, o)));
-      rows.push(nav);
-    }
-    rows.push([btn.cb("🗺 Карта", this.pl({ a: "map" }, o))]);
-    return {
-      text: ["🤖 Автобой", "", "Выберите землю для сражений.", "Герой будет сражаться с обычными противниками этой земли."].join("\n"),
-      kb: inline(rows),
-    };
-  }
-
-  private async autoBattleSetupStart(u: number, locId: number, o?: number): Promise<View> {
-    const active = await this.store.autoBattleGet(u);
-    if (active?.status === "active") {
-      return {
-        text: ["🤖 Автобой уже запущен.", `⚔ Завершено боёв: ${fmt(Number(active.stats?.fights ?? 0))}`,
-          `⏳ До: ${new Date(active.ends_at).toLocaleString("ru-RU")}`].join("\n"),
-        kb: inline([[btn.cb("⏹ Остановить", this.pl({ a: "abstop" }, o), "negative")]]),
-      };
-    }
-    const { p } = await this.mutate(u, (p) => {
-      const loc = locationById(locId);
-      if (loc.id === TRIAL.id) throw new GameError("В Башне Испытаний автобой недоступен.");
-      if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
-      if (p.data.battle?.tw) throw new GameError("Сначала завершите Испытание.");
-      if (p.data.battle && p.data.battle.loc !== loc.id) throw new GameError("Сначала завершите текущий бой.");
-      p.data.ab = { ...p.data.ab, setup: { locId: p.data.battle?.loc ?? loc.id } };
-    });
-    return this.autoBattleSetupView(p, o);
-  }
-
-  private autoBattleSetupView(p: Player, o?: number): View {
-    const setup = p.data.ab?.setup;
-    if (!setup) return this.autoBattleLocationView(p, o);
-    const loc = locationById(setup.locId);
-    if (!setup.mode) {
-      return {
-        text: [
-          "🤖 Автобой",
-          `🗺 Земля: ${loc.name}`,
-          "",
-          "Выберите условие остановки автобоя.",
-        ].join("\n"),
-        kb: inline([
-          [
-            btn.cb("⚔ По количеству", this.pl({ a: "abmode", m: "count" }, o), "primary"),
-            btn.cb("⏱ По времени", this.pl({ a: "abmode", m: "time" }, o), "primary"),
-          ],
-          [btn.cb("✖ Отмена", this.pl({ a: "abcancel" }, o))],
-        ]),
-      };
-    }
-    if (setup.mode === "count") {
-      if (setup.maxBattles !== undefined) {
-        return {
-          text: [
-            "🤖 Автобой",
-            `🗺 Земля: ${loc.name}`,
-            `⚔ Количество: ${fmt(setup.maxBattles)} боёв`,
-            "",
-            "Автобой завершится после указанного количества сражений.",
-          ].join("\n"),
-          kb: inline([
-            [btn.cb("▶ Запустить автобой", this.pl({ a: "abcountstart" }, o), "positive")],
-            [btn.cb("↩ Изменить число", this.pl({ a: "abedit" }, o)), btn.cb("✖ Отмена", this.pl({ a: "abcancel" }, o))],
-          ]),
-        };
-      }
-      return {
-        text: [
-          "🤖 Автобой",
-          `🗺 Земля: ${loc.name}`,
-          "",
-          "⚔ Выберите количество боёв.",
-          "Можно выбрать значение кнопкой или ввести своё число от 1 до 300.",
-          "Одна активация автобоя расходует одно использование дневного лимита.",
-        ].join("\n"),
-        kb: inline([
-          [
-            ...[10, 25, 50].map((v) => btn.cb(`${v}`, this.pl({ a: "abcount", v }, o))),
-            btn.cb("✏ Своё число", this.pl({ a: "abcustom" }, o), "positive"),
-          ],
-          [btn.cb("↩ Назад", this.pl({ a: "abback" }, o)), btn.cb("✖ Отмена", this.pl({ a: "abcancel" }, o))],
-        ]),
-      };
-    }
-    return {
-      text: [
-        "🤖 Автобой",
-        `🗺 Земля: ${loc.name}`,
-        "",
-        "⏱ Выберите продолжительность автобоя.",
-      ].join("\n"),
-      kb: inline([
-        [30, 60, 120, 180].map((t) => btn.cb(t === 30 ? "30 мин." : t === 60 ? "1 час" : `${t / 60} часа`, this.pl({ a: "abtime", t }, o))),
-        [btn.cb("↩ Назад", this.pl({ a: "abback" }, o)), btn.cb("✖ Отмена", this.pl({ a: "abcancel" }, o))],
-      ]),
-    };
-  }
-
-  private async backAutoBattleMode(u: number, o?: number): Promise<View> {
-    const { p } = await this.mutate(u, (p) => {
-      if (!p.data.ab?.setup) throw new GameError("Настройка автобоя устарела.");
-      p.data.ab.setup.mode = undefined;
-      delete p.data.ab.setup.maxBattles;
-      delete p.data.ab.setup.durationMinutes;
-      delete p.data.ab.setup.awaitingFights;
-    });
-    return this.autoBattleSetupView(p, o);
-  }
-
-  private async setAutoBattleMode(u: number, mode: "count" | "time", o?: number): Promise<View> {
-    if (mode !== "count" && mode !== "time") throw new GameError("Выберите режим автобоя.");
-    const { p } = await this.mutate(u, (p) => {
-      if (!p.data.ab?.setup) throw new GameError("Настройка автобоя устарела. Откройте её заново.");
-      p.data.ab.setup.mode = mode;
-      delete p.data.ab.setup.maxBattles;
-      delete p.data.ab.setup.durationMinutes;
-      delete p.data.ab.setup.awaitingFights;
-    });
-    return this.autoBattleSetupView(p, o);
-  }
-
-  private async setAutoBattleCount(u: number, value: number, o?: number): Promise<View> {
-    if (!Number.isInteger(value) || value < 1 || value > 300) throw new GameError("Укажите число от 1 до 300.");
-    const { p } = await this.mutate(u, (p) => {
-      if (p.data.ab?.setup?.mode !== "count") throw new GameError("Сначала выберите режим по количеству боёв.");
-      p.data.ab.setup.maxBattles = value;
-    });
-    return this.autoBattleSetupView(p, o);
-  }
-
-  private async editAutoBattleCount(u: number, o?: number): Promise<View> {
-    const { p } = await this.mutate(u, (p) => {
-      if (!p.data.ab?.setup) throw new GameError("Настройка автобоя устарела.");
-      p.data.ab.setup.mode = undefined;
-      delete p.data.ab.setup.maxBattles;
-      delete p.data.ab.setup.awaitingFights;
-    });
-    return this.autoBattleSetupView(p, o);
-  }
-
-  private async requestAutoBattleCount(u: number, o?: number): Promise<View> {
-    await this.mutate(u, (p) => {
-      if (p.data.ab?.setup?.mode !== "count") throw new GameError("Сначала выберите режим по количеству боёв.");
-      p.data.ab.setup.awaitingFights = this.now() + 5 * 60_000;
-    });
-    return {
-      text: "Напишите число сражений от 1 до 300 одним сообщением. Для отмены напишите «отмена».",
-      kb: inline([[btn.cb("✖ Отмена", this.pl({ a: "abcancel" }, o))]]),
-    };
-  }
-
-  private async autoBattleNumberInput(u: number, raw: string): Promise<View | null> {
-    const player = await this.store.getPlayer(u);
-    const expiresAt = player?.data.ab?.setup?.awaitingFights;
-    if (!expiresAt) return null;
-    if (this.now() > expiresAt) {
-      await this.mutate(u, (p) => { if (p.data.ab?.setup) delete p.data.ab.setup.awaitingFights; });
-      return { text: "Время ввода истекло. Откройте настройку автобоя заново." };
-    }
-    if (/^(отмена|отменить|стоп)$/i.test(raw)) return this.cancelAutoBattleSetup(u);
-    if (!/^\d{1,3}$/.test(raw) || Number(raw) < 1 || Number(raw) > 300) {
-      return { text: "Нужно указать целое число от 1 до 300. Для отмены напишите «отмена»." };
-    }
-    const { p } = await this.mutate(u, (p) => {
-      if (p.data.ab?.setup?.mode !== "count") throw new GameError("Настройка автобоя устарела.");
-      p.data.ab.setup.maxBattles = Number(raw);
-      delete p.data.ab.setup.awaitingFights;
-    });
-    return this.autoBattleSetupView(p);
-  }
-
-  private async cancelAutoBattleSetup(u: number, o?: number): Promise<View> {
-    await this.mutate(u, (p) => { if (p.data.ab) delete p.data.ab.setup; });
-    return { text: "Настройка автобоя отменена.", kb: inline([[btn.cb("🗺 Карта", this.pl({ a: "map" }, o))]]) };
-  }
-
-  private async startContinuousAutoBattle(u: number, limit: number, mode: "count" | "time", o?: number): Promise<View> {
-    const active = await this.store.autoBattleGet(u);
-    if (active?.status === "active") throw new GameError("Автобой уже запущен. Сначала остановите его.");
-    const current = await this.store.getPlayer(u);
-    const setup = current?.data.ab?.setup;
-    if (!setup || setup.mode !== mode) throw new GameError("Сначала выберите режим автобоя.");
-    if (mode === "count" && (!Number.isInteger(limit) || limit < 1 || limit > 300)) throw new GameError("Лимит должен быть от 1 до 300 боёв.");
-    if (mode === "time" && ![30, 60, 120, 180].includes(limit)) throw new GameError("Выберите время от 30 минут до 3 часов.");
-    const locId = setup.locId;
-
-    // Один запуск — одно использование дневного лимита, независимо от числа боёв.
-    const dailyQuota = await this.store.autoBattleDailyTake(u, 1);
-    if (Number(dailyQuota.reserved ?? 0) !== 1) throw new GameError("На сегодня исчерпан лимит использования автобоя: 10 запусков.");
-
-    try {
-      const { r: selectedLoc } = await this.mutate(u, (p) => {
-        const loc = locationById(locId);
-        if (loc.id === TRIAL.id || p.data.battle?.tw) throw new GameError("В Башне Испытаний автобой недоступен.");
-        if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
-        if (p.data.battle && p.data.battle.loc !== loc.id) throw new GameError("Сначала завершите текущий бой.");
-        delete p.data.ab?.setup;
-        return loc.id;
-      });
-      const durationMinutes = mode === "time" ? limit : 180;
-      const fightLimit = mode === "count" ? limit : 18_000;
-      const run = await this.store.autoBattleStart(u, selectedLoc, durationMinutes, fightLimit, mode);
-      if (!run || run.status !== "active") throw new GameError("Не удалось запустить автобой.");
-      const detail = mode === "count"
-        ? `⚔ Количество: ${fmt(limit)} боёв`
-        : `⏱ Время: ${limit < 60 ? `${limit} минут` : `${limit / 60} ч.`}`;
-      return {
-        text: [
-          "🤖 Автобой запущен",
-          `🗺 Земля: ${locationById(Number(run.loc_id)).name}`,
-          detail,
-          "",
-          "Доступно не более 10 запусков автобоя в сутки. За победы начисляются только ресурсы в уменьшенном размере.",
-          "Экипировка, питомцы, кристаллы и событийные награды не выпадают. Для остановки используйте кнопку ниже.",
-        ].join("\n"),
-        kb: inline([[btn.cb("⏹ Остановить и подвести итог", this.pl({ a: "abstop" }, o), "negative")]]),
-        snack: "Автобой запущен",
-      };
-    } catch (e) {
-      await this.store.autoBattleDailyRelease(u, dailyQuota.day, 1).catch(() => {});
-      throw e;
-    }
-  }
-
-  private async stopContinuousAutoBattle(u: number): Promise<View> {
-    const current = await this.store.autoBattleGet(u);
-    if (!current || current.status !== "active") return { text: "Активный автобой не найден." };
-    const stopped = await this.store.autoBattleStop(u);
-    if (!stopped) return { text: "Автобой уже завершён." };
-    return { text: this.autoBattleReport(stopped), kb: inline([[btn.cb("🗺 Карта", { a: "map" }), btn.cb("👤 Герой", { a: "hero" })]]) };
-  }
-
   private async act(u: number, action: BattleAction, o?: number): Promise<View> {
     if (!["hit", "skill", "potion", "flee", "leave", "knife", "scroll"].includes(action)) throw new GameError("Неизвестное действие.");
     let loc = 0;
@@ -2161,7 +1754,8 @@ export class Bot {
         ],
         (Object.keys(CONSUMABLES) as ConsKind[]).filter((k) => (p.data.cons?.[k] ?? 0) > 0)
           .map((k) => btn.cb(`${CONSUMABLES[k].e} ${CONSUMABLES[k].name.split(" ")[0]} ×${p.data.cons![k]}`, this.pl({ a: "act", x: k }, o))),
-        [btn.cb("🤖 Автобой", this.pl({ a: "ab" }, o), "positive")],
+        // автобой доводит обычные бои; боссов и башню проходят сами
+        m.boss || trial ? [] : [btn.cb("🤖 Автобой", this.pl({ a: "ab" }, o))],
         [
           btn.cb(`🧪 Зелье ${Math.min(pots, potLeft)}/${potionLimit(b)}`, this.pl({ a: "act", x: "potion" }, o)),
           trial
@@ -2354,7 +1948,7 @@ export class Bot {
       if (c.stones) row.push(btn.cb(`🔮 ${SLOT_INFO[sl].emoji}`, this.pl({ a: "it", i: it.id }, o), "primary"));
     }
     lines.push("", "Вещи из сумки перековывают из их карточки (🎒 Сумка → номер вещи).");
-    return { text: lines.join("\n"), kb: inline([row, [btn.cb("◀ Кузница", this.pl({ a: "forge" }, o)), btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o))]].filter((r) => r.length)) };
+    return { text: lines.join("\n"), kb: inline([row.slice(0, 3), row.slice(3), [btn.cb("◀ Кузница", this.pl({ a: "forge" }, o)), btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o))]].filter((r) => r.length)) };
   }
 
   private async doReroll(u: number, id: number, pay: "stone" | "gems", o?: number): Promise<View> {

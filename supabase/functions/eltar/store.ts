@@ -1,6 +1,7 @@
 // Доступ к базе: все операции - SQL-функции g_* (см. supabase/migrations).
 // В бою используется supabase.rpc, в тестах - PGlite с той же схемой.
 
+import type { AutoRun } from "./auto.ts";
 import type { Item, Player, PlayerData } from "./engine.ts";
 import type { ClassId } from "./content.ts";
 
@@ -193,33 +194,30 @@ export class Store {
     }));
   }
 
-  /** Непрерывный автофарм: отдельная запись переживает перезапуски Edge Function. */
-  autoBattleStart(player: number, locId: number, durationMinutes: number, fightLimit: number, mode: "count" | "time"): Promise<any> {
+  // ---------------- автобой: запуск переживает перезапуски функции ----------------
+
+  /** started - запустили; quota - кончились запуски на сегодня; иначе - уже идущий автобой. */
+  autoBattleStart(x: { player: number; loc: number; mode: "count" | "time"; minutes: number; fights: number; daily: number | null; now: number }): Promise<AutoRun & { started: boolean; quota?: boolean }> {
     return this.rpc("g_ab_start", {
-      p_player: player, p_loc: locId, p_duration_minutes: durationMinutes,
-      p_fight_limit: fightLimit, p_mode: mode,
+      p_player: x.player, p_loc: x.loc, p_duration_minutes: x.minutes, p_fight_limit: x.fights, p_mode: x.mode,
+      p_now: new Date(x.now).toISOString(), p_daily: x.daily,
     });
   }
-  autoBattleGet(player: number): Promise<any | null> {
+  autoBattleGet(player: number): Promise<AutoRun | null> {
     return this.rpc("g_ab_get", { p_player: player });
   }
-  autoBattleDailyTake(player: number, requested = 0): Promise<{ day: string; used: number; reserved: number; remaining: number; daily_limit: number }> {
-    return this.rpc("g_ab_daily_take", { p_player: player, p_requested: requested });
+  async autoBattleUsed(player: number, now: number): Promise<number> {
+    return Number(await this.rpc("g_ab_used", { p_player: player, p_now: new Date(now).toISOString() }));
   }
-  autoBattleDailyRelease(player: number, day: string, count: number): Promise<number> {
-    return this.rpc("g_ab_daily_release", { p_player: player, p_day: day, p_count: count });
+  async autoBattleClaim(now: number, limit = 20, player: number | null = null): Promise<AutoRun[]> {
+    return (await this.rpc("g_ab_claim", { p_limit: limit, p_now: new Date(now).toISOString(), p_player: player })) ?? [];
   }
-  autoBattleStop(player: number): Promise<any | null> {
-    return this.rpc("g_ab_stop", { p_player: player });
-  }
-  async autoBattleClaim(limit = 20): Promise<any[]> {
-    return (await this.rpc("g_ab_claim", { p_limit: limit })) ?? [];
-  }
-  autoBattleSave(player: number, stats: Record<string, unknown>, nextAt: string): Promise<any | null> {
+  autoBattleSave(player: number, stats: Record<string, unknown>, nextAt: string): Promise<AutoRun | null> {
     return this.rpc("g_ab_save", { p_player: player, p_stats: stats, p_next_at: nextAt });
   }
-  autoBattleFinish(player: number, status: "completed" | "stopped", reason: string): Promise<any | null> {
-    return this.rpc("g_ab_finish", { p_player: player, p_status: status, p_reason: reason });
+  /** Строка запуска, если остановили именно сейчас; null - уже был завершён. */
+  autoBattleFinish(player: number, status: "completed" | "stopped", reason: string, now: number): Promise<AutoRun | null> {
+    return this.rpc("g_ab_finish", { p_player: player, p_status: status, p_reason: reason, p_now: new Date(now).toISOString() });
   }
 
   async top(by: TopBy, limit = 10): Promise<TopRow[]> {

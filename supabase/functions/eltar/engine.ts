@@ -78,10 +78,16 @@ export interface PlayerData {
   potions: { small: number; big: number };
   /** расходники боя: метательные ножи, свитки молнии */
   cons?: Partial<Record<ConsKind, number>>;
-  /** Настройки автобоя и незавершённый экран выбора параметров. */
+  /** Автобой: настройки и состояние (сам запуск - в auto_battle_runs). */
   ab?: {
+    /** порог здоровья для зелья, %; 0 - не пить */
     potionThresholdPct?: number;
-    setup?: { locId: number; mode?: "count" | "time"; maxBattles?: number; durationMinutes?: number; awaitingFights?: number };
+    /** автобой запущен */
+    run?: boolean;
+    /** ждём «своё число» боёв */
+    ask?: { l: number; until: number };
+    /** настройка прошлой версии, удаляется при запуске */
+    setup?: unknown;
   };
   /** товар дня в лавке: день (МСК) и купленные номера */
   stk?: { d: string; b: number[] };
@@ -877,7 +883,7 @@ export function skillCooldown(p: Player): number {
   return Math.max(1, CLASSES[p.cls].skill.cooldown - mods(p).cd);
 }
 
-export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0): TurnResult {
+export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0, auto = false): TurnResult {
   const d = p.data;
   const b = d.battle;
   if (!b) throw new GameError("Бой уже закончен.");
@@ -956,7 +962,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0)
   }
   if (mob.hp <= 0) {
     mob.hp = 0;
-    const rewards = winRewards(p, rng, bonus);
+    const rewards = winRewards(p, rng, bonus, auto);
     lines.push(`🏆 ${mob.emoji} ${mob.name} повержен!`);
     d.battle = null;
     return { lines, end: "win", rewards };
@@ -1000,119 +1006,96 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0)
   return { lines };
 }
 
-
 export interface AutoBattleOptions {
-  mode: "current" | "farm";
-  locId?: number;
-  potionThresholdPct?: number;
+  locId: number;
+  /** пить зелье при таком здоровье (в %) и ниже; 0 - не пить */
+  potionThresholdPct: number;
+  maxBattles: number;
+  /** поражений подряд до этого вызова и сколько их терпеть */
+  streak?: number;
+  maxStreak?: number;
+  /** после стольких ходов новый бой не начинать (ограничение одного вызова) */
   maxTurns?: number;
-  maxBattles?: number;
 }
 export interface AutoBattleResult {
-  mode: "current" | "farm";
-  locId: number;
   fights: number;
   wins: number;
   losses: number;
+  streak: number;
   turns: number;
   potionsUsed: number;
-  lines: string[];
-  stop: string;
-  last?: TurnResult;
-  goldEarned: number;
+  gold: number;
   goldLost: number;
-  xpEarned: number;
-  gemsEarned: number;
-  stonesEarned: number;
-  items: Record<string, number>;
+  xp: number;
+  stones: number;
+  levels: number;
+  /** чего не хватает для следующего боя */
+  wait: "energy" | "hp" | null;
+  /** автобой надо закончить: причина */
+  halt: string | null;
 }
 
-/** Ограниченный автобой поверх штатных startBattle/battleTurn. */
-export function autoBattle(
-  p: Player, options: AutoBattleOptions, rng: Rng, bonus = 0, onWin?: (boss: boolean) => void,
-): AutoBattleResult {
-  const mode = options.mode;
-  const threshold = Math.max(10, Math.min(90, Math.round(options.potionThresholdPct ?? 40)));
-  const maxTurns = Math.max(1, Math.min(100, Math.floor(options.maxTurns ?? 100)));
-  const maxBattles = Math.max(1, Math.min(100, Math.floor(options.maxBattles ?? 5)));
-  if (mode === "current") {
-    if (!p.data.battle) throw new GameError("Сначала начните обычный бой.");
-    if (p.data.battle.tw) throw new GameError("Автобой пока не запускается в Башне Испытаний.");
-  } else {
-    const loc = locationById(Number(options.locId));
-    if (loc.id === TRIAL.id) throw new GameError("Фарм в Башне не поддерживается.");
-    if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
-    if (p.data.battle?.tw) throw new GameError("Автофарм не запускается в Башне Испытаний.");
-    if (p.data.battle && p.data.battle.loc !== loc.id) throw new GameError("Текущий бой идёт в другой земле.");
-  }
-  const out: AutoBattleResult = { mode, locId: p.data.battle?.loc ?? Number(options.locId), fights: 0, wins: 0, losses: 0, turns: 0, potionsUsed: 0, lines: [], stop: "", goldEarned: 0, goldLost: 0, xpEarned: 0, gemsEarned: 0, stonesEarned: 0, items: {} };
-  const potionsBefore = p.data.potions.small + p.data.potions.big;
-  while (out.turns < maxTurns) {
-    if (!p.data.battle) {
-      if (mode === "current") break;
-      if (out.fights >= maxBattles) { out.stop = "Достигнут лимит боёв за запуск."; break; }
-      const maxHpBeforeFight = stats(p).maxHp;
-      if (p.data.hp <= maxHpBeforeFight * threshold / 100 && (p.data.potions.small + p.data.potions.big) > 0) {
-        const healed = drinkPotion(p);
+/** Порция автобоя: обычные бои земли подряд на штатном движке, с уменьшенной наградой. */
+export function autoBattle(p: Player, opt: AutoBattleOptions, rng: Rng, bonus = 0): AutoBattleResult {
+  const d = p.data;
+  const maxTurns = opt.maxTurns ?? 100;
+  const th = opt.potionThresholdPct;
+  // между боями герой не выходит слабее этой доли здоровья: ждёт или пьёт
+  const need = Math.max(20, th || 30) / 100;
+  const out: AutoBattleResult = {
+    fights: 0, wins: 0, losses: 0, streak: opt.streak ?? 0, turns: 0, potionsUsed: 0,
+    gold: 0, goldLost: 0, xp: 0, stones: 0, levels: 0, wait: null, halt: null,
+  };
+  const pots = () => d.potions.small + d.potions.big;
+  while (out.fights < opt.maxBattles) {
+    if (!d.battle) {
+      if (out.turns >= maxTurns) break;
+      while (th && d.hp <= stats(p).maxHp * need && pots() > 0) {
+        drinkPotion(p);
         out.potionsUsed++;
-        out.lines.push(`🧪 Между боями использовано ${healed.kind === "big" ? "большое зелье" : "зелье"}: +${healed.heal} ❤`);
       }
-      if (p.data.energy < BALANCE.fightEnergy) { out.stop = "Закончилась энергия."; break; }
-      if (p.data.hp < stats(p).maxHp * 0.15) { out.stop = "Здоровья недостаточно для следующей вылазки."; break; }
-      try {
-        startBattle(p, Number(options.locId), rng, false);
-      } catch (error) {
-        out.stop = error instanceof Error ? error.message : "Не удалось начать следующий бой.";
-        break;
-      }
+      if (d.hp <= stats(p).maxHp * need) { out.wait = "hp"; break; }
+      if (d.nl) d.energy = BALANCE.energyMax;
+      if (d.energy < BALANCE.fightEnergy) { out.wait = "energy"; break; }
+      startBattle(p, opt.locId, rng, false);
     }
-    const battle = p.data.battle!;
-    const maxHp = stats(p).maxHp;
-    const potionAvailable = p.data.potions.small + p.data.potions.big > 0;
-    const potionAllowed = (battle.pu ?? 0) < potionLimit(battle);
-    const action: BattleAction = potionAvailable && potionAllowed && p.data.hp <= maxHp * threshold / 100
-      ? "potion" : battle.cd <= 0 ? "skill" : "hit";
-    const boss = battle.mob.boss;
-    const tr = battleTurn(p, action, rng, bonus);
+    const b: Battle = d.battle!;
+    if (b.tw || b.mob.boss || b.loc !== opt.locId) { out.halt = "Вы начали другой бой."; break; }
+    if (out.turns >= maxTurns * 3) break; // очень долгий бой продолжится в следующий раз
+    const drink = th > 0 && pots() > 0 && (b.pu ?? 0) < potionLimit(b) && d.hp <= stats(p).maxHp * th / 100;
+    if (drink) out.potionsUsed++;
+    const tr = battleTurn(p, drink ? "potion" : b.cd <= 0 ? "skill" : "hit", rng, bonus, true);
     out.turns++;
-    out.lines.push(...tr.lines);
-    out.last = tr;
-    if (action === "potion" && (p.data.potions.small + p.data.potions.big) < potionsBefore - out.potionsUsed) out.potionsUsed++;
     if (tr.end === "win") {
       out.fights++;
       out.wins++;
-      if (tr.rewards) {
-        out.goldEarned += tr.rewards.gold;
-        out.xpEarned += tr.rewards.xp;
-        out.gemsEarned += tr.rewards.gems;
-        out.stonesEarned += tr.rewards.stones ?? 0;
-        if (tr.rewards.item && !tr.rewards.itemLost) out.items[tr.rewards.item.name] = (out.items[tr.rewards.item.name] ?? 0) + 1;
-      }
-      onWin?.(boss);
-      if (mode === "current") { out.stop = "Текущий бой завершён победой."; break; }
-      continue;
-    }
-    if (tr.end === "lose") {
+      out.streak = 0;
+      out.gold += tr.rewards!.gold;
+      out.xp += tr.rewards!.xp;
+      out.stones += tr.rewards!.stones ?? 0;
+      out.levels += tr.rewards!.levelUps;
+    } else if (tr.end === "lose") {
       out.fights++;
       out.losses++;
+      out.streak++;
       out.goldLost += tr.goldLost ?? 0;
-      if (mode === "current") { out.stop = "Герой потерпел поражение."; break; }
-      if (p.data.hp < stats(p).maxHp * 0.15) { out.stop = "Здоровье восстанавливается; автофарм продолжится автоматически."; break; }
-      continue;
+      if (out.streak >= (opt.maxStreak ?? 3)) {
+        out.halt = `${out.streak} поражения подряд: враги здесь пока сильнее. Возьмите зелья, усильте снаряжение или выберите землю попроще.`;
+        break;
+      }
     }
-    if (tr.end === "fled") { out.stop = "Бой завершён."; break; }
   }
-  if (!out.stop) out.stop = out.turns >= maxTurns ? "Достигнут лимит ходов за запуск." : "Бой завершён.";
   return out;
 }
 
-function winRewards(p: Player, rng: Rng, bonus: number): Rewards {
+/** auto - автобой: 2/3 золота, опыта и камней, без вещей. */
+function winRewards(p: Player, rng: Rng, bonus: number, auto = false): Rewards {
   const b = p.data.battle!;
   const mob = b.mob;
   const loc = locationById(b.loc);
   // повторный бой с уже побеждённым боссом земли: награда и добыча скромнее
   const again = mob.boss && b.tw === undefined && (p.data.bk?.[mob.key] ?? 0) > 0;
-  const k = (mob.boss ? (again ? BALANCE.boss.repeatReward : BALANCE.boss.reward) : mob.elite ? BALANCE.elite.reward : 1) * scaleReward(mob.pw);
+  const k = (mob.boss ? (again ? BALANCE.boss.repeatReward : BALANCE.boss.reward) : mob.elite ? BALANCE.elite.reward : 1) * scaleReward(mob.pw) * (auto ? BALANCE.autoReward : 1);
   const md = mods(p);
   const xp = Math.round((12 + mob.lvl * 7) * k * (1 + bonus + md.xp));
   const gold = Math.round((6 + mob.lvl * 4.5) * k * (0.75 + rng() * 0.5) * (1 + bonus + md.gold));
@@ -1126,7 +1109,7 @@ function winRewards(p: Player, rng: Rng, bonus: number): Rewards {
   const r: Rewards = { xp, gold, gems, levelUps: 0 };
   // камни перемен: с босса земли всегда (иногда два), с мини-босса - по шансу
   const stones = mob.boss && !again ? 1 + (rng() < GEAR.stoneBossExtra ? 1 : 0) : (mob.elite || again) && rng() < GEAR.stoneElite ? 1 : 0;
-  if (stones) {
+  if (stones && (!auto || rng() < BALANCE.autoReward)) {
     p.data.mats.stone = (p.data.mats.stone ?? 0) + stones;
     r.stones = stones;
   }
@@ -1144,7 +1127,7 @@ function winRewards(p: Player, rng: Rng, bonus: number): Rewards {
       r.pet = pet;
     }
   }
-  if ((mob.boss && !again) || mob.elite || rng() < (again ? 0.6 : BALANCE.lootChance)) {
+  if (!auto && ((mob.boss && !again) || mob.elite || rng() < (again ? 0.6 : BALANCE.lootChance))) {
     const slot = SLOTS[randInt(rng, 0, SLOTS.length - 1)];
     const item = makeItem(p, rng, slot, mob.lvl, loc.tier, rollRarity(rng, mob.boss && !again ? 2 : mob.elite || again ? 1 : 0, p.level));
     if (addToInventory(p, item)) r.item = item;

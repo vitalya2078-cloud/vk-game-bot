@@ -90,7 +90,7 @@ async function deployFunction() {
 // Расписания бота (pg_cron + pg_net). Пересоздаются при каждой выкладке, только задания eltar-*.
 const CRON: [string, string, string][] = [
   ["eltar-tick", "*/10 * * * *", `select net.http_get('${FUNCTION_URL}?tick=1', timeout_milliseconds => 60000)`],
-  ["eltar-autobattle", "* * * * *", `select net.http_get('${FUNCTION_URL}?autobattle=1', timeout_milliseconds => 60000)`],
+  ["eltar-autobattle", "* * * * *", `select net.http_get('${FUNCTION_URL}?autobattle=1', timeout_milliseconds => 60000) where exists (select 1 from eltar.auto_battle_runs where status = 'active' and (next_at <= now() or ends_at <= now()))`],
   ["eltar-live-cover", "*/15 * * * *", `select net.http_get('${FUNCTION_URL}?cover=live', timeout_milliseconds => 60000)`],
   ["eltar-captcha", "* * * * *", `select net.http_get('${FUNCTION_URL}?captcha=1', timeout_milliseconds => 30000) where exists (select 1 from eltar.chat_captcha where until <= now())`],
   ["eltar-remind", "* * * * *", `select net.http_get('${FUNCTION_URL}?remind=1', timeout_milliseconds => 30000) where exists (select 1 from eltar.chat_reminders where not sent and at <= now()) or exists (select 1 from eltar.chat_notes where next_at <= now())`],
