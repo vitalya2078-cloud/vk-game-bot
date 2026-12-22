@@ -114,6 +114,30 @@ export async function renderCard(p: Player, info: CardInfo, idNum?: number): Pro
   return await img.encodeJPEG(88);
 }
 
+/** Победная карточка: картинка трофея во весь кадр, снизу подпись. */
+export async function renderVictory(p: Player, b: { head: string; sub: string; art: string; color: number }): Promise<Uint8Array> {
+  const W = 1200, H = 700, PH = 210;
+  const img = new Image(W, H).fill(BG);
+  const [bold, regular] = await Promise.all([font("Philosopher-Bold.ttf"), font("Philosopher-Regular.ttf")]);
+  try {
+    const art = await decode(await bytes(`${RAW}/media/${b.art}.jpg`)) as Image;
+    art.resize(W, Math.round(art.height * W / art.width));
+    if (art.height > H) art.crop(0, Math.round((art.height - H) / 3), W, H);
+    img.composite(art, 0, 0);
+  } catch (e) {
+    console.error("brag art", e);
+  }
+  img.composite(panel(W - 48, PH, b.color), 24, H - PH - 24);
+  img.composite(frameOnly(W, H, b.color, 6), 0, 0);
+  const y = H - PH - 24, mid = (t: Image, top: number) => img.composite(t, Math.round((W - t.width) / 2), y + top);
+  const head = plain(b.head, 34);
+  mid(Image.renderText(bold, head.length > 24 ? 44 : 56, head, b.color), head.length > 24 ? 26 : 18);
+  mid(Image.renderText(regular, 28, plain(b.sub, 64), CREAM), 92);
+  mid(Image.renderText(regular, 26, `${plain(p.name, 20)}, ${CLASSES[p.cls].name.toLowerCase()} ${p.level} уровня`, CREAM), 132);
+  mid(Image.renderText(regular, 20, "Хроники Эльтара", DIM), 172);
+  return await img.encodeJPEG(86);
+}
+
 /** График сообщений беседы по дням. */
 export async function renderChart(days: { day: string; msgs: number }[], title: string): Promise<Uint8Array> {
   const W = 1000, H = 520;

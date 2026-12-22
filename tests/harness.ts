@@ -6,6 +6,8 @@ import { sqlRpc, Store } from "../supabase/functions/eltar/store.ts";
 import type { VkApi } from "../supabase/functions/eltar/vk.ts";
 
 export class FakeVk implements VkApi {
+  /** сколько обращений к ВК было на самом деле */
+  requests = 0;
   calls: { method: string; params: Record<string, any> }[] = [];
   failTemplate = false;
   /** ВК не принимает «пустой» текст над каруселью */
@@ -26,7 +28,11 @@ export class FakeVk implements VkApi {
   members: { id: number; online?: boolean; deact?: boolean; join?: number }[] = [];
 
   call<T = any>(method: string, params: Record<string, unknown>): Promise<T> {
-    this.calls.push({ method, params: { ...params, ...(params.peer_ids ? { peer_id: Number(params.peer_ids) } : {}) } as Record<string, any> });
+    this.requests++;
+    // одно сообщение многим записываем как отдельное каждому: так его проще проверять
+    const to = method === "messages.send" && params.peer_ids ? String(params.peer_ids).split(",").map(Number) : [];
+    if (to.length) for (const peer_id of to) this.calls.push({ method, params: { ...params, peer_id } as Record<string, any> });
+    else this.calls.push({ method, params: { ...params, ...(params.peer_ids && !String(params.peer_ids).includes(",") ? { peer_id: Number(params.peer_ids) } : {}) } as Record<string, any> });
     if (method === "users.get") {
       return Promise.resolve(String(params.user_ids).split(",").map((id) => ({ id: Number(id), first_name: `Игрок${id}` })) as T);
     }
@@ -65,7 +71,9 @@ export class FakeVk implements VkApi {
     }
     if (method === "messages.send" && params.peer_ids) {
       // как в ВК: для peer_ids ответ - список с номером сообщения в беседе
-      return Promise.resolve([{ peer_id: Number(params.peer_ids), message_id: 1, conversation_message_id: ++this.cmid }] as T);
+      return Promise.resolve(String(params.peer_ids).split(",").map((id) => this.blocked.has(Number(id))
+        ? { peer_id: Number(id), message_id: 0, error: { code: 901, description: "no permission" } }
+        : { peer_id: Number(id), message_id: 1, conversation_message_id: ++this.cmid }) as T);
     }
     return Promise.resolve(1 as T);
   }

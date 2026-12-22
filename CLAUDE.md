@@ -16,6 +16,8 @@
 - Вторая волна: `meta2.ts` данные (событие, пробуждение, бестиарий, подземелья, турниры, гильдии), `event.ts` правила,
   `party.ts` лобби и расчёт боя в беседах, `extra.ts` экраны, `images.ts` карточка и график (загрузка — `BotDeps.upload`,
   в тестах подделка, ассеты — `localAssets()`). Событие включается датами `EVENT.from/to`.
+- `app.ts` собирает приложение для двух мест: `index.ts` (Supabase) и `server/main.ts` (свой сервер, Long Poll, расписания внутри). Новое расписание
+  добавлять и в `scripts/deploy.ts`, и в `server/main.ts`. Сообщения многим - только через `sendTo`/`outAdd` (`outbox.ts`), не циклом.
 - Расписания создаёт `scripts/deploy.ts` (`cron.schedule` по имени, идемпотентно). Копия игроков — `eltar.players_backup`:
   восстановление одного игрока — `update eltar.players set ... from players_backup where day = ... and id = ...` (только с разрешения владельца).
 - Баланс пробуждения и подземелий закреплён тестами в `tests/wave2.test.ts`.

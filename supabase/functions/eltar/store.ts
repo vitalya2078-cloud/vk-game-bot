@@ -179,6 +179,7 @@ export function toPlayer(r: any): Player | null {
 }
 
 import type { Retention } from "./retention.ts";
+import type { SrcRow } from "./sources.ts";
 
 export interface Builder { id: number; num: number | null; name: string; share: number }
 export interface BuildState {
@@ -551,8 +552,42 @@ export class Store {
   async playerMark(p: Player): Promise<boolean> {
     return !!(await this.rpc("g_player_mark", { p_id: p.id, p_version: p.version, p_data: p.data }))?.ok;
   }
-  async notifyCandidates(limit = 500): Promise<Player[]> {
-    return ((await this.rpc("g_notify_candidates", { p_limit: limit })) ?? []).map(toPlayer);
+  /** Кому можно напоминать: страница героев с id больше after. */
+  async notifyPage(after: number, limit: number): Promise<{ p: Player; seen: number }[]> {
+    return ((await this.rpc("g_notify_page", { p_after: after, p_limit: limit })) ?? []).map((x: any) => ({ p: toPlayer(x.p)!, seen: Number(x.seen) }));
+  }
+  outAdd(text: string, ids: number[], size: number, tries = 0): Promise<{ parts: number }> {
+    return this.rpc("g_out_add", { p_text: text, p_ids: ids, p_size: size, p_tries: tries });
+  }
+  async outTake(): Promise<{ text: string; ids: number[]; tries: number } | null> {
+    const r = await this.rpc("g_out_take", {});
+    return r ? { text: r.text, ids: r.ids.map(Number), tries: r.tries } : null;
+  }
+  markBlocked(ids: number[]): Promise<unknown> {
+    return this.rpc("g_mark_blocked", { p_ids: ids });
+  }
+  async canWrite(ids: number[]): Promise<number[]> {
+    return ((await this.rpc("g_can_write", { p_ids: ids })) ?? []).map(Number);
+  }
+  async activeIds(days: number): Promise<{ n: number; ids: number[] }> {
+    const r = await this.rpc("g_active_ids", { p_days: days });
+    return { n: Number(r?.n ?? 0), ids: (r?.ids ?? []).map(Number) };
+  }
+  srcSet(player: number, src: string): Promise<unknown> {
+    return this.rpc("g_src_set", { p_player: player, p_src: src });
+  }
+  async srcReport(today: string, days: number, limit: number): Promise<SrcRow[]> {
+    return (await this.rpc("g_src_report", { p_today: today, p_days: days, p_limit: limit })) ?? [];
+  }
+  async chatInvite(peer: number, by: number): Promise<boolean> {
+    return !!(await this.rpc("g_chat_invite", { p_peer: peer, p_by: by }))?.ok;
+  }
+  async chatRewards(x: { need: number; level: number; days: number; gems: number; max: number }): Promise<{ peer: number; by: number; heroes: number; title: string | null }[]> {
+    return (await this.rpc("g_chat_rewards", { p_need: x.need, p_level: x.level, p_active: x.days, p_gems: x.gems, p_max: x.max })) ?? [];
+  }
+  async chatInvitesOf(by: number): Promise<{ all: number; paid: number }> {
+    const r = await this.rpc("g_chat_invites_of", { p_by: by });
+    return { all: Number(r?.all ?? 0), paid: Number(r?.paid ?? 0) };
   }
   async activePlayers(days: number, limit = 1000): Promise<Player[]> {
     return ((await this.rpc("g_active_players", { p_days: days, p_limit: limit })) ?? []).map(toPlayer);

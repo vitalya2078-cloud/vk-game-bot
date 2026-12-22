@@ -94,6 +94,7 @@ const CRON: [string, string, string][] = [
   ["eltar-live-cover", "*/15 * * * *", `select net.http_get('${FUNCTION_URL}?cover=live', timeout_milliseconds => 60000)`],
   ["eltar-captcha", "* * * * *", `select net.http_get('${FUNCTION_URL}?captcha=1', timeout_milliseconds => 30000) where exists (select 1 from eltar.chat_captcha where until <= now())`],
   ["eltar-remind", "* * * * *", `select net.http_get('${FUNCTION_URL}?remind=1', timeout_milliseconds => 30000) where exists (select 1 from eltar.chat_reminders where not sent and at <= now()) or exists (select 1 from eltar.chat_notes where next_at <= now())`],
+  ["eltar-outbox", "* * * * *", `select net.http_get('${FUNCTION_URL}?outbox=1', timeout_milliseconds => 60000) where exists (select 1 from eltar.outbox)`],
   ["eltar-backup", "7 0 * * *", "select eltar.g_backup()"],
 ];
 

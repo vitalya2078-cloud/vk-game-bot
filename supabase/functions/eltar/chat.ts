@@ -132,28 +132,34 @@ export class ChatModule {
 
   // ---------- права ----------
 
+  /** Перечитать админов беседы из ВК. true - бот сам администратор. */
+  async refreshAdmins(peer: number): Promise<boolean> {
+    let admins: number[] = [];
+    let botAdmin = false;
+    try {
+      const r = await this.vk.call<{ items: { member_id: number; is_admin?: boolean; is_owner?: boolean }[] }>(
+        "messages.getConversationMembers", { peer_id: peer },
+      );
+      const gid = await this.groupId();
+      for (const it of r.items ?? []) {
+        if (it.is_admin || it.is_owner) {
+          if (it.member_id > 0) admins.push(Number(it.member_id));
+          if (gid && Number(it.member_id) === -gid) botAdmin = true;
+        }
+      }
+    } catch {
+      admins = []; // нет прав администратора - список участников недоступен
+      botAdmin = false;
+    }
+    await this.store.chatSetAdmins(peer, admins, botAdmin);
+    return botAdmin;
+  }
+
   async perms(peer: number, user: number): Promise<Perms> {
     let chat = await this.store.chat(peer);
     if (!chat.admins_fresh) {
-      let admins: number[] = [];
-      let botAdmin = false;
-      try {
-        const r = await this.vk.call<{ items: { member_id: number; is_admin?: boolean; is_owner?: boolean }[] }>(
-          "messages.getConversationMembers", { peer_id: peer },
-        );
-        const gid = await this.groupId();
-        for (const it of r.items ?? []) {
-          if (it.is_admin || it.is_owner) {
-            if (it.member_id > 0) admins.push(Number(it.member_id));
-            if (gid && Number(it.member_id) === -gid) botAdmin = true;
-          }
-        }
-      } catch {
-        admins = [];
-        botAdmin = false; // нет прав администратора - список участников недоступен
-      }
-      await this.store.chatSetAdmins(peer, admins, botAdmin);
-      chat = { ...chat, admins, bot_admin: botAdmin };
+      await this.refreshAdmins(peer);
+      chat = await this.store.chat(peer);
     }
     const member = await this.store.chatMember(peer, user);
     const vkAdmin = chat.admins.includes(user);
@@ -294,13 +300,11 @@ export class ChatModule {
           "Ещё я умею: 👍 репутацию, 💍 браки, 🎲 викторины и рулетку,",
           "🛡 модерацию: мут, варны, кик, бан, приветствие, правила, антиссылки.",
           "",
-          "Чтобы модерация работала, сделайте меня администратором беседы",
-          "(настройки беседы → участники → бот → «Назначить администратором»).",
           "Обращайтесь ко мне по имени: «Эль, стата» или «эль правила».",
-          "Настройки для админов: «Эль, настройки», придут в личку.",
           "Справка: «помощь». Все команды: «команды».",
         ].join("\n"),
         kb: ChatModule.bottomKeyboard(),
+        joined: m.from_id,
       };
     }
     if (member < 0) {

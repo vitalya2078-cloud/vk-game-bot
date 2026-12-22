@@ -1,0 +1,32 @@
+// Метки рекламы: ссылка vk.me/club...?ref=indi показывает, с какого поста пришли люди и сколько осталось.
+
+import { GameError } from "./engine.ts";
+import { fmt } from "./vk.ts";
+
+export interface SrcRow { src: string; came: number; hero: number; lvl5: number; d1n: number; d1: number }
+
+/** «r12» - пригласил игрок 12, «indi» - метка поста, «r1-indi» - и то и другое. */
+export function parseRef(ref: string): { num?: number; src?: string } {
+  const m = ref.trim().match(/^(?:r(\d{1,9}))?-?([a-z][a-z0-9_]{1,19})?$/i);
+  if (!m || (!m[1] && !m[2])) return {};
+  return { ...(m[1] ? { num: Number(m[1]) } : {}), src: m[2]?.toLowerCase() ?? "friends" };
+}
+
+const name = (s: string) => (s === "friends" ? "приглашения игроков" : s);
+const pct = (a: number, b: number) => (b ? ` (${Math.round((a / b) * 100)}%)` : "");
+
+export function sourceLines(rows: SrcRow[]): string[] {
+  return rows.flatMap((r) => [
+    `📌 ${name(r.src)}`,
+    `      открыли бота: ${fmt(r.came)}`,
+    `      создали героя: ${fmt(r.hero)}${pct(r.hero, r.came)}`,
+    `      вернулись на следующий день: ${r.d1n ? `${fmt(r.d1)} из ${fmt(r.d1n)}${pct(r.d1, r.d1n)}` : "рано считать"}`,
+    `      дошли до 5 уровня: ${fmt(r.lvl5)}`,
+  ]);
+}
+
+export function sourceLink(gid: number, num: number | undefined, label: string): string {
+  const l = label.trim().toLowerCase();
+  if (!/^[a-z][a-z0-9_]{1,19}$/.test(l) || l === "friends" || /^r\d+$/.test(l)) throw new GameError("Метка - латиницей, 2-20 символов, первая буква. Например: «adm-ссылка indi».");
+  return `https://vk.me/club${gid}?ref=${num ? `r${num}-` : ""}${l}`;
+}

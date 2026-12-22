@@ -1,14 +1,18 @@
 // Расписание (GET ?tick=1 из pg_cron раз в 10 минут):
 // мировой босс (уход по времени, награды, появление), закрытие сезона, напоминания игрокам.
 
-import { SEASON_GEMS, seasonName } from "./meta.ts";
+import { CHAT_INVITE, SEASON_GEMS, seasonName } from "./meta.ts";
 import { GUILD_WAR } from "./meta2.ts";
 import { weekId } from "./event.ts";
 import { dueNotices, markNotices, mskDay, mskHour, noticeText, quietHours, seasonId } from "./progress.ts";
 import { weekLines, weekRoll } from "./bonds.ts";
+import type { Player } from "./engine.ts";
+import { comebackDue, comebackMark, comebackView, longGone } from "./comeback.ts";
+import { drain, pool, sendChunk } from "./outbox.ts";
 import { finalizeBosses, maybeSpawn, sendTo, TickDeps } from "./world.ts";
 
-const MAX_NOTICES = 150;
+/** За один проход: сколько героев просмотреть на странице, сообщений одновременно, сколько секунд. */
+const PAGE = 300, AT_ONCE = 8, NOTICE_MS = 25_000;
 /** Тревога админам: столько ошибок за час, не чаще раза в 3 часа. */
 const ALERT_ERRORS = 10;
 const ALERT_EVERY = 3 * 3_600_000;
@@ -52,37 +56,50 @@ export async function runTick(d: TickDeps): Promise<string> {
       log.push("напоминания: тихие часы");
       return;
     }
-    let sent = 0;
-    for (const p of await d.store.notifyCandidates()) {
-      if (sent >= MAX_NOTICES) break;
-      const kinds = dueNotices(p, now);
-      if (!kinds.length) continue;
-      const text = noticeText(p, kinds, now);
-      markNotices(p, kinds, now);
-      // сначала отметка (без гонок и повторов), потом сообщение
-      if (!(await d.store.playerMark(p))) continue;
-      sent += await sendTo(d.vk, d.store, [p.id], `${text}\n\nОтключить напоминания: «уведомления выкл».`);
-    }
-    log.push(`напоминания: отправлено ${sent}`);
-  });
-
-  await step("неделя", async () => {
+    let sent = 0, back = 0, week = 0;
     // личные итоги: понедельник, днём, один раз; кто не играл на прошлой неделе - не трогаем
-    const now = d.now(), day = new Date(now + 3 * 3_600_000).getUTCDay();
-    if (day !== 1 || mskHour(now) < 11 || mskHour(now) >= 22) return;
-    let sent = 0;
-    for (const p of await d.store.notifyCandidates()) {
-      if (sent >= MAX_NOTICES) break;
-      if (p.data.noN || p.data.nb) continue;
+    const day = new Date(now + 3 * 3_600_000).getUTCDay(), weekly = day === 1 && mskHour(now) >= 11 && mskHour(now) < 22;
+    const one = async ({ p, seen }: { p: Player; seen: number }) => {
+      const k = comebackDue(p, seen, now);
+      if (k) {
+        comebackMark(p, k, seen, now);
+        if (!(await d.store.playerMark(p))) return;
+        const v = comebackView(p, k);
+        back += await sendChunk(d.vk, d.store, [p.id], v.text, v.kb);
+        return;
+      }
+      const kinds = longGone(seen, now) ? [] : dueNotices(p, now);
+      if (kinds.length) {
+        const text = noticeText(p, kinds, now);
+        markNotices(p, kinds, now);
+        // сначала отметка (без гонок и повторов), потом сообщение
+        if (await d.store.playerMark(p)) sent += await sendChunk(d.vk, d.store, [p.id], `${text}\n\nОтключить напоминания: «уведомления выкл».`);
+        return;
+      }
+      if (!weekly) return;
       weekRoll(p, now);
       const w = p.data.wkp;
-      if (!w || w.s || w.i !== weekId(now) - 1) continue;
+      if (!w || w.s || w.i !== weekId(now) - 1) return;
       w.s = 1;
       const lines = weekLines(w);
-      if (!(await d.store.playerMark(p)) || !lines.length) continue;
-      sent += await sendTo(d.vk, d.store, [p.id], ["📅 Ваша прошлая неделя", "", ...lines, "", "Новая неделя началась, удачи!", "Отключить: «уведомления выкл»."].join("\n"));
+      if (!(await d.store.playerMark(p)) || !lines.length) return;
+      week += await sendChunk(d.vk, d.store, [p.id], ["📅 Ваша прошлая неделя", "", ...lines, "", "Новая неделя началась, удачи!", "Отключить: «уведомления выкл»."].join("\n"));
+    };
+    // идём по страницам и помним место: при любом числе игроков очередь дойдёт до каждого
+    const end = Date.now() + NOTICE_MS, stop = () => Date.now() > end;
+    let after = Number(await d.store.kvGet("notify_cur") ?? 0), from = after, looped = !after;
+    while (!stop()) {
+      const page = await d.store.notifyPage(after, PAGE);
+      await pool(page, AT_ONCE, (x) => one(x).catch((e) => console.error("notice", x.p.id, e)));
+      if (page.length === PAGE) after = page[page.length - 1].p.id;
+      else if (looped) {
+        after = 0;
+        break;
+      } else [after, looped] = [0, true];
+      if (looped && from && after >= from) break;
     }
-    if (sent) log.push(`личные итоги: ${sent}`);
+    await d.store.kvSet("notify_cur", String(after));
+    log.push(`напоминания: отправлено ${sent}`, ...(back ? [`письма ушедшим: ${back}`] : []), ...(week ? [`личные итоги: ${week}`] : []));
   });
 
   await step("война гильдий", async () => {
@@ -98,6 +115,18 @@ export async function runTick(d: TickDeps): Promise<string> {
       ].join("\n");
       await sendTo(d.vk, d.store, g.members, text);
       if (g.peer_id) await sendTo(d.vk, d.store, [g.peer_id], text);
+    }
+  });
+
+  await step("рассылка", async () => {
+    const r = await drain(d.vk, d.store, 10_000);
+    if (r.parts) log.push(`рассылка: ${r.sent}`);
+  });
+
+  await step("беседы", async () => {
+    for (const x of await d.store.chatRewards(CHAT_INVITE)) {
+      log.push(`награда за беседу: ${x.by}`);
+      await sendTo(d.vk, d.store, [x.by], `🏛 Беседа${x.title ? ` «${x.title}»` : ""} ожила: в ней уже ${x.heroes} героев!\nСпасибо, что позвали Летописца. Вам +${CHAT_INVITE.gems} 💎.`);
     }
   });
 

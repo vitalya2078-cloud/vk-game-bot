@@ -370,6 +370,9 @@ export const REFERRAL = {
   ] as { n: number; gems: number; title?: string }[],
 };
 
+/** Привёл бота в беседу: награда, когда в ней ожили need чужих героев от level уровня, каждый писал в days разных дней. max - бесед в месяц. */
+export const CHAT_INVITE = { need: 5, level: 5, days: 2, gems: 50, max: 10 };
+
 // ---------------- крафт снаряжения ----------------
 export const GEAR_CRAFT = { ore: (tier: number) => 15 + tier * 10, goldMult: 2 };
 

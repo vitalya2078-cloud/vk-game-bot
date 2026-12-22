@@ -1,18 +1,19 @@
 // Экраны мета-игры: задания дня, достижения и титулы, таланты, питомцы, летопись, арена,
 // мировой босс, рынок, приглашения. Правила - в progress.ts / world.ts, хранение - store.ts.
 
+import { bragBtn } from "./brag.ts";
 import { byName, plural, RIFT, RIFTS } from "./foes.ts";
 import { BALANCE, CLASSES, LOCATIONS, RARITIES, SLOT_INFO, Slot } from "./content.ts";
 import { duelSim, free, GameError, invMax, Item, paidToday, Player, power, Rng, sellPrice, upMult } from "./engine.ts";
 import {
-  AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, MARKET, QUESTS, REFERRAL, TALENT_RESET_GEMS, TALENT_TIERS, WB,
+  AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, MARKET, QUESTS, CHAT_INVITE, REFERRAL, TALENT_RESET_GEMS, TALENT_TIERS, WB, WORLD_BOSSES,
 } from "./meta.ts";
 import {
   arenaLeft, arenaRating, arenaReward, arenaUse, availableTitles, chooseTalent, claimQuest, eloDelta, ensureQuests,
   openTalentTier, QUEST_BONUS_GEMS, questProgress, questReward, resetTalents, setTitle, titleOf,
 } from "./progress.ts";
 import type { Store, WbRow, WbState } from "./store.ts";
-import { bar, btn, Button, fmt, inline, mention, Payload, VkApi } from "./vk.ts";
+import { bar, btn, Button, fmt, inline, Keyboard, mention, Payload, VkApi } from "./vk.ts";
 import { applyWbReward, bossDef, finalizeBosses, sendTo, wbDamage } from "./world.ts";
 import { EXTRA_TITLES } from "./meta2.ts";
 import type { View } from "./bot.ts";
@@ -393,7 +394,10 @@ export class Features {
       if (Object.keys(note).length) await this.c.store.wbNote(Number(b), u, note).catch((e) => console.error("wbNote", e));
     }
     while (r.lines.at(-1) === "") r.lines.pop();
-    return { ...(await this.boss(p, o, [...(r.lines.length ? r.lines : ["Награды уже получены."]), ...achLines(ach)])), snack: "Награда получена!" };
+    const v = await this.boss(p, o, [...(r.lines.length ? r.lines : ["Награды уже получены."]), ...achLines(ach)]);
+    const won = pending.find((x) => x.killed && r.ids.includes(x.boss)), key = won && WORLD_BOSSES.find((b) => b.name === won.name)?.key;
+    const rows = (v.kb as Keyboard | undefined)?.buttons ?? [];
+    return { ...v, ...(key && o === undefined && rows.length < 5 ? { kb: inline([[bragBtn("w", key)], ...rows]) } : {}), snack: "Награда получена!" };
   }
 
   // ================= история мировых боссов =================
@@ -588,7 +592,7 @@ export class Features {
 
   async invite(p: Player, o?: number): Promise<View> {
     const gid = await this.c.groupId();
-    const tree = await this.c.store.refTree(p.id);
+    const [tree, inv] = await Promise.all([this.c.store.refTree(p.id), this.c.store.chatInvitesOf(p.id)]);
     const lvl = (n: number) => tree.find((x) => x.lvl === n) ?? { lvl: n, all: 0, rewarded: 0 };
     const link = `https://vk.me/club${gid}?ref=r${p.num ?? ""}`;
     const got = new Set(p.data.refM ?? []);
@@ -616,6 +620,11 @@ export class Features {
         "",
         "🏅 Ступени (друзья 1-го уровня):",
         ...steps,
+        "",
+        `🏛 Позовите бота в беседу: +${CHAT_INVITE.gems} 💎`,
+        `      когда в ней будут писать ${CHAT_INVITE.need} героев от ${CHAT_INVITE.level} уровня`,
+        "      добавить: страница сообщества → «Добавить в чат»",
+        ...(inv.all ? [`      добавлено бесед: ${inv.all}, с наградой: ${inv.paid}`] : []),
       ].join("\n"),
       kb: inline([
         // «Поделиться» открывает окно ВК: отправить ссылку другу или на стену

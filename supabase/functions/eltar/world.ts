@@ -1,6 +1,7 @@
 // Мировой босс: один на всех, общий запас здоровья, награда по вкладу.
 // Появляется по расписанию (notify.ts → tick), бьют его из экрана «босс», награды забирают там же.
 
+import { sendTo } from "./outbox.ts";
 import { byName } from "./foes.ts";
 import { CLASSES, RARITIES, SLOTS } from "./content.ts";
 import {
@@ -53,11 +54,11 @@ export function expectedDamage(p: Player): number {
  * Здоровье босса (в единицах вклада): на всех активных игроков, но не меньше, чем сильнейший снимет за все свои атаки, умноженное на soloFactor.
  * Так один герой (даже самый сильный) не одолеет босса в одиночку, а вдвоём с равным другом - уже можно.
  */
-export function bossHp(players: Player[]): number {
+export function bossHp(players: Player[], crowd = 1): number {
   const dmg = players.map((p) => contribution(p, expectedDamage(p)));
   const sum = dmg.reduce((a, d) => a + d, 0);
   const solo = Math.max(0, ...dmg) * WB.maxHits * WB.soloFactor;
-  return Math.max(WB.minHp, Math.round(Math.max(sum * WB.hitsPerPlayer, solo) / 500) * 500);
+  return Math.max(WB.minHp, Math.round(Math.max(sum * crowd * WB.hitsPerPlayer, solo) / 500) * 500);
 }
 
 /** Награды по вкладу. rank с 1. */
@@ -136,29 +137,7 @@ export interface TickDeps {
   report?: () => Promise<string>;
 }
 
-export async function sendTo(vk: VkApi, store: Store, ids: number[], text: string): Promise<number> {
-  let sent = 0;
-  for (const id of ids) {
-    try {
-      await vk.call("messages.send", { peer_id: id, random_id: Math.floor(Math.random() * 2e9), message: text, dont_parse_links: 1 });
-      sent++;
-    } catch (e) {
-      // 901: пользователь запретил сообщения от сообщества
-      if (/VK 901/.test(String((e as Error).message))) await markBlocked(store, id).catch(() => {});
-      else console.error("sendTo", id, e);
-    }
-  }
-  return sent;
-}
-
-async function markBlocked(store: Store, id: number): Promise<void> {
-  for (let i = 0; i < 3; i++) {
-    const p = await store.getPlayer(id);
-    if (!p) return;
-    p.data.nb = true;
-    if (await store.playerMark(p)) return;
-  }
-}
+export { sendTo };
 
 /** Раздать награды закончившимся боссам и сообщить участникам. */
 export async function finalizeBosses(d: TickDeps): Promise<string[]> {
@@ -169,8 +148,7 @@ export async function finalizeBosses(d: TickDeps): Promise<string[]> {
     if (!(await d.store.wbSetRewards(b.id, rewards))) continue;
     log.push(`босс «${b.name}»: ${b.killed ? "повержен" : "ушёл"}, участников ${b.hitters.length}`);
     if (!b.hitters.length) continue;
-    const players = await Promise.all(b.hitters.map((h) => d.store.getPlayer(h.id)));
-    const ids = players.filter((p): p is Player => !!p && !p.data.noN && !p.data.nb).map((p) => p.id);
+    const ids = await d.store.canWrite(b.hitters.map((h) => h.id));
     const def = bossDef(b.key);
     const text = b.killed
       ? `${def.emoji} ${b.name} ${byName(b.name, "повержен")}! Эльтар празднует.\nВаша награда ждёт: «босс» → «Забрать награду».\n\nОтключить напоминания: «уведомления выкл».`
@@ -187,17 +165,18 @@ export async function maybeSpawn(d: TickDeps, force = false): Promise<string | n
   const st = await d.store.wbState(0);
   if (st && !st.ended_at) return null;
   // герои без лимитов (владелец) в расчёт здоровья не идут: иначе босс непосилен остальным
-  const all = await d.store.activePlayers(3);
+  // силу считаем по тысяче недавних, а число охотников - по всем
+  const [all, crowd] = await Promise.all([d.store.activePlayers(3), d.store.activeIds(3)]);
   if (!force && all.length === 0) return null;
   const active = all.filter((p) => !p.data.nl);
   const regular = WORLD_BOSSES.filter((b) => !b.event);
   const idx = st ? (regular.findIndex((b) => b.key === st.key) + 1) % regular.length : randInt(d.rng, 0, regular.length - 1);
   // во время события приходит его босс
   const def = eventActive(d.now()) ? bossDef(EVENT.boss) : regular[idx];
-  const hp = bossHp(active);
+  const hp = bossHp(active, Math.max(1, crowd.n / Math.max(1, all.length)));
   const b = await d.store.wbSpawn(def.key, def.name, hp, WB.hours, force ? 0 : WB.pause);
   if (!b) return null;
-  const ids = all.filter((p) => !p.data.noN && !p.data.nb).map((p) => p.id);
+  const ids = crowd.ids;
   await sendTo(d.vk, d.store, ids, [
     `${def.emoji} МИРОВОЙ БОСС: ${def.name}!`,
     def.about,

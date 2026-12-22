@@ -10,6 +10,7 @@ import {
 import { msk } from "./chat2.ts";
 import { achLines, Ctx } from "./features.ts";
 import type { AchDef } from "./meta.ts";
+import { pool } from "./outbox.ts";
 import { mskDay, questReward } from "./progress.ts";
 import type { View } from "./bot.ts";
 import { btn, Button, inline } from "./vk.ts";
@@ -26,6 +27,9 @@ export const AUTO = {
   threshold: 40,
   askMs: 5 * 60_000,
   maxErrors: 5,
+  /** за один заход расписания: сколько походов брать и сколько вести одновременно */
+  batch: 40,
+  atOnce: 6,
 };
 
 const BOSS_PCT = `${Math.round(BALANCE.autoRewardBoss * 100)}%`;
@@ -394,20 +398,26 @@ export class AutoModule {
 
   /** Расписание: шаг для всех, кому пора. */
   async sweep(): Promise<string> {
-    const runs = await this.c.store.autoBattleClaim(this.c.now(), 20);
-    let ended = 0, errors = 0;
-    for (const r of runs) {
+    let ended = 0, errors = 0, steps = 0;
+    const one = async (r: AutoRun) => {
+      steps++;
       try {
         const done = await this.step(r);
-        if (!done) continue;
+        if (!done) return;
         ended++;
         await this.c.send(Number(r.player_id), this.report(done)).catch((e) => console.error("autobattle report", r.player_id, e));
       } catch (e) {
         errors++;
         console.error("autobattle", r.player_id, e);
       }
+    };
+    // берём частями, пока есть время: каждому герою хватает одного шага в минуту
+    for (const end = Date.now() + 40_000; Date.now() < end;) {
+      const runs = await this.c.store.autoBattleClaim(this.c.now(), AUTO.batch);
+      await pool(runs, AUTO.atOnce, one);
+      if (runs.length < AUTO.batch) break;
     }
-    return `автобой: шагов ${runs.length}, завершено ${ended}, ошибок ${errors}`;
+    return `автобой: шагов ${steps}, завершено ${ended}, ошибок ${errors}`;
   }
 
   // ---------------- ход и итоги ----------------

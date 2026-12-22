@@ -3,7 +3,7 @@
   "lock": false,
   "tasks": {
     "test": "deno test -A tests/",
-    "check": "deno check supabase/functions/eltar/index.ts scripts/deploy.ts",
+    "check": "deno check supabase/functions/eltar/index.ts scripts/deploy.ts server/main.ts server/db.ts server/load.ts",
     "deploy": "deno run -A scripts/deploy.ts"
   },
   "fmt": {

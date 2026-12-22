@@ -239,6 +239,8 @@ export interface PlayerData {
   /** напоминания: когда что отправлено; noN - выключены; nb - ВК не даёт писать */
   nt?: { en?: number; g?: number; d?: number; h?: number; x?: number };
   noN?: boolean;
+  /** письма ушедшим: s - последний заход, k - какое письмо ушло, t - когда каждое, g - гостинец (вид, срок) */
+  rt?: { s?: number; k?: 1 | 2; t?: number[]; g?: { k: 1 | 2; u: number } };
   nb?: boolean;
   /**
    * пропуск Эльтара: уровень (0 - нет), срок (мс), последний полученный платёж (gl),
@@ -936,6 +938,13 @@ export function startBattle(p: Player, locId: number, rng: Rng, boss = false, pl
     ],
     ...(rift ? { rf: rift.land } : {}),
   };
+  if (firstFight(p) && !boss && !plain) {
+    // хватает на удар, защиту и ответный удар
+    const s = stats(p), hit = Math.max(1, Math.max(s.atk, s.matk));
+    mob.hp = mob.maxHp = Math.round(hit * 2.2);
+    mob.atk = Math.min(mob.atk, Math.round(s.def + max * 0.08));
+    mob.matk = Math.min(mob.matk ?? 0, Math.round(s.mdef + max * 0.08));
+  }
   return d.battle;
 }
 
@@ -957,6 +966,11 @@ function maybeWind(p: Player, b: Battle, rng: Rng): void {
   if (!big && p.level < WIND.from) return;
   const c = (m.boss ? WIND.chance.boss : m.elite ? WIND.chance.elite : WIND.chance.mob) * (b.rf === 8 ? RIFT.storm.chance : 1);
   if (rng() < c) b.w = pickWind(m, rng);
+}
+
+/** Самый первый бой героя: враг послабее, на первом же ходу замахивается, чтобы новичок научился защите. */
+export function firstFight(p: Player): boolean {
+  return p.data.tut?.n === 0 && !p.data.tut.ok && p.data.wins === 0;
 }
 
 /** Прилив Аркана: чётный ход усиливает умение, нечётный - удар. */
@@ -1256,7 +1270,8 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     return { lines, end: "lose", goldLost: lost };
   }
 
-  if (!wind && !auto) maybeWind(p, b, rng);
+  if (!wind && !auto && firstFight(p) && b.turn === 1) b.w = pickWind(b.mob, rng);
+  else if (!wind && !auto) maybeWind(p, b, rng);
   b.turn++;
   b.log = [...b.log, ...lines].slice(-6);
   return { lines };

@@ -8,7 +8,7 @@ import {
 } from "./content.ts";
 import {
   Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
-  autoEquip, bestGear, brewPrice, canMaster, potionPrice, drinkPotion, duelSim, free, invMax, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, itemRequiredLevel, locationById, minutesToEnergy,
+  autoEquip, bestGear, brewPrice, canMaster, potionPrice, drinkPotion, duelSim, free, invMax, equip, firstFight, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, itemRequiredLevel, locationById, minutesToEnergy,
   critK, minutesToFull, minutesToHp, bossProgress, bossReady, landKills, mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
   startGather, stats, tick, TurnResult, upMult, xpToNext, Affix, buyCons, buyStock, findItem, itemStats, shopStock, kindOf, ownKind, rerollCost, rerollItem, Stats,
 } from "./engine.ts";
@@ -22,16 +22,21 @@ import { ChatGames } from "./chatgames.ts";
 import { chatCommands, guideChat, guideDm } from "./help.ts";
 import { ChatPanel } from "./chat4.ts";
 import { UnionModule } from "./union.ts";
-import { closest, find, fixLayout, KB_VER, parentOf, picOf, PLACES, restText, similar, step, stepClaim, stepReward, STEPS, stepSync, tips } from "./nav.ts";
+import { closest, find, fixLayout, gradual, KB_VER, openedAt, parentOf, picOf, PLACES, restText, similar, step, stepClaim, stepReward, STEPS, stepSync, tips } from "./nav.ts";
 import { Promo } from "./promo.ts";
 import { ChatBank } from "./bank.ts";
 import { Auction } from "./auction.ts";
 import { BOND_WORDS, Bonds, weekRoll } from "./bonds.ts";
 import { ChatLife } from "./chatlife.ts";
 import { UnionEvents } from "./uevents.ts";
+import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
+import { comebackClaim } from "./comeback.ts";
+import { drain, OUT, sendTo } from "./outbox.ts";
+import { ChatSetup } from "./setup.ts";
+import { parseRef, sourceLines, sourceLink } from "./sources.ts";
 import { Cards, personalPress, personalText, slotOf, viewSlot } from "./cards.ts";
 import { achLines, FEATURE_WORDS, Features } from "./features.ts";
-import { maybeSpawn, sendTo } from "./world.ts";
+import { maybeSpawn } from "./world.ts";
 import { runTick } from "./notify.ts";
 import { CHAT_PEER, CHAT_WORDS, ChatModule } from "./chat.ts";
 import { bar, btn, Button, fmt, HIDE_KB, inline, Keyboard, mention, Payload, persistent, VkApi, spaced } from "./vk.ts";
@@ -85,6 +90,8 @@ export interface View {
   note?: boolean;
   /** что сделать после показа ответа на кнопку (например, обновить другие беседы) */
   after?: () => Promise<void>;
+  /** бота добавили в беседу: кто это сделал */
+  joined?: number;
 }
 
 export interface BotDeps {
@@ -247,6 +254,7 @@ export class Bot {
   readonly casino: Casino;
   readonly auction: Auction;
   private upload: PhotoUploader;
+  private setup: ChatSetup;
 
   constructor(deps: BotDeps) {
     this.store = deps.store;
@@ -349,6 +357,7 @@ export class Bot {
     this.games = new ChatGames({ store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn) });
     this.promo = new Promo({ store: this.store, now: this.now, owner: (u) => this.treasury.isOwner(u) });
     this.bank = new ChatBank({ store: this.store, chat: this.chat, union: this.union, now: this.now });
+    this.setup = new ChatSetup({ store: this.store, chat: this.chat, keyboard: () => ChatModule.bottomKeyboard(), say: (peer, v) => this.send(peer, v) });
     this.uevents = new UnionEvents({
       store: this.store, chat: this.chat, union: this.union, games: this.games, cards: this.cards, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn),
       attachment: (k) => this.attachment(k),
@@ -403,10 +412,11 @@ export class Bot {
 
   /** Утренняя сводка владельцу за последние сутки. */
   async dailyReport(): Promise<string> {
-    const [r, g, ret] = await Promise.all([
+    const [r, g, ret, src] = await Promise.all([
       this.store.dailyReport(),
       this.store.goldReport().catch((e) => (console.error("goldReport", e), null)),
       this.store.retention(mskDay(this.now())).catch((e) => (console.error("retention", e), null)),
+      this.store.srcReport(mskDay(this.now()), 14, 6).catch((e) => (console.error("sources", e), null)),
     ]);
     const n = (k: string) => fmt(Number(r[k] ?? 0));
     const day = new Date(this.now()).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit" });
@@ -423,6 +433,7 @@ export class Bot {
       `• новых приглашений: ${n("refs_day")}`,
       ...(r.top ? [`• сильнейший: ${r.top.name} (ID ${r.top.num}), ${r.top.level} ур.`] : []),
       ...(ret ? retentionLines(ret) : []),
+      ...(src?.length ? ["", "📣 Откуда пришли за 2 недели", ...sourceLines(src)] : []),
       ...(g ? goldLines(g) : []),
       "",
       "💳 Деньги",
@@ -443,6 +454,11 @@ export class Bot {
   /** Напоминания бесед и лички (расписание каждую минуту). */
   remindSweep(): Promise<number> {
     return this.chat.tools.remindSweep();
+  }
+
+  /** Очередь рассылок: дослать, что осталось (расписание каждую минуту). */
+  outboxSweep(): Promise<{ sent: number; parts: number }> {
+    return drain(this.vk, this.store);
   }
 
   /** Автобой: шаг по расписанию (раз в минуту). */
@@ -521,6 +537,11 @@ export class Bot {
     if (inChat && m.action) {
       const v = await this.chat.onAction(m).catch((e) => ({ text: this.errorText(e) }));
       if (v?.text) await this.send(m.peer_id, v);
+      if (v && "joined" in v && v.joined) {
+        // бота добавили: запоминаем, кто позвал, и помогаем настроить беседу
+        await this.store.chatInvite(m.peer_id, Number(v.joined)).catch((e) => console.error("invite", e));
+        await this.send(m.peer_id, this.setup.first(await this.chat.refreshAdmins(m.peer_id).catch(() => false)));
+      }
       return;
     }
     if (m.from_id < 0) return; // сообщения от сообществ не обрабатываем
@@ -794,6 +815,19 @@ export class Bot {
     if (!list.some((t) => t.a.a === "map" || t.a.a === "go") && p.data.energy < BALANCE.fightEnergy) lines.push("", restText(p, this.now(), !list.length && !st));
     rows.push([btn.cb("☰ Всё меню", { a: "find" })]);
     return { text: lines.join("\n"), kb: inline(rows) };
+  }
+
+  /** Гостинец вернувшемуся. */
+  private async comeback(u: number): Promise<View> {
+    let unnamed = false;
+    const { p, r } = await this.mutate(u, (q) => {
+      unnamed = !!q.data.askName; // ушёл, не выбрав имя: оставляем то, что есть
+      delete q.data.askName;
+      return comebackClaim(q, this.now());
+    });
+    if (unnamed) await this.send(u, { text: this.startText(p.name, p.cls), kb: this.mainKeyboard() });
+    if (!r) return { ...(await this.nextView(p)), snack: "Гостинец уже забран или срок вышел" };
+    return { ...(await this.nextView(p, ["🎁 С возвращением! Получено:", ...r])), snack: "С возвращением!" };
   }
 
   private async stepGift(u: number, i: number): Promise<View> {
@@ -1070,6 +1104,7 @@ export class Bot {
     if (a === "hlp") return inChat ? guideChat(await this.dmLink()) : guideDm(String(p.t ?? "start"));
     if (a === "cc" || (inChat && a === "help")) return chatCommands(String(p.t ?? "game"));
     if (a === "cm") return this.chatMenu(peer, String(p.t ?? "act"));
+    if (a === "cw") return this.setup.press(u, peer, String(p.k ?? "start"));
     if (a === "cmA") return this.chatMenuAction(u, peer, String(p.t ?? "act"), String(p.k ?? ""));
     if (a === "ck" && !inChat) {
       // пульт настроек беседы в личке админа
@@ -1175,6 +1210,14 @@ export class Bot {
       await this.store.kvSet("bc_pending", "");
       if (a === "bcN") return { text: "Рассылка отменена.", kb: NO_KB, snack: "Отменено" };
       const ids = await this.store.broadcastIds();
+      if (ids.length > OUT.chunk) {
+        // большая рассылка: ставим в очередь и сразу отвечаем, досылает расписание
+        await this.store.outAdd(pend.text, ids, OUT.chunk);
+        return {
+          text: `📣 Рассылка пошла: ${fmt(ids.length)} получателей. Дойдёт всем за несколько минут.`, kb: NO_KB, snack: "Рассылка пошла",
+          after: async () => void (await drain(this.vk, this.store)),
+        };
+      }
       const sent = await sendTo(this.vk, this.store, ids, pend.text);
       return { text: `📣 Рассылка отправлена: ${sent} из ${ids.length}.${sent < ids.length ? "\nОстальные закрыли сообщения сообществу." : ""}`, kb: NO_KB, snack: "Разослано" };
     }
@@ -1230,6 +1273,8 @@ export class Bot {
       }
       case "nx": return this.nextView(player);
       case "tut": return this.stepGift(u, Number(p.i));
+      case "rtG": return this.comeback(u);
+      case "brg": return bragView(player, String(p.k ?? ""), String(p.x ?? ""), peer, { groupId: () => this.groupIdFn() }, this.upload);
       case "find": return this.findView();
       case "hero": return this.hero(player, o);
       case "map": return this.mapView(player, o, p.pg === undefined ? undefined : Number(p.pg));
@@ -1309,7 +1354,7 @@ export class Bot {
       case "cnl": return this.features.lotCancel(u, Number(p.i), o);
       case "cg": return this.doCraftGear(u, String(p.s) as Slot, o);
       case "inv": return this.features.invite(player, o);
-      case "cat": return this.menuCat(player, String(p.c ?? "more"), u, o);
+      case "cat": return gradual(player, await this.menuCat(player, String(p.c ?? "more"), u, o));
       case "how": return this.howTo(player, String(p.k ?? "pm"), o);
       case "ntf": {
         const v = await this.setNotify(u, Number(p.v) ? "вкл" : "выкл");
@@ -1384,10 +1429,12 @@ export class Bot {
 
   /** Метка из ссылки-приглашения: «r12» - игровой ID пригласившего. */
   private async refFromLink(u: number, ref: string): Promise<void> {
-    const m = ref.match(/^r(\d{1,9})$/);
-    if (!m) return;
+    const x = parseRef(ref);
+    if (!x.src) return;
     if (await this.store.getPlayer(u)) return; // приглашение - только для новичков
-    const inviter = await this.store.playerByNum(Number(m[1]));
+    await this.store.srcSet(u, x.src);
+    if (!x.num) return;
+    const inviter = await this.store.playerByNum(x.num);
     if (inviter && inviter !== u) await this.store.refSet(u, inviter).catch(() => {});
   }
 
@@ -2231,7 +2278,8 @@ export class Bot {
       `❤ ${bar(p.data.hp, s.maxHp)} ${fmt(p.data.hp)}/${fmt(s.maxHp)}`,
       "━━━━━━━━━━━━",
       ...log,
-      ...(b.w ? ["", `❗ ${b.w.t}!`, WIND_HINT[b.w.k]] : b.ct ? ["", "↩ Ответный удар готов: бейте!"] : []),
+      ...(firstFight(p) ? ["", b.w ? "👉 Враг замахнулся! Жмите «🛡 Защита»." : b.ct ? "👉 Вы закрылись! Теперь «🗡 Удар»: он будет сильнее." : b.turn === 1 ? "👉 Ваш первый бой. Начните с «🗡 Удар»." : "👉 Добивайте: «🗡 Удар» или умение."]
+        : b.w ? ["", `❗ ${b.w.t}!`, WIND_HINT[b.w.k]] : b.ct ? ["", "↩ Ответный удар готов: бейте!"] : []),
     ].join("\n");
     const pots = p.data.potions.small + p.data.potions.big;
     const potLeft = Math.max(0, potionLimit(b) - (b.pu ?? 0));
@@ -2274,6 +2322,8 @@ export class Bot {
       if (w.levelUps) lines.push("", `🎉 НОВЫЙ УРОВЕНЬ: ${p.level}! Здоровье восстановлено.`);
       const opened = LOCATIONS.find((l) => l.minLevel === p.level && w.levelUps);
       if (opened) lines.push(`🗺 Открыта новая земля: ${opened.emoji} ${opened.name}!`);
+      const news = w.levelUps && !p.data.rb ? openedAt(p.level - w.levelUps, p.level) : [];
+      if (news.length) lines.push("🔓 Теперь вам доступно:", ...news.map((x) => `      ${x}`));
       if (w.levelUps && openTalentTier(p) !== null) lines.push("🌟 Доступен новый талант: «таланты».");
       if (w.levelUps && awakenOpen(p)) lines.push(`✨ ${AWAKEN_LEVEL} уровень: пробудите силу класса! «пробуждение»`);
       if (toys) lines.push(`${EVENT.token.emoji} +${toys} ёлочн${toys === 1 ? "ая игрушка" : "ые игрушки"} (ярмарка: «ёлка»)`);
@@ -2322,6 +2372,10 @@ export class Bot {
     if (r.rewards?.item && !r.rewards.itemLost) row2.push(btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o)));
     rows.push(row2);
     if (r.end === "lose") rows.push([btn.cb("🏪 Лавка", this.pl({ a: "shop" }, o))]);
+    const brag = r.end !== "win" ? null : r.rewards?.firstBoss ? bragBtn("b", r.rewards.firstBoss)
+      : r.rewards?.item && !r.rewards.itemLost && r.rewards.item.rarity >= BRAG_RARITY ? bragBtn("i", r.rewards.item.id)
+      : ach.find((x) => x.title) ? bragBtn("t", ach.find((x) => x.title)!.id) : null;
+    if (brag && o === undefined) rows.push([brag]);
     if (r.rewards?.firstBoss) {
       const i = CHAPTERS.findIndex((c) => c.boss === r.rewards!.firstBoss);
       if (i > 0) rows.push([btn.cb("📖 Читать главу", this.pl({ a: "ch", i }, o), "positive")]);
@@ -3299,6 +3353,8 @@ export class Bot {
         "📊 Сведения",
         "• adm - статистика игры",
         "• adm-сводка - сводка за сутки (сама приходит каждое утро после 9:00)",
+        "• adm-ссылка indi - ссылка для рекламы с меткой поста",
+        "• adm-источники - сколько людей пришло с каждой метки",
         "• adm-find имя - найти героя",
         "• adm-errors - последние ошибки бота",
         "",
@@ -3566,6 +3622,15 @@ export class Bot {
     }
     if (op === "adm-сводка" || op === "adm-report") {
       return { text: await this.dailyReport() };
+    }
+    if (op === "adm-источники" || op === "adm-src") {
+      const rows = await this.store.srcReport(mskDay(this.now()), 60, 25);
+      return { text: rows.length ? ["📣 Откуда пришли за 2 месяца", "", ...sourceLines(rows)].join("\n") : "Пока никто не приходил по ссылкам с меткой. Сделать ссылку для поста: «adm-ссылка indi»." };
+    }
+    if (op === "adm-ссылка" || op === "adm-link") {
+      const me = await this.store.getPlayer(m.from_id);
+      const link = sourceLink(await this.groupIdFn(), parts[2] === "я" ? me?.num : undefined, parts[1] ?? "");
+      return { text: [`🔗 Ссылка для поста «${parts[1].toLowerCase()}»:`, link, "", "Для каждого поста своя метка: так видно, откуда пришли люди.", "Итоги: «adm-источники» и утренняя сводка.", "Чтобы люди ещё и считались вашими приглашёнными: «adm-ссылка indi я»."].join("\n") };
     }
     if (op === "adm-рассылка" || op === "adm-broadcast") {
       // текст - как написан (регистр и переносы), без самой команды

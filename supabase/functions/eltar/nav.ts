@@ -12,7 +12,8 @@ import { baitLeft, canBuild, contracts, homeTax, taxOpen } from "./life.ts";
 import { homeStock, HOME, tidyNow } from "./meta3.ts";
 import { ARENA } from "./meta.ts";
 import { arenaLeft, mskDay, openTalentTier, questProgress, questReward, trialLeft } from "./progress.ts";
-import { fmt } from "./vk.ts";
+import { comebackReady } from "./comeback.ts";
+import { fmt, Keyboard } from "./vk.ts";
 
 type P = Record<string, string | number>;
 type Color = "primary" | "positive" | "negative" | "secondary";
@@ -44,7 +45,7 @@ const INSIDE: Partial<Record<Place, string>> = {
   bag: "it eq sell sl", forge: "cgV cg rrV fg", mkt: "lot my buy cnl", auc: "auL auM",
   life: "daily q qc ct fsh fsC hs hsG gather gs gc wk ev evB pgf bd bdG bdC bdL",
   soc: "fr inv duo mn fam faC guild", guild: "gb gbH gw", wb: "wbL", wbL: "wbD", ach: "ttl ts",
-  more: "pass hlp help about pio fund",
+  more: "pass hlp help about pio fund brg",
 };
 const PARENT: Record<string, Place> = {};
 for (const [k, v] of Object.entries(INSIDE)) for (const a of v.split(" ")) PARENT[a] = k as Place;
@@ -54,12 +55,47 @@ export function parentOf(a: string, k?: string): Place | undefined {
   return PARENT[a];
 }
 
+// ---------------- разделы открываются по мере роста ----------------
+
+/** С какого уровня кнопка появляется в меню. Команды и поиск работают и раньше: прячем лишнее, а не запрещаем. */
+export const EARLY: Record<string, { l: number; t: string }> = {
+  forge: { l: 2, t: "⚒ Кузница" }, fsh: { l: 2, t: "🎣 Рыбалка" }, story: { l: 2, t: "📖 Летопись" },
+  ct: { l: 3, t: "🎯 Контракты" }, wk: { l: 3, t: "📅 Неделя" }, bd: { l: 3, t: "🏗 Стройка" }, pets: { l: 3, t: "🐾 Питомцы" }, ex: { l: 3, t: "🐾 Походы питомцев" }, wbL: { l: 3, t: "" }, card: { l: 3, t: "🖼 Карточка" }, ttl: { l: 3, t: "🎖 Титулы" },
+  hs: { l: 5, t: "🏡 Дом" }, mkt: { l: 5, t: "⚖ Рынок" }, tri: { l: 5, t: "🗼 Башня" }, duo: { l: 5, t: "👬 Поход вдвоём" }, arena: { l: 5, t: "🏟 Арена" }, dlF: { l: 5, t: "🤺 Дуэли" }, guild: { l: 5, t: "🏰 Гильдия" }, bst: { l: 5, t: "📚 Бестиарий" }, mn: { l: 5, t: "" },
+  auc: { l: 8, t: "🔨 Аукцион" }, set: { l: 8, t: "🧩 Комплекты" }, fam: { l: 8, t: "" },
+  aw: { l: 15, t: "✨ Пробуждение" }, rb: { l: 80, t: "♻ Новый путь" },
+};
+const tooEarly = (p: Player, a: unknown) => !p.data.rb && p.level < (EARLY[String(a)]?.l ?? 0);
+
+/** Меню раздела для этого героя: без кнопок и строк, до которых он ещё не дорос. */
+export function gradual<V extends { text: string; kb?: unknown }>(p: Player, v: V): V {
+  const kb = v.kb as Keyboard | undefined;
+  if (!kb?.inline) return v;
+  const word = (s: string) => s.replace(/[^\p{L} ]/gu, "").trim().split(" ")[0].toLowerCase();
+  const hidden = new Map<string, string>();
+  const rows = kb.buttons.map((r) => r.filter((b) => {
+    const x = b.action as { payload?: string; label?: string }, a = JSON.parse(String(x.payload ?? "{}")).a;
+    if (!tooEarly(p, a)) return true;
+    hidden.set(word(String(x.label)), a);
+    return false;
+  })).filter((r) => r.length);
+  if (!hidden.size) return v;
+  const next = Math.min(...[...hidden.values()].map((a) => EARLY[a].l));
+  const soon = [...hidden.values()].filter((a) => EARLY[a].l === next && EARLY[a].t).map((a) => EARLY[a].t);
+  // строка раздела: «⚒ Кузница - ...»; сводки вида «Друзей: 0» не трогаем
+  const text = v.text.split("\n").filter((l) => !(/ - /.test(l) && hidden.has(word(l)))).join("\n").replace(/\n{3,}/g, "\n\n");
+  return { ...v, text: soon.length ? `${text.trimEnd()}\n\n🔓 С ${next} уровня:\n${soon.map((x) => `      ${x}`).join("\n")}` : text, kb: { ...kb, buttons: rows } };
+}
+
+/** Что открылось с новым уровнем. */
+export const openedAt = (from: number, to: number): string[] => Object.values(EARLY).filter((x) => x.t && x.l > from && x.l <= to).map((x) => x.t);
+
 // ---------------- первые шаги ----------------
 
 interface Step { t: string; hint: string; b: string; a: P; done: (p: Player) => boolean; gold: number; gems?: number; weapon?: boolean; potion?: number; xp?: number }
 
 export const STEPS: Step[] = [
-  { t: "Победите первого врага", hint: "Жмите «Удар», а когда готово, умение класса.", b: "⚔ В бой!", a: { a: "go", l: LOCATIONS[0].id }, done: (p) => p.data.wins >= 1, gold: 50, weapon: true },
+  { t: "Победите первого врага", hint: "Враг замахнётся - закройтесь защитой и бейте в ответ.", b: "⚔ В бой!", a: { a: "go", l: LOCATIONS[0].id }, done: (p) => p.data.wins >= 1, gold: 50, weapon: true },
   { t: "Наденьте снаряжение", hint: "Герой сам выберет лучшее из сумки.", b: "⚡ Надеть лучшее", a: { a: "eqB" }, done: (p) => Object.keys(p.data.eq).length > 0, gold: 50, potion: 2 },
   { t: "Заберите дар дня", hint: "Он ждёт каждый день, на седьмой дают кристаллы.", b: "🎁 Забрать дар", a: { a: "daily" }, done: (p) => !!p.data.daily, gold: 50, xp: 20 },
   { t: "Отправьте героя на промысел", hint: "Руда и травы копятся, пока вас нет.", b: "⛏ На промысел", a: { a: "gather" }, done: (p) => !!p.data.gather || (p.data.c?.gather ?? 0) > 0, gold: 80 },
@@ -81,7 +117,7 @@ export function stepSync(p: Player): void {
 }
 
 export function stepReward(s: Step): string {
-  return [`+${s.gold} 🪙`, ...(s.xp ? [`+${s.xp} ✨`] : []), ...(s.gems ? [`+${s.gems} 💎`] : []), ...(s.potion ? [`+${s.potion} 🧪`] : []), ...(s.weapon ? ["🗡 оружие"] : [])].join(", ");
+  return [`+${s.gold} 🪙`, ...(s.xp ? [`+${s.xp} ✨`] : []), ...(s.gems ? [`+${s.gems} 💎`] : []), ...(s.potion ? [`+${s.potion} 🧪`] : []), ...(s.weapon ? ["🔵 редкое оружие"] : [])].join(", ");
 }
 
 /** Забрать подарок шага. null - шаг ещё не сделан или уже забран. */
@@ -92,7 +128,8 @@ export function stepClaim(p: Player, i: number, rng: Rng): Step | null {
   p.gold += s.gold;
   p.gems += s.gems ?? 0;
   p.data.potions.small += s.potion ?? 0;
-  if (s.weapon && p.data.inv.length < invMax(p)) p.data.inv.push(makeItem(p, rng, "weapon", 1, 1, 1, "own"));
+  // первое оружие заметно сильнее стартового: редкое и своего класса
+  if (s.weapon && p.data.inv.length < invMax(p)) p.data.inv.push(makeItem(p, rng, "weapon", 2, 1, 2, "own"));
   if (s.xp) addXp(p, s.xp);
   p.data.tut = { n: i + 1 };
   return s;
@@ -110,6 +147,7 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   };
   add(d.battle, "⚔ Продолжить бой", { a: "map" }, "враг ждёт вашего хода", "negative");
   add(d.gather && x.now >= d.gather.end, "⛏ Забрать добычу", { a: "gc" }, "промысел закончен", "positive");
+  add(comebackReady(p, x.now), "🎁 Забрать гостинец", { a: "rtG" }, "за возвращение в Эльтар", "positive");
   add(x.boss?.prize, "🎁 Награда за босса", { a: "wbC" }, "мировой босс побеждён", "positive");
   add(x.now - (d.daily?.last ?? 0) >= 20 * 3_600_000, "🎁 Забрать дар", { a: "daily" }, "подарок дня готов", "positive");
   add(x.build?.prize, "🎁 Награда строителю", { a: "bdC" }, "общая стройка закончена", "positive");

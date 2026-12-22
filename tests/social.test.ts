@@ -192,7 +192,7 @@ Deno.test("главное меню: ряды 2-3-2-2, разделы правя�
 
 Deno.test("меню: из разделов нижнего меню доступна каждая функция игры", async () => {
   const t = await setup();
-  await t.db.query(`update eltar.players set data = jsonb_set(jsonb_set(data, '{energy}', '1'), '{hp}', '5') where id = ${A}`);
+  await t.db.query(`update eltar.players set level = 80, data = jsonb_set(jsonb_set(data, '{energy}', '1'), '{hp}', '5') where id = ${A}`);
   const seen = new Set<string>();
   for (const b of t.bot.mainKeyboard().buttons.flat()) seen.add(JSON.parse(String(b.action.payload)).a);
   for (const q of [{ a: "find" }, { a: "hero" }, { a: "shop" }, { a: "gm" }, ...["gear", "pvp", "dev", "soc", "life", "more"].map((c) => ({ a: "cat", c }))]) {
