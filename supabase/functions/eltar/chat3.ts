@@ -4,6 +4,7 @@
 // привязка событий в личку, «не оповещать», позвать, крестики-нолики, дни рождения, значки,
 // погода, курс, праздники, айди, автозаметки и почта между беседами.
 
+import { mskDay as mskDate } from "./progress.ts";
 import { GameError, Rng } from "./engine.ts";
 import { ChatExt, DbError, Store, Ttt } from "./store.ts";
 import { btn, fmt, inline, VkApi } from "./vk.ts";
@@ -18,7 +19,6 @@ const MAX_OFF = 40;
 const MAX_LINKED = 5;
 const MASS_MENTIONS = 25;
 const CALL_ONE_MS = 60_000;
-const LETTER_MS = 3 * 60_000;
 const AUTONOTE_MIN = 30;
 /** Команды, которые нельзя отключить: иначе их не включить обратно. */
 const NEVER_OFF = ["включить команду", "отключить команду", "отключенные команды", "команды", "команды беседы", "команды модерации", "доступ", "настройки"];
@@ -518,7 +518,6 @@ export class ChatExtra {
 
     // --- почта между беседами ---
     if (w0 === "почта") return this.mail(peer, u, words.slice(1));
-    if (w01 === "письмо беседе") return this.letter(peer, u, words[2], raw.slice(3).join(" "));
 
     return null;
   }
@@ -758,10 +757,10 @@ export class ChatExtra {
     const ext = await this.ext(peer);
     if (args[0] === "вкл" || args[0] === "выкл") {
       await this.c.need(peer, u, "settings");
-      await this.setExt(peer, { letters: args[0] === "вкл" ? true : null });
+      await this.setExt(peer, { letters: args[0] === "вкл" ? null : false });
       return {
         text: args[0] === "вкл"
-          ? `📮 Почта беседы открыта. Номер этой беседы: ${peer - CHAT_PEER}.\nПисать другим: «письмо беседе номер текст». Список открытых бесед: «почта».`
+          ? `📮 Почта беседы открыта. Номер этой беседы: ${peer - CHAT_PEER}.\nПисать другим: «письмо беседе номер текст». Список бесед: «почта».`
           : "📮 Почта закрыта: письма не принимаем и не отправляем.",
       };
     }
@@ -773,10 +772,11 @@ export class ChatExtra {
       await this.setExt(peer, { lblock: set.size ? [...set].slice(0, 100) : null });
       return { text: args[0] === "блок" ? `📮 Письма от беседы ${n} больше не принимаем.` : `📮 Беседа ${n} снова может писать.` };
     }
-    const list = (await this.store.letterChats(30)).filter((x) => x.peer_id !== peer);
+    const list = (await this.store.worldList(false, 31, mskDate(Date.now()))).filter((x) => x.peer_id !== peer);
+    await this.c.freshTitles(list);
     return {
       text: [
-        `📮 Почта беседы: ${ext.letters ? "открыта" : "закрыта"} (наш номер ${peer - CHAT_PEER})`,
+        `📮 Почта беседы: ${ext.letters !== false ? "открыта" : "закрыта"} (наш номер ${peer - CHAT_PEER})`,
         "",
         ...(list.length ? ["Открытые беседы:", ...list.map((x) => `• ${x.peer_id - CHAT_PEER} - ${ChatModule.safeTitle(x.title)}`)] : ["Других бесед с открытой почтой пока нет."]),
         "",
@@ -784,25 +784,6 @@ export class ChatExtra {
         "Модерация: «почта вкл/выкл», «почта блок номер».",
       ].join("\n"),
     };
-  }
-
-  private async letter(peer: number, u: number, numRaw: string | undefined, body: string): Promise<View> {
-    const num = Number(numRaw);
-    if (!(num > 0) || !Number.isInteger(num)) throw new GameError("Напишите: «письмо беседе 5 Привет из таверны!». Номера: «почта».");
-    const to = CHAT_PEER + num;
-    if (to === peer) throw new GameError("Это наша беседа 🙂");
-    const mine = await this.ext(peer);
-    if (!mine.letters) throw new GameError("Почта этой беседы закрыта. Открыть: «почта вкл».");
-    const text = plain(body.replace(/\b[a-z0-9-]+\.(ru|com|net|org|io|me|su|рф|info|xyz|gg|tk|cc)\b\S*/gi, ""), 500);
-    if (!text) throw new GameError("Пустое письмо (ссылки вырезаются).");
-    if (Date.now() - (mine.lts ?? 0) < LETTER_MS) throw new GameError("Письма из беседы - не чаще раза в 3 минуты.");
-    const theirs = await this.ext(to).catch(() => ({} as ChatExt));
-    if (!theirs.letters) throw new GameError("У той беседы почта закрыта.");
-    if ((theirs.lblock ?? []).includes(peer - CHAT_PEER)) throw new GameError("Та беседа не принимает наши письма.");
-    await this.setExt(peer, { lts: Date.now() });
-    const chat = await this.store.chat(peer);
-    await this.c.say(to, `✉ Письмо из беседы «${ChatModule.safeTitle(chat.title)}» (№${peer - CHAT_PEER})\nот ${await this.c.link(u)}:\n\n${text}\n\nОтветить: «письмо беседе ${peer - CHAT_PEER} текст»`);
-    return { text: `✉ Письмо отправлено в беседу №${num}.` };
   }
 
   // ---------- автозаметки ----------

@@ -283,9 +283,14 @@ Deno.test("автозаметки и почта между беседами", as
   assertEquals(await t.bot.remindSweep(), 0, "следующая - через час");
   // почта
   await say(t, A, "письмо беседе 31 привет");
+  assertMatch(lastText(t), /с таким номером у бота нет/);
+  await say(t, ADMIN, "всем привет", {}, CHAT2);
+  await say(t, ADMIN, "почта выкл");
+  await say(t, A, "письмо беседе 31 привет");
   assertMatch(lastText(t), /почта этой беседы закрыта/i);
   await say(t, ADMIN, "почта вкл");
   assertMatch(lastText(t), /Номер этой беседы: 30/);
+  await say(t, ADMIN, "почта выкл", {}, CHAT2);
   await say(t, A, "письмо беседе 31 привет");
   assertMatch(lastText(t), /У той беседы почта закрыта/);
   await say(t, ADMIN, "почта вкл", {}, CHAT2);
@@ -296,7 +301,7 @@ Deno.test("автозаметки и почта между беседами", as
   const sent = t.vk.calls.filter((c) => c.method === "messages.send" && c.params.peer_id === CHAT2).at(-1)!;
   assertMatch(String(sent.params.message), /Письмо из беседы[\s\S]*№30[\s\S]*Привет, заходите в гости/);
   await say(t, A, "письмо беседе 31 ещё");
-  assertMatch(lastText(t), /раза в 3 минуты/);
+  assertMatch(lastText(t), /раз в 3 минут/);
   await t.db.close();
 });
 
@@ -391,7 +396,7 @@ Deno.test("пульт настроек на нижних кнопках: пер�
   await press(ADMIN, "l:банлист");
   assertMatch(lastText(t), /Банлист пуст/);
   await press(ADMIN, "mail");
-  assertMatch(lastText(t), /Почта беседы открыта/);
+  assertMatch(lastText(t), /Почта закрыта/);
   // доступ по кругу
   await press(ADMIN, "acc");
   assert(keys().some((x: any) => x.label === "👢 Кик: 2"));

@@ -16,6 +16,7 @@ type P = Record<string, unknown>;
 export function slotOf(p: P | undefined): string | null {
   switch (p?.a) {
     case "rh": return `raid:${p.i}`;
+    case "uh": return `uev:${p.i}`;
     case "dg": return `dig:${p.i}`;
     case "pj": case "pq": case "ps": return `party:${p.i}`;
     case "tA": case "tM": case "tQ": return `ttt:${p.i}`;
@@ -48,6 +49,7 @@ export const OWN_MIN = 3;
 /** Кнопка с личным ответом? */
 export function personalPress(p: P): boolean {
   if (["cm", "cc", "hlp", "help", "top", "start", "hero"].includes(String(p.a))) return true;
+  if (p.a === "ue") return ["bank", "event", "world"].includes(String(p.k));
   return ["cmA", "ck", "cgm"].includes(String(p.a)) && PERSONAL_KEYS.has(String(p.k));
 }
 
@@ -96,7 +98,7 @@ export class Cards {
   }
 
   private stick(slot: string, v: View): boolean {
-    return !v.note && /^(raid|dig|party|ttt|u):/.test(slot);
+    return !v.note && /^(raid|uev|dig|party|ttt|u):/.test(slot);
   }
 
   /** Новая карточка внизу чата, прежняя исчезает. */

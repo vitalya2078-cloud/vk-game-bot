@@ -24,7 +24,7 @@ export interface DigRow {
 }
 export interface HuntRow { u: number; prey: string; kg: number }
 
-const MOBS = [
+export const MOBS = [
   { e: "🐗", n: "Вепрь-таран", t: "ломает ворота заставы" },
   { e: "🕷", n: "Паучиха Мглы", t: "оплетает стены паутиной" },
   { e: "🧟", n: "Могильный полк", t: "поднимается из старых курганов" },
@@ -34,7 +34,7 @@ const MOBS = [
   { e: "🦇", n: "Рой Чёрной башни", t: "закрывает небо" },
   { e: "🐍", n: "Болотный змей", t: "выползает к колодцу" },
 ];
-const KINDS = [
+export const KINDS = [
   { e: "⚔", n: "Сталь" },
   { e: "🔮", n: "Магия" },
   { e: "🏹", n: "Стрелы" },
@@ -82,7 +82,7 @@ export function digHint(cells: string, i: number): string {
   return d <= 1 ? "🔥" : d === 2 ? "🌤" : "❄";
 }
 
-function wait(sec: number): string {
+export function wait(sec: number): string {
   if (sec < 60) return `${sec} сек`;
   const m = Math.ceil(sec / 60);
   return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч${m % 60 ? ` ${m % 60} мин` : ""}`;
@@ -95,7 +95,7 @@ interface Deps {
   mutate<R>(id: number, fn: (p: Player) => R): Promise<{ p: Player; r: R; ach: AchDef[] }>;
 }
 
-type Limit = "r" | "h" | "g";
+type Limit = "r" | "h" | "g" | "u";
 
 export class ChatGames {
   constructor(private d: Deps) {}
@@ -120,9 +120,9 @@ export class ChatGames {
   }
 
   /** Норма наград в день на героя. false - на сегодня хватит. */
-  private take(p: Player, k: Limit, max: number): boolean {
+  take(p: Player, k: Limit, max: number): boolean {
     const day = mskDay(this.d.now());
-    const c = p.data.cg?.d === day ? p.data.cg : { ...p.data.cg, d: day, r: 0, h: 0, g: 0 };
+    const c = p.data.cg?.d === day ? p.data.cg : { ...p.data.cg, d: day, r: 0, h: 0, g: 0, u: 0 };
     if ((c[k] ?? 0) >= max && !free(p)) return false;
     p.data.cg = { ...c, [k]: (c[k] ?? 0) + 1 };
     return true;
@@ -138,7 +138,7 @@ export class ChatGames {
   }
 
   private async grow(peer: number, xp: number, won = 0): Promise<string[]> {
-    const now = await this.d.store.fortAdd(peer, xp, won);
+    const now = await this.d.store.fortAdd(peer, xp, won, this.d.now());
     const a = fortLevel(now - xp), b = fortLevel(now);
     return b.lvl > a.lvl ? ["", `🏰 Застава выросла до ${b.lvl} уровня! Золото в играх беседы: +${b.bonus}%`] : [];
   }

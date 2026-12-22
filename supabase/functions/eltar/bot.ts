@@ -22,6 +22,8 @@ import { ChatGames } from "./chatgames.ts";
 import { chatCommands, guideChat, guideDm } from "./help.ts";
 import { ChatPanel } from "./chat4.ts";
 import { UnionModule } from "./union.ts";
+import { ChatBank } from "./bank.ts";
+import { UnionEvents } from "./uevents.ts";
 import { Cards, personalPress, personalText, slotOf, viewSlot } from "./cards.ts";
 import { achLines, FEATURE_WORDS, Features } from "./features.ts";
 import { maybeSpawn, sendTo } from "./world.ts";
@@ -198,6 +200,8 @@ export class Bot {
   readonly games: ChatGames;
   readonly cards: Cards;
   readonly union: UnionModule;
+  readonly bank: ChatBank;
+  readonly uevents: UnionEvents;
   private upload: PhotoUploader;
 
   constructor(deps: BotDeps) {
@@ -268,6 +272,10 @@ export class Bot {
     this.cards = new Cards(this.vk, this.store, this.now);
     this.union = new UnionModule({ store: this.store, vk: this.vk, chat: this.chat, rng: this.rng, now: this.now });
     this.games = new ChatGames({ store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn) });
+    this.bank = new ChatBank({ store: this.store, chat: this.chat, union: this.union, now: this.now });
+    this.uevents = new UnionEvents({
+      store: this.store, chat: this.chat, union: this.union, games: this.games, cards: this.cards, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn),
+    });
     this.auto = new AutoModule({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
       mutate: (id, fn) => this.mutate(id, fn),
@@ -357,8 +365,9 @@ export class Bot {
   }
 
   /** Расписание (cron): мировой босс, сезон, напоминания. */
-  tick(): Promise<string> {
-    return runTick({
+  async tick(): Promise<string> {
+    const ev = await this.uevents.sweep().catch((e) => (console.error("uevents", e), 0));
+    const out = await runTick({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
       admins: [...this.admins], captcha: () => this.chat.captchaSweep(),
       donut: () => this.donut.reconcile(),
@@ -369,6 +378,7 @@ export class Bot {
         return "сводка: отправлена владельцу";
       },
     });
+    return ev ? `${out}\nивенты союза: завершено ${ev}` : out;
   }
 
   /** Защита от накрутки кнопками: true - слишком часто. Окно 5 секунд, реальное время. */
@@ -478,7 +488,7 @@ export class Bot {
         else if (inChat && /^команды( беседы)?$/i.test(text)) view = chatCommands("game");
         else if (inChat && /^настройки( беседы)?$/i.test(text)) view = await this.openPanel(m.from_id, m.peer_id);
         else if (game) view = { ...(await this.games.play(m.from_id, m.peer_id, game)), fresh: true };
-        else view = (inChat ? await this.union.command(m, text, addressed) : null) ?? (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
+        else view = (inChat ? await this.chatNet(m, text, addressed) : null) ?? (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
       }
     } catch (e) {
       view = { text: this.errorText(e), note: true };
@@ -489,6 +499,11 @@ export class Bot {
     else if (!view.photo && !view.tpl && (view.priv || view.note || (payload?.a ? personalPress(payload) : personalText(said)))) {
       await this.personal(m.from_id, m.peer_id, view);
     } else await this.publish(m.peer_id, { ...view, fresh: true });
+  }
+
+  /** Команды между беседами: союз, мир, почта, казна, ивенты. */
+  private async chatNet(m: IncomingMessage, text: string, addressed: boolean): Promise<View | null> {
+    return (await this.union.command(m, text, addressed)) ?? (await this.bank.command(m, text, addressed)) ?? (await this.uevents.command(m, text, addressed));
   }
 
   /** Сообщение участника; в беседе заодно держим живые карточки внизу чата. */
@@ -773,6 +788,13 @@ export class Bot {
       if (!inChat) throw new GameError("Это игры для бесед.");
       if (a === "cgm") return this.chatGame(u, peer, String(p.k));
       return a === "rh" ? this.games.raidHit(u, peer, Number(p.i), Number(p.w)) : this.games.digOpen(u, peer, Number(p.i), Number(p.c));
+    }
+    if (a === "ue" || a === "uh") {
+      if (!inChat) throw new GameError("Это кнопки для бесед.");
+      if (a === "uh") return this.uevents.hit(u, peer, Number(p.i), Number(p.w));
+      const k = String(p.k);
+      if (k === "raid" || k === "race") return this.uevents.start(peer, u, k);
+      return this.backToMenu(await (k === "bank" ? this.bank.view(peer) : k === "world" ? this.union.worldView(peer) : this.uevents.view(peer)), "more");
     }
     if (a === "cls") return this.createHero(u, String(p.c), inChat);
     if (a === "clsV") return this.classCard(String(p.c), o);

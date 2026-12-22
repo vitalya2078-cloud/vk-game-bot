@@ -2,7 +2,9 @@
 // В бою используется supabase.rpc, в тестах - PGlite с той же схемой.
 
 import type { AutoRun } from "./auto.ts";
-import type { Union } from "./union.ts";
+import type { Union, WorldChat } from "./union.ts";
+import type { BankRow, Res } from "./bank.ts";
+import type { UEvent } from "./uevents.ts";
 import type { DigRow, HuntRow, RaidRow } from "./chatgames.ts";
 import type { Item, Player, PlayerData } from "./engine.ts";
 import type { ClassId } from "./content.ts";
@@ -244,13 +246,58 @@ export class Store {
   unionSet(peer: number, key: "air" | "link" | "name", value: string): Promise<boolean> {
     return this.rpc("c_union_set", { p_peer: peer, p_key: key, p_value: value });
   }
-  unionCopy(union: number, peer: number, cmid: number, src: { peer_id: number; conversation_message_id?: number; from_id: number }, now: number): Promise<boolean> {
+  unionCopy(union: number | null, peer: number, cmid: number, src: { peer_id: number; conversation_message_id?: number; from_id: number }, now: number): Promise<boolean> {
     return this.rpc("c_union_copy", {
       p_union: union, p_peer: peer, p_cmid: cmid, p_src_peer: src.peer_id, p_src_cmid: src.conversation_message_id ?? 0, p_src_user: src.from_id, p_now: new Date(now).toISOString(),
     });
   }
-  unionSource(peer: number, cmid: number): Promise<{ peer: number; cmid: number; user: number; union: number } | null> {
+  unionSource(peer: number, cmid: number): Promise<{ peer: number; cmid: number; user: number; union: number | null } | null> {
     return this.rpc("c_union_source", { p_peer: peer, p_cmid: cmid });
+  }
+
+  // ---------------- все беседы, казна, ивенты союза ----------------
+
+  worldChat(peer: number): Promise<WorldChat | null> {
+    return this.rpc("c_world_chat", { p_peer: peer });
+  }
+  /** air - получатели общего эфира, иначе справочник бесед с открытой почтой. */
+  async worldList(air: boolean, limit: number, day: string): Promise<WorldChat[]> {
+    return (await this.rpc("c_world_list", { p_air: air, p_limit: limit, p_day: day })) ?? [];
+  }
+  bankView(peer: number): Promise<BankRow> {
+    return this.rpc("c_bank_view", { p_peer: peer });
+  }
+  bankPut(peer: number, user: number, res: Res, n: number, limit: number, day: string, now: number): Promise<{ ok: boolean; reason?: string; have?: number; left?: number }> {
+    return this.rpc("c_bank_put", { p_peer: peer, p_user: user, p_res: res, p_n: n, p_limit: limit, p_day: day, p_now: new Date(now).toISOString() });
+  }
+  bankShare(peer: number, user: number, res: Res, n: number, min: number, level: number, day: string, now: number): Promise<{ ok: boolean; reason?: string; heroes?: number; each?: number }> {
+    return this.rpc("c_bank_share", { p_peer: peer, p_user: user, p_res: res, p_n: n, p_min: min, p_level: level, p_day: day, p_now: new Date(now).toISOString() });
+  }
+  bankSend(from: number, to: number, user: number, res: Res, n: number, day: string, now: number): Promise<boolean> {
+    return this.rpc("c_bank_send", { p_from: from, p_to: to, p_user: user, p_res: res, p_n: n, p_day: day, p_now: new Date(now).toISOString() });
+  }
+  async bankFort(peer: number, user: number, xp: number, rate: number, day: string, now: number): Promise<number | null> {
+    const r = await this.rpc("c_bank_fort", { p_peer: peer, p_user: user, p_xp: xp, p_rate: rate, p_day: day, p_now: new Date(now).toISOString() });
+    return r === null ? null : Number(r);
+  }
+  bankEvent(peer: number, n: number, day: string, now: number): Promise<boolean> {
+    return this.rpc("c_bank_event", { p_peer: peer, p_n: n, p_day: day, p_now: new Date(now).toISOString() });
+  }
+  uevGet(peer: number, now: number): Promise<UEvent | null> {
+    return this.rpc("c_uev_get", { p_peer: peer, p_now: new Date(now).toISOString() });
+  }
+  uevStart(x: { peer: number; kind: string; mob: number; weak: number; base: number; per: number; minutes: number; gap: number; now: number }): Promise<UEvent> {
+    return this.rpc("c_uev_start", {
+      p_peer: x.peer, p_kind: x.kind, p_mob: x.mob, p_weak: x.weak, p_base: x.base, p_per: x.per, p_minutes: x.minutes, p_gap: x.gap, p_now: new Date(x.now).toISOString(),
+    });
+  }
+  uevHit(x: { id: number; peer: number; user: number; dmg: number; kind: number; cd: number; next: number; now: number }): Promise<UEvent> {
+    return this.rpc("c_uev_hit", {
+      p_id: x.id, p_peer: x.peer, p_user: x.user, p_dmg: x.dmg, p_kind: x.kind, p_cd: x.cd, p_next_weak: x.next, p_now: new Date(x.now).toISOString(),
+    });
+  }
+  async uevDue(now: number): Promise<UEvent[]> {
+    return (await this.rpc("c_uev_due", { p_now: new Date(now).toISOString() })) ?? [];
   }
 
   // ---------------- игры беседы ----------------
@@ -277,8 +324,8 @@ export class Store {
   huntPrize(peer: number, day: string): Promise<HuntRow | null> {
     return this.rpc("c_hunt_prize", { p_peer: peer, p_day: day });
   }
-  async fortAdd(peer: number, xp: number, won = 0): Promise<number> {
-    return Number(await this.rpc("c_fort_add", { p_peer: peer, p_xp: xp, p_won: won }));
+  async fortAdd(peer: number, xp: number, won: number, now: number): Promise<number> {
+    return Number(await this.rpc("c_fort_add", { p_peer: peer, p_xp: xp, p_won: won, p_now: new Date(now).toISOString() }));
   }
   async fortTop(peer: number, now: number): Promise<{ u: number; dmg: number }[]> {
     return (await this.rpc("c_fort_top", { p_peer: peer, p_now: new Date(now).toISOString() })) ?? [];
@@ -585,9 +632,6 @@ export class Store {
   }
   async autonoteDue(limit = 50): Promise<{ peer_id: number; name: string; body: string }[]> {
     return ((await this.rpc("c_autonote_due", { p_limit: limit })) ?? []).map((r: any) => ({ ...r, peer_id: Number(r.peer_id) }));
-  }
-  async letterChats(limit = 30): Promise<{ peer_id: number; title: string | null }[]> {
-    return ((await this.rpc("c_letter_chats", { p_limit: limit })) ?? []).map((r: any) => ({ ...r, peer_id: Number(r.peer_id) }));
   }
   async invited(peer: number, by: number): Promise<number[]> {
     return ((await this.rpc("c_invited", { p_peer: peer, p_by: by })) ?? []).map(Number);

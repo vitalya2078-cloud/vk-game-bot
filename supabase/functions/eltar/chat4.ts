@@ -109,7 +109,7 @@ export class ChatPanel {
       [this.k("📋 Журнал", "l:журнал"), this.k("⛔ Баны", "l:банлист"), this.k("🔇 Муты", "l:мутлист")],
       [this.k(`🚫 Слова ${ext.words?.length ?? 0}`, "l:запреты"), this.k("➕ Слово", "in:word", "negative"), this.k("➖ Слово", "in:unword", "positive")],
       [this.k(`⛔ Команды ${ext.off?.length ?? 0}`, "l:отключенные команды"), this.k("➕ Откл.", "in:off", "negative"), this.k("➖ Вкл.", "in:on", "positive")],
-      [this.k(`🔀 Алиасы ${Object.keys(ext.aliases ?? {}).length}`, "l:алиасы"), this.k("➕ Алиас", "in:alias", "positive"), this.tg("Почта", "mail", !!ext.letters)],
+      [this.k(`🔀 Алиасы ${Object.keys(ext.aliases ?? {}).length}`, "l:алиасы"), this.k("➕ Алиас", "in:alias", "positive"), this.tg("Почта", "mail", ext.letters !== false)],
       [this.k("🔔 В личку", "l:привязать"), this.k("🔕 Не в личку", "l:отвязать"), this.k("🛡 Состав", "l:состав")],
       this.back(),
     ]);
@@ -189,7 +189,7 @@ export class ChatPanel {
       return this.short(peer, "set", `⚙ ${names[kk] ?? "Настройка"}: ${(r.snack ?? "готово").toLowerCase()}`);
     }
     if (key === "mail") {
-      const on = !(await this.c.extra.ext(peer)).letters;
+      const on = (await this.c.extra.ext(peer)).letters === false;
       const r = await this.c.command({ ...m, text: `почта ${on ? "вкл" : "выкл"}` }, `почта ${on ? "вкл" : "выкл"}`);
       return this.short(peer, "more", r?.text ?? "Готово.");
     }
