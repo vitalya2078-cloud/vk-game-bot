@@ -24,7 +24,7 @@ async function world(seed?: number) {
   const p = await get(t);
   p.level = 20;
   p.gold = 200_000;
-  p.data.kbv = 3;
+  p.data.kbv = 4;
   delete p.data.askName;
   delete p.data.tut;
   assert(await t.store.savePlayer(p));
@@ -294,7 +294,7 @@ Deno.test("поиск: опечатки, раскладка, похожие сл
   assertMatch(await ask("kfdrf"), /Торговый квартал/);
   assertMatch(await ask("кузнеца"), /Кузниц/i);
   assertMatch(await ask("казино"), /Игры таверны/);
-  assertMatch(await ask("вещи"), /Снаряжение/);
+  assertMatch(await ask("вещи"), /В сумке/);
   assertMatch(await ask("перевсти 12 500"), /имели в виду[\s\S]*перевести 12 500/);
   const g = (await get(t)).gold;
   assertMatch(await ask("ксоти 50"), /кости 50/);

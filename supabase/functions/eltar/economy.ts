@@ -217,7 +217,7 @@ export class Economy {
     return btn.cb(label, this.c.pl(a, o), color);
   }
   private back(o?: number): Button {
-    return this.b("◀ В лавку", { a: "shop" }, o);
+    return this.b("◀ Лавка", { a: "shop" }, o);
   }
   private pre(x: string[]): string[] {
     return x.length ? [...x, "", "━━━━━━━━━━━━"] : [];

@@ -2,14 +2,15 @@
 
 import { LOCATIONS, SLOTS, SLOT_INFO } from "./content.ts";
 import { addToInventory, addXp, free, GameError, gatherYield, Item, makeItem, Player, randInt, Rng, rollRarity, stats, tierForLevel } from "./engine.ts";
-import { weekId } from "./event.ts";
+import { eventActive, weekId } from "./event.ts";
+import { EVENT } from "./meta2.ts";
 import { achLines, Ctx } from "./features.ts";
 import { PETS } from "./meta.ts";
 import {
   bestSet, CONTRACT, FISH, FISHING, FishDef, HOME, homeStock, homeSync, kg, modText, PET, petLevel, petMod, petNeed, Pull, PULL_KEYS, PULLS, REBIRTH,
   Room, ROOM_KEYS, roomCost, roomLevel, ROOMS, SET_BONUS, setName, TRIP,
 } from "./meta3.ts";
-import { givePet } from "./progress.ts";
+import { givePet, questProgress } from "./progress.ts";
 import { btn, Button, fmt, inline } from "./vk.ts";
 import type { View } from "./bot.ts";
 
@@ -251,7 +252,7 @@ export class Life {
   constructor(private c: Ctx) {}
 
   private back(o?: number): Button {
-    return btn.cb("🎣 Занятия", this.c.pl({ a: "cat", c: "life" }, o));
+    return btn.cb("◀ Дела", this.c.pl({ a: "cat", c: "life" }, o));
   }
   private next(): Button {
     return btn.cb("🧭 Что дальше", { a: "nx" });
@@ -265,12 +266,14 @@ export class Life {
     const now = this.c.now(), d = p.data;
     const stock = homeStock(d, now), ct = contracts(p, now).l.filter((x) => !x.d && x.n >= x.need).length;
     const trip = d.pex ? (now >= d.pex.e ? "❗ вернулась" : `вернётся через ${span(d.pex.e - now)}`) : "питомец ищет добычу";
+    const gift = now - (d.daily?.last ?? 0) >= 20 * 3_600_000, qr = d.q?.list.filter((k) => !k.done && questProgress(p, k) >= k.need).length ?? 0;
     const mark = (x: unknown) => (x ? " ❗" : "");
     const b = (l: string, a: string, on?: unknown) => btn.cb(l + mark(on), this.c.pl({ a }, o), on ? "positive" : "secondary");
     return {
       text: [
-        "🎣 Занятия", "Всё это не тратит энергию.", "",
-        "📜 Задания - три дела на день",
+        "📜 Дела", "Всё это не тратит энергию. ❗ - можно забрать.", "",
+        `🎁 Дар - ${gift ? "❗ подарок дня ждёт" : "сегодня получен"}`,
+        `📜 Задания - ${qr ? `❗ готово: ${qr}` : "три дела на день"}`,
         `🎯 Контракты - охота недели${ct ? ` ❗ готово: ${ct}` : ""}`,
         `🎣 Рыбалка - наживок: ${free(p) ? "без счёта" : `${baitLeft(p, now)}/${FISHING.bait}`}`,
         `🐾 Экспедиция - ${trip}`,
@@ -279,10 +282,11 @@ export class Life {
         "📅 Неделя - ваши успехи",
       ].join("\n"),
       kb: inline([
-        [b("📜 Задания", "q"), b("🎯 Контракты", "ct", ct)],
-        [b("🎣 Рыбалка", "fsh"), b("🐾 Экспедиция", "ex", d.pex && now >= d.pex.e)],
-        [b("🏡 Дом", "hs", stock.herb + stock.ore), b("⛏ Промысел", "gather", d.gather && now >= d.gather.end)],
-        [b("📅 Неделя", "wk"), this.next()],
+        [b("🎁 Дар", "daily", gift), b("📜 Задания", "q", qr)],
+        [b("🎯 Контракты", "ct", ct), b("⛏ Промысел", "gather", d.gather && now >= d.gather.end)],
+        [b("🎣 Рыбалка", "fsh"), b("🏡 Дом", "hs", stock.herb + stock.ore)],
+        [b("🐾 Экспедиция", "ex", d.pex && now >= d.pex.e), b("📅 Неделя", "wk")],
+        ...(eventActive(now) ? [[btn.cb(`${EVENT.emoji} ${EVENT.name}`, this.c.pl({ a: "ev" }, o), "positive")]] : []),
       ]),
     };
   }

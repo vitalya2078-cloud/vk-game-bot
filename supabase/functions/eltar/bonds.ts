@@ -116,7 +116,7 @@ export class Bonds {
       kb: inline([
         ...calls.map((f) => [btn.cb(`⚔ Идти: ${f.name}`.slice(0, 28), { a: "duY", t: f.id }, "positive")]),
         ...this.grid(list.map((f) => btn.cb(f.name.slice(0, 13), { a: "duA", t: f.id }, "primary"))),
-        [btn.cb("👥 Друзья", { a: "fr" })],
+        [btn.cb("👥 Мои друзья", { a: "fr" })],
       ]),
     };
   }

@@ -188,5 +188,5 @@ Deno.test("обновление клавиатуры: без героя - кла
   assert(sent.some((c) => /Класс 1 из 8/.test(String(c.params.message)) && !c.params.template));
   t.vk.reset();
   assertMatch(await t.bot.resetKeyboard(A), /главное меню/);
-  assert(JSON.stringify(t.vk.last().keyboard).includes("Поход"));
+  assert(JSON.stringify(t.vk.last().keyboard).includes("Бой"));
 });

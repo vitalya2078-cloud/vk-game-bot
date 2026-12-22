@@ -164,7 +164,7 @@ export class Casino {
     return btn.cb(label, this.c.pl(a, o), color);
   }
   private home(o?: number): Button {
-    return this.b("◀ Все игры", { a: "gm" }, o);
+    return this.b("◀ Игры", { a: "gm" }, o);
   }
   private pre(x: string[]): string[] {
     return x.length ? [...x, "", "━━━━━━━━━━━━"] : [];

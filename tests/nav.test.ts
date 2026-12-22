@@ -35,7 +35,7 @@ Deno.test("поиск: слова, фразы, опечатки, пустое; �
   assertMatch(lastAny(t).message, /не нашлось/);
   assert(acts(t).includes("nx") && acts(t).includes("cat"));
   await t.msg(A, "найти");
-  assertMatch(lastAny(t).message, /Найти раздел/);
+  assertMatch(lastAny(t).message, /☰ Меню/);
   await t.db.close();
 });
 
@@ -51,7 +51,7 @@ Deno.test("первые шаги: каждый шаг кнопкой с одно
   await t.press(A, { a: "cls", c: "warrior" });
   await t.press(A, { a: "nmK" });
   assertMatch(t.vk.last().message, /Что дальше/);
-  assertEquals(kbPayloads(t.vk.last())[0].a, "nx", "главная кнопка первая");
+  assertEquals(kbPayloads(t.vk.last()).slice(0, 2).map((p) => p.a), ["map", "nx"], "главные кнопки первые");
   await t.press(A, { a: "tut", i: 0 });
   assertEquals((await t.store.getPlayer(A))!.data.tut!.n, 0, "без дела подарка нет");
   for (let i = 0; i < STEPS.length; i++) {
@@ -91,7 +91,7 @@ Deno.test("готовые дела сверху; старый герой: нов
   await t.press(B, { a: "nx" });
   const sent = t.vk.calls.filter((c) => c.method === "messages.send" && /Нижние кнопки обновились/.test(c.params.message));
   assertEquals(sent.length, 1);
-  assertEquals(kbPayloads(sent[0].params)[0].a, "nx");
+  assertEquals(kbPayloads(sent[0].params)[1].a, "nx");
   assertEquals(kbPayloads(t.vk.last("messages.edit")).slice(0, 2).map((p) => p.a), ["gc", "daily"]);
   t.vk.reset();
   await t.press(B, { a: "gc" });
@@ -131,5 +131,35 @@ Deno.test("промокод: создаёт владелец, один раз н
   assertMatch(lastAny(t).message, /закончился/);
   await t.msg(A, "промокод");
   assertMatch(lastAny(t).message, /взяли 1 из 1/);
+  await t.db.close();
+});
+
+Deno.test("на каждом экране внизу «◀ место» и «🧭 Дальше», «◀» ведёт на рабочий экран", async () => {
+  const t = await makeBot();
+  await t.press(A, { a: "cls", c: "warrior" });
+  await t.press(A, { a: "nmK" });
+  const p = (await t.store.getPlayer(A))!;
+  p.level = 40;
+  p.gold = 50_000;
+  delete p.data.tut;
+  await t.store.savePlayer(p);
+  const screens = ["bag", "forge", "mkt", "auc", "set", "daily", "q", "ct", "fsh", "ex", "hs", "gather", "wk", "wb", "wbL", "arena", "top", "dlF", "ab",
+    "tal", "pets", "ach", "ttl", "aw", "bst", "story", "rb", "heroF", "fr", "inv", "duo", "mn", "fam", "guild", "pass", "hlp", "help", "about", "pio"];
+  for (const a of screens) {
+    t.vk.reset();
+    t.advance(2000);
+    await t.press(A, { a });
+    const v = lastAny(t), rows = v.keyboard.buttons, tail = rows.at(-1);
+    assert(tail[0].action.label.startsWith("◀ "), `${a}: нет «назад», ряд ${tail.map((b: any) => b.action.label)}`);
+    assertEquals(tail[1]?.action.label, "🧭 Дальше", a);
+    assertEquals(rows.flat().filter((b: any) => b.action.payload === tail[0].action.payload).length, 1, `${a}: «назад» один раз`);
+    t.vk.reset();
+    await t.press(A, JSON.parse(tail[0].action.payload));
+    assert(lastAny(t).keyboard, `${a}: «назад» открывается`);
+  }
+  t.advance(6000);
+  await t.msg(A, "рынок");
+  assertEquals(lastAny(t).keyboard.buttons.at(-1)[0].action.label, "◀ Вещи", "и когда экран открыт словом");
+  await t.press(A, { a: "refill" });
   await t.db.close();
 });

@@ -149,8 +149,8 @@ export class AutoModule {
     const shown = open.slice(Math.max(0, end - per), end);
     const rows: Button[][] = shown.map((l) => [btn.cb(`${l.emoji} ${l.name}`, this.c.pl({ a: "abloc", l: l.id }, o), "primary")]);
     const nav: Button[] = [];
-    if (pg > 0) nav.push(btn.cb("⬅ Ближе", this.c.pl({ a: "ab", pg: pg - 1 }, o)));
-    if (pg < pages - 1) nav.push(btn.cb("Дальше ➡", this.c.pl({ a: "ab", pg: pg + 1 }, o)));
+    if (pg > 0) nav.push(btn.cb("⬇ Слабее", this.c.pl({ a: "ab", pg: pg - 1 }, o)));
+    if (pg < pages - 1) nav.push(btn.cb("⬆ Сильнее", this.c.pl({ a: "ab", pg: pg + 1 }, o)));
     if (nav.length) rows.push(nav);
     rows.push([btn.cb("🗺 Карта", this.c.pl({ a: "map" }, o))]);
     return {

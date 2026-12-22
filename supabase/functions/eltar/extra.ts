@@ -40,34 +40,6 @@ export class Extra {
     return btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o));
   }
 
-  // ================= меню «Ещё» =================
-
-  /** owner - владелец бота: только ему видна кнопка фонда. */
-  more(p: Player, o?: number, owner = false): View {
-    const ev = eventActive(this.c.now());
-    const lines = [
-      "📚 Ещё разделы",
-      "",
-      "🎖 Титулы",
-      "🤝 Друзья и приглашения",
-      "🖼 Карточка героя картинкой",
-      `✨ Пробуждение класса (с ${AWAKEN_LEVEL} уровня)`,
-      "🏁 Конкурс «Первопроходец»",
-      ...(ev ? [`${EVENT.emoji} ${EVENT.name}: ярмарка игрушек`] : []),
-      "💳 Пропуск Эльтара: подписка VK Донат, сундуки кристаллов и бонусы",
-      "",
-      `🔔 Напоминания: ${p.data.noN ? "выключены" : "включены"} («уведомления вкл/выкл»)`,
-    ];
-    const rows: Button[][] = [
-      [btn.cb("🎖 Титулы", this.c.pl({ a: "ttl" }, o)), btn.cb("🤝 Друзья", this.c.pl({ a: "inv" }, o))],
-      [btn.cb("🖼 Карточка", this.c.pl({ a: "card" }, o), "primary"), btn.cb(`✨ Пробуждение${awakenOpen(p) ? " ❗" : ""}`, this.c.pl({ a: "aw" }, o), awakenOpen(p) ? "positive" : "secondary")],
-      [btn.cb("🏁 Конкурс", this.c.pl({ a: "pio" }, o)), ...(ev ? [btn.cb(`${EVENT.emoji} Ярмарка`, this.c.pl({ a: "ev" }, o), "positive")] : [])],
-      [btn.cb("💳 Пропуск", this.c.pl({ a: "pass" }, o), "primary"), ...(owner ? [btn.cb("🏦 Фонд", this.c.pl({ a: "fund" }, o))] : [])],
-      [this.hero(o)],
-    ];
-    return { text: lines.join("\n"), kb: inline(rows) };
-  }
-
   // ================= зимнее событие =================
 
   event(p: Player, o?: number, prefix: string[] = []): View {

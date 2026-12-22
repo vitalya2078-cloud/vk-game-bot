@@ -16,7 +16,40 @@ type Color = "primary" | "positive" | "negative" | "secondary";
 export interface Tip { b: string; a: P; why: string; c?: Color }
 
 /** Версия нижней клавиатуры: подняли - каждый игрок один раз получит новую при следующем нажатии. */
-export const KB_VER = 3;
+export const KB_VER = 4;
+
+// ---------------- где что лежит ----------------
+
+/** Главные места игры: у каждой функции ровно одно место, туда и ведёт «◀». */
+export const PLACES = {
+  map: { b: "Бой", a: { a: "map" } }, pvp: { b: "Все бои", a: { a: "cat", c: "pvp" } },
+  hero: { b: "Герой", a: { a: "hero" } }, dev: { b: "Развитие", a: { a: "cat", c: "dev" } },
+  gear: { b: "Вещи", a: { a: "cat", c: "gear" } }, shop: { b: "Лавка", a: { a: "shop" } },
+  life: { b: "Дела", a: { a: "cat", c: "life" } }, gm: { b: "Игры", a: { a: "gm" } },
+  soc: { b: "Друзья", a: { a: "cat", c: "soc" } }, more: { b: "Настройки", a: { a: "cat", c: "more" } },
+  bag: { b: "Сумка", a: { a: "bag" } }, forge: { b: "Кузница", a: { a: "forge" } }, mkt: { b: "Рынок", a: { a: "mkt" } }, auc: { b: "Аукцион", a: { a: "auc" } },
+  wb: { b: "Босс", a: { a: "wb" } }, wbL: { b: "Охоты", a: { a: "wbL" } }, guild: { b: "Гильдия", a: { a: "guild" } }, ach: { b: "Достижения", a: { a: "ach" } },
+} satisfies Record<string, { b: string; a: P }>;
+export type Place = keyof typeof PLACES;
+
+/** Экраны каждого места. Лавка и игры рисуют «◀» сами. */
+const INSIDE: Partial<Record<Place, string>> = {
+  map: "ab abl abloc", pvp: "wb wbH wbC arena arF top dlF",
+  hero: "tal tp tr pets pp ach heroF",
+  dev: "aw awP bst story ch rb card",
+  gear: "bag forge mkt auc set eqB junk",
+  bag: "it eq sell sl", forge: "cgV cg rrV fg", mkt: "lot my buy cnl", auc: "auL auM",
+  life: "daily q qc ct fsh fsC ex hs hsG gather gs gc wk ev evB pgf",
+  soc: "fr inv duo mn fam faC guild", guild: "gb gbH gw", wb: "wbL", wbL: "wbD", ach: "ttl ts",
+  more: "pass hlp help about pio fund",
+};
+const PARENT: Record<string, Place> = {};
+for (const [k, v] of Object.entries(INSIDE)) for (const a of v.split(" ")) PARENT[a] = k as Place;
+/** Куда вернуться с экрана. */
+export function parentOf(a: string, k?: string): Place | undefined {
+  if (a === "how") return k === "nick" || k === "promo" ? "more" : "soc";
+  return PARENT[a];
+}
 
 // ---------------- первые шаги ----------------
 
@@ -170,7 +203,7 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["контракт", "охот"], b: "🎯 Контракты", a: { a: "ct" }, t: "охота недели" },
   { w: ["комплект", "набор", "сет"], b: "🧩 Комплекты", a: { a: "set" }, t: "бонус за вещи одной земли" },
   { w: ["перерожд", "перерод", "звезд"], b: "♻ Перерождение", a: { a: "rb" }, t: "звёзды силы" },
-  { w: ["занят", "делат", "скучн"], b: "🎣 Занятия", a: { a: "cat", c: "life" }, t: "дела без энергии" },
+  { w: ["занят", "дела", "делат", "скучн"], b: "📜 Дела", a: { a: "cat", c: "life" }, t: "дела без энергии" },
   { w: ["бестиар", "чудищ"], b: "📚 Бестиарий", a: { a: "bst" }, t: "изученные враги" },
   { w: ["достиж", "ачив", "подвиг"], b: "🏅 Достижения", a: { a: "ach" }, t: "награды за подвиги" },
   { w: ["титул", "звани"], b: "🎖 Титулы", a: { a: "ttl" }, t: "звание у имени" },
@@ -183,7 +216,7 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["перев", "отправ", "передат"], b: "💰 Перевод", a: { a: "how", k: "send" }, t: "золото другу" },
   { w: ["ник", "имя", "переимен"], b: "✏ Ник", a: { a: "how", k: "nick" }, t: "сменить имя" },
   { w: ["промо", "код"], b: "🎟 Промокод", a: { a: "how", k: "promo" }, t: "ввести код" },
-  { w: ["напомин", "уведомл", "настро"], b: "⚙ Настройки", a: { a: "cat", c: "more" }, t: "напоминания и прочее" },
+  { w: ["напомин", "уведомл", "настро", "отключ"], b: "⚙ Настройки", a: { a: "cat", c: "more" }, t: "напоминания и прочее" },
   { w: ["помо", "справк", "непонятн", "начат", "правил"], b: "❓ Помощь", a: { a: "hlp" }, t: "с чего начать" },
 ];
 

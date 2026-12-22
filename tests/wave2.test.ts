@@ -205,11 +205,11 @@ Deno.test("Первопроходец: первые на 10 уровне пол�
   await t.db.close();
 });
 
-Deno.test("пробуждение и бестиарий через бота, меню «Ещё»", async () => {
+Deno.test("пробуждение и бестиарий через бота, старая кнопка «Ещё»", async () => {
   const t = await makeBot();
   await t.press(U, { a: "cls", c: "paladin" });
   await t.press(U, { a: "more" });
-  assertMatch(t.vk.last("messages.edit").message, /Ещё разделы/);
+  assertMatch(t.vk.last("messages.edit").message, /⚙ Настройки/);
   await t.press(U, { a: "aw" });
   assertMatch(t.vk.last("messages.edit").message, /Откроется на 20 уровне/);
   await t.db.query(`update eltar.players set level = 20, version = version + 1 where id = $1`, [U]);

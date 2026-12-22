@@ -162,14 +162,15 @@ Deno.test("в беседе письма и друзья не работают - 
   await t.db.close();
 });
 
-Deno.test("главное меню: ряды 2-3-3-2, разделы правят сообщение на месте, «Пригласить» в «Друзьях»", async () => {
+Deno.test("главное меню: ряды 2-3-2-2, разделы правят сообщение на месте, «Пригласить» в «Друзьях»", async () => {
   const t = await setup();
   const menu = t.bot.mainKeyboard();
   const rows = menu.buttons.map((r: any[]) => r.length);
-  assertEquals(rows, [2, 3, 3, 2]);
+  const xmas = menu.buttons.flat().some((b: any) => /"ev"/.test(b.action.payload)); // в праздник добавляется Ёлка
+  assertEquals(rows, [2, 3, xmas ? 3 : 2, 2]);
   assert(menu.buttons.every((r: any) => rowFits(r)), "подписи не обрезаются");
   const cats = menu.buttons.flat().map((b: any) => JSON.parse(b.action.payload)).filter((p: any) => p.a === "cat").map((p: any) => p.c);
-  assertEquals(cats, ["gear", "pvp", "soc"]);
+  assertEquals(cats, ["gear", "life", "soc"]);
   // кнопка нижнего меню - новое сообщение с категорией
   await t.msg(A, "👥 Друзья", { payload: JSON.stringify({ a: "cat", c: "soc" }) });
   const soc = lastTo(t, A);
@@ -182,7 +183,7 @@ Deno.test("главное меню: ряды 2-3-3-2, разделы правя�
   assertMatch(v.message, /1-й уровень: 0 \(0\)[\s\S]*3-й уровень: 0/);
   assert(v.keyboard.buttons.flat().some((b: any) => b.action.type === "open_link" && /share\.php\?url=/.test(b.action.link)), "«Поделиться»");
   // текстом тоже
-  for (const [w, re] of [["снаряжение", /Снаряжение и хозяйство/], ["состязания", /Состязания/], ["еще", /⚙ Ещё/], ["развитие", /Развитие героя/]] as const) {
+  for (const [w, re] of [["снаряжение", /🎒 Вещи/], ["состязания", /Все бои/], ["еще", /⚙ Настройки/], ["развитие", /Развитие героя/]] as const) {
     await t.msg(A, w);
     assertMatch(lastTo(t, A).message, re);
   }
@@ -194,7 +195,7 @@ Deno.test("меню: из разделов нижнего меню доступ�
   await t.db.query(`update eltar.players set data = jsonb_set(jsonb_set(data, '{energy}', '1'), '{hp}', '5') where id = ${A}`);
   const seen = new Set<string>();
   for (const b of t.bot.mainKeyboard().buttons.flat()) seen.add(JSON.parse(String(b.action.payload)).a);
-  for (const q of [{ a: "find" }, { a: "shop" }, { a: "gm" }, ...["gear", "pvp", "dev", "soc", "life", "more"].map((c) => ({ a: "cat", c }))]) {
+  for (const q of [{ a: "find" }, { a: "hero" }, { a: "shop" }, { a: "gm" }, ...["gear", "pvp", "dev", "soc", "life", "more"].map((c) => ({ a: "cat", c }))]) {
     await t.press(A, q);
     for (const p of kbPayloads(t.vk.last("messages.edit"))) seen.add(p.k ? `${p.a}:${p.k}` : p.a);
   }
@@ -214,7 +215,7 @@ Deno.test("меню: из разделов нижнего меню доступ�
   // напоминания кнопкой
   await t.press(A, { a: "ntf", v: 0 });
   assert((await t.store.getPlayer(A))!.data.noN);
-  assertMatch(t.vk.last("messages.edit").message, /Напоминания выключены[\s\S]*⚙ Ещё/);
+  assertMatch(t.vk.last("messages.edit").message, /Напоминания выключены[\s\S]*⚙ Настройки/);
   await t.press(A, { a: "ntf", v: 1 });
   assert(!(await t.store.getPlayer(A))!.data.noN);
   await t.db.close();

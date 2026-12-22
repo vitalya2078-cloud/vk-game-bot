@@ -472,7 +472,7 @@ export class Features {
     const rows: Button[][] = [r.lots.map((l, i) => btn.cb(`${i + 1}`, this.c.pl({ a: "lot", i: l.id }, o)))];
     const nav: Button[] = [];
     if (page > 0) nav.push(btn.cb("◀", this.c.pl({ a: "mkt", s: slot, pg: page - 1 }, o)));
-    nav.push(btn.cb(`🔎 ${SLOT_LABEL[SLOT_NEXT[slot]]}`, this.c.pl({ a: "mkt", s: SLOT_NEXT[slot] }, o)));
+    nav.push(btn.cb(`Показать: ${SLOT_LABEL[SLOT_NEXT[slot]]}`, this.c.pl({ a: "mkt", s: SLOT_NEXT[slot] }, o)));
     if (page < pages - 1) nav.push(btn.cb("▶", this.c.pl({ a: "mkt", s: slot, pg: page + 1 }, o)));
     rows.push(nav);
     rows.push([btn.cb("📦 Мои лоты", this.c.pl({ a: "my" }, o)), btn.cb("🔨 Аукцион", this.c.pl({ a: "auc" }, o))]);
