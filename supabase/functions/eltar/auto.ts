@@ -1,12 +1,14 @@
 // Автобой: герой сам сражается с обычными врагами выбранной земли, пока не выйдет число боёв или время.
 // Запуск хранится в eltar.auto_battle_runs, шаги делает cron раз в минуту (?autobattle=1), первый шаг - сразу.
-// Награда: 2/3 золота, опыта и камней; без вещей, кристаллов, питомцев и праздничных игрушек.
+// Награда: 2/3 золота, опыта и камней, травы, руда, изредка зелье, трофеи сразу в золото, сундук за чистый поход.
+// Не даёт: вещи, кристаллы, питомцев, игрушки, очки сезона и гильдии, достижения за победы. Задания дня - вполовину.
 
 import { BALANCE, LOCATIONS, TRIAL } from "./content.ts";
-import { autoBattle, GameError, guildBonus, locationById, minutesToEnergy, Player, stats } from "./engine.ts";
+import { autoBattle, free, GameError, guildBonus, locationById, minutesToEnergy, Player, stats } from "./engine.ts";
 import { msk } from "./chat2.ts";
 import { achLines, Ctx } from "./features.ts";
 import type { AchDef } from "./meta.ts";
+import { mskDay, questReward } from "./progress.ts";
 import type { View } from "./bot.ts";
 import { btn, Button, inline } from "./vk.ts";
 
@@ -38,7 +40,11 @@ export interface AutoRun {
   finished_at: string | null;
   fight_limit: number;
   limit_mode: Mode;
+  /** сундук похода, выданный при завершении (в базе не хранится) */
+  chest?: Chest;
 }
+
+export interface Chest { gold: number; herb: number; ore: number; stone: number }
 
 interface AutoStats {
   fights: number;
@@ -51,13 +57,18 @@ interface AutoStats {
   xp: number;
   stones: number;
   levels: number;
+  herb: number;
+  ore: number;
+  potions: number;
+  trophies: number;
+  trophyGold: number;
   /** чего ждёт герой: энергии или здоровья */
   wait: "energy" | "hp" | null;
   err: number;
   ach: string[];
 }
 
-const EMPTY: AutoStats = { fights: 0, wins: 0, losses: 0, streak: 0, potionsUsed: 0, gold: 0, goldLost: 0, xp: 0, stones: 0, levels: 0, wait: null, err: 0, ach: [] };
+const EMPTY: AutoStats = { fights: 0, wins: 0, losses: 0, streak: 0, potionsUsed: 0, gold: 0, goldLost: 0, xp: 0, stones: 0, levels: 0, herb: 0, ore: 0, potions: 0, trophies: 0, trophyGold: 0, wait: null, err: 0, ach: [] };
 const fmt = (n: number) => Math.round(n).toLocaleString("ru-RU").replace(/\u00a0/g, " ");
 
 export function fightsWord(n: number): string {
@@ -69,6 +80,10 @@ function span(min: number): string {
   const m = Math.max(1, Math.round(min));
   const h = Math.floor(m / 60);
   return [h ? `${h} ч` : "", m % 60 ? `${m % 60} мин` : ""].filter(Boolean).join(" ");
+}
+
+function chestLines(c: Chest): string[] {
+  return ["🧰 Сундук похода: ни одного поражения!", `• +${fmt(c.gold)} 🪙`, `• +${c.herb} 🌿`, `• +${c.ore} ⛏`, ...(c.stone ? [`• +${c.stone} 🔮 камень перемен`] : [])];
 }
 
 export const autoThreshold = (p: Player) => p.data.ab?.potionThresholdPct ?? AUTO.threshold;
@@ -175,7 +190,13 @@ export class AutoModule {
       `🧪 Зелья: ${pots}, ${th ? `пить при здоровье до ${th}%` : "не пить"}`,
       ...(left === null ? [] : [`🎟 Запусков на сегодня: ${left} из ${AUTO.daily}`]),
       "",
-      "Награда: 2/3 золота, опыта и камней перемен. Вещи и кристаллы падают только в ручном бою.",
+      "🎁 Награда:",
+      "• 2/3 золота и опыта, реже камни перемен",
+      "• травы, руда, иногда зелье",
+      "• трофеи: сразу продаются за золото",
+      `• сундук похода: от ${BALANCE.autoChest.fights} боёв без поражений${p.data.nl ? "" : `, до ${BALANCE.autoChest.daily} в день`}`,
+      "Вещи, кристаллы, очки сезона и достижения за победы даёт только ручной бой.",
+      "",
       ...(p.data.nl ? [] : [`Один бой стоит ${BALANCE.fightEnergy} ⚡. Кончится энергия - герой подождёт: +1 каждые ${BALANCE.energyRegenMin} мин.`]),
       `После ${AUTO.lossStreak} поражений подряд герой вернётся сам.`,
       "",
@@ -278,8 +299,30 @@ export class AutoModule {
 
   private async finish(u: number, status: "completed" | "stopped", reason: string): Promise<AutoRun | null> {
     const done = await this.c.store.autoBattleFinish(u, status, reason, this.c.now());
-    if (done) await this.mark(u, false).catch((e) => console.error("autobattle mark", u, e));
-    return done;
+    if (!done) return null;
+    await this.mark(u, false).catch((e) => console.error("autobattle mark", u, e));
+    const chest = await this.chest(u, { ...EMPTY, ...done.stats }).catch((e) => (console.error("autobattle chest", u, e), null));
+    return chest ? { ...done, chest } : done;
+  }
+
+  /** Сундук похода: достаточно боёв, ни одного поражения, не больше нормы за день (владельцу - без нормы). */
+  private async chest(u: number, s: AutoStats): Promise<Chest | null> {
+    const cfg = BALANCE.autoChest;
+    if (s.fights < cfg.fights || s.losses) return null;
+    const day = mskDay(this.c.now());
+    const { r } = await this.c.mutateBg(u, (p) => {
+      const n = p.data.ab?.ch?.d === day ? p.data.ab.ch.n : 0;
+      if (n >= cfg.daily && !free(p)) return null;
+      const mats = () => cfg.mats[0] + Math.floor(this.c.rng() * (cfg.mats[1] - cfg.mats[0] + 1));
+      const c: Chest = { gold: questReward(p.level).gold, herb: mats(), ore: mats(), stone: this.c.rng() < cfg.stone ? 1 : 0 };
+      p.gold += c.gold;
+      p.data.mats.herb += c.herb;
+      p.data.mats.ore += c.ore;
+      if (c.stone) p.data.mats.stone = (p.data.mats.stone ?? 0) + c.stone;
+      p.data.ab = { ...p.data.ab, ch: { d: day, n: n + 1 } };
+      return c;
+    });
+    return r;
   }
 
   private limitReason(r: AutoRun, fights: number): string | null {
@@ -311,6 +354,7 @@ export class AutoModule {
       s.xp += x.xp;
       s.stones += x.stones;
       s.levels += x.levels;
+      for (const k of ["herb", "ore", "potions", "trophies", "trophyGold"] as const) s[k] += x[k];
       s.wait = x.wait;
       s.err = 0;
       s.ach = [...s.ach, ...achLines(ach as AchDef[]).filter(Boolean)].slice(-12);
@@ -352,6 +396,10 @@ export class AutoModule {
       `✨ Опыт: +${fmt(s.xp)}`,
       `🪙 Золото: +${fmt(s.gold)}`,
       ...(s.stones ? [`🔮 Камни перемен: +${fmt(s.stones)}`] : []),
+      ...(s.trophies ? [`🎒 Трофеи: ${fmt(s.trophies)}, проданы за ${fmt(s.trophyGold)} 🪙`] : []),
+      ...(s.herb ? [`🌿 Травы: +${fmt(s.herb)}`] : []),
+      ...(s.ore ? [`⛏ Руда: +${fmt(s.ore)}`] : []),
+      ...(s.potions ? [`🧪 Найдено зелий: ${fmt(s.potions)}`] : []),
       ...(s.levels ? [`🎉 Новых уровней: ${s.levels}`] : []),
       ...(s.goldLost ? [`💸 Потеряно при поражениях: ${fmt(s.goldLost)} 🪙`] : []),
       ...(s.potionsUsed ? [`🧪 Выпито зелий: ${fmt(s.potionsUsed)}`] : []),
@@ -416,6 +464,7 @@ export class AutoModule {
         ...(s.losses ? [`☠ Поражения: ${fmt(s.losses)}`] : []),
         "",
         ...this.loot(s),
+        ...(r.chest ? ["", ...chestLines(r.chest)] : []),
         ...(s.ach.length ? ["", ...s.ach] : []),
       ].join("\n"),
       kb: this.endKb(r, o),

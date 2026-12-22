@@ -2,6 +2,7 @@
 
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
+import { afterAction, questProgress, snapshot } from "../supabase/functions/eltar/progress.ts";
 import { BALANCE } from "../supabase/functions/eltar/content.ts";
 import { autoBattle, battleTurn, newPlayerData, Player, startBattle, stats } from "../supabase/functions/eltar/engine.ts";
 
@@ -35,7 +36,7 @@ Deno.test("порция: ровно заданное число боёв, эне
   assertEquals(p.data.energy, BALANCE.energyMax - 7);
   assertEquals(p.data.inv.length, inv);
   assertEquals(p.gems, 0);
-  assertEquals(p.gold, 1000 + r.gold);
+  assertEquals(p.gold, 1000 + r.gold + r.trophyGold);
   assert(!p.data.battle);
 });
 
@@ -226,5 +227,55 @@ Deno.test("через бота: зелья, старые кнопки, босс 
   await t.press(U, { a: "abgo", l: 1, n: 5 });
   assertMatch(JSON.stringify(t.vk.last("messages.sendMessageEventAnswer")), /Босса бьют своими руками/);
   assertEquals(await t.store.autoBattleUsed(U, t.now()), 0);
+  await t.db.close();
+});
+
+Deno.test("награды: находки есть, победы не идут в сезон, гильдию и достижения", () => {
+  const p = hero();
+  p.data.nl = true;
+  const before = { h: p.data.mats.herb, o: p.data.mats.ore, k: p.data.kills, d: p.data.deaths, pot: p.data.potions.small };
+  const s = snapshot(p);
+  const r = autoBattle(p, opt({ maxBattles: 1000, maxTurns: 1e6, potionThresholdPct: 0 }), seeded(5));
+  assertEquals(r.fights, 1000);
+  assertEquals([p.data.mats.herb - before.h, p.data.mats.ore - before.o, p.data.potions.small - before.pot], [r.herb, r.ore, r.potions]);
+  assert(Math.abs(r.herb + r.ore - 250) < 50 && Math.abs(r.potions - 30) < 20 && Math.abs(r.trophies - 300) < 50, JSON.stringify(r));
+  assertEquals([p.data.kills, p.data.deaths, p.data.wins], [before.k, before.d, 1000]);
+  const a = afterAction(p, s, Date.UTC(2026, 11, 22));
+  assertEquals(a.pts, 0);
+  assert(!a.ach.some((x) => /^k\d/.test(x.id)));
+});
+
+Deno.test("награды: задание дня на победы идёт вполовину", () => {
+  const p = hero();
+  p.data.q = { day: "2026-12-22", list: [{ id: "kill2", need: 20, base: p.data.kills, ab: 0 }] } as any;
+  autoBattle(p, opt({ maxBattles: 11 }), seeded(3));
+  assertEquals(questProgress(p, p.data.q!.list[0]), 5);
+});
+
+Deno.test("через бота: сундук похода за 25 боёв без поражений, два в день, один раз за запуск", async () => {
+  const t = await makeBot();
+  const U = 3010, V = 3011;
+  await strong(t, U);
+  await strong(t, V, { nl: true });
+  const refill = async () => {
+    const p = (await t.store.getPlayer(U))!;
+    p.data.energy = 30;
+    await t.store.savePlayer(p);
+  };
+  const got: boolean[] = [], own: boolean[] = [];
+  for (let i = 0; i < 3; i++) {
+    await refill();
+    const was = (await t.store.getPlayer(U))!.data.mats.herb;
+    await t.press(U, { a: "abgo", l: 1, n: 25 });
+    got.push(/Сундук похода/.test(view(t).message));
+    if (got[i]) assert((await t.store.getPlayer(U))!.data.mats.herb >= was + 4);
+    await t.press(V, { a: "abgo", l: 1, n: 25 });
+    own.push(/Сундук похода/.test(view(t).message));
+  }
+  assertEquals(got, [true, true, false]);
+  assertEquals(own, [true, true, true]);
+  await refill();
+  await t.press(U, { a: "abgo", l: 1, n: 24 });
+  assert(!/Сундук/.test(view(t).message));
   await t.db.close();
 });

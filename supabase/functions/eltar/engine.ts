@@ -86,6 +86,8 @@ export interface PlayerData {
     run?: boolean;
     /** ждём «своё число» боёв */
     ask?: { l: number; until: number };
+    /** сундуки похода за день (МСК) */
+    ch?: { d: string; n: number };
     /** настройка прошлой версии, удаляется при запуске */
     setup?: unknown;
   };
@@ -128,7 +130,7 @@ export interface PlayerData {
   /** победы над боссами земель по ключу */
   bk?: Record<string, number>;
   /** задания дня */
-  q?: { day: string; list: { id: string; need: number; base: number; done?: boolean }[]; bonus?: boolean } | null;
+  q?: { day: string; list: { id: string; need: number; base: number; ab?: number; done?: boolean }[]; bonus?: boolean } | null;
   /** открытые достижения */
   ach?: string[];
   /** выбранный титул (id достижения или сезонный «s:...») */
@@ -791,6 +793,8 @@ export interface Rewards {
   pet?: string;
   /** камни перемен */
   stones?: number;
+  /** находки автобоя */
+  auto?: { mat?: "herb" | "ore"; potion?: boolean; trophy?: number };
 }
 
 export interface TrialResult {
@@ -995,7 +999,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     d.hp = 1;
     const lost = Math.floor(p.gold * BALANCE.deathGoldLoss);
     p.gold -= lost;
-    d.deaths++;
+    if (!auto) d.deaths++; // достижение за поражения - тоже только руками
     d.battle = null;
     lines.push(`☠ Вы пали в бою.${lost ? ` Мародёры унесли ${lost} 🪙` : ""}`);
     return { lines, end: "lose", goldLost: lost };
@@ -1029,6 +1033,11 @@ export interface AutoBattleResult {
   xp: number;
   stones: number;
   levels: number;
+  herb: number;
+  ore: number;
+  potions: number;
+  trophies: number;
+  trophyGold: number;
   /** чего не хватает для следующего боя */
   wait: "energy" | "hp" | null;
   /** автобой надо закончить: причина */
@@ -1044,7 +1053,8 @@ export function autoBattle(p: Player, opt: AutoBattleOptions, rng: Rng, bonus = 
   const need = Math.max(20, th || 30) / 100;
   const out: AutoBattleResult = {
     fights: 0, wins: 0, losses: 0, streak: opt.streak ?? 0, turns: 0, potionsUsed: 0,
-    gold: 0, goldLost: 0, xp: 0, stones: 0, levels: 0, wait: null, halt: null,
+    gold: 0, goldLost: 0, xp: 0, stones: 0, levels: 0,
+    herb: 0, ore: 0, potions: 0, trophies: 0, trophyGold: 0, wait: null, halt: null,
   };
   const pots = () => d.potions.small + d.potions.big;
   while (out.fights < opt.maxBattles) {
@@ -1074,6 +1084,13 @@ export function autoBattle(p: Player, opt: AutoBattleOptions, rng: Rng, bonus = 
       out.xp += tr.rewards!.xp;
       out.stones += tr.rewards!.stones ?? 0;
       out.levels += tr.rewards!.levelUps;
+      const f = tr.rewards!.auto;
+      if (f?.mat) out[f.mat]++;
+      if (f?.potion) out.potions++;
+      if (f?.trophy) {
+        out.trophies++;
+        out.trophyGold += f.trophy;
+      }
     } else if (tr.end === "lose") {
       out.fights++;
       out.losses++;
@@ -1088,7 +1105,29 @@ export function autoBattle(p: Player, opt: AutoBattleOptions, rng: Rng, bonus = 
   return out;
 }
 
-/** auto - автобой: 2/3 золота, опыта и камней, без вещей. */
+/** Находки автобоя вместо вещей: травы, руда, малое зелье и трофеи, проданные на месте. */
+function autoFinds(p: Player, rng: Rng, lvl: number): NonNullable<Rewards["auto"]> {
+  const a = BALANCE.autoLoot;
+  const out: NonNullable<Rewards["auto"]> = {};
+  if (rng() < a.mat) {
+    out.mat = rng() < 0.5 ? "herb" : "ore";
+    p.data.mats[out.mat]++;
+  }
+  if (rng() < a.potion) {
+    out.potion = true;
+    p.data.potions.small++;
+  }
+  if (rng() < a.trophy) {
+    out.trophy = Math.round((4 + lvl * 3) * a.trophyPrice);
+    p.gold += out.trophy;
+  }
+  return out;
+}
+
+/**
+ * auto - автобой: 2/3 золота, опыта и камней, находки вместо вещей. Победы идут в отдельный счётчик:
+ * сезон, очки гильдии и достижения (за них дают кристаллы) - только за ручные бои.
+ */
 function winRewards(p: Player, rng: Rng, bonus: number, auto = false): Rewards {
   const b = p.data.battle!;
   const mob = b.mob;
@@ -1101,7 +1140,7 @@ function winRewards(p: Player, rng: Rng, bonus: number, auto = false): Rewards {
   const gold = Math.round((6 + mob.lvl * 4.5) * k * (0.75 + rng() * 0.5) * (1 + bonus + md.gold));
   p.gold += gold;
   p.data.wins++;
-  bump(p, "kills");
+  bump(p, auto ? "autoKills" : "kills");
   p.data.bst = { ...(p.data.bst ?? {}), [mob.key]: (p.data.bst?.[mob.key] ?? 0) + 1 };
   let gems = 0;
   if (mob.boss && !again && rng() < BALANCE.gemFromBossChance) gems = 1;
@@ -1136,6 +1175,7 @@ function winRewards(p: Player, rng: Rng, bonus: number, auto = false): Rewards {
       r.itemLost = true;
     }
   }
+  if (auto) r.auto = autoFinds(p, rng, mob.lvl);
   r.levelUps = addXp(p, xp);
   return r;
 }

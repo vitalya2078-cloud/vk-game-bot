@@ -69,7 +69,7 @@ export class Features {
       lines.push(`${mark} ${def.text(q.need)}`, `      ${bar(n, q.need, 8)} ${n}/${q.need}`);
       if (!q.done && n >= q.need) claim.push(btn.cb(`🎁 Награда ${i + 1}`, this.c.pl({ a: "qc", i }, o), "positive"));
     });
-    lines.push("", `Награда за задание: ${fmt(rw.gold)} 🪙 и ${fmt(rw.xp)} ✨`, `За все три: ещё +${QUEST_BONUS_GEMS} 💎${qs.bonus ? " (получено)" : ""}`, "Новые задания - каждый день в полночь по Москве.");
+    lines.push("", `Награда за задание: ${fmt(rw.gold)} 🪙 и ${fmt(rw.xp)} ✨`, `За все три: ещё +${QUEST_BONUS_GEMS} 💎${qs.bonus ? " (получено)" : ""}`, "Победы в автобое засчитываются за половину.", "Новые задания - каждый день в полночь по Москве.");
     return { text: lines.join("\n"), kb: inline([claim, this.back(o)]) };
   }
 

@@ -5,7 +5,7 @@
 // ---------------- счётчики ----------------
 // Счётчики героя (data.c). kills и bosses хранятся отдельно (data.kills, data.bosses).
 export type CounterKey =
-  | "kills" | "bosses" | "forge" | "forgeOk" | "gather" | "craft" | "dice" | "diceWin"
+  | "kills" | "autoKills" | "bosses" | "forge" | "forgeOk" | "gather" | "craft" | "dice" | "diceWin"
   | "arena" | "arenaWin" | "wb" | "wbWin" | "wbKill" | "quests" | "gearCraft" | "legend" | "market"
   | "toys" | "dungeon" | "dungeonWin" | "tour" | "tourWin" | "gboss" | "gbossWin" | "trial";
 

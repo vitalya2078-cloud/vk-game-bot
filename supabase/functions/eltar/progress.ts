@@ -52,14 +52,16 @@ export function ensureQuests(p: Player, now: number): NonNullable<Player["data"]
     used.add(q.counter);
     picked.push(q);
   }
-  p.data.q = { day, list: picked.map((q) => ({ id: q.id, need: q.need(p.level), base: counter(p, q.counter) })) };
+  p.data.q = { day, list: picked.map((q) => ({ id: q.id, need: q.need(p.level), base: counter(p, q.counter), ...(q.counter === "kills" ? { ab: counter(p, "autoKills") } : {}) })) };
   return p.data.q;
 }
 
-export function questProgress(p: Player, q: { id: string; need: number; base: number }): number {
+export function questProgress(p: Player, q: { id: string; need: number; base: number; ab?: number }): number {
   const def = QUESTS.find((x) => x.id === q.id);
   if (!def) return 0;
-  return Math.max(0, Math.min(q.need, counter(p, def.counter) - q.base));
+  // победы автобоя засчитываются за половину
+  const auto = def.counter === "kills" ? Math.floor((counter(p, "autoKills") - (q.ab ?? 0)) * BALANCE.autoLoot.questShare) : 0;
+  return Math.max(0, Math.min(q.need, counter(p, def.counter) - q.base + auto));
 }
 
 export function questReward(level: number): { gold: number; xp: number } {
