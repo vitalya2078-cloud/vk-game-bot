@@ -1,0 +1,175 @@
+/* «Хроники Эльтара»: основа.
+   Мир: летопись, раскрытая ночью при свете лампады. Ночь и чернила - фон, кожа переплёта - панели,
+   пергамент - слово Летописца, киноварь и золото - главное действие. Цвета названы по старым краскам. */
+
+@font-face { font-family: "Cormorant SC"; font-weight: 700; font-display: swap; src: url("../fonts/cormorant-sc-bold.woff2") format("woff2"); }
+@font-face { font-family: "Philosopher"; font-weight: 400; font-display: swap; src: url("../fonts/philosopher-regular.woff2") format("woff2"); }
+@font-face { font-family: "Philosopher"; font-weight: 700; font-display: swap; src: url("../fonts/philosopher-bold.woff2") format("woff2"); }
+
+:root {
+  color-scheme: dark;
+
+  /* ночь (фон страницы) */
+  --night-0: #0b0d16;
+  --night-1: #12151f;
+  --night-2: #1b1f2d;
+  /* кожа и дерево (панели) */
+  --hide-0: #1a1413;
+  --hide-1: #241c1a;
+  --hide-2: #332824;
+  --bronze: #8f7349;
+  --bronze-dim: #57452f;
+  /* пергамент и чернила */
+  --paper: #ead9b4;
+  --paper-2: #d9c294;
+  --ink: #2a1a10;
+  --ink-2: #5a4029;
+  /* краски */
+  --gold: #e9c176;
+  --gold-hi: #f8e2ab;
+  --cinnabar: #b0332a;      /* киноварь: главное, здоровье */
+  --cinnabar-ink: #8f221b;  /* она же на пергаменте */
+  --verdigris: #1f6b69;     /* ярь-медянка: силы, согласие */
+  --ochre: #d39a3c;         /* охра: опыт, предупреждение */
+  --lapis: #2f558f;         /* лазурит: умение, магия */
+
+  /* текст на ночи и коже */
+  --text: #f2e6cd;
+  --text-2: #c3b395;
+  --text-good: #8fd0b4;
+  --text-bad: #ff9c8a;
+  --text-warn: #f3bf62;
+
+  /* редкости 0..6 (текст и свет в ячейке) */
+  --r0: #bdb5a6;
+  --r1: #84c489;
+  --r2: #7fb2f2;
+  --r3: #caa0f3;
+  --r4: #f2a24d;
+  --r5: #ff8371;
+  --r6: #fff0b8;
+
+  /* цвет текущей земли: data-land на .app, .scene или .land */
+  --land: #d39a3c;
+
+  /* отступы */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 36px;
+  --s7: 56px;
+
+  /* радиусы: углы в игре вырезанные, скругление почти нигде не нужно */
+  --rad: 3px;
+  --round: 50%;
+
+  /* тени */
+  --shade-1: 0 2px 6px rgba(4, 4, 9, .45);
+  --shade-2: 0 10px 28px rgba(4, 4, 9, .6);
+
+  /* шрифты */
+  --f-title: "Cormorant SC", "Philosopher", Georgia, serif;
+  --f-text: "Philosopher", Georgia, "Times New Roman", serif;
+  --t-xs: 13px;
+  --t-sm: 14.5px;
+  --t-md: 16.5px;
+  --t-lg: 20px;
+  --t-xl: 26px;
+  --t-xxl: 34px;
+
+  /* движение */
+  --d1: 120ms;
+  --d2: 240ms;
+  --d3: 480ms;
+  --ease: cubic-bezier(.2, .75, .25, 1);
+
+  /* размеры каркаса */
+  --tap: 48px;
+  --top-h: 68px;
+  --tabs-h: 64px;
+  --col: 100vw;
+  --edge: 14px;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+
+  /* слои */
+  --z-top: 20;
+  --z-tabs: 30;
+  --z-sheet: 50;
+  --z-toast: 70;
+}
+
+[data-land="1"]  { --land: #7fb069; }
+[data-land="2"]  { --land: #d98a3d; }
+[data-land="3"]  { --land: #7d9be0; }
+[data-land="4"]  { --land: #ef6a36; }
+[data-land="5"]  { --land: #a97be8; }
+[data-land="6"]  { --land: #8fc7ee; }
+[data-land="7"]  { --land: #3fc0b8; }
+[data-land="8"]  { --land: #e8d9a6; }
+[data-land="9"]  { --land: #e6b04c; }
+[data-land="10"] { --land: #e0609f; }
+[data-land="99"] { --land: #d9483b; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--night-0); scrollbar-color: var(--bronze-dim) var(--night-0); }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--night-0);
+  color: var(--text);
+  font: 400 var(--t-md)/1.42 var(--f-text);
+  overflow-wrap: break-word;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1, h2, h3, h4 { font-weight: 700; line-height: 1.15; }
+img { display: block; max-width: 100%; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; touch-action: manipulation; }
+button:disabled, [aria-disabled="true"] { cursor: default; }
+a { color: var(--gold); text-underline-offset: 3px; }
+[hidden] { display: none !important; }
+::selection { background: var(--cinnabar); color: #fff6e2; }
+
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
+.paper :focus-visible { outline-color: var(--cinnabar-ink); }
+
+/* текст */
+.h-title { font: 700 var(--t-xxl)/1 var(--f-title); color: var(--gold); }
+.h1 { font: 700 var(--t-xl)/1.1 var(--f-title); color: var(--gold); }
+.h2 { font-size: var(--t-lg); }
+.small { font-size: var(--t-sm); }
+.muted { color: var(--text-2); }
+.good { color: var(--text-good); }
+.bad { color: var(--text-bad); }
+.warn { color: var(--text-warn); }
+.paper .h1, .paper .h2 { color: var(--ink); }
+.paper .muted { color: var(--ink-2); }
+.paper .good { color: #1d5a47; }
+.paper .bad { color: var(--cinnabar-ink); }
+.paper a { color: var(--cinnabar-ink); }
+
+/* раскладка */
+.stack { display: grid; gap: var(--s3); grid-template-columns: minmax(0, 1fr); }
+.line { display: flex; align-items: center; gap: var(--s2); }
+.grow { flex: 1; min-width: 0; }
+.wrap { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* значок из icons.svg */
+.ico { width: 1.5em; height: 1.5em; flex: none; display: inline-block; vertical-align: -.4em; }
+
+@media (min-width: 960px) {
+  :root { --col: clamp(440px, 36vw, 540px); --edge: 22px; --top-h: 76px; --tabs-h: 0px; }
+}
+
+/* «меньше движения»: класс на <html> ставит core.js по выбору игрока, а пока выбора нет - по системе */
+.is-calm *, .is-calm *::before, .is-calm *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
