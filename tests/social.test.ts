@@ -1,6 +1,7 @@
 // Письма через бота по игровому ID и друзья.
 
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { rowFits } from "../supabase/functions/eltar/vk.ts";
 import { kbPayloads, makeBot } from "./harness.ts";
 import { SOCIAL } from "../supabase/functions/eltar/social.ts";
 
@@ -165,8 +166,8 @@ Deno.test("главное меню: 5 рядов широких кнопок, р
   const t = await setup();
   const menu = t.bot.mainKeyboard();
   const rows = menu.buttons.map((r: any[]) => r.length);
-  assert(rows.length <= 5 && rows.every((n: number) => n <= 3), `ряды: ${rows}`);
-  assert(menu.buttons.flat().every((b: any) => [...b.action.label].length <= 14), "короткие подписи");
+  assert(rows.length <= 5 && rows.every((n: number) => n === 2), `ряды: ${rows}`);
+  assert(menu.buttons.every((r: any) => rowFits(r)), "подписи не обрезаются");
   const cats = menu.buttons.flat().map((b: any) => JSON.parse(b.action.payload)).filter((p: any) => p.a === "cat").map((p: any) => p.c);
   assertEquals(cats, ["gear", "pvp", "dev", "soc", "more"]);
   // кнопка нижнего меню - новое сообщение с категорией

@@ -2,6 +2,7 @@
 // В бою используется supabase.rpc, в тестах - PGlite с той же схемой.
 
 import type { AutoRun } from "./auto.ts";
+import type { PromoRow } from "./promo.ts";
 import type { Union, WorldChat } from "./union.ts";
 import type { BankRow, Res } from "./bank.ts";
 import type { UEvent } from "./uevents.ts";
@@ -224,6 +225,23 @@ export class Store {
   }
   cardMove(peer: number, slot: string, old: number, cmid: number): Promise<{ text: string; kb?: unknown } | null> {
     return this.rpc("c_card_move", { p_peer: peer, p_slot: slot, p_old: old, p_new: cmid });
+  }
+
+  // ---------------- промокоды ----------------
+
+  promoCreate(x: { code: string; gold: number; gems: number; max: number; until: number; now: number }): Promise<boolean> {
+    return this.rpc("g_promo_create", {
+      p_code: x.code, p_gold: x.gold, p_gems: x.gems, p_max: x.max, p_until: new Date(x.until).toISOString(), p_now: new Date(x.now).toISOString(),
+    });
+  }
+  async promoList(limit: number): Promise<PromoRow[]> {
+    return (await this.rpc("g_promo_list", { p_limit: limit })) ?? [];
+  }
+  promoStop(code: string, now: number): Promise<boolean> {
+    return this.rpc("g_promo_stop", { p_code: code, p_now: new Date(now).toISOString() });
+  }
+  promoUse(code: string, user: number, now: number): Promise<{ gold: number; gems: number }> {
+    return this.rpc("g_promo_use", { p_code: code, p_user: user, p_now: new Date(now).toISOString() });
   }
 
   // ---------------- союз бесед ----------------

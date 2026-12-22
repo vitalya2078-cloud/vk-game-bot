@@ -111,9 +111,9 @@ Deno.test("фонд: только владелец, вывод себе, выд�
   assertEquals((await t.store.treasury()).gold, 100);
   // чужим недоступно
   await t.msg(A, "фонд");
-  assertMatch(msg(t), /не понял/);
+  assertMatch(msg(t), /не нашлось/);
   await t.msg(A, "фонд вывести все");
-  assertMatch(msg(t), /не понял/);
+  assertMatch(msg(t), /не нашлось/);
   await t.press(A, { a: "trW" });
   assertEquals((await t.store.treasury()).gold, 100);
   // владелец видит фонд
@@ -151,12 +151,12 @@ Deno.test("фонд: владелец из записи owner_id в базе, е
   await t.press(OWNER, { a: "cls", c: "warrior" });
   await t.press(OWNER, { a: "nmK" });
   await t.msg(OWNER, "фонд");
-  assertMatch(msg(t), /не понял/, "без владельца фонд закрыт для всех");
+  assertMatch(msg(t), /не нашлось/, "без владельца фонд закрыт для всех");
   await t.store.kvSet("owner_id", String(OWNER));
   await t.msg(OWNER, "фонд");
   assertMatch(msg(t), /Фонд владельца/);
   await t.msg(A, "фонд");
-  assertMatch(msg(t), /не понял/);
+  assertMatch(msg(t), /Класс 1 из 8/);
 });
 
 Deno.test("фонд виден только владельцу: кнопка в «Ещё», помощь, команда", async () => {

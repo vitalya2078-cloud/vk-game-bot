@@ -22,6 +22,8 @@ import { ChatGames } from "./chatgames.ts";
 import { chatCommands, guideChat, guideDm } from "./help.ts";
 import { ChatPanel } from "./chat4.ts";
 import { UnionModule } from "./union.ts";
+import { find, KB_VER, restText, step, stepClaim, stepReward, STEPS, stepSync, tips } from "./nav.ts";
+import { Promo } from "./promo.ts";
 import { ChatBank } from "./bank.ts";
 import { UnionEvents } from "./uevents.ts";
 import { Cards, personalPress, personalText, slotOf, viewSlot } from "./cards.ts";
@@ -144,6 +146,9 @@ const ERRORS: Record<string, string> = {
   CLOSED: "Этот вызов уже закрыт.",
   EXPIRED: "Вызов устарел: на ответ даётся 5 минут в беседе и 30 минут в личке.",
   NO_DUEL: "Вызов не найден.",
+  PROMO_NONE: "Такого промокода нет. Проверьте буквы.",
+  PROMO_USED: "Вы уже вводили этот промокод.",
+  PROMO_OVER: "Промокод закончился. Следите за новыми в сообществе.",
   IN_UNION: "Беседа уже в союзе. Выйти: «союз выйти».",
   NO_UNION: "Беседа не в союзе.",
   UNION_CODE: "Код не подошёл: он одноразовый и живёт сутки. Попросите новый у главной беседы.",
@@ -203,6 +208,7 @@ export class Bot {
   readonly cards: Cards;
   readonly union: UnionModule;
   readonly bank: ChatBank;
+  readonly promo: Promo;
   readonly uevents: UnionEvents;
   private upload: PhotoUploader;
 
@@ -274,6 +280,7 @@ export class Bot {
     this.cards = new Cards(this.vk, this.store, this.now);
     this.union = new UnionModule({ store: this.store, vk: this.vk, chat: this.chat, rng: this.rng, now: this.now });
     this.games = new ChatGames({ store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn) });
+    this.promo = new Promo({ store: this.store, now: this.now, owner: (u) => this.treasury.isOwner(u) });
     this.bank = new ChatBank({ store: this.store, chat: this.chat, union: this.union, now: this.now });
     this.uevents = new UnionEvents({
       store: this.store, chat: this.chat, union: this.union, games: this.games, cards: this.cards, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn),
@@ -497,7 +504,11 @@ export class Bot {
     }
     if (inChat && !view.text && view.snack) view = { text: view.snack, note: true }; // с кнопки это была бы всплывашка
     if (!view.text) return;
-    if (!inChat) await this.send(m.peer_id, view);
+    if (!inChat) {
+      if (payload?.a) view = await this.polish(m.from_id, String(payload.a), view);
+      await this.send(m.peer_id, view);
+      await this.newKeyboard(m.from_id, view).catch((e) => console.error("keyboard", e));
+    }
     else if (!view.photo && !view.tpl && (view.priv || view.note || (payload?.a ? personalPress(payload) : personalText(said)))) {
       await this.personal(m.from_id, m.peer_id, view);
     } else await this.publish(m.peer_id, { ...view, fresh: true });
@@ -575,6 +586,7 @@ export class Bot {
       ...(snack ? { event_data: { type: "show_snackbar", text: snack.slice(0, 90) } } : {}),
     }).catch((e) => console.error("eventAnswer", e));
     if (!view || !view.text) return;
+    if (ev.peer_id < CHAT_PEER) view = await this.polish(ev.user_id, String(payload.a), view);
     if (ev.peer_id >= CHAT_PEER && !view.photo && !view.tpl && (view.priv || view.note || personalPress(payload))) {
       await this.personal(ev.user_id, ev.peer_id, view, ev.conversation_message_id);
     } else if (ev.peer_id >= CHAT_PEER) {
@@ -585,6 +597,117 @@ export class Bot {
       await this.edit(ev.peer_id, ev.conversation_message_id, view);
     }
     await view.after?.().catch((e) => console.error("after", e));
+    if (ev.peer_id < CHAT_PEER) await this.newKeyboard(ev.user_id, view).catch((e) => console.error("keyboard", e));
+  }
+
+  // ================= «что дальше», первые шаги, поиск =================
+
+  /** Экраны, где дело сделано: снизу добавляем переход к следующему, чтобы не искать кнопки. */
+  private static NEXT = new Set([
+    "go", "act", "q", "qc", "daily", "eq", "eqB", "drink", "junk", "sell", "fg", "cr", "cg", "bg", "bp", "gather", "gs", "gc", "tal", "tp", "awP", "pp",
+    "arena", "arF", "wb", "wbH", "wbC", "guild", "refill", "ch", "story", "ach", "evB", "pgf", "abstop", "trS", "map", "hero",
+  ]);
+
+  private async polish(u: number, a: string, v: View): Promise<View> {
+    if (!Bot.NEXT.has(a) || !v.text || v.tpl) return v;
+    const kb = v.kb as Keyboard | undefined;
+    if (kb && !kb.inline) return v;
+    const rows = kb?.buttons ?? [];
+    const has = (x: string) => rows.flat().some((b) => String((b.action as { payload?: string }).payload ?? "").includes(`"a":"${x}"`));
+    if (has("act") || has("nx")) return v;
+    const p = await this.store.getPlayer(u);
+    if (!p || p.banned || p.data.askName) return v;
+    const st = step(p);
+    const last = st?.ready ? btn.cb(`🎁 Подарок за шаг ${st.i + 1}`, { a: "tut", i: st.i }, "positive") : btn.cb("🧭 Что дальше", { a: "nx" }, "primary");
+    try {
+      return {
+        ...v, kb: inline([...rows, [last]]),
+        text: st?.ready ? `${v.text}\n\n✅ Шаг «${st.s.t.toLowerCase()}» пройден, вас ждёт подарок!` : v.text,
+      };
+    } catch {
+      return v; // на экране и так полно кнопок
+    }
+  }
+
+  /** Нижняя клавиатура обновилась: один раз присылаем новую тем, кто играет со старой. */
+  private async newKeyboard(u: number, shown: View): Promise<void> {
+    const p = await this.store.getPlayer(u);
+    if (!p || p.banned || p.data.askName || p.data.kbv === KB_VER || p.data.battle) return;
+    await this.mutate(u, (q) => {
+      q.data.kbv = KB_VER;
+    });
+    if (shown.kb && !(shown.kb as Keyboard).inline) return; // только что и показали
+    await this.send(u, {
+      text: "🧭 Внизу новая кнопка «Что дальше»: сама подскажет, что забрать и куда идти.\n\nИщете раздел? Просто напишите слово, например «заточка» или «продать».",
+      kb: this.mainKeyboard(),
+    });
+  }
+
+  /** Готовые дела героя: одна кнопка на каждое, важное сверху. */
+  private async nextView(p: Player, prefix: string[] = []): Promise<View> {
+    const [wb, pend] = await Promise.all([this.store.wbState(p.id), this.store.wbPending(p.id)]).catch(() => [null, []] as const);
+    const st = step(p);
+    const list = tips(p, {
+      now: this.now(),
+      boss: {
+        active: !!wb?.active, left: p.data.nl ? 1 : WB.maxHits - (wb?.my_hits ?? 0),
+        prize: pend.some((x) => !(p.data.wbc ?? []).includes(x.boss)),
+      },
+    }).filter((t) => !st || st.ready || t.a.a !== st.s.a.a).slice(0, st ? 3 : 4);
+    const rows: Button[][] = [];
+    const lines = [...prefix, ...(prefix.length ? ["", "━━━━━━━━━━━━"] : [])];
+    if (st) {
+      lines.push(`🚀 Первые шаги: ${st.i + 1} из ${STEPS.length}`, STEPS.map((_, i) => (i < st.i || (i === st.i && st.ready) ? "🟩" : "⬜")).join(""), "",
+        st.ready ? `✅ ${st.s.t}` : `👉 ${st.s.t}`, st.ready ? "Готово, забирайте подарок!" : st.s.hint, `🎁 ${stepReward(st.s)}`, "");
+      rows.push([st.ready ? btn.cb("🎁 Забрать подарок", { a: "tut", i: st.i }, "positive") : btn.cb(st.s.b, st.s.a, "positive")]);
+    }
+    if (list.length) {
+      lines.push(st ? "А ещё можно:" : "🧭 Что дальше", ...(st ? [] : [""]), ...list.map((t) => `${t.b}\n      ${t.why}`));
+      for (const t of list) rows.push([btn.cb(t.b, t.a, st && !st.ready && t.c === "positive" ? "secondary" : t.c)]);
+    }
+    if (!list.some((t) => t.a.a === "map") && p.data.energy < BALANCE.fightEnergy) lines.push("", restText(p, this.now()));
+    rows.push([btn.cb("🔎 Найти раздел", { a: "find" })]);
+    return { text: lines.join("\n"), kb: inline(rows) };
+  }
+
+  private async stepGift(u: number, i: number): Promise<View> {
+    const { p, r } = await this.mutate(u, (q) => stepClaim(q, i, this.rng));
+    if (!r) return { ...(await this.nextView(p)), snack: "Этот подарок уже забран" };
+    const last = i + 1 >= STEPS.length;
+    return {
+      ...(await this.nextView(p, [`🎁 Получено: ${stepReward(r)}`, ...(last ? ["🏆 Первые шаги пройдены! Дальше подскажет кнопка «Что дальше»."] : [])])),
+      snack: "Подарок ваш!",
+    };
+  }
+
+  /** Поиск раздела. Без слова - разделы и подсказка. */
+  private findView(text = ""): View {
+    const hits = text ? find(text) : [];
+    if (hits.length) {
+      return {
+        text: ["🔎 Вот что нашлось:", "", ...hits.map((h) => `${h.b} - ${h.t}`)].join("\n"),
+        kb: inline([...hits.map((h) => [btn.cb(h.b, h.a, "primary")]), [btn.cb("🧭 Что дальше", { a: "nx" })]]),
+      };
+    }
+    return {
+      text: [
+        ...(text ? ["🔎 Такого раздела не нашлось.", ""] : ["🔎 Найти раздел", ""]),
+        "Напишите боту слово, а я дам кнопку. Например:",
+        "• продать", "• заточка", "• питомец", "• друзья", "",
+        "Или откройте раздел:",
+        "🎒 Снаряжение: сумка, лавка, кузница, рынок",
+        "🏆 Состязания: босс, арена, дуэли, гильдия",
+        "🌟 Развитие: таланты, питомцы, летопись",
+        "👥 Друзья: письма, подарки, переводы",
+        "⚙ Ещё: пропуск, ник, промокод, справка",
+      ].join("\n"),
+      kb: inline([
+        [btn.cb("🧭 Что дальше", { a: "nx" }, "primary")],
+        [btn.cb("🎒 Снаряжение", { a: "cat", c: "gear" }), btn.cb("🏆 Состязания", { a: "cat", c: "pvp" })],
+        [btn.cb("🌟 Развитие", { a: "cat", c: "dev" }), btn.cb("👥 Друзья", { a: "cat", c: "soc" })],
+        [btn.cb("⚙ Ещё", { a: "cat", c: "more" })],
+      ]),
+    };
   }
 
   // ================= текстовые команды =================
@@ -611,6 +734,7 @@ export class Bot {
       "начать": "start", "старт": "start", "start": "start", "меню": "start", "привет": "start",
       "герой": "hero", "профиль": "hero", "проф": "hero",
       "поход": "map", "бой": "map", "охота": "map", "карта": "map",
+      "дальше": "nx", "найти": "find", "поиск": "find", "разделы": "find",
       "автобой": "ab", "авто": "ab",
       "испытание": "tri", "испытания": "tri", "башня": "tri",
       "сумка": "bag", "инвентарь": "bag", "инв": "bag",
@@ -727,6 +851,10 @@ export class Bot {
       if (!stake) return go("tavern");
       return go("dice", { s: stake });
     }
+    if (clean === "промокод" || clean === "промо") {
+      if (inChat) return addressed ? this.toDm("🎟 Промокоды вводят в сообщениях сообщества.") : { text: "" };
+      return this.promo.command(u, restRaw.split(/\s+/).filter(Boolean));
+    }
     if (clean === "ник") return this.rename(u, restRaw);
     if (clean === "гильдия" || clean === "ги") return this.guildText(u, peer, rest[0] ?? "", text.split(/\s+/).slice(2).join(" ").trim());
     if (clean === "дуэль") return this.duelText(m, rest);
@@ -746,7 +874,8 @@ export class Bot {
     // ждём ник после создания героя: незнакомый текст в личке - это ник
     const me = await this.store.getPlayer(u);
     if (me?.data.askName && this.now() - me.data.askName < 3_600_000) return this.initialName(u, text);
-    return { text: `Летописец не понял вас. Напишите «помощь» - подскажу, что делать, или «команды» - покажу весь список.`, kb: this.mainKeyboard() };
+    if (!me) return this.welcome(u);
+    return this.findView(text || " ");
   }
 
   // ================= маршрутизация действий =================
@@ -909,6 +1038,9 @@ export class Bot {
         const h = await this.hero(player, o);
         return inChat ? { ...h, fresh: true } : { text: h.text, kb: this.mainKeyboard(), fresh: true };
       }
+      case "nx": return this.nextView(player);
+      case "tut": return this.stepGift(u, Number(p.i));
+      case "find": return this.findView();
       case "hero": return this.hero(player, o);
       case "map": return this.mapView(player, o, p.pg === undefined ? undefined : Number(p.pg));
       case "tri": return this.trialView(player, o);
@@ -1033,6 +1165,7 @@ export class Bot {
       const noWrite = p.data.nb;
       const post = afterAction(p, before, now);
       if (bg && noWrite !== undefined) p.data.nb = noWrite;
+      stepSync(p);
       const saved = await this.store.savePlayer(p);
       if (saved) {
         if (post.refTrigger) await this.referralReward(id).catch((e) => console.error("ref", e));
@@ -1299,6 +1432,8 @@ export class Bot {
       if (n && NAME_RE.test(n)) name = n;
     } catch { /* имя по умолчанию */ }
     const data = newPlayerData(this.now());
+    data.tut = { n: 0 };
+    if (!inChat) data.kbv = KB_VER; // клавиатура придёт вместе с приветствием
     if (!inChat) data.askName = this.now(); // в личке следующим сообщением спросим ник
     try {
       await this.store.createPlayer(u, name, cls as ClassId, BALANCE.startGold, data);
@@ -1345,7 +1480,9 @@ export class Bot {
       `${c.emoji} ${name}, ${c.name.toLowerCase()} из рода смелых, вступает в Эльтар!`,
       "",
       `В дорогу: ${BALANCE.startGold} 🪙 и ${BALANCE.startPotions} 🧪 зелья.`,
-      "Начните с похода в 🌲 Шепчущий лес. Каждый день заходите за 🎁 Даром.",
+      "",
+      "🚀 Впереди шесть первых шагов, за каждый подарок.",
+      "Не знаете, куда нажать? Внизу кнопка «🧭 Что дальше».",
     ].join("\n");
   }
 
@@ -1372,17 +1509,18 @@ export class Bot {
   }
 
   /**
-   * Главное меню: широкие кнопки по 2 (3 в праздник), чтобы подписи помещались на телефоне.
+   * Главное меню: не больше 5 рядов (шестой на телефоне уходит за экран) и по 2 в ряд, чтобы подписи не обрезались.
+   * Первая кнопка подсказывает следующее дело, поиск раздела - там же или любым словом.
    * Остальное - в разделах (встроенные меню, сообщение правится на месте). В разделах есть все функции игры.
    */
   mainKeyboard(): Keyboard {
     const ev = eventActive(this.now());
     return persistent([
-      [btn.text("⚔ Поход", { a: "map" }, "primary"), btn.text("👤 Герой", { a: "hero" })],
-      [btn.text("📜 Задания", { a: "q" }, "positive"), btn.text("🎁 Дар", { a: "daily" }, "positive"), ...(ev ? [btn.text(`${EVENT.emoji} Ёлка`, { a: "ev" }, "positive")] : [])],
+      [btn.text("🧭 Что дальше", { a: "nx" }, "positive"), ev ? btn.text(`${EVENT.emoji} Ёлка`, { a: "ev" }, "positive") : btn.text("🎁 Дар", { a: "daily" }, "positive")],
+      [btn.text("⚔ Поход", { a: "map" }, "primary"), btn.text("👤 Герой", { a: "hero" }, "primary")],
       [btn.text("🎒 Снаряжение", { a: "cat", c: "gear" }), btn.text("🏆 Состязания", { a: "cat", c: "pvp" })],
       [btn.text("🌟 Развитие", { a: "cat", c: "dev" }), btn.text("👥 Друзья", { a: "cat", c: "soc" })],
-      [btn.text("⚙ Ещё", { a: "cat", c: "more" })],
+      [btn.text("📜 Задания", { a: "q" }), btn.text("⚙ Ещё", { a: "cat", c: "more" })],
     ]);
   }
 
@@ -1513,20 +1651,22 @@ export class Bot {
     return {
       text: [
         ...head("⚙ Ещё"),
+        "🎁 Дар - подарок каждый день",
         "💳 Пропуск Эльтара - подписка VK Донат",
         ...(gift ? ["🎀 Подарок покровителя ждёт!"] : []),
         `🔔 Напоминания: ${p.data.noN ? "выключены" : "включены"}`,
         "✏ Ник - сменить имя героя",
+        "🎟 Промокод - ввести код и забрать подарок",
         "❓ Помощь - с чего начать и ответы на вопросы",
         "📜 Команды - все команды по разделам",
         "📖 Об игре - что это за мир",
         ...(owner ? ["🏦 Фонд - ваша комиссия с переводов"] : []),
       ].join("\n"),
       kb: inline(pairs([
-        b("💳 Пропуск", { a: "pass" }, "primary"),
+        b("💳 Пропуск", { a: "pass" }, "primary"), b("🎁 Дар", { a: "daily" }),
         ...(gift ? [b("🎀 Подарок", { a: "pgf" }, "positive")] : []),
         b(p.data.noN ? "🔔 Включить" : "🔕 Выключить", { a: "ntf", v: p.data.noN ? 1 : 0 }),
-        b("✏ Ник", { a: "how", k: "nick" }),
+        b("✏ Ник", { a: "how", k: "nick" }), b("🎟 Промокод", { a: "how", k: "promo" }),
         b("❓ Помощь", { a: "hlp" }), b("📜 Команды", { a: "help" }), b("📖 Об игре", { a: "about" }),
         ...(owner ? [b("🏦 Фонд", { a: "fund" })] : []),
       ])),
@@ -1541,9 +1681,10 @@ export class Bot {
       gift: ["🎁 Подарок другу", "", "Кристаллы:", `«подарить ${n} 50»`, "", "Подарок дня по пропуску:", `«подарить ${n}»`, "", `${n} - ID игрока.`],
       send: ["💰 Перевод золота", "", "Напишите боту:", `«перевести ${n} 500»`, "", "• с 10 уровня", "• комиссия 5%", "• в день: ваш уровень × 200 🪙", "", `${n} - ID игрока.`],
       find: ["🔎 Найти героя", "", "Напишите боту:", `«профиль ${n}»`, "", `${n} - ID игрока.`, `Ваш ID: ${p.num ?? "?"}`],
+      promo: ["🎟 Промокод", "", "Напишите боту:", "«промокод КОД»", "", "Коды появляются в постах сообщества."],
       nick: ["✏ Сменить ник", "", "Напишите боту:", "«ник Новое имя»", "", "• 3-20 символов: буквы, цифры, пробел, дефис", `• первый раз бесплатно, потом ${fmt(BALANCE.renameCost)} 🪙`],
     };
-    const back = k === "nick" ? "more" : "soc";
+    const back = k === "nick" || k === "promo" ? "more" : "soc";
     return {
       text: (texts[k] ?? texts.pm).join("\n"),
       kb: inline([[btn.cb("⬅ Назад", this.pl({ a: "cat", c: back }, o))]]),

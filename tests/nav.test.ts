@@ -1,0 +1,135 @@
+// «Что дальше», первые шаги, поиск раздела, обновление клавиатуры, промокоды.
+
+import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { kbPayloads, makeBot } from "./harness.ts";
+import { find, FIND, STEPS } from "../supabase/functions/eltar/nav.ts";
+import { newPlayerData } from "../supabase/functions/eltar/engine.ts";
+
+const A = 901, B = 902;
+type T = Awaited<ReturnType<typeof makeBot>>;
+const lastAny = (t: T) => [...t.vk.calls].reverse().find((c) => c.method === "messages.send" || c.method === "messages.edit")!.params;
+const acts = (t: T) => kbPayloads(lastAny(t)).map((p) => p.a);
+
+Deno.test("поиск: слова, фразы, опечатки, пустое; каждая кнопка открывается", async () => {
+  const top = (s: string) => find(s)[0]?.b;
+  assertEquals(top("где продать вещь"), "🎒 Сумка");
+  assertEquals(top("заточка"), "⚒ Кузница");
+  assertEquals(top("кузнеца"), "⚒ Кузница");
+  assertEquals(top("питомцы мои"), "🐾 Питомцы");
+  assertEquals(top("как лечиться"), "🧪 Выпить зелье");
+  assertEquals(top("хочу сменить имя"), "✏ Ник");
+  assertEquals(find("ъъъ эээ"), []);
+  const t = await makeBot();
+  await t.press(A, { a: "cls", c: "warrior" });
+  await t.press(A, { a: "nmK" });
+  for (const f of FIND) {
+    t.vk.reset();
+    t.advance(6000);
+    await t.press(A, f.a);
+    const ans = t.vk.calls.find((c) => c.method === "messages.sendMessageEventAnswer")!.params;
+    assert(!String(ans.event_data ?? "").includes("устарела"), f.b);
+  }
+  await t.msg(A, "где бы мне продать меч");
+  assertMatch(lastAny(t).message, /Вот что нашлось[\s\S]*Сумка/);
+  await t.msg(A, "абракадабра");
+  assertMatch(lastAny(t).message, /не нашлось/);
+  assert(acts(t).includes("nx") && acts(t).includes("cat"));
+  await t.msg(A, "найти");
+  assertMatch(lastAny(t).message, /Найти раздел/);
+  await t.db.close();
+});
+
+Deno.test("новичок без героя пишет что угодно: сразу выбор класса", async () => {
+  const t = await makeBot();
+  await t.msg(A, "а что тут делать");
+  assert(kbPayloads(lastAny(t)).some((p) => p.a === "cls" || p.a === "clsV"));
+  await t.db.close();
+});
+
+Deno.test("первые шаги: каждый шаг кнопкой с одного экрана, подарок один раз", async () => {
+  const t = await makeBot();
+  await t.press(A, { a: "cls", c: "warrior" });
+  await t.press(A, { a: "nmK" });
+  assertMatch(t.vk.last().message, /Что дальше/);
+  assertEquals(kbPayloads(t.vk.last())[0].a, "nx", "главная кнопка первая");
+  await t.press(A, { a: "tut", i: 0 });
+  assertEquals((await t.store.getPlayer(A))!.data.tut!.n, 0, "без дела подарка нет");
+  for (let i = 0; i < STEPS.length; i++) {
+    await t.press(A, { a: "nx" });
+    assertMatch(lastAny(t).message, new RegExp(`Первые шаги: ${i + 1} из 6`));
+    assertEquals(kbPayloads(lastAny(t))[0].a, STEPS[i].a.a);
+    if (i === 0) {
+      await t.db.query("update eltar.players set data = jsonb_set(data, '{hp}', '100000') where id = $1", [A]);
+      await t.press(A, STEPS[0].a);
+      assert(!acts(t).includes("nx"), "в бою лишних кнопок нет");
+      for (let k = 0; k < 60 && (await t.store.getPlayer(A))!.data.battle; k++) await t.press(A, { a: "act", x: "hit" });
+      if (!(await t.store.getPlayer(A))!.data.wins) throw new Error("новичок проиграл первый бой");
+      assertMatch(lastAny(t).message, /вас ждёт подарок/);
+    } else if (i === 4) {
+      await t.db.query("update eltar.players set data = jsonb_set(data, '{c}', coalesce(data->'c','{}') || '{\"quests\":1}') where id = $1", [A]);
+    } else if (i === 5) await t.db.query("update eltar.players set level = 5 where id = $1", [A]);
+    else if (i === 3) await t.press(A, { a: "gs", k: "ore", h: 0.5 }), await t.db.query("update eltar.players set data = jsonb_set(data, '{c}', coalesce(data->'c','{}') || '{\"gather\":1}') where id = $1", [A]);
+    else await t.press(A, STEPS[i].a);
+    const before = (await t.store.getPlayer(A))!.gold;
+    await t.press(A, { a: "tut", i });
+    assertMatch(lastAny(t).message, /Получено/);
+    await t.press(A, { a: "tut", i });
+    assertEquals((await t.store.getPlayer(A))!.gold, before + STEPS[i].gold, `шаг ${i + 1}: один раз`);
+  }
+  await t.press(A, { a: "nx" });
+  assertMatch(lastAny(t).message, /Что дальше/);
+  assert(!/Первые шаги/.test(lastAny(t).message));
+  assert(kbPayloads(lastAny(t)).length <= 6);
+  await t.db.close();
+});
+
+Deno.test("готовые дела сверху; старый герой: новая клавиатура один раз; под итогом есть «дальше»", async () => {
+  const t = await makeBot();
+  const d = newPlayerData(t.now());
+  d.gather = { kind: "ore", start: 0, end: 1 } as typeof d.gather;
+  await t.store.createPlayer(B, "Ветеран", "mage", 100, d);
+  await t.press(B, { a: "nx" });
+  const sent = t.vk.calls.filter((c) => c.method === "messages.send" && /новая кнопка/.test(c.params.message));
+  assertEquals(sent.length, 1);
+  assertEquals(kbPayloads(sent[0].params)[0].a, "nx");
+  assertEquals(kbPayloads(t.vk.last("messages.edit")).slice(0, 2).map((p) => p.a), ["gc", "daily"]);
+  t.vk.reset();
+  await t.press(B, { a: "gc" });
+  assert(acts(t).includes("nx"));
+  assert(!t.vk.sent().some((x) => /новая кнопка/.test(x)));
+  await t.db.query("update eltar.players set data = jsonb_set(data, '{energy}', '0') where id = $1", [B]);
+  await t.db.close();
+});
+
+Deno.test("промокод: создаёт владелец, один раз на героя, лимит, срок, закрытие", async () => {
+  const t = await makeBot({ owner: A });
+  for (const u of [A, B, 903]) {
+    await t.press(u, { a: "cls", c: "mage" });
+    await t.press(u, { a: "nmK" });
+  }
+  await t.msg(B, "промокод создать ХАЛЯВА 500 10 100 7");
+  assertMatch(lastAny(t).message, /Такого промокода нет/);
+  await t.msg(A, "промокод создать зима 500 10 1");
+  assertMatch(lastAny(t).message, /По порядку/);
+  await t.msg(A, "промокод создать зима 500 10 1 7");
+  assertMatch(lastAny(t).message, /ЗИМА готов[\s\S]*Текст для поста/);
+  const g = (await t.store.getPlayer(B))!;
+  t.advance(6000);
+  await t.msg(B, "промокод Зима");
+  assertMatch(lastAny(t).message, /принят/);
+  const g2 = (await t.store.getPlayer(B))!;
+  assertEquals([g2.gold - g.gold, g2.gems - g.gems], [500, 10]);
+  t.advance(6000);
+  await t.msg(B, "промокод зима");
+  assertMatch(lastAny(t).message, /уже вводили/);
+  await t.msg(903, "промокод зима");
+  assertMatch(lastAny(t).message, /закончился/);
+  await t.msg(A, "промокод создать ЛЕТО 5 0 9 7");
+  await t.msg(A, "промокод закрыть лето");
+  t.advance(6000);
+  await t.msg(903, "промокод лето");
+  assertMatch(lastAny(t).message, /закончился/);
+  await t.msg(A, "промокод");
+  assertMatch(lastAny(t).message, /взяли 1 из 1/);
+  await t.db.close();
+});

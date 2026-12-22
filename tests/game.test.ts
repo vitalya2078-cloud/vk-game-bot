@@ -190,7 +190,7 @@ Deno.test("новичок: приветствие, выбор класса, пр
   assertEquals(me.data.askName, undefined);
   assert(!me.data.renamed, "бесплатная смена имени осталась");
   await t.msg(U, "абракадабра");
-  assertMatch(t.vk.last().message, /не понял/, "после ника незнакомое слово - не ник");
+  assertMatch(t.vk.last().message, /не нашлось/, "после ника незнакомое слово - не ник");
   await t.msg(U, "👤 Герой", { payload: JSON.stringify({ a: "hero" }) });
   const hero = t.vk.last().message;
   assertMatch(hero, /Арвен Светлая\nМаг, 1 уровень/);
