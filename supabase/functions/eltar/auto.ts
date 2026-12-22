@@ -152,7 +152,7 @@ export class AutoModule {
     if (pg > 0) nav.push(btn.cb("⬇ Слабее", this.c.pl({ a: "ab", pg: pg - 1 }, o)));
     if (pg < pages - 1) nav.push(btn.cb("⬆ Сильнее", this.c.pl({ a: "ab", pg: pg + 1 }, o)));
     if (nav.length) rows.push(nav);
-    rows.push([btn.cb("🗺 Карта", this.c.pl({ a: "map" }, o))]);
+    rows.push([btn.cb("⚔ Бой", this.c.pl({ a: "map" }, o))]);
     return {
       text: [
         "🤖 Автобой", "",
@@ -210,7 +210,7 @@ export class AutoModule {
       left === 0 ? "На сегодня запуски кончились, новые будут после полуночи по Москве." : "Сколько сражаться? Нажмите, и бой начнётся.",
     ].join("\n");
     const tail: Button[][] = [
-      [btn.cb("⬅ Другая земля", this.c.pl({ a: "abl" }, o))],
+      [btn.cb("◀ Другая земля", this.c.pl({ a: "abl" }, o))],
     ];
     const potB = btn.cb("🧪 Зелья", this.c.pl({ a: "abset", l: loc.id }, o));
     if (left === 0) return { text, kb: inline([[potB], ...tail]) };
@@ -238,7 +238,7 @@ export class AutoModule {
       ].join("\n"),
       kb: inline([
         AUTO.thresholds.slice(0, 4).map(key), AUTO.thresholds.slice(4).map(key),
-        [btn.cb("⬅ Назад", this.c.pl(locId ? { a: "abloc", l: locId } : { a: "ab" }, o))],
+        [btn.cb("◀ Назад", this.c.pl(locId ? { a: "abloc", l: locId } : { a: "ab" }, o))],
       ]),
     };
   }
@@ -256,7 +256,7 @@ export class AutoModule {
     });
     return {
       text: `✏ Напишите число боёв от 1 до ${AUTO.maxFights}, и автобой начнётся.`,
-      kb: inline([[btn.cb("⬅ Назад", this.c.pl({ a: "abloc", l: locId }, o))]]),
+      kb: inline([[btn.cb("◀ Назад", this.c.pl({ a: "abloc", l: locId }, o))]]),
     };
   }
 
@@ -453,7 +453,7 @@ export class AutoModule {
       ? { t: Math.round((new Date(r.ends_at).getTime() - new Date(r.started_at).getTime()) / 60_000) } : null;
     return inline([
       ...(r && again ? [[btn.cb("🔁 Ещё раз", this.c.pl({ a: "abgo", l: Number(r.loc_id), ...again }, o), "positive")]] : []),
-      [btn.cb("🗺 Карта", this.c.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o))],
+      [btn.cb("⚔ Бой", this.c.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o))],
     ]);
   }
 

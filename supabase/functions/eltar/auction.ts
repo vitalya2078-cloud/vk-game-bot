@@ -68,7 +68,7 @@ export class Auction {
       kb: inline([
         l.seller === p.id || mine ? [] : [b(n, "positive"), ...(more > n && more < l.buyout ? [b(more, "primary")] : [])],
         l.seller === p.id ? [] : [b(l.buyout, "secondary", "⚡ Купить сразу")],
-        [btn.cb("⬅ Аукцион", { a: "auc" })],
+        [btn.cb("◀ Аукцион", { a: "auc" })],
       ].filter((x) => x.length)),
     };
   }

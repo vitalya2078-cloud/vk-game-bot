@@ -292,7 +292,7 @@ export class Bonds {
   }
 
   private async leave(u: number, yes: number): Promise<View> {
-    if (yes !== 1) return { text: "🚪 Уйти от наставника?\n\nДругого взять уже не получится, прибавка к опыту пропадёт.", kb: inline([[btn.cb("🚪 Уйти", { a: "mnX", y: 1 }, "negative"), btn.cb("⬅ Остаться", { a: "mn" }, "positive")]]) };
+    if (yes !== 1) return { text: "🚪 Уйти от наставника?\n\nДругого взять уже не получится, прибавка к опыту пропадёт.", kb: inline([[btn.cb("🚪 Уйти", { a: "mnX", y: 1 }, "negative"), btn.cb("◀ Остаться", { a: "mn" }, "positive")]]) };
     const { p: me, r } = await this.c.mutate(u, (p) => {
       const id = p.data.men?.id;
       if (!id || p.data.men!.g >= MENTOR.marks.length) throw new GameError("Наставника у вас нет.");

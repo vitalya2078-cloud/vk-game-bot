@@ -658,7 +658,7 @@ export class Bot {
 
   /** Итог боя: снизу добавляем переход к следующему делу. */
   private static NEXT = new Set(["go", "act", "trS", "abstop", "cr", "bg", "bp"]);
-  /** На этих экранах «В поход» - само дело, а не переход. */
+  /** На этих экранах «Бой» - само дело, а не переход. */
   private static TO_MAP = new Set(["ct", "bag", "hlp"]);
 
   /** Последний ряд любого экрана одинаковый: «◀ место, откуда пришли» и «🧭 Дальше». Случайные переходы убираем. */
@@ -1066,8 +1066,8 @@ export class Bot {
     if (a === "about") {
       // у кого герой уже есть - назад в настройки, у новичка - к выбору класса
       const back = p.c === undefined && (await this.store.getPlayer(u))
-        ? btn.cb("⬅ Назад", this.pl({ a: "cat", c: "more" }, o))
-        : btn.cb("⬅ К выбору класса", this.pl({ a: "clsV", c: String(p.c ?? "warrior") }, o), "primary");
+        ? btn.cb("◀ Назад", this.pl({ a: "cat", c: "more" }, o))
+        : btn.cb("◀ К выбору класса", this.pl({ a: "clsV", c: String(p.c ?? "warrior") }, o), "primary");
       return { text: this.aboutText(), fresh: false, kb: inline([[back]]) };
     }
     if (a === "help") return this.help(o, String(p.t ?? "game"), await this.isAdminUser(u), await this.treasury.isOwner(u));
@@ -1593,7 +1593,7 @@ export class Bot {
           this.startText(name, cls as ClassId),
           "Сменить имя: «ник Новое имя».",
         ].join("\n"),
-        kb: inline([[btn.cb("⚔ В поход", { a: "map", o: u }, "primary"), btn.cb("👤 Герой", { a: "hero", o: u })]]),
+        kb: inline([[btn.cb("⚔ Бой", { a: "map", o: u }, "primary"), btn.cb("👤 Герой", { a: "hero", o: u })]]),
         fresh: true,
         snack: "Герой создан!",
       };
@@ -1698,7 +1698,7 @@ export class Bot {
     if (c === "pvp") {
       return {
         text: [
-          ...head("🏆 Все бои"),
+          ...head("⚔ Все бои"),
           "С чудищами:", `🐲 Мировой босс - бьём всем миром (−${WB.energy} ⚡)`, "📜 Охоты - история мировых боссов", `${TRIAL.emoji} Башня - волны врагов`, "🤖 Автобой - герой сражается сам", "👬 Вдвоём - подземелье с другом", "",
           "С игроками:", "🏟 Арена - бои по рейтингу", ...(dm ? ["🤺 Дуэль - вызов другу"] : []), "🏆 Топ - рейтинги и сезон месяца", "",
           "Подземелья группой и турниры проходят в беседах.",
@@ -1800,7 +1800,7 @@ export class Bot {
     const back = k === "nick" || k === "promo" ? "more" : "soc";
     return {
       text: (texts[k] ?? texts.pm).join("\n"),
-      kb: inline([[btn.cb("⬅ Назад", this.pl({ a: "cat", c: back }, o))]]),
+      kb: inline([[btn.cb("◀ Назад", this.pl({ a: "cat", c: back }, o))]]),
     };
   }
 
@@ -1980,7 +1980,7 @@ export class Bot {
   private backToMenu(v: View, tab: string): View {
     const rows = (v.kb as Keyboard | undefined)?.buttons ?? [];
     if (rows.length > 5 || rows.flat().length > 9) return v;
-    return { ...v, kb: inline([...rows, [btn.cb("⬅ Меню", { a: "cm", t: tab })]]) };
+    return { ...v, kb: inline([...rows, [btn.cb("◀ Меню", { a: "cm", t: tab })]]) };
   }
 
   private async chatMenuAction(u: number, peer: number, tab: string, k: string): Promise<View> {
@@ -2005,7 +2005,7 @@ export class Bot {
     if (cmd.fresh || r.photo || r.fresh) return { ...r, fresh: true };
     if (r.kb) {
       const rows = (r.kb as Keyboard).buttons ?? [];
-      return { ...r, kb: inline([...rows, [btn.cb("⬅ Меню", { a: "cm", t: tab })]]), fresh: false };
+      return { ...r, kb: inline([...rows, [btn.cb("◀ Меню", { a: "cm", t: tab })]]), fresh: false };
     }
     return this.chatMenu(peer, tab, [r.text, "", "━━━━━━━━━━━━", ...this.chat.menuText(tab).slice(0, 1)]);
   }
@@ -2026,7 +2026,7 @@ export class Bot {
     const shown = open.slice(first, end);
     const k = mobScale(p);
     const text = [
-      "🗺 Карта Эльтара",
+      "⚔ Бой: карта Эльтара",
       ...(pages > 1 ? [`📄 Земли ${first + 1}-${end} из ${open.length}`] : []),
       `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`,
       `🎒 Вылазка стоит: ${BALANCE.fightEnergy} ⚡`,
@@ -2036,7 +2036,7 @@ export class Bot {
       ...(next && pg === pages - 1 ? ["", `🔒 ${next.name} - откроется на ${next.minLevel} уровне`] : []),
     ].join("\n");
     const rows: Button[][] = shown.map((l) => [
-      btn.cb(`⚔ ${l.name}`, this.pl({ a: "go", l: l.id }, o), "primary"),
+      btn.cb(`${l.emoji} ${l.name}`, this.pl({ a: "go", l: l.id }, o), "primary"),
     ]);
     if (pages > 1) {
       const nav: Button[] = [];
@@ -2049,7 +2049,7 @@ export class Bot {
       btn.cb(p.data.ab?.run ? "🤖 Бой идёт" : "🤖 Автобой", this.pl({ a: "ab" }, o), "positive"),
       btn.cb(`${TRIAL.emoji} Башня`, this.pl({ a: "tri" }, o), "positive"),
     ]);
-    rows.push([...(drinkM ? [drinkM] : []), btn.cb("🏆 Все бои", this.pl({ a: "cat", c: "pvp" }, o))]);
+    rows.push([...(drinkM ? [drinkM] : []), btn.cb("⚔ Все бои", this.pl({ a: "cat", c: "pvp" }, o))]);
     return { text, kb: inline(rows) };
   }
 
@@ -2092,7 +2092,7 @@ export class Bot {
     ];
     const rows: Button[][] = [];
     if (left > 0) rows.push([btn.cb(`${TRIAL.emoji} Войти (${TRIAL.energy} ⚡)`, this.pl({ a: "trS" }, o), "positive")]);
-    rows.push([btn.cb("🏆 Топ башни", this.pl({ a: "top", t: "trial" }, o)), btn.cb("🗺 Карта", this.pl({ a: "map" }, o))]);
+    rows.push([btn.cb("🏆 Топ башни", this.pl({ a: "top", t: "trial" }, o)), btn.cb("⚔ Бой", this.pl({ a: "map" }, o))]);
     rows.push([btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]);
     return { text: lines.join("\n"), kb: inline(rows), photo: this.attachment(`loc_${TRIAL.id}`) };
   }
@@ -2228,7 +2228,7 @@ export class Bot {
     if (r.end !== "lose") rows.push([btn.cb("⚔ Ещё бой", this.pl({ a: "go", l: loc }, o), "primary"), ...(bossB ? [bossB] : [])]);
     else if (bossB) rows.push([bossB]);
     if (drinkR) rows.push([drinkR]);
-    const row2: Button[] = [btn.cb("🗺 Карта", this.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))];
+    const row2: Button[] = [btn.cb("⚔ Бой", this.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))];
     if (r.rewards?.item && !r.rewards.itemLost) row2.push(btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o)));
     rows.push(row2);
     if (r.end === "lose") rows.push([btn.cb("🏪 Лавка", this.pl({ a: "shop" }, o))]);
@@ -2256,7 +2256,7 @@ export class Bot {
     lines.push(...achLines(ach));
     const s = stats(p);
     lines.push("", `❤ Здоровье: ${fmt(p.data.hp)}/${fmt(s.maxHp)}`, `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`, `🪙 Золото: ${fmt(p.gold)}`);
-    const rows: Button[][] = [[btn.cb(`${TRIAL.emoji} К башне`, this.pl({ a: "tri" }, o), "primary"), btn.cb("🗺 Карта", this.pl({ a: "map" }, o))]];
+    const rows: Button[][] = [[btn.cb(`${TRIAL.emoji} К башне`, this.pl({ a: "tri" }, o), "primary"), btn.cb("⚔ Бой", this.pl({ a: "map" }, o))]];
     const drink = this.drinkButton(p, "map", o);
     rows.push([btn.cb("👤 Герой", this.pl({ a: "hero" }, o)), ...(drink ? [drink] : [])]);
     return { text: lines.join("\n"), kb: inline(rows), snack: t.died ? "Испытание окончено" : `Пройдено волн: ${t.waves}` };
@@ -2288,7 +2288,7 @@ export class Bot {
     rows.push(nav);
     // в сумке есть вещи сильнее надетых - кнопка надеть всё лучшее разом
     if (!p.data.battle && bestGear(p).length) rows.push([btn.cb("⚡ Надеть лучшее", this.pl({ a: "eqB" }, o), "positive")]);
-    if (!inv.length) rows.push([btn.cb("⚔ В поход", this.pl({ a: "map" }, o), "primary")]);
+    if (!inv.length) rows.push([btn.cb("⚔ Бой", this.pl({ a: "map" }, o), "primary")]);
     return { text, kb: inline(rows) };
   }
 
@@ -2743,7 +2743,7 @@ export class Bot {
         `🪙 Золото: ${fmt(p.gold)}`,
         `💎 Кристаллы: ${fmt(p.gems)}`,
       ].join("\n"),
-      kb: inline([[btn.cb("⚔ В поход", this.pl({ a: "map" }, o), "primary"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]]),
+      kb: inline([[btn.cb("⚔ Бой", this.pl({ a: "map" }, o), "primary"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]]),
       snack: `+${r.gold} 🪙`,
     };
   }
@@ -2796,7 +2796,7 @@ export class Bot {
 
   private async top(t: string, o?: number, peer = 0): Promise<View> {
     const tabs: Button[] = [
-      btn.cb("⚔ Сильнейшие", this.pl({ a: "top", t: "level" }, o), t === "level" ? "primary" : "secondary"),
+      btn.cb("💪 Сильнейшие", this.pl({ a: "top", t: "level" }, o), t === "level" ? "primary" : "secondary"),
       btn.cb("🪙 Богачи", this.pl({ a: "top", t: "gold" }, o), t === "gold" ? "primary" : "secondary"),
     ];
     const tabs2: Button[] = [
@@ -2823,7 +2823,7 @@ export class Bot {
       const rows = await this.store.top(by, 10);
       const title = {
         gold: "🪙 Богачи Эльтара", pvp: "🤺 Лучшие дуэлянты", arena: "🏟 Арена: рейтинг",
-        season: `🏆 Сезон «${seasonName(seasonId(this.now()))}»`, level: "⚔ Сильнейшие герои",
+        season: `🏆 Сезон «${seasonName(seasonId(this.now()))}»`, level: "💪 Сильнейшие герои",
         trial: `${TRIAL.emoji} Башня Испытаний: рекорды`,
       }[by];
       lines = [title, "", ...(rows.length ? rows.map((r, i) => {
@@ -3274,7 +3274,7 @@ export class Bot {
         "• охоты - история мировых боссов: бойцы, урон, награды",
         ...(eventActive(this.now()) ? [`• ёлка - ${EVENT.name}: игрушки и ярмарка`] : []),
         "",
-        "🏆 Бои",
+        "⚔ Бои",
         `• арена - бой с отражением игрока, ${ARENA.perDay} в день`,
         "• дуэль 12 100 - вызов игроку с ID 12 со ставкой",
         "• игры - казино и мини-игры, «кости 100»",
@@ -3299,7 +3299,7 @@ export class Bot {
       kb: inline([
         tabs.slice(0, 3).map(([k, l]) => tb(k, l)),
         tabs.slice(3).map(([k, l]) => tb(k, l)),
-        [btn.cb("⚔ В поход", this.pl({ a: "map" }, o), "positive"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))],
+        [btn.cb("⚔ Бой", this.pl({ a: "map" }, o), "positive"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))],
       ]),
     };
   }

@@ -72,7 +72,7 @@ export class Extra {
       lines.push(`${i + 1}. ${pr.name}${done ? " ✅" : ""}`, `      цена: ${pr.cost} ${t.emoji}`);
       rows.push(btn.cb(`${i + 1}`, this.c.pl({ a: "evB", i: pr.id }, o), !done && have >= pr.cost ? "positive" : "secondary"));
     });
-    return { text: lines.join("\n"), kb: inline([rows.slice(0, 3), rows.slice(3, 6), [btn.cb("⚔ В поход", this.c.pl({ a: "map" }, o), "primary"), this.hero(o)]]) };
+    return { text: lines.join("\n"), kb: inline([rows.slice(0, 3), rows.slice(3, 6), [btn.cb("⚔ Бой", this.c.pl({ a: "map" }, o), "primary"), this.hero(o)]]) };
   }
 
   async eventBuy(u: number, id: string, o?: number): Promise<View> {
@@ -130,7 +130,7 @@ export class Extra {
     const at = open.indexOf(land);
     const from = Math.max(0, Math.min(open.length - 8, at - 3));
     const tabs = open.slice(from, from + 8).map((l) => btn.cb(l.emoji, this.c.pl({ a: "bst", l: l.id }, o), l.id === land.id ? "primary" : "secondary"));
-    return { text: lines.join("\n"), kb: inline([tabs.slice(0, 4), tabs.slice(4), [btn.cb("⚔ В поход", this.c.pl({ a: "map" }, o), "primary"), this.hero(o)]]) };
+    return { text: lines.join("\n"), kb: inline([tabs.slice(0, 4), tabs.slice(4), [btn.cb("⚔ Бой", this.c.pl({ a: "map" }, o), "primary"), this.hero(o)]]) };
   }
 
   // ================= карточка героя =================
@@ -164,7 +164,7 @@ export class Extra {
       "",
       left > 0 ? `Осталось мест: ${left}` : "Все места заняты. Спасибо всем участникам!",
     ];
-    return { text: lines.join("\n"), kb: inline([[btn.cb("⚔ В поход", this.c.pl({ a: "map" }, o), "primary"), this.hero(o)]]) };
+    return { text: lines.join("\n"), kb: inline([[btn.cb("⚔ Бой", this.c.pl({ a: "map" }, o), "primary"), this.hero(o)]]) };
   }
 
   // ================= война гильдий и страж =================

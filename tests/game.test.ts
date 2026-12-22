@@ -702,7 +702,7 @@ Deno.test("зелье вне боя: экономный выбор, кнопки
   await t.press(U, { a: "drink", r: "map" });
   p = (await t.store.getPlayer(U))!;
   assertEquals(p.data.potions, { small: 1, big: 0 });
-  assertMatch(t.vk.last("messages.edit").message, /⚗ Большое зелье[\s\S]*Карта Эльтара/);
+  assertMatch(t.vk.last("messages.edit").message, /⚗ Большое зелье[\s\S]*карта Эльтара/);
   // в бою - только кнопкой боя
   await t.press(U, { a: "go", l: 1 });
   await t.msg(U, "выпить");

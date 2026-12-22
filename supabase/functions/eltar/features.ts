@@ -46,7 +46,7 @@ export class Features {
   constructor(private c: Ctx) {}
 
   private back(o?: number): Button[] {
-    return [btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o)), btn.cb("⚔ В поход", this.c.pl({ a: "map" }, o), "primary")];
+    return [btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o)), btn.cb("⚔ Бой", this.c.pl({ a: "map" }, o), "primary")];
   }
 
   // ================= задания дня =================

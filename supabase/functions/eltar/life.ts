@@ -349,7 +349,7 @@ export class Life {
         "📖 Мой улов", `Всего поймано: ${p.data.fish?.got ?? 0}`, "",
         ...FISH.map((f) => (rec[f.id] ? `${f.e} ${f.name}\n      рекорд: ${kg(rec[f.id])}` : "❔ ещё не пойман")),
       ].join("\n"),
-      kb: inline([[btn.cb("⬅ К рыбалке", this.c.pl({ a: "fsh" }, o))]]),
+      kb: inline([[btn.cb("◀ К рыбалке", this.c.pl({ a: "fsh" }, o))]]),
     };
   }
 
@@ -493,7 +493,7 @@ export class Life {
       if (!x.d && x.n >= x.need) claim.push(btn.cb(`🎁 № ${i + 1}`, this.c.pl({ a: "ctC", i }, o), "positive"));
     });
     lines.push("", c.l.every((x) => x.d) ? "🏆 Все выполнены! Новые в понедельник." : `💎 За все три: +${CONTRACT.bonusGems} кристалла`);
-    return { text: lines.join("\n"), kb: inline([claim, [btn.cb("⚔ В поход", this.c.pl({ a: "map" }, o), "primary")], [this.back(o)]]) };
+    return { text: lines.join("\n"), kb: inline([claim, [btn.cb("⚔ Бой", this.c.pl({ a: "map" }, o), "primary")], [this.back(o)]]) };
   }
 
   async contractGet(u: number, i: number, o?: number): Promise<View> {
@@ -516,7 +516,7 @@ export class Life {
         "Сейчас надето:",
         ...SLOTS.map((s) => `${SLOT_INFO[s].emoji} ${p.data.eq[s] ? `${p.data.eq[s]!.name}${b && b.n > 1 && p.data.eq[s]!.tier === b.tier ? " ✅" : ""}` : "-"}`),
       ].join("\n"),
-      kb: inline([[btn.cb("🎒 Сумка", this.c.pl({ a: "bag" }, o)), btn.cb("🏪 Лавка", this.c.pl({ a: "shop" }, o))], [btn.cb("🌟 Развитие", this.c.pl({ a: "cat", c: "dev" }, o))]]),
+      kb: inline([[btn.cb("🎒 Сумка", this.c.pl({ a: "bag" }, o)), btn.cb("🏪 Лавка", this.c.pl({ a: "shop" }, o))], [btn.cb("📈 Развитие", this.c.pl({ a: "cat", c: "dev" }, o))]]),
     };
   }
 
