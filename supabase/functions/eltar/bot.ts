@@ -22,7 +22,7 @@ import { ChatGames } from "./chatgames.ts";
 import { chatCommands, guideChat, guideDm } from "./help.ts";
 import { ChatPanel } from "./chat4.ts";
 import { UnionModule } from "./union.ts";
-import { find, KB_VER, restText, step, stepClaim, stepReward, STEPS, stepSync, tips } from "./nav.ts";
+import { closest, find, fixLayout, KB_VER, restText, similar, step, stepClaim, stepReward, STEPS, stepSync, tips } from "./nav.ts";
 import { Promo } from "./promo.ts";
 import { ChatBank } from "./bank.ts";
 import { Auction } from "./auction.ts";
@@ -33,13 +33,15 @@ import { Cards, personalPress, personalText, slotOf, viewSlot } from "./cards.ts
 import { achLines, FEATURE_WORDS, Features } from "./features.ts";
 import { maybeSpawn, sendTo } from "./world.ts";
 import { runTick } from "./notify.ts";
-import { CHAT_PEER, ChatModule } from "./chat.ts";
+import { CHAT_PEER, CHAT_WORDS, ChatModule } from "./chat.ts";
 import { bar, btn, Button, fmt, HIDE_KB, inline, Keyboard, mention, Payload, persistent, VkApi, spaced } from "./vk.ts";
 import { awakenOpen, addToys, eventActive, eventWinDrop, weekId } from "./event.ts";
 import { AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
 import { petLevel } from "./meta3.ts";
 import { contracts, Life, LIFE_WORDS } from "./life.ts";
+import { bankSync, buffLines, Economy, ECO_WORDS } from "./economy.ts";
+import { Casino, checkStake, countGame, GAME_WORDS } from "./casino.ts";
 import { Treasury } from "./treasury.ts";
 import type { SocialCtx } from "./social.ts";
 import { Social, who } from "./social.ts";
@@ -130,6 +132,13 @@ const NO_KB = inline([]); // правка сообщения без кнопок
  * задания и прочая полная игра - в сообщениях сообщества (кнопка-ссылка «Играть в личке»).
  * Дуэли, подземелья, турниры, переводы и подарки в беседе идут своими командами и кнопками.
  */
+/** Слова, среди которых ищем похожее на опечатку в беседе. */
+const CHAT_VOCAB = [...new Set([
+  ...CHAT_WORDS, ...Object.keys(ChatGames.WORDS), "меню", "помощь", "команды", "настройки", "кнопки", "герой", "профиль", "топ", "кости", "дуэль", "перевести",
+  "подземелье", "турнир", "итоги", "города", "семья", "союз", "почта", "казна", "мир", "ивент", "рейтинг", "вотекик", "закреп", "опрос", "напомни", "созыв",
+  "заметка", "заметки", "триггеры", "крестики", "прозвище", "награды", "участники", "онлайн", "молчуны", "причина", "чистка", "погода", "праздники",
+])].filter((w) => !w.includes(" "));
+
 const CHAT_GAME = new Set(["start", "hero", "top", "dice", "card", "cm", "cmA"]);
 
 /** Число с двумя знаками после запятой без лишних нулей: 2,4 / 1,15 / 3. */
@@ -220,6 +229,8 @@ export class Bot {
   readonly uevents: UnionEvents;
   readonly chatlife: ChatLife;
   readonly bonds: Bonds;
+  readonly eco: Economy;
+  readonly casino: Casino;
   readonly auction: Auction;
   private upload: PhotoUploader;
 
@@ -298,6 +309,8 @@ export class Bot {
     };
     this.social = new Social(pals);
     this.bonds = new Bonds(pals);
+    this.eco = new Economy(pals);
+    this.casino = new Casino(pals);
     this.auction = new Auction(pals);
     this.cards = new Cards(this.vk, this.store, this.now);
     this.union = new UnionModule({ store: this.store, vk: this.vk, chat: this.chat, rng: this.rng, now: this.now });
@@ -600,6 +613,8 @@ export class Bot {
 
     let view: View | null = null;
     let snack: string | undefined;
+    // в личке узнаём, не ушло ли сообщение наверх, пока готовим ответ
+    const last = ev.peer_id < CHAT_PEER && ev.conversation_message_id ? this.lastCmid(ev.peer_id) : null;
     if (this.tooFast(ev.user_id)) {
       snack = "Не так быстро 🙂";
     } else if (payload.o !== undefined && Number(payload.o) !== ev.user_id) {
@@ -630,7 +645,7 @@ export class Bot {
     } else if (view.fresh || view.tpl || !ev.conversation_message_id) {
       await this.send(ev.peer_id, view);
     } else {
-      await this.edit(ev.peer_id, ev.conversation_message_id, view);
+      await this.refresh(ev.peer_id, ev.conversation_message_id, (await last) ?? 0, view);
     }
     await view.after?.().catch((e) => console.error("after", e));
     if (ev.peer_id < CHAT_PEER) await this.newKeyboard(ev.user_id, view).catch((e) => console.error("keyboard", e));
@@ -674,7 +689,7 @@ export class Bot {
     });
     if (shown.kb && !(shown.kb as Keyboard).inline) return; // только что и показали
     await this.send(u, {
-      text: "🧭 Нижние кнопки обновились.\n\n• «Что дальше» сама подскажет, что забрать и куда идти\n• «Занятия»: рыбалка, дом, экспедиции, контракты\n\nИщете раздел? Просто напишите слово, например «заточка» или «продать».",
+      text: "🧭 Нижние кнопки обновились.\n\n• «Лавка» и «Игры» теперь всегда под рукой\n• «Всё меню» открывает остальные разделы\n• или просто напишите слово, я пойму даже с опечаткой",
       kb: this.mainKeyboard(),
     });
   }
@@ -717,21 +732,24 @@ export class Bot {
   }
 
   /** Поиск раздела. Без слова - разделы и подсказка. */
-  private findView(text = ""): View {
-    const hits = text ? find(text) : [];
-    if (hits.length) {
+  private findView(text = "", first: Button[] = []): View {
+    const hits = text ? find(text) : [], close = text && !hits.length ? similar(text) : [];
+    if (hits.length || close.length || first.length) {
+      const list = hits.length ? hits : close;
       return {
-        text: ["🔎 Вот что нашлось:", "", ...hits.map((h) => `${h.b} - ${h.t}`)].join("\n"),
-        kb: inline([...hits.map((h) => [btn.cb(h.b, h.a, "primary")]), [btn.cb("🧭 Что дальше", { a: "nx" })]]),
+        text: [first.length ? "🔎 Возможно, вы имели в виду:" : hits.length ? "🔎 Вот что нашлось:" : "🔎 Точно такого нет. Ближе всего:", "", ...first.map((b) => String((b.action as { label?: string }).label)),
+          ...list.map((h) => `${h.b} - ${h.t}`)].join("\n"),
+        kb: inline([...first.map((b) => [b]), ...list.slice(0, 5 - first.length).map((h) => [btn.cb(h.b, h.a, "primary")]), [btn.cb("🧭 Что дальше", { a: "nx" })]]),
       };
     }
     return {
       text: [
         ...(text ? ["🔎 Такого раздела не нашлось.", ""] : ["🔎 Найти раздел", ""]),
-        "Напишите боту слово, а я дам кнопку. Например:",
-        "• продать", "• заточка", "• питомец", "• друзья", "",
-        "Или откройте раздел:",
+        "Напишите боту любое слово, можно с опечаткой: «продать», «заточка», «питомец». Я открою нужное место.", "",
+        "Или выберите раздел:",
         "🎒 Снаряжение: сумка, лавка, кузница, рынок",
+        "🏪 Лавка: эликсиры, сундуки, ресурсы, банк",
+        "🎲 Игры: кости, руны, карты, мини-игры",
         "🏆 Состязания: босс, арена, дуэли, гильдия",
         "🌟 Развитие: таланты, питомцы, комплекты",
         "🎣 Занятия: задания, рыбалка, дом, экспедиции",
@@ -743,8 +761,34 @@ export class Bot {
         [btn.cb("🎒 Снаряжение", { a: "cat", c: "gear" }), btn.cb("🏆 Состязания", { a: "cat", c: "pvp" })],
         [btn.cb("🌟 Развитие", { a: "cat", c: "dev" }), btn.cb("👥 Друзья", { a: "cat", c: "soc" })],
         [btn.cb("🎣 Занятия", { a: "cat", c: "life" }), btn.cb("⚙ Ещё", { a: "cat", c: "more" })],
+        [btn.cb("🏪 Лавка", { a: "shop" }), btn.cb("🎲 Игры", { a: "gm" })],
       ]),
     };
+  }
+
+  /** Команды, которые пишут с числом или именем: опечатку в них исправляем кнопкой, сами ничего не запускаем. */
+  private static ARGS = ["перевести", "подарить", "кости", "дуэль", "ник", "титул", "профиль", "промокод", "гильдия", "наставник", "ребенок", "вклад", "снять", "дружить", "письмо", "уведомления"];
+
+  /** Незнакомый текст в личке: раскладка, опечатка в команде, похожие разделы. */
+  private async guess(u: number, peer: number, text: string, map: Record<string, string>): Promise<View> {
+    const t = fixLayout(text.trim()), words = t.toLowerCase().replace(/ё/g, "е").split(/\s+/).filter(Boolean);
+    const say = (s: string) => btn.cb(`👉 ${s}`.slice(0, 40), { a: "say", t: s.slice(0, 80) }, "positive");
+    if (/^\d{1,6}$/.test(t)) return this.findView(" ", [say(`профиль ${t}`)]);
+    if (words.length === 1) {
+      const word = words[0].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+      const hit = word in map ? word : find(word, 5, true).length ? null : closest(word, Object.keys(map));
+      if (hit) {
+        const act = map[hit];
+        if (["drink", "eqB", "start", "daily", "pgf"].includes(act)) return this.findView(word, [say(hit)]);
+        const v = await this.route(u, peer, act.startsWith("cat:") ? { a: "cat", c: act.slice(4) } : { a: act });
+        return { ...v, text: v.text ? `🔎 Понял как «${hit}»\n\n${v.text}` : v.text };
+      }
+    } else if (words.length) {
+      const cmd = Bot.ARGS.includes(words[0]) ? words[0] : closest(words[0], Bot.ARGS);
+      const rest = t.split(/\s+/).slice(1).join(" ");
+      if (cmd && (t !== text.trim() || cmd !== words[0])) return this.findView(find(t, 5, true).length ? t : " ", [say(`${cmd} ${rest}`)]);
+    }
+    return this.findView(t || " ");
   }
 
   // ================= текстовые команды =================
@@ -775,7 +819,7 @@ export class Bot {
       "автобой": "ab", "авто": "ab",
       "испытание": "tri", "испытания": "tri", "башня": "tri",
       "сумка": "bag", "инвентарь": "bag", "инв": "bag",
-      "снаряжение": "cat:gear", "состязания": "cat:pvp", "еще": "cat:more", "ещё": "cat:more", "☰": "cat:more", "⚙": "cat:more",
+      "снаряжение": "cat:gear", "состязания": "cat:pvp", "еще": "cat:more", "ещё": "cat:more", "☰": "find", "⚙": "cat:more",
       "развитие": "cat:dev",
       "зелье": "drink", "выпить": "drink", "лечиться": "drink", "хил": "drink",
       "надеть": "eqB", "автоэкип": "eqB", "экип": "eqB",
@@ -783,13 +827,13 @@ export class Bot {
       "кузница": "forge", "алхимик": "alch", "алхимия": "alch",
       "промыслы": "gather", "промысел": "gather", "работа": "gather",
       "дар": "daily", "бонус": "daily",
-      "таверна": "tavern",
+      "таверна": "tavern", "вещи": "cat:gear", "бои": "cat:pvp", "друзья": "cat:soc",
       "топ": "top", "рейтинг": "top",
       "помощь": "hlp", "справка": "hlp", "help": "hlp", "команды": "help",
     };
     const clean = word?.replace(/^[^\p{L}\p{N}]+/u, "") ?? "";
     for (const [k, v] of Object.entries(FEATURE_WORDS)) if (!(k in map)) map[k] = v;
-    for (const [k, v] of Object.entries({ ...EXTRA_WORDS, ...LIFE_WORDS, ...BOND_WORDS })) if (!(k in map)) map[k] = v;
+    for (const [k, v] of Object.entries({ ...EXTRA_WORDS, ...LIFE_WORDS, ...BOND_WORDS, ...ECO_WORDS, ...GAME_WORDS })) if (!(k in map)) map[k] = v;
 
     // Чужой профиль: ответом/пересылкой, «профиль 12» (игровой ID), «профиль @ник».
     const hasRef = !!(m.reply_message?.from_id || m.fwd_messages?.length);
@@ -900,6 +944,11 @@ export class Bot {
       if (!stake) return go("tavern");
       return go("dice", { s: stake });
     }
+    if (!inChat && (clean === "вклад" || clean === "снять") && rest.length) {
+      const all = rest[0] === "все", me = all ? await this.store.getPlayer(u) : null, n = all ? (clean === "вклад" ? me?.gold : me?.data.bnk?.g) ?? 0 : Number(rest[0]);
+      if (!Number.isInteger(n) || n <= 0) throw new GameError("Укажите сумму: «вклад 500», «снять 500» или «вклад все».");
+      return this.eco.move(u, clean === "вклад" ? n : -n);
+    }
     if (clean === "промокод" || clean === "промо") {
       if (inChat) return addressed ? this.toDm("🎟 Промокоды вводят в сообщениях сообщества.") : { text: "" };
       return this.promo.command(u, restRaw.split(/\s+/).filter(Boolean));
@@ -919,12 +968,16 @@ export class Bot {
     const action = map[clean];
     if (action?.startsWith("cat:")) return go("cat", { c: action.slice(4) });
     if (action) return go(action);
-    if (m.peer_id >= CHAT_PEER) return { text: "" }; // в беседе молчим на незнакомое
+    if (inChat) {
+      // в беседе подсказываем, только если обратились к боту и слово очень похоже на команду
+      const near = addressed && clean.length >= 4 ? closest(clean, CHAT_VOCAB) : null;
+      return near && near !== clean ? { text: `🔎 Не знаю «${clean.slice(0, 30)}». Может быть, «Эль, ${near}»?`, note: true } : { text: "" };
+    }
     // ждём ник после создания героя: незнакомый текст в личке - это ник
     const me = await this.store.getPlayer(u);
     if (me?.data.askName && this.now() - me.data.askName < 3_600_000) return this.initialName(u, text);
     if (!me) return this.welcome(u);
-    return this.findView(text || " ");
+    return this.guess(u, peer, text, map);
   }
 
   // ================= маршрутизация действий =================
@@ -1048,6 +1101,7 @@ export class Bot {
       const sent = await sendTo(this.vk, this.store, ids, pend.text);
       return { text: `📣 Рассылка отправлена: ${sent} из ${ids.length}.${sent < ids.length ? "\nОстальные закрыли сообщения сообществу." : ""}`, kb: NO_KB, snack: "Разослано" };
     }
+    if (a === "say") return this.command({ from_id: u, peer_id: peer, text: String(p.t ?? "") } as IncomingMessage, String(p.t ?? ""), true);
     if (a === "ggN") return { text: "Подарок отменён.", kb: NO_KB, snack: "Отменено" };
     if (a === "trW") return this.treasury.withdraw(u, 0);
     if (a === "fund") return this.treasury.view(u);
@@ -1128,7 +1182,7 @@ export class Bot {
       case "drink": return this.doDrink(u, p.k === "big" || p.k === "small" ? p.k : undefined, String(p.r ?? "hero"), o);
       case "sell": return this.doSell(u, Number(p.i), o);
       case "junk": return this.doJunk(u, o);
-      case "shop": return this.shop(player, o);
+      case "shP": return this.shop(player, o);
       case "bp": return this.doBuyPotion(u, p.k === "b" ? "big" : "small", Number(p.q) === 5 ? 5 : 1, o);
       case "bg": return this.doBuyGear(u, String(p.s) as Slot, o);
       case "bgV": return this.gearShop(player, o);
@@ -1199,7 +1253,7 @@ export class Bot {
       case "gb": return this.extra.guildBoss(player, o);
       case "gbH": return this.extra.guildBossHit(u, o);
       case "gw": return this.extra.guildWar(player, o);
-      default: return (await this.life.route(u, player, a, p, o)) ?? (await this.bonds.route(u, player, a, p)) ?? (await this.auction.route(u, player, a, p)) ?? { text: "", snack: "Кнопка устарела." };
+      default: return (await this.life.route(u, player, a, p, o)) ?? (await this.bonds.route(u, player, a, p)) ?? (await this.auction.route(u, player, a, p)) ?? (await this.eco.route(u, player, a, p, o)) ?? (await this.casino.route(u, player, a, p, o)) ?? { text: "", snack: "Кнопка устарела." };
     }
   }
 
@@ -1221,6 +1275,7 @@ export class Bot {
       if (p.banned) throw new GameError("Ваш герой заблокирован.");
       const now = this.now();
       tick(p, now);
+      bankSync(p, now);
       passTick(p, now);
       contracts(p, now);
       weekRoll(p, now);
@@ -1573,7 +1628,7 @@ export class Bot {
   }
 
   /**
-   * Главное меню: не больше 5 рядов (шестой на телефоне уходит за экран) и по 2 в ряд, чтобы подписи не обрезались.
+   * Главное меню: 4 ряда 2-3-3-2: главное крупно сверху и снизу, частое посередине. Подписи короткие, чтобы не обрезались.
    * Первая кнопка подсказывает следующее дело, поиск раздела - там же или любым словом.
    * Остальное - в разделах (встроенные меню, сообщение правится на месте). В разделах есть все функции игры.
    */
@@ -1581,10 +1636,9 @@ export class Bot {
     const ev = eventActive(this.now());
     return persistent([
       [btn.text("🧭 Что дальше", { a: "nx" }, "positive"), ev ? btn.text(`${EVENT.emoji} Ёлка`, { a: "ev" }, "positive") : btn.text("🎁 Дар", { a: "daily" }, "positive")],
-      [btn.text("⚔ Поход", { a: "map" }, "primary"), btn.text("👤 Герой", { a: "hero" }, "primary")],
-      [btn.text("🎒 Снаряжение", { a: "cat", c: "gear" }), btn.text("🏆 Состязания", { a: "cat", c: "pvp" })],
-      [btn.text("🌟 Развитие", { a: "cat", c: "dev" }), btn.text("👥 Друзья", { a: "cat", c: "soc" })],
-      [btn.text("🎣 Занятия", { a: "cat", c: "life" }), btn.text("⚙ Ещё", { a: "cat", c: "more" })],
+      [btn.text("⚔ Поход", { a: "map" }, "primary"), btn.text("👤 Герой", { a: "hero" }, "primary"), btn.text("🎒 Вещи", { a: "cat", c: "gear" }, "primary")],
+      [btn.text("🏪 Лавка", { a: "shop" }), btn.text("🎲 Игры", { a: "gm" }), btn.text("🏆 Бои", { a: "cat", c: "pvp" })],
+      [btn.text("👥 Друзья", { a: "cat", c: "soc" }), btn.text("☰ Всё меню", { a: "find" })],
     ]);
   }
 
@@ -1614,7 +1668,7 @@ export class Bot {
           "",
           "🎒 Сумка - вещи, продажа",
           ...(best ? ["⚡ Надеть лучшее - есть вещи сильнее надетых"] : []),
-          "🏪 Лавка - зелья, ножи и свитки, товар дня",
+          "🏪 Лавка - зелья, эликсиры, сундуки, банк",
           "⚒ Кузница - заточка, ковка, перековка",
           "⚗ Алхимик - зелья из трав дешевле",
           "⚖ Рынок - торговля вещами между игроками",
@@ -1644,7 +1698,7 @@ export class Bot {
           "🏟 Арена - бои с героями по рейтингу",
           ...(dm ? ["🤺 Дуэль - вызов игроку по ID"] : []),
           "🏆 Топ - рейтинги и сезон месяца",
-          "🍺 Таверна - кости на золото",
+          "🎲 Игры - казино и мини-игры",
           "🏰 Гильдия - союз героев",
           ...(g ? ["🐉 Страж - недельный босс гильдии", "⚔ Война - рейтинг гильдий недели"] : []),
           ...(ev ? [`${EVENT.emoji} ${EVENT.name} - праздничная ярмарка`] : []),
@@ -1654,7 +1708,7 @@ export class Bot {
         kb: inline(pairs([
           b("🐲 Босс", { a: "wb" }, "negative"), b("📜 Охоты", { a: "wbL" }),
           b("🏟 Арена", { a: "arena" }), ...(dm ? [b("🤺 Дуэль", { a: "dlF" }, "negative")] : []),
-          b("🏆 Топ", { a: "top" }), b("🍺 Таверна", { a: "tavern" }),
+          b("🏆 Топ", { a: "top" }), b("🎲 Игры", { a: "gm" }),
           b("🏰 Гильдия", { a: "guild" }),
           ...(g ? [b("🐉 Страж", { a: "gb" }), b("⚔ Война", { a: "gw" })] : []),
           ...(ev ? [b(`${EVENT.emoji} Ярмарка`, { a: "ev" }, "positive")] : []),
@@ -1810,6 +1864,8 @@ export class Bot {
       `⚡ Энергия: ${enLine}`,
       `🪙 Золото: ${fmt(p.gold)}`,
       `💎 Кристаллы: ${fmt(p.gems)}`,
+      ...(d.bnk?.g ? [`🏦 В банке: ${fmt(d.bnk.g)}`] : []),
+      ...buffLines(p, this.now()),
       "",
       "📊 Характеристики",
       ...this.statLines(s, p.cls),
@@ -2460,24 +2516,16 @@ export class Bot {
   // ================= лавка, кузница, алхимик =================
 
   private shop(p: Player, o?: number): View {
-    const gp = shopGearPrice(p.level);
     const cons = (Object.keys(CONSUMABLES) as ConsKind[]).map((k) => {
       const c = CONSUMABLES[k];
       return `${c.e} ${c.name} (удар ×${String(c.mult).replace(".", ",")}, ${c.magic ? "магией" : "физический"}) - ${fmt(c.price(p.level))} 🪙, с собой ${p.data.cons?.[k] ?? 0}/${c.max}`;
     });
     const text = [
-      "🏪 Лавка старого Гримса",
-      `«Заходи, путник. У меня - честные цены… почти.»`,
+      "🧪 Зелья и припасы",
       "",
       `🧪 Зелье лечения (+${BALANCE.potionSmall.heal * 100}% ❤) - ${BALANCE.potionSmall.price} 🪙`,
       `⚗ Большое зелье (+${BALANCE.potionBig.heal * 100}% ❤) - ${BALANCE.potionBig.price} 🪙`,
       ...cons,
-      "",
-      `🛒 Товар дня: оружие, броня и аксессуар, бывают 🟢 и 🔵`,
-      `🎽 Снаряжение вашего класса ${p.level} ур. (обычное) - ${fmt(gp)} 🪙`,
-      "",
-      "⚒ Кузница - заточка за золото и перековка.",
-      "🌿 Алхимик - зелья из трав дешевле.",
       "",
       `🪙 Золото: ${fmt(p.gold)}`,
       `🧪 Зелья: ${p.data.potions.small} малых, ${p.data.potions.big} больших`,
@@ -2487,8 +2535,7 @@ export class Bot {
       kb: inline([
         [btn.cb(`🧪 ×1 · ${BALANCE.potionSmall.price}`, this.pl({ a: "bp", k: "s", q: 1 }, o)), btn.cb(`🧪 ×5 · ${BALANCE.potionSmall.price * 5}`, this.pl({ a: "bp", k: "s", q: 5 }, o)), btn.cb(`⚗ · ${BALANCE.potionBig.price}`, this.pl({ a: "bp", k: "b", q: 1 }, o))],
         (Object.keys(CONSUMABLES) as ConsKind[]).map((k) => btn.cb(`${CONSUMABLES[k].e} ${CONSUMABLES[k].name.split(" ")[1] ?? ""} · ${fmt(CONSUMABLES[k].price(p.level))}`.replace(/  +/g, " "), this.pl({ a: "bc", k }, o))),
-        [btn.cb("🛒 Товар дня", this.pl({ a: "stk" }, o), "positive"), btn.cb("🎽 Снаряжение", this.pl({ a: "bgV" }, o))],
-        [btn.cb("⚒ Кузница", this.pl({ a: "forge" }, o), "primary"), btn.cb("🌿 Алхимик", this.pl({ a: "alch" }, o), "primary")],
+        [btn.cb("◀ В лавку", this.pl({ a: "shop" }, o)), btn.cb("⚗ Алхимик", this.pl({ a: "alch" }, o))],
       ]),
     };
   }
@@ -2744,13 +2791,19 @@ export class Bot {
         `Ставка от ${BALANCE.diceMin} до ${fmt(BALANCE.diceMax)} 🪙. Своя ставка: «кости 300».`,
         `У вас: 🪙 ${fmt(p.gold)}`,
       ].join("\n"),
-      kb: inline([stakes.map((s) => btn.cb(`🎲 ${s}`, this.pl({ a: "dice", s }, o), "primary"))]),
+      kb: inline([stakes.map((s) => btn.cb(`🎲 ${s}`, this.pl({ a: "dice", s }, o), "primary")), [btn.cb("◀ Все игры", this.pl({ a: "gm" }, o))]]),
       photo: this.attachment("tavern"),
     };
   }
 
   private async doDice(u: number, stake: number, o?: number): Promise<View> {
-    const { p, r } = await this.mutate(u, (p) => dice(p, stake, this.rng));
+    const { p, r } = await this.mutate(u, (p) => {
+      const day = mskDay(this.now());
+      checkStake(p, stake, day);
+      const r = dice(p, stake, this.rng);
+      countGame(p, r.delta, day);
+      return r;
+    });
     const face = (n: number) => ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"][n];
     const res = r.delta > 0 ? `🎉 Победа! +${fmt(r.delta)} 🪙` : r.delta < 0 ? `💸 Проигрыш: −${fmt(-r.delta)} 🪙` : "🤝 Ничья - ставка возвращена.";
     return {
@@ -3178,7 +3231,12 @@ export class Bot {
         "",
         "🎒 Вещи",
         "• сумка - вещи и «⚡ Надеть лучшее»",
-        "• лавка - зелья, ножи и свитки, товар дня",
+        "• лавка - зелья, снаряжение, товар дня",
+        "• эликсиры - усиления на 2 часа",
+        "• сундуки - вещи и золото на удачу",
+        "• ресурсы - купить и продать руду, травы, камни",
+        "• банк, «вклад 500», «снять 500» - золото в безопасности",
+        "• роскошь - место в сумке и титулы",
         "• кузница - заточка за золото, ковка из руды, перековка свойств",
         "• алхимик - зелья из трав",
         "• рынок - торговля вещами между игроками",
@@ -3239,7 +3297,9 @@ export class Bot {
         "🏆 Состязания",
         `• арена - бой с отражением игрока, ${ARENA.perDay} в день`,
         "• дуэль 12 100 - вызов игроку с ID 12 со ставкой",
-        "• таверна, «кости 100» - игра на золото",
+        "• игры - казино и мини-игры, «кости 100»",
+        "• руны, карты, гонки, двери - на золото",
+        "• замок, копи, маг - на смекалку, без ставок",
         "• топ - рейтинги и сезон месяца",
         "",
         "👥 В беседах",
@@ -3526,6 +3586,42 @@ export class Bot {
       ...(v.photo ? { attachment: v.photo } : {}),
       ...(v.kb ? { keyboard: v.kb } : {}),
     });
+  }
+
+  /** Номер последнего сообщения в личке (0 - узнать не вышло). */
+  private async lastCmid(peer: number): Promise<number> {
+    try {
+      const r = await this.vk.call<{ items?: { last_conversation_message_id?: number }[] }>("messages.getConversationsById", { peer_ids: String(peer) });
+      return Number(r?.items?.[0]?.last_conversation_message_id ?? 0);
+    } catch (e) {
+      console.error("last cmid", e);
+      return 0;
+    }
+  }
+
+  /** Куда переехали сообщения: второе быстрое нажатие на старую копию не создаст ещё одну. */
+  private moved = new Map<string, number>();
+
+  /** Обновить сообщение в личке. Последнее правим на месте; если под ним уже есть новые - присылаем внизу, а старое убираем. */
+  private async refresh(peer: number, cmid: number, last: number, v: View): Promise<void> {
+    const now = this.moved.get(`${peer}:${cmid}`) ?? cmid;
+    if (last <= now) return this.edit(peer, now, v);
+    let fresh = 0;
+    try {
+      const r = await this.vk.call<unknown>("messages.send", {
+        peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), message: spaced(v.text), disable_mentions: 1, dont_parse_links: 1,
+        ...(v.photo ? { attachment: v.photo } : {}), ...(v.kb ? { keyboard: v.kb } : {}),
+      });
+      const x = Array.isArray(r) ? r[0] : null;
+      if (x?.error) throw new Error(JSON.stringify(x.error).slice(0, 200));
+      fresh = Number(x?.conversation_message_id ?? 0);
+    } catch (e) {
+      console.error("move failed, editing", e);
+      return this.edit(peer, now, v);
+    }
+    if (this.moved.size > 500) this.moved.clear();
+    if (fresh) for (const id of [cmid, now]) this.moved.set(`${peer}:${id}`, fresh);
+    await this.cards.remove(peer, [now]);
   }
 
   private async edit(peer: number, cmid: number, v: View): Promise<void> {

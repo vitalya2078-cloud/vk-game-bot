@@ -167,9 +167,9 @@ Deno.test("через бота: лавка, товар дня, кузница, �
   const U = 1001;
   await t.press(U, { a: "cls", c: "mage" });
   await t.db.query(`update eltar.players set gold = 100000, data = jsonb_set(data, '{mats,stone}', '3') where id = ${U}`);
-  await t.press(U, { a: "shop" });
+  await t.press(U, { a: "shP" });
   let m = t.vk.last("messages.edit");
-  assertMatch(m.message, /Метательный нож[\s\S]*Свиток молнии[\s\S]*Товар дня/);
+  assertMatch(m.message, /Метательный нож[\s\S]*Свиток молнии/);
   await t.press(U, { a: "bc", k: "scroll" });
   await t.press(U, { a: "stk" });
   m = t.vk.last("messages.edit");

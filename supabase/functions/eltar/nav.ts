@@ -8,7 +8,7 @@ import { duoCalls, mentorReady } from "./bonds.ts";
 import { baitLeft, canBuild, contracts } from "./life.ts";
 import { homeStock, HOME } from "./meta3.ts";
 import { ARENA } from "./meta.ts";
-import { arenaLeft, mskDay, openTalentTier, questProgress, trialLeft } from "./progress.ts";
+import { arenaLeft, mskDay, openTalentTier, questProgress, questReward, trialLeft } from "./progress.ts";
 import { fmt } from "./vk.ts";
 
 type P = Record<string, string | number>;
@@ -16,7 +16,7 @@ type Color = "primary" | "positive" | "negative" | "secondary";
 export interface Tip { b: string; a: P; why: string; c?: Color }
 
 /** Версия нижней клавиатуры: подняли - каждый игрок один раз получит новую при следующем нажатии. */
-export const KB_VER = 2;
+export const KB_VER = 3;
 
 // ---------------- первые шаги ----------------
 
@@ -100,6 +100,7 @@ export function tips(p: Player, x: TipCtx): Tip[] {
     add(d.energy >= BALANCE.fightEnergy, "⚔ В поход", { a: "map" }, `энергии: ${d.energy}`, "primary");
     add(d.energy >= TRIAL.energy && p.level >= 5 && trialLeft(p, x.now) > 0, "🗼 Башня Испытаний", { a: "tri" }, `попыток: ${free(p) ? "без счёта" : trialLeft(p, x.now)}`);
   }
+  add(!d.bnk?.g && p.gold > questReward(p.level).gold * 15, "🏦 Спрятать золото", { a: "bnk" }, "в банке оно в безопасности и растёт");
   add(!d.gather, "⛏ Начать промысел", { a: "gather" }, "ресурсы, пока вас нет");
   add(d.pets?.length && !d.pex, "🐾 Экспедиция", { a: "ex" }, "питомец принесёт добычу");
   add(baitLeft(p, x.now) >= 3, "🎣 Порыбачить", { a: "fsh" }, `наживок: ${free(p) ? "без счёта" : baitLeft(p, x.now)}, без энергии`);
@@ -124,7 +125,7 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["геро", "профил", "стат", "характерист", "персонаж", "айди", "сил"], b: "👤 Герой", a: { a: "hero" }, t: "сила, вещи, ID" },
   { w: ["сумк", "инвентар", "вещ", "прода", "хлам", "предмет", "рюкзак"], b: "🎒 Сумка", a: { a: "bag" }, t: "вещи, надеть и продать" },
   { w: ["наде", "экипир", "снаряж", "оружи", "меч", "брон", "шлем", "сапог"], b: "⚡ Надеть лучшее", a: { a: "eqB" }, t: "собрать сильный набор" },
-  { w: ["лавк", "магазин", "купи", "покуп", "товар", "нож", "свитк"], b: "🏪 Лавка", a: { a: "shop" }, t: "зелья, вещи, товар дня" },
+  { w: ["лавк", "магазин", "купи", "покуп", "товар", "нож", "свитк", "торгов", "скидк"], b: "🏪 Лавка", a: { a: "shop" }, t: "зелья, вещи, сундуки, банк" },
   { w: ["кузниц", "заточ", "улучш", "ковк", "скова", "руд", "перековк"], b: "⚒ Кузница", a: { a: "forge" }, t: "заточка и ковка" },
   { w: ["зель", "лечи", "здоров", "выпи", "хил", "жизн"], b: "🧪 Выпить зелье", a: { a: "drink", r: "hero" }, t: "восстановить здоровье" },
   { w: ["алхим", "трав", "свари"], b: "⚗ Алхимик", a: { a: "alch" }, t: "зелья из трав" },
@@ -137,14 +138,27 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["семь", "супруг", "жен", "муж", "брак", "ребен", "очаг"], b: "💞 Семья", a: { a: "fam" }, t: "общий очаг" },
   { w: ["недел", "итог", "успех"], b: "📅 Неделя", a: { a: "wk" }, t: "ваши успехи" },
   { w: ["задан", "квест", "мисси"], b: "📜 Задания", a: { a: "q" }, t: "три дела на день" },
-  { w: ["дар", "бонус", "ежедневн", "награ", "сундук"], b: "🎁 Дар", a: { a: "daily" }, t: "подарок каждый день" },
+  { w: ["дар", "бонус", "ежедневн", "награ"], b: "🎁 Дар", a: { a: "daily" }, t: "подарок каждый день" },
   { w: ["золот", "деньг", "монет", "заработ"], b: "⚔ Поход", a: { a: "map" }, t: "золото за победы" },
   { w: ["кристал", "алмаз", "донат", "пропуск", "подписк"], b: "💳 Пропуск", a: { a: "pass" }, t: "кристаллы и подарки" },
   { w: ["мирово", "босс", "дракон"], b: "🐲 Мировой босс", a: { a: "wb" }, t: "бьём всем миром" },
   { w: ["арен", "рейтинг", "пвп"], b: "🏟 Арена", a: { a: "arena" }, t: "бои с героями" },
   { w: ["дуэл", "вызва", "вызов"], b: "🤺 Дуэль", a: { a: "dlF" }, t: "бой с другом" },
   { w: ["топ", "лучши", "сезон", "мест"], b: "🏆 Топ", a: { a: "top" }, t: "рейтинги игры" },
-  { w: ["таверн", "кост", "казино", "ставк"], b: "🍺 Таверна", a: { a: "tavern" }, t: "кости на золото" },
+  { w: ["игр", "казино", "ставк", "таверн", "азарт", "развлеч", "мини"], b: "🎲 Игры", a: { a: "gm" }, t: "казино и мини-игры" },
+  { w: ["кост", "кубик"], b: "🎲 Кости", a: { a: "tavern" }, t: "бросок против Борна" },
+  { w: ["рун", "слот", "автомат", "барабан", "джекпот", "клад"], b: "🎰 Руны", a: { a: "sl0" }, t: "три в ряд и клад дракона" },
+  { w: ["очк", "карты", "блэк", "блек"], b: "🃏 Двадцать одно", a: { a: "bj" }, t: "карты с Борном" },
+  { w: ["гонк", "скачк", "улитк"], b: "🐺 Гонки", a: { a: "rc" }, t: "ставка на зверя" },
+  { w: ["двер", "лестниц", "залы"], b: "🚪 Двери", a: { a: "dr" }, t: "залы дракона" },
+  { w: ["замок", "замк", "взлом", "отмыч"], b: "🔐 Замок", a: { a: "lk" }, t: "подобрать руны" },
+  { w: ["копи", "сапер", "ловуш", "мины"], b: "💣 Копи", a: { a: "mi" }, t: "поле с ловушками" },
+  { w: ["магич", "магия", "магом", "магу", "чары", "фальк"], b: "🧙 Маг", a: { a: "mg" }, t: "поединок на смекалку" },
+  { w: ["банк", "вклад", "процент", "копит", "хранил"], b: "🏦 Банк", a: { a: "bnk" }, t: "хранит и растит золото" },
+  { w: ["эликс", "бафф", "усилен", "буст"], b: "✨ Эликсиры", a: { a: "elx" }, t: "усиления на 2 часа" },
+  { w: ["сундук", "кейс", "лутбокс"], b: "🎁 Сундуки", a: { a: "chs" }, t: "вещи и золото на удачу" },
+  { w: ["скупщ", "камн", "камен", "обмен"], b: "🌿 Ресурсы", a: { a: "res" }, t: "купить и продать" },
+  { w: ["роскош", "расшир", "богат"], b: "👑 Роскошь", a: { a: "lux" }, t: "место в сумке и титулы" },
   { w: ["гильд", "клан", "союз"], b: "🏰 Гильдия", a: { a: "guild" }, t: "играть вместе" },
   { w: ["талант", "навык", "умени", "перк"], b: "🌟 Таланты", a: { a: "tal" }, t: "бонус каждые 5 уровней" },
   { w: ["пробужд", "класс"], b: "✨ Пробуждение", a: { a: "aw" }, t: "путь класса" },
@@ -175,27 +189,74 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
 
 const STOP = new Set(["где", "как", "что", "мне", "мой", "моя", "мои", "это", "для", "можно", "нужно", "хочу", "найти", "есть", "тут", "или", "его", "она", "они"]);
 
-/** Отличаются не больше чем на одну букву (замена, пропуск, лишняя). */
-function near(a: string, b: string): boolean {
-  if (Math.abs(a.length - b.length) > 1) return false;
-  let i = 0, j = 0, miss = 0;
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) { i++; j++; continue; }
-    if (++miss > 1) return false;
-    if (a.length > b.length) i++;
-    else if (a.length < b.length) j++;
-    else { i++; j++; }
+/** Сколько правок (замена, пропуск, лишняя буква, соседние местами) между словами; больше max - max + 1. */
+export function dist(a: string, b: string, max = 3): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let p2: number[] = [], p1 = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const c = [i];
+    for (let j = 1; j <= b.length; j++) {
+      c[j] = Math.min(p1[j] + 1, c[j - 1] + 1, p1[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) c[j] = Math.min(c[j], p2[j - 2] + 1);
+    }
+    p2 = p1;
+    p1 = c;
   }
-  return miss + (a.length - i) + (b.length - j) <= 1;
+  return Math.min(p1[b.length], max + 1);
 }
 
-/** Разделы по словам игрока, самые подходящие первыми. */
-export function find(text: string, max = 5): typeof FIND {
-  const words = text.toLowerCase().replace(/ё/g, "е").match(/[\p{L}]{3,}/gu)?.filter((w) => !STOP.has(w)) ?? [];
-  const scored = FIND.map((f) => ({
-    f, n: words.reduce((sum, w) => sum + Math.max(0, ...f.w.map((k) =>
-      w.startsWith(k) ? 2 + k.length / 10 : k.startsWith(w) && w.length >= 3 ? 1.5 : k.length >= 4 && near(w.slice(0, k.length), k) ? 1 : 0)), 0),
-  })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
-  const seen = new Set<string>();
-  return scored.map((x) => x.f).filter((f) => !seen.has(f.b) && seen.add(f.b)).slice(0, max);
+const norm = (s: string) => s.toLowerCase().replace(/ё/g, "е").trim();
+
+const EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`", RU = "йцукенгшщзхъфывапролджэячсмитьбюё";
+/** Забыли переключить раскладку: «kfdrf» → «лавка». */
+export function fixLayout(s: string): string {
+  if (!/[a-z]/i.test(s) || /[а-яё]/i.test(s)) return s;
+  return s.toLowerCase().replace(/./g, (c) => EN.includes(c) ? RU[EN.indexOf(c)] : c);
+}
+
+/** Самое похожее слово словаря: до 3 букв только точно, 4-6 - одна ошибка, длиннее - две. */
+export function closest(word: string, vocab: Iterable<string>): string | null {
+  const w = norm(word), lim = w.length < 4 ? 0 : w.length < 7 ? 1 : 2;
+  let best: string | null = null, bd = lim + 1;
+  for (const v of vocab) {
+    const k = norm(v);
+    if (k.length < 3) continue;
+    const d = dist(w, k, lim) + (d1(w, k) ? 0 : 0.5); // первая буква редко бывает ошибкой
+    if (d < bd) [best, bd] = [v, d];
+  }
+  return best;
+}
+const d1 = (a: string, b: string) => a[0] === b[0];
+
+function scoreWord(w: string, k: string): number {
+  if (w.startsWith(k)) return 2 + k.length / 10;
+  if (k.startsWith(w)) return 1.5;
+  if (k.length < 4 || w.length < k.length - 1) return 0;
+  if (k.length < 5 && w[0] !== k[0]) return 0;
+  const lim = k.length >= 7 ? 2 : 1;
+  const d = Math.min(...[-1, 0, 1].map((x) => dist(w.slice(0, k.length + x), k, lim)));
+  return d <= lim ? 1.2 - d * 0.2 : 0;
+}
+
+const uniq = (l: typeof FIND) => l.filter((f, i) => l.findIndex((x) => x.b === f.b) === i);
+
+/** Разделы по словам игрока, самые подходящие первыми. sure - только верные совпадения, без догадок по опечаткам. */
+export function find(text: string, max = 5, sure = false): typeof FIND {
+  const words = norm(text).match(/[\p{L}]{3,}/gu)?.filter((w) => !STOP.has(w)) ?? [];
+  const scored = FIND.map((f) => ({ f, n: words.reduce((sum, w) => sum + Math.max(0, ...f.w.map((k) => scoreWord(w, k))), 0) }))
+    .filter((x) => x.n >= (sure ? 1.5 : 0.1)).sort((a, b) => b.n - a.n);
+  return uniq(scored.map((x) => x.f)).slice(0, max);
+}
+
+const pairs = (s: string) => Array.from({ length: Math.max(0, s.length - 1) }, (_, i) => s.slice(i, i + 2));
+/** Когда ничего не нашлось: разделы, чьи слова больше всего похожи по звучанию букв. */
+export function similar(text: string, max = 3): typeof FIND {
+  const words = norm(text).match(/[\p{L}]{4,}/gu)?.filter((w) => !STOP.has(w)) ?? [];
+  const like = (w: string, k: string) => {
+    if (k.length < 5) return 0;
+    const a = pairs(w.slice(0, k.length + 2)), b = pairs(k), n = b.filter((x) => a.includes(x)).length;
+    return n / Math.max(a.length, b.length);
+  };
+  return uniq(FIND.map((f) => ({ f, n: Math.max(0, ...words.flatMap((w) => f.w.map((k) => like(w, k)))) }))
+    .filter((x) => x.n >= 0.5).sort((a, b) => b.n - a.n).map((x) => x.f)).slice(0, max);
 }

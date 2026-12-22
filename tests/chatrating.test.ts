@@ -48,9 +48,9 @@ Deno.test("рейтинг бесед: очки, места, названия б�
   assert(!/Эта беседа/.test(e.message));
   assert(kbPayloads(e).some((p) => p.a === "top" && p.t === "chats"));
   // название запрошено один раз и сохранено
-  const asked = t.vk.calls.filter((c) => c.method === "messages.getConversationsById").length;
+  const asked = t.vk.calls.filter((c) => c.method === "messages.getConversationsById" && Number(c.params.peer_ids?.split(",")[0]) > 2e9).length;
   await t.press(101, { a: "top", t: "chats" });
-  assertEquals(t.vk.calls.filter((c) => c.method === "messages.getConversationsById").length, asked);
+  assertEquals(t.vk.calls.filter((c) => c.method === "messages.getConversationsById" && Number(c.params.peer_ids?.split(",")[0]) > 2e9).length, asked);
   await t.db.close();
 });
 

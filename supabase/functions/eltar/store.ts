@@ -981,6 +981,12 @@ export class Store {
     return ((await this.rpc("c_activity_days", { p_peer: peer, p_days: days })) ?? []).map((x: any) => ({ day: String(x.day), msgs: Number(x.msgs) }));
   }
 
+  /** Клад дракона: пополнить и/или забрать долю. */
+  async jackpot(add: number, share: number, base: number): Promise<{ pool: number; won: number }> {
+    const r = await this.rpc("g_jackpot", { p_add: add, p_share: share, p_base: base });
+    return { pool: Number(r.pool), won: Number(r.won) };
+  }
+
   /** Короткие служебные значения (отметки расписания). */
   async kvGet(key: string): Promise<string | null> {
     return (await this.rpc("g_kv_get", { p_key: key }))?.v ?? null;

@@ -113,7 +113,7 @@ Deno.test("фонд: только владелец, вывод себе, выд�
   await t.msg(A, "фонд");
   assertMatch(msg(t), /не нашлось/);
   await t.msg(A, "фонд вывести все");
-  assertMatch(msg(t), /не нашлось/);
+  assertMatch(msg(t), /не нашлось|Ближе всего/);
   await t.press(A, { a: "trW" });
   assertEquals((await t.store.treasury()).gold, 100);
   // владелец видит фонд

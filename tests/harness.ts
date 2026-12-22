@@ -20,6 +20,8 @@ export class FakeVk implements VkApi {
   donuts: number[] = [];
   /** названия бесед (messages.getConversationsById) */
   titles = new Map<number, string>();
+  /** номер последнего сообщения в диалоге */
+  lastCmid = new Map<number, number>();
   /** обычные участники беседы (messages.getConversationMembers) */
   members: { id: number; online?: boolean; deact?: boolean; join?: number }[] = [];
 
@@ -34,7 +36,9 @@ export class FakeVk implements VkApi {
     if (method === "messages.getConversationsById") {
       const ids = String(params.peer_ids).split(",").map(Number);
       return Promise.resolve({
-        items: ids.filter((id) => this.titles.has(id)).map((id) => ({ peer: { id }, chat_settings: { title: this.titles.get(id) } })),
+        items: ids.filter((id) => this.titles.has(id) || this.lastCmid.has(id)).map((id) => ({
+          peer: { id }, last_conversation_message_id: this.lastCmid.get(id), chat_settings: { title: this.titles.get(id) },
+        })),
       } as T);
     }
     if (method === "messages.getConversationMembers") {

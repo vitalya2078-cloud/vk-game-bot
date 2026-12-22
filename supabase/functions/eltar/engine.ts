@@ -69,6 +69,17 @@ export interface Battle {
   pu?: number;
 }
 
+/** Игорный дом: ставка, проигрыш за день, попытки мини-игр за день, начатые партии (n - номер хода: старые кнопки не сработают). */
+export interface GameState {
+  st?: number;
+  d?: string; lost?: number; f?: Record<string, number>;
+  bj?: { s: number; me: number[]; foe: number[] };
+  dr?: { s: number; k: number };
+  lk?: { c: number[]; t: number[][]; g: number[] };
+  mn?: { t: number[]; o: number[] };
+  mg?: { a: number; b: number; h: number; n: number };
+}
+
 export interface PlayerData {
   hp: number;
   hpTs: number;
@@ -98,6 +109,13 @@ export interface PlayerData {
   };
   /** товар дня в лавке: день (МСК) и купленные номера */
   stk?: { d: string; b: number[] };
+  /** торговый квартал: куплено за день; эликсиры (до какого времени); расширения сумки; вклад (золото, отсчёт суток, всего процентов) */
+  eco?: { d: string; n: Record<string, number> };
+  bf?: { xp?: number; atk?: number; hp?: number };
+  bagX?: number;
+  bnk?: { g: number; t: number; s?: number };
+  /** игорный дом и мини-игры (casino.ts) */
+  gm?: GameState;
   /** руда, травы, камни перемен */
   mats: { ore: number; herb: number; stone?: number };
   battle?: Battle | null;
@@ -328,6 +346,8 @@ export function mods(p: Player): Required<TalentMod> {
   for (const x of lifeMods(p.data)) add(x);
   // ученик учится быстрее (bonds.ts)
   if (p.data.men && p.data.men.g < 3 && p.level < 30) add({ xp: 0.1 });
+  // эликсиры: истёкшие убирает tick()
+  if (p.data.bf) add({ xp: p.data.bf.xp ? 0.2 : 0, atk: p.data.bf.atk ? 0.1 : 0, hp: p.data.bf.hp ? 0.15 : 0 });
   const aw = p.data.aw ? AWAKEN[p.cls]?.find((x) => x.id === p.data.aw) : undefined;
   if (aw) add(aw.mod);
   const lands = landsStudied(p);
@@ -385,11 +405,12 @@ export function free(p: Player): boolean {
 
 /** Размер сумки героя. */
 export function invMax(p: Player): number {
-  return free(p) ? 500 : BALANCE.inventoryMax + 2 * roomLevel(p.data, "store");
+  return free(p) ? 500 : BALANCE.inventoryMax + 2 * roomLevel(p.data, "store") + 5 * (p.data.bagX ?? 0);
 }
 
 export function tick(p: Player, now: number): void {
   const d = p.data;
+  for (const k of ["xp", "atk", "hp"] as const) if (d.bf?.[k] && d.bf[k]! <= now) delete d.bf[k];
   if (d.nl) {
     d.energy = BALANCE.energyMax;
     d.enTs = now;
