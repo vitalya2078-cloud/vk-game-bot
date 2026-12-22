@@ -27,7 +27,7 @@ export const BANK = {
   mats: 20,
 };
 const ICON: Record<Res, string> = { gold: "🪙", herb: "🌿", ore: "⛏" };
-const KIND: Record<string, string> = { put: "вклад", share: "раздача", fort: "в заставу", send: "беседе", got: "от беседы", event: "приз ивента" };
+const KIND: Record<string, string> = { put: "вклад", share: "раздача", fort: "в заставу", send: "беседе", got: "от беседы", event: "приз ивента", build: "постройка", land: "доход с земель" };
 
 /** «500», «20 руды», «10 трав» → число и ресурс. */
 export function parseRes(s: string): { n: number; res: Res } | null {
@@ -64,7 +64,7 @@ export class ChatBank {
         `🌿 Травы: ${fmt(b.herb)}`,
         `⛏ Руда: ${fmt(b.ore)}`,
         ...(b.log.length ? ["", "Последнее:", ...b.log.map((l) =>
-          `${l.kind === "put" || l.kind === "got" || l.kind === "event" ? "+" : "−"}${fmt(l.n)} ${ICON[l.res]} ${KIND[l.kind] ?? l.kind}${l.other ? ` ${l.other - CHAT_PEER}` : ""}${names.has(l.user_id) ? `, ${names.get(l.user_id)}` : ""}`)] : []),
+          `${l.kind === "put" || l.kind === "got" || l.kind === "event" || l.kind === "land" ? "+" : "−"}${fmt(l.n)} ${ICON[l.res]} ${KIND[l.kind] ?? l.kind}${l.other ? ` ${l.other - CHAT_PEER}` : ""}${names.has(l.user_id) ? `, ${names.get(l.user_id)}` : ""}`)] : []),
         "",
         "Всем:",
         "• казна положить 500 (или 20 руды, 10 трав)",

@@ -95,14 +95,16 @@ interface Deps {
   mutate<R>(id: number, fn: (p: Player) => R): Promise<{ p: Player; r: R; ach: AchDef[] }>;
 }
 
-type Limit = "r" | "h" | "g" | "u";
+type Limit = "r" | "h" | "g" | "u" | "w" | "m";
 
 export class ChatGames {
   constructor(private d: Deps) {}
 
   /** Слова команд → игра. */
-  static WORDS: Record<string, string> = { "набег": "raid", "охота": "hunt", "клад": "dig", "застава": "fort", "добыча": "prey" };
-  static LABEL: Record<string, string> = { raid: "👹 Набег", hunt: "🏹 Охота", dig: "🗺 Клад", fort: "🏰 Застава", prey: "🏆 Добыча дня" };
+  static WORDS: Record<string, string> = { "набег": "raid", "охота": "hunt", "клад": "dig", "застава": "fort", "добыча": "prey",
+    "постройки": "build", "земли": "war", "война": "war", "слова": "words", "тень": "shadow", "мафия": "shadow" };
+  static LABEL: Record<string, string> = { raid: "👹 Набег", hunt: "🏹 Охота", dig: "🗺 Клад", fort: "🏰 Застава", prey: "🏆 Добыча дня",
+    build: "🔨 Постройки", war: "⚔ Земли", words: "🔤 Слова", shadow: "🎭 Тень" };
 
   private b(key: string, color: "secondary" | "positive" | "negative" | "primary" = "secondary"): Button {
     return btn.cb(ChatGames.LABEL[key], { a: "cgm", k: key }, color);
@@ -122,14 +124,20 @@ export class ChatGames {
   /** Норма наград в день на героя. false - на сегодня хватит. */
   take(p: Player, k: Limit, max: number): boolean {
     const day = mskDay(this.d.now());
-    const c = p.data.cg?.d === day ? p.data.cg : { ...p.data.cg, d: day, r: 0, h: 0, g: 0, u: 0 };
+    const c = p.data.cg?.d === day ? p.data.cg : { ...p.data.cg, d: day, r: 0, h: 0, g: 0, u: 0, w: 0, m: 0 };
     if ((c[k] ?? 0) >= max && !free(p)) return false;
     p.data.cg = { ...c, [k]: (c[k] ?? 0) + 1 };
     return true;
   }
 
+  /** Множитель золота от заставы и её постройки. */
+  private async base(peer: number): Promise<{ k: number; b: NonNullable<ChatRow["build"]> }> {
+    const c = await this.d.store.chat(peer);
+    return { k: 1 + fortLevel(c.fort_xp ?? 0).bonus / 100, b: c.build ?? {} };
+  }
+
   private async bonus(peer: number): Promise<number> {
-    return 1 + fortLevel((await this.d.store.chat(peer)).fort_xp ?? 0).bonus / 100;
+    return (await this.base(peer)).k;
   }
 
   private async names(ids: number[]): Promise<Map<number, string>> {
@@ -187,8 +195,9 @@ export class ChatGames {
     if (![0, 1, 2].includes(kind)) throw new GameError("Кнопка устарела.");
     const me = await this.d.store.getPlayer(u);
     if (me?.banned) throw new GameError("Ваш герой заблокирован.");
+    const tower = (await this.base(peer)).b.tower ?? 0;
     const r = await this.d.store.raidHit({
-      id, peer, user: u, dmg: raidDamage(me, kind, this.d.rng), kind, cd: RAID.cdSec, next: Math.floor(this.d.rng() * 3), now: this.d.now(),
+      id, peer, user: u, dmg: Math.round(raidDamage(me, kind, this.d.rng) * (1 + tower * 0.05)), kind, cd: RAID.cdSec, next: Math.floor(this.d.rng() * 3), now: this.d.now(),
     });
     if (r.wait) return { text: "", snack: `Замах! Следующий удар через ${r.wait} сек` };
     if (r.over) {
@@ -203,7 +212,7 @@ export class ChatGames {
 
   private async raidWin(peer: number, r: RaidRow): Promise<View> {
     const m = MOBS[r.mob % MOBS.length];
-    const k = await this.bonus(peer);
+    const { k, b } = await this.base(peer), mine = b.mine ?? 0;
     const names = await this.names(r.hits.slice(0, 15).map((h) => h.u));
     const lines = [`🏆 Набег отбит! ${m.e} ${m.n} повержен.`, ""];
     let recruits = 0;
@@ -217,7 +226,7 @@ export class ChatGames {
         if (!this.take(p, "r", RAID.daily)) return null;
         const q = questReward(p.level);
         const gold = Math.round(q.gold * 0.7 * share * k), xp = Math.round(q.xp * 0.7 * share);
-        const herb = 1 + Math.floor(this.d.rng() * 3), ore = 1 + Math.floor(this.d.rng() * 3);
+        const herb = mine + 1 + Math.floor(this.d.rng() * 3), ore = mine + 1 + Math.floor(this.d.rng() * 3);
         const stone = i === 0 && this.d.rng() < 0.3;
         p.gold += gold;
         p.data.mats.herb += herb;
@@ -241,7 +250,7 @@ export class ChatGames {
   private async hunt(u: number, peer: number): Promise<View> {
     if (!(await this.d.store.getPlayer(u))) return { text: "", snack: NO_HERO };
     const now = this.d.now(), day = mskDay(now);
-    const k = await this.bonus(peer);
+    const base = await this.base(peer), k = base.k * (1 + 0.1 * (base.b.camp ?? 0));
     // приз за вчера выдаём до новой охоты
     const prize = await this.prize(peer, day);
     let x = this.d.rng() * PREY.reduce((a, q) => a + q.w, 0);
@@ -408,7 +417,7 @@ export class ChatGames {
         `• найденный клад: +${DIG.fort}`,
         `• охота: +${HUNT.fort}`,
       ].join("\n"),
-      kb: inline([[this.b("raid", "negative"), this.b("dig", "primary")]]),
+      kb: inline([[this.b("raid", "negative"), this.b("dig", "primary")], [this.b("build", "positive"), this.b("war")]]),
     };
   }
 }

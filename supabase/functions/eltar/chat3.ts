@@ -124,7 +124,7 @@ export class ChatExtra {
     return ext;
   }
 
-  private async setExt(peer: number, patch: Record<string, unknown>): Promise<ChatExt> {
+  async setExt(peer: number, patch: Record<string, unknown>): Promise<ChatExt> {
     const ext = await this.store.chatExt(peer, patch);
     this.remember(peer, ext);
     return ext;

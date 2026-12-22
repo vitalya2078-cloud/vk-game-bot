@@ -314,9 +314,9 @@ Deno.test("кнопки беседы внизу экрана: callback, без �
   const kb = JSON.parse(JSON.stringify(t.vk.last().keyboard));
   assertEquals(kb.inline, false);
   assert(kb.buttons.flat().every((b: any) => b.action.type === "callback"), "callback: нажатие не пишет сообщение от участника");
-  assertEquals(kb.buttons.length, 3);
+  assertEquals(kb.buttons.length, 4);
   const keys = kb.buttons.flat().map((b: any) => JSON.parse(b.action.payload));
-  assertEquals(keys.map((p: any) => p.k), ["raid", "hunt", "dig", "dun", "hero", "fort", "menu"], "только игры, без админских");
+  assertEquals(keys.map((p: any) => p.k), ["raid", "hunt", "dig", "dun", "shadow", "words", "war", "hero", "fort", "menu"], "только игры, без админских");
   await t.press(B, { a: "ck", k: "me" }, CHAT);
   assertMatch(lastText(t), /📇 \[id602/);
   await t.press(B, { a: "ck", k: "menu" }, CHAT);

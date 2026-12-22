@@ -771,12 +771,16 @@ export class ChatModule {
   };
 
   /** Нижние кнопки беседы: их видят все участники, поэтому здесь только игры. */
+  /** Версия нижней клавиатуры беседы: по старой кнопке бот один раз пришлёт новую. */
+  static readonly KB_VER = 2;
+
   static bottomKeyboard() {
     // callback-кнопки: нажатие не пишет в беседу «@сообщество подпись», ответ приходит от бота
-    const k = (label: string, key: string, color: "secondary" | "positive" | "primary" | "negative" = "secondary") => btn.cb(label, { a: "ck", k: key }, color);
+    const k = (label: string, key: string, color: "secondary" | "positive" | "primary" | "negative" = "secondary") => btn.cb(label, { a: "ck", k: key, v: ChatModule.KB_VER }, color);
     return persistent([
       [k("👹 Набег", "raid", "negative"), k("🏹 Охота", "hunt", "positive")],
       [k("🗺 Клад", "dig", "primary"), k("🕳 Подземелье", "dun", "primary")],
+      [k("🎭 Тень", "shadow"), k("🔤 Слова", "words"), k("⚔ Земли", "war")],
       [k("👤 Герой", "hero"), k("🏰 Застава", "fort"), k("📋 Ещё", "menu")],
     ]);
   }

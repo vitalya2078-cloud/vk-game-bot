@@ -1,6 +1,7 @@
 // Доступ к базе: все операции - SQL-функции g_* (см. supabase/migrations).
 // В бою используется supabase.rpc, в тестах - PGlite с той же схемой.
 
+import type { BuildKey, LandHit, LandRow, TableRow, WeekReport } from "./chatlife.ts";
 import type { AutoRun } from "./auto.ts";
 import type { PromoRow } from "./promo.ts";
 import type { Union, WorldChat } from "./union.ts";
@@ -121,6 +122,8 @@ export interface ChatExt {
   rnames?: Record<string, string>; linked?: number[]; letters?: boolean; lblock?: number[]; lts?: number;
   /** пульт ждёт текст от участника u (приветствие, правила, слово…) */
   inp?: { u: number; k: string; at: number };
+  /** идёт игра в слова; слать ли итоги недели; версия нижней клавиатуры */
+  wg?: number; weekly?: boolean; kb?: number;
 }
 export interface Ttt { id: number; peer_id: number; x: number; o: number; board: string; turn: number; status: string; winner: number | null }
 export interface ChatListRow {
@@ -143,6 +146,8 @@ export interface ChatRow {
   ext?: ChatExt;
   /** застава: опыт и отбитые набеги */
   fort_xp?: number; raids_won?: number;
+  /** постройки заставы: ключ → уровень */
+  build?: Partial<Record<BuildKey, number>>;
 }
 export interface ChatRatingRow {
   peer_id: number; title: string | null; title_ts: string | null;
@@ -347,6 +352,47 @@ export class Store {
   }
   async fortTop(peer: number, now: number): Promise<{ u: number; dmg: number }[]> {
     return (await this.rpc("c_fort_top", { p_peer: peer, p_now: new Date(now).toISOString() })) ?? [];
+  }
+
+  // ---------------- жизнь беседы: постройки, игры с ходами, земли, итоги ----------------
+
+  buildUp(x: { peer: number; user: number; key: string; from: number; gold: number; ore: number; fort: number; day: string; now: number }): Promise<{ ok: boolean; reason?: string }> {
+    return this.rpc("c_build_up", {
+      p_peer: x.peer, p_user: x.user, p_key: x.key, p_from: x.from, p_gold: x.gold, p_ore: x.ore, p_fort: x.fort, p_day: x.day, p_now: new Date(x.now).toISOString(),
+    });
+  }
+  private table<S>(r: any): TableRow<S> | null {
+    return r ? { ...r, id: Number(r.id), peer_id: Number(r.peer_id) } : null;
+  }
+  async tblOpen<S>(peer: number, kind: string, state: S, until: number): Promise<TableRow<S>> {
+    return this.table<S>(await this.rpc("c_tbl_open", { p_peer: peer, p_kind: kind, p_state: state, p_until: new Date(until).toISOString() }))!;
+  }
+  async tblGet<S>(peer: number, kind: string): Promise<TableRow<S> | null> {
+    return this.table<S>(await this.rpc("c_tbl_get", { p_peer: peer, p_kind: kind }));
+  }
+  async tblSave(id: number, version: number, state: unknown, done: boolean, until: number): Promise<boolean> {
+    return !!(await this.rpc("c_tbl_save", { p_id: id, p_version: version, p_state: state, p_done: done, p_until: new Date(until).toISOString() }));
+  }
+  async tblDue(now: number): Promise<TableRow<unknown>[]> {
+    return ((await this.rpc("c_tbl_due", { p_now: new Date(now).toISOString() })) ?? []).map((r: any) => this.table(r)!);
+  }
+  async landList(user: number, day: string): Promise<{ tries: number; lands: LandRow[] }> {
+    const r = await this.rpc("c_land_list", { p_user: user, p_day: day });
+    return { tries: Number(r.tries), lands: (r.lands ?? []).map((l: any) => ({ ...l, peer_id: l.peer_id === null ? null : Number(l.peer_id) })) };
+  }
+  async landHit(x: { land: number; peer: number; user: number; dmg: number; tries: number; day: string; cap: number; base: number; safe: number; now: number }): Promise<LandHit> {
+    return await this.rpc("c_land_hit", {
+      p_land: x.land, p_peer: x.peer, p_user: x.user, p_dmg: x.dmg, p_tries: x.tries, p_day: x.day, p_cap: x.cap, p_base: x.base, p_safe_hours: x.safe, p_now: new Date(x.now).toISOString(),
+    });
+  }
+  async landPay(n: number, day: string, now: number): Promise<number> {
+    return Number(await this.rpc("c_land_pay", { p_n: n, p_day: day, p_now: new Date(now).toISOString() }));
+  }
+  weekReport(peer: number, from: string, to: string): Promise<WeekReport> {
+    return this.rpc("c_week_report", { p_peer: peer, p_from: from, p_to: to });
+  }
+  async weekDue(from: string, to: string, min: number): Promise<number[]> {
+    return ((await this.rpc("c_week_due", { p_from: from, p_to: to, p_min: min })) ?? []).map(Number);
   }
 
   // ---------------- автобой: запуск переживает перезапуски функции ----------------

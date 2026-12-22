@@ -18,6 +18,7 @@ export function slotOf(p: P | undefined): string | null {
   switch (p?.a) {
     case "rh": return `raid:${p.i}`;
     case "uh": return `uev:${p.i}`;
+    case "sh": return `shadow:${p.i}`;
     case "dg": return `dig:${p.i}`;
     case "pj": case "pq": case "ps": return `party:${p.i}`;
     case "tA": case "tM": case "tQ": return `ttt:${p.i}`;
@@ -42,21 +43,21 @@ export function viewSlot(v: View): string | null {
   return null;
 }
 
-const PERSONAL_KEYS = new Set(["menu", "hero", "top", "fort", "prey", "me", "rep", "msgs", "week", "chats", "bans", "notes", "online", "trig", "staff", "pairs", "log", "mods", "rules", "union"]);
+const PERSONAL_KEYS = new Set(["menu", "hero", "top", "fort", "prey", "build", "war", "me", "rep", "msgs", "week", "chats", "bans", "notes", "online", "trig", "staff", "pairs", "log", "mods", "rules", "union"]);
 
 /** Личное сообщение держится внизу столько минут после последнего обращения. */
 export const OWN_MIN = 3;
 
 /** Кнопка с личным ответом? */
 export function personalPress(p: P): boolean {
-  if (["cm", "cc", "hlp", "help", "top", "start", "hero"].includes(String(p.a))) return true;
+  if (["cm", "cc", "hlp", "help", "top", "start", "hero", "bld", "lnd"].includes(String(p.a))) return true;
   if (p.a === "ue") return ["bank", "event", "world"].includes(String(p.k));
   return ["cmA", "ck", "cgm"].includes(String(p.a)) && PERSONAL_KEYS.has(String(p.k));
 }
 
 // Справка, списки и личные данные: идут в личное сообщение участника. Игры, действия, браки, модерация и правила - общие.
 const PERSONAL_RE = new RegExp(`^(?:${[
-  "меню", "помощь", "справка", "help", "команды.*", "застава", "добыча", "начать", "старт", "start",
+  "меню", "помощь", "справка", "help", "команды.*", "застава", "добыча", "постройки", "земли", "война", "начать", "старт", "start",
   "реп", "репутация", "топ(?: .*)?", "рейтинг(?: .*)?", "стата(?: .*)?", "статистика(?: .*)?", "кто я", "актив(?: .*)?",
   "браки", "награды", "значки", "дни рожден.*", "мой (?:др|день)(?: .*)?", "айди", "ид", "id",
   "напоминания", "напомни(?:ть)? .*", "-напоминание.*", "удалить напоминание.*", "заметки", "триггеры",
@@ -99,7 +100,7 @@ export class Cards {
   }
 
   private stick(slot: string, v: View): boolean {
-    return !v.note && /^(raid|uev|dig|party|ttt|u):/.test(slot);
+    return !v.note && /^(raid|uev|dig|party|ttt|word|shadow|u):/.test(slot);
   }
 
   /** Новая карточка внизу чата, прежняя исчезает. */

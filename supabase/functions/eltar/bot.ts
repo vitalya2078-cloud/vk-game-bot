@@ -25,6 +25,7 @@ import { UnionModule } from "./union.ts";
 import { find, KB_VER, restText, step, stepClaim, stepReward, STEPS, stepSync, tips } from "./nav.ts";
 import { Promo } from "./promo.ts";
 import { ChatBank } from "./bank.ts";
+import { ChatLife } from "./chatlife.ts";
 import { UnionEvents } from "./uevents.ts";
 import { Cards, personalPress, personalText, slotOf, viewSlot } from "./cards.ts";
 import { achLines, FEATURE_WORDS, Features } from "./features.ts";
@@ -213,6 +214,7 @@ export class Bot {
   readonly bank: ChatBank;
   readonly promo: Promo;
   readonly uevents: UnionEvents;
+  readonly chatlife: ChatLife;
   private upload: PhotoUploader;
 
   constructor(deps: BotDeps) {
@@ -294,6 +296,9 @@ export class Bot {
     this.promo = new Promo({ store: this.store, now: this.now, owner: (u) => this.treasury.isOwner(u) });
     this.bank = new ChatBank({ store: this.store, chat: this.chat, union: this.union, now: this.now });
     this.uevents = new UnionEvents({
+      store: this.store, chat: this.chat, union: this.union, games: this.games, cards: this.cards, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn),
+    });
+    this.chatlife = new ChatLife({
       store: this.store, chat: this.chat, union: this.union, games: this.games, cards: this.cards, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn),
     });
     this.auto = new AutoModule({
@@ -386,6 +391,7 @@ export class Bot {
 
   /** Расписание (cron): мировой босс, сезон, напоминания. */
   async tick(): Promise<string> {
+    const life = await this.chatlife.tick().catch((e) => (console.error("chatlife", e), [] as string[]));
     const ev = await this.uevents.sweep().catch((e) => (console.error("uevents", e), 0));
     const out = await runTick({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
@@ -398,7 +404,7 @@ export class Bot {
         return "сводка: отправлена владельцу";
       },
     });
-    return ev ? `${out}\nивенты союза: завершено ${ev}` : out;
+    return [out, ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...life].join("\n");
   }
 
   /** Защита от накрутки кнопками: true - слишком часто. Окно 5 секунд, реальное время. */
@@ -486,6 +492,15 @@ export class Bot {
     text = text.replace(/^[\/!]\s*/, "").trim();
     if (named && !text) text = "меню"; // просто «Эль» - меню
 
+    if (inChat && !payload && !addressed) {
+      // идёт игра в слова: ход - это обычное сообщение из одного слова
+      const w = await this.chatlife.onWord(m, raw).catch((e) => (console.error("word", e), null));
+      if (w) {
+        if (w.note) await this.personal(m.from_id, m.peer_id, { text: w.note, note: true });
+        return;
+      }
+    }
+
     let view: View;
     let said = text;
     try {
@@ -507,7 +522,7 @@ export class Bot {
         if (inChat && /^(помощь|справка|help)$/i.test(text)) view = guideChat(await this.dmLink());
         else if (inChat && /^команды( беседы)?$/i.test(text)) view = chatCommands("game");
         else if (inChat && /^настройки( беседы)?$/i.test(text)) view = await this.openPanel(m.from_id, m.peer_id);
-        else if (game) view = { ...(await this.games.play(m.from_id, m.peer_id, game)), fresh: true };
+        else if (game) view = { ...(await this.playGame(m.from_id, m.peer_id, game)), fresh: true };
         else view = (inChat ? await this.chatNet(m, text, addressed) : null) ?? (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
       }
     } catch (e) {
@@ -527,7 +542,7 @@ export class Bot {
 
   /** Команды между беседами: союз, мир, почта, казна, ивенты. */
   private async chatNet(m: IncomingMessage, text: string, addressed: boolean): Promise<View | null> {
-    return (await this.union.command(m, text, addressed)) ?? (await this.bank.command(m, text, addressed)) ?? (await this.uevents.command(m, text, addressed));
+    return (await this.union.command(m, text, addressed)) ?? (await this.bank.command(m, text, addressed)) ?? (await this.uevents.command(m, text, addressed)) ?? (await this.chatlife.command(m, text, addressed));
   }
 
   /** Сообщение участника; в беседе заодно держим живые карточки внизу чата. */
@@ -913,6 +928,11 @@ export class Bot {
     if (a === "ck") {
       // кнопки внизу экрана беседы: всегда новым сообщением
       const k = String(p.k ?? "");
+      if (Number(p.v ?? 1) < ChatModule.KB_VER && !ChatPanel.isKey(k) && ((await this.chat.extra.ext(peer)).kb ?? 1) < ChatModule.KB_VER) {
+        await this.chat.extra.setExt(peer, { kb: ChatModule.KB_VER });
+        await this.send(peer, { text: "🆕 Внизу новые кнопки:\n\n🎭 Тень: найдите предателя среди своих\n🔤 Слова: слова и города\n⚔ Земли: война бесед за земли", kb: ChatModule.bottomKeyboard() })
+          .catch((e) => console.error("chat keyboard", e));
+      }
       if (k === "menu") return { ...(await this.chatMenu(peer, "game")), fresh: true };
       if (ChatPanel.isKey(k)) {
         // старая клавиатура с настройками: заменяем игровой, админу пульт уходит в личку
@@ -932,6 +952,10 @@ export class Bot {
       if (!inChat) throw new GameError("Это игры для бесед.");
       if (a === "cgm") return this.chatGame(u, peer, String(p.k));
       return a === "rh" ? this.games.raidHit(u, peer, Number(p.i), Number(p.w)) : this.games.digOpen(u, peer, Number(p.i), Number(p.c));
+    }
+    if (a === "bld" || a === "lnd" || a === "wd" || a === "sh") {
+      if (!inChat) throw new GameError("Это игры для бесед.");
+      return this.chatlife.press(u, peer, a, p);
     }
     if (a === "ue" || a === "uh") {
       if (!inChat) throw new GameError("Это кнопки для бесед.");
@@ -1863,11 +1887,15 @@ export class Bot {
     return { text: (body ?? this.chat.menuText(tab)).join("\n"), kb: inline(this.chat.menuRows(tab, await this.dmLink())), fresh: false };
   }
 
+  private async playGame(u: number, peer: number, k: string): Promise<View> {
+    return (await this.chatlife.play(u, peer, k)) ?? this.games.play(u, peer, k);
+  }
+
   /** Игра беседы с кнопки. Отключённую командой («отключить команду набег») не запускаем. */
   private async chatGame(u: number, peer: number, k: string): Promise<View> {
     const word = Object.entries(ChatGames.WORDS).find(([, v]) => v === k)?.[0] ?? "";
     if ((await this.chat.extra.prepare(peer, word)).off) return { text: "", snack: "Эту игру в беседе отключили" };
-    const v = await this.games.play(u, peer, k);
+    const v = await this.playGame(u, peer, k);
     return v.text ? { ...v, fresh: true } : v;
   }
 
