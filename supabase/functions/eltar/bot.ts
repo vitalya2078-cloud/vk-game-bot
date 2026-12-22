@@ -21,6 +21,7 @@ import { AutoModule } from "./auto.ts";
 import { ChatGames } from "./chatgames.ts";
 import { chatCommands, guideChat, guideDm } from "./help.ts";
 import { ChatPanel } from "./chat4.ts";
+import { UnionModule } from "./union.ts";
 import { Cards, personalPress, personalText, slotOf, viewSlot } from "./cards.ts";
 import { achLines, FEATURE_WORDS, Features } from "./features.ts";
 import { maybeSpawn, sendTo } from "./world.ts";
@@ -87,7 +88,7 @@ export interface IncomingMessage {
   peer_id: number;
   text?: string;
   payload?: string;
-  reply_message?: { from_id: number; conversation_message_id?: number };
+  reply_message?: { from_id: number; conversation_message_id?: number; text?: string };
   fwd_messages?: { from_id: number }[];
   conversation_message_id?: number;
   action?: { type: string; member_id?: number };
@@ -139,6 +140,11 @@ const ERRORS: Record<string, string> = {
   CLOSED: "Этот вызов уже закрыт.",
   EXPIRED: "Вызов устарел: на ответ даётся 5 минут в беседе и 30 минут в личке.",
   NO_DUEL: "Вызов не найден.",
+  IN_UNION: "Беседа уже в союзе. Выйти: «союз выйти».",
+  NO_UNION: "Беседа не в союзе.",
+  UNION_CODE: "Код не подошёл: он одноразовый и живёт сутки. Попросите новый у главной беседы.",
+  UNION_FULL: "В союзе уже 20 бесед, больше нельзя.",
+  UNION_OWNER: "Это может только главная беседа союза.",
   BAD_AMOUNT: "Неверная сумма.",
   SELF: "Себя не выгнать - можно только покинуть гильдию.",
   BANNED: "Ваш герой заблокирован.",
@@ -191,6 +197,7 @@ export class Bot {
   readonly auto: AutoModule;
   readonly games: ChatGames;
   readonly cards: Cards;
+  readonly union: UnionModule;
   private upload: PhotoUploader;
 
   constructor(deps: BotDeps) {
@@ -259,6 +266,7 @@ export class Bot {
       sendView: (peer, v) => this.send(peer, v),
     });
     this.cards = new Cards(this.vk, this.store, this.now);
+    this.union = new UnionModule({ store: this.store, vk: this.vk, chat: this.chat, rng: this.rng, now: this.now });
     this.games = new ChatGames({ store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn) });
     this.auto = new AutoModule({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
@@ -470,7 +478,7 @@ export class Bot {
         else if (inChat && /^команды( беседы)?$/i.test(text)) view = chatCommands("game");
         else if (inChat && /^настройки( беседы)?$/i.test(text)) view = await this.openPanel(m.from_id, m.peer_id);
         else if (game) view = { ...(await this.games.play(m.from_id, m.peer_id, game)), fresh: true };
-        else view = (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
+        else view = (inChat ? await this.union.command(m, text, addressed) : null) ?? (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
       }
     } catch (e) {
       view = { text: this.errorText(e), note: true };
@@ -1706,6 +1714,7 @@ export class Bot {
       return { ...this.backToMenu(await this.chatHero(p), tab), fresh: true };
     }
     if (k === "set") return { ...(await this.openPanel(u, peer)), fresh: true };
+    if (k === "union") return this.backToMenu(await this.union.view(peer), tab);
     if (ChatGames.LABEL[k]) return this.chatGame(u, peer, k);
     if (k === "top") return { ...this.backToMenu(await this.top("level", undefined, peer), tab), fresh: true };
     if (k === "dun" || k === "tour") return { ...(await this.party.open(u, peer, k === "tour" ? "tour" : "dungeon")), fresh: true };

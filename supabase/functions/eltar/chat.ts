@@ -836,11 +836,11 @@ export class ChatModule {
       [t("game", "🎮 Игры"), t("more", "🧰 Ещё")],
     ];
     const body: Record<string, Button[][]> = {
-      act: [[k("rep", "⭐ Топ реп"), k("msgs", "💬 Актив")], [k("week", "📅 За неделю"), k("chats", "🏆 Беседы")]],
+      act: [[k("rep", "⭐ Топ реп"), k("msgs", "💬 Актив")], [k("week", "📅 За неделю"), k("chats", "🏆 Беседы")], [k("me", "📇 Моя стата")]],
       mar: [[k("pairs", "💍 Пары"), k("pd", "💞 Пара дня", "positive")]],
       fun: [[k("quiz", "❓ Викторина", "positive"), k("rr", "🔫 Рулетка", "negative")], [k("hd", "🌟 Герой дня"), k("chart", "📊 График")]],
       game: [[k("raid", "👹 Набег", "negative"), k("hunt", "🏹 Охота", "positive")], [k("dig", "🗺 Клад", "primary"), k("dun", "🕳 Подземелье", "primary")], [k("tour", "🏅 Турнир")]],
-      more: [[dmLink], [k("hero", "👤 Мой герой"), k("me", "📇 Моя стата")], [k("online", "🟢 Онлайн"), k("rules", "📜 Правила")]],
+      more: [[dmLink], [k("hero", "👤 Мой герой"), k("union", "🌐 Союз бесед")], [k("online", "🟢 Онлайн"), k("rules", "📜 Правила")]],
     };
     return [...tabs, ...(body[tab] ?? body.act)];
   }
@@ -854,7 +854,7 @@ export class ChatModule {
   }
 
   /** Подтянуть из ВК названия бесед, которых нет или они старше суток. */
-  private async freshTitles(rows: ChatRatingRow[]): Promise<void> {
+  async freshTitles(rows: Pick<ChatRatingRow, "peer_id" | "title" | "title_ts">[]): Promise<void> {
     const day = 86_400_000;
     const need = rows.filter((r) => !r.title || !r.title_ts || Date.now() - Date.parse(r.title_ts) > day);
     if (!need.length) return;

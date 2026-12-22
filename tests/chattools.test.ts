@@ -278,7 +278,7 @@ Deno.test("меню беседы: вкладка «Ещё», монетка и �
   await t.press(A, { a: "cm", t: "more" }, CHAT, t.vk.cmid);
   const e = t.vk.last("messages.edit");
   assertMatch(e.message, /🧰 Ещё/);
-  assertEquals(kbPayloads(e).filter((p) => p.a === "cmA").map((p) => p.k), ["hero", "me", "online", "rules"]);
+  assertEquals(kbPayloads(e).filter((p) => p.a === "cmA").map((p) => p.k), ["hero", "union", "online", "rules"]);
   await t.press(A, { a: "cmA", t: "more", k: "notes" }, CHAT, t.vk.cmid);
   assertMatch(t.vk.last("messages.edit").message, /#устав[\s\S]*Меню беседы/);
   await say(t, A, "монетка");

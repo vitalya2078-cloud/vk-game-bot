@@ -32,6 +32,10 @@ export const ACCESS: Record<string, { d: number; name: string; what: string }> =
   notes: { d: 2, name: "заметки", what: "добавлять заметки" },
   trig: { d: 2, name: "триггеры", what: "добавлять триггеры" },
   poll: { d: 0, name: "опросы", what: "опросы и голосования" },
+  air: { d: 0, name: "эфир", what: "эфир и ответы в союз бесед" },
+  relay: { d: 2, name: "пересылка", what: "пересылка сообщений в союз" },
+  announce: { d: 3, name: "объявления", what: "объявления союза" },
+  union: { d: 3, name: "союз", what: "создать союз, вступить, выйти" },
   rename: { d: 3, name: "название", what: "название беседы" },
   award: { d: 3, name: "награды", what: "выдавать награды" },
   ranks: { d: 4, name: "ранги", what: "выдавать ранги" },
@@ -424,7 +428,7 @@ export class ChatTools {
     if (!key || !(n >= 0 && n <= 5)) throw new GameError("Напишите: «доступ кик 3». Команды и ранги: «доступ».");
     const me = await this.c.need(peer, u, "ranks");
     if (n > me.rank) throw new GameError(`Нельзя поднять выше своего ранга (${me.rank}).`);
-    if (n === 0 && key !== "poll") throw new GameError("Команды модерации нельзя открыть всем: минимум ранг 1.");
+    if (n === 0 && key !== "poll" && key !== "air") throw new GameError("Команды модерации нельзя открыть всем: минимум ранг 1.");
     if (key === "ranks" && n < 2) throw new GameError("Выдавать ранги - минимум со 2-го ранга.");
     await this.store.chatSet(peer, "access", JSON.stringify({ ...acc, [key]: n }));
     this.c.log(peer, u, 0, "access", `${ACCESS[key].name}: ${n}`);

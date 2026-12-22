@@ -2,6 +2,7 @@
 // В бою используется supabase.rpc, в тестах - PGlite с той же схемой.
 
 import type { AutoRun } from "./auto.ts";
+import type { Union } from "./union.ts";
 import type { DigRow, HuntRow, RaidRow } from "./chatgames.ts";
 import type { Item, Player, PlayerData } from "./engine.ts";
 import type { ClassId } from "./content.ts";
@@ -221,6 +222,35 @@ export class Store {
   }
   cardMove(peer: number, slot: string, old: number, cmid: number): Promise<{ text: string; kb?: unknown } | null> {
     return this.rpc("c_card_move", { p_peer: peer, p_slot: slot, p_old: old, p_new: cmid });
+  }
+
+  // ---------------- союз бесед ----------------
+
+  unionInfo(peer: number): Promise<Union | null> {
+    return this.rpc("c_union_info", { p_peer: peer });
+  }
+  unionCreate(peer: number, name: string, now: number): Promise<Union> {
+    return this.rpc("c_union_create", { p_peer: peer, p_name: name, p_now: new Date(now).toISOString() });
+  }
+  unionCode(peer: number, code: string, until: number): Promise<string> {
+    return this.rpc("c_union_code", { p_peer: peer, p_code: code, p_until: new Date(until).toISOString() });
+  }
+  unionJoin(peer: number, code: string, max: number, now: number): Promise<Union> {
+    return this.rpc("c_union_join", { p_peer: peer, p_code: code, p_max: max, p_now: new Date(now).toISOString() });
+  }
+  unionLeave(peer: number): Promise<{ next: number | null }> {
+    return this.rpc("c_union_leave", { p_peer: peer });
+  }
+  unionSet(peer: number, key: "air" | "link" | "name", value: string): Promise<boolean> {
+    return this.rpc("c_union_set", { p_peer: peer, p_key: key, p_value: value });
+  }
+  unionCopy(union: number, peer: number, cmid: number, src: { peer_id: number; conversation_message_id?: number; from_id: number }, now: number): Promise<boolean> {
+    return this.rpc("c_union_copy", {
+      p_union: union, p_peer: peer, p_cmid: cmid, p_src_peer: src.peer_id, p_src_cmid: src.conversation_message_id ?? 0, p_src_user: src.from_id, p_now: new Date(now).toISOString(),
+    });
+  }
+  unionSource(peer: number, cmid: number): Promise<{ peer: number; cmid: number; user: number; union: number } | null> {
+    return this.rpc("c_union_source", { p_peer: peer, p_cmid: cmid });
   }
 
   // ---------------- игры беседы ----------------

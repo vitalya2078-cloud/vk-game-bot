@@ -40,7 +40,7 @@ export function viewSlot(v: View): string | null {
   return null;
 }
 
-const PERSONAL_KEYS = new Set(["menu", "hero", "top", "fort", "prey", "me", "rep", "msgs", "week", "chats", "bans", "notes", "online", "trig", "staff", "pairs", "log", "mods", "rules"]);
+const PERSONAL_KEYS = new Set(["menu", "hero", "top", "fort", "prey", "me", "rep", "msgs", "week", "chats", "bans", "notes", "online", "trig", "staff", "pairs", "log", "mods", "rules", "union"]);
 
 /** Личное сообщение держится внизу столько минут после последнего обращения. */
 export const OWN_MIN = 3;
