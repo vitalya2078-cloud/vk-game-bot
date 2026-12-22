@@ -1713,6 +1713,11 @@ export class Bot {
       loc = p.data.battle.loc;
       const boss = p.data.battle.mob.boss;
       const tr = battleTurn(p, action, this.rng, guildBonus(p.guild_level));
+      const today = mskDay(this.now());
+      if (tr.end === "win" && boss && tr.rewards && p.data.ab?.bd !== today) {
+        p.data.ab = { ...p.data.ab, bd: today };
+        tr.rewards.autoBonus = true;
+      }
       const toys = tr.end === "win" ? eventWinDrop(p, this.rng, boss, this.now()) : 0;
       return { tr, toys };
     });
@@ -1786,6 +1791,9 @@ export class Bot {
       if (w.pet) {
         const pet = PETS.find((x) => x.id === w.pet);
         if (pet) lines.push(`${pet.emoji} За вами увязался питомец: ${pet.name}! (${pet.about})`);
+      }
+      if (w.autoBonus) {
+        lines.push("", `🤖 Бонус автобоя: до полуночи ${Math.round(BALANCE.autoRewardBoss * 100)}% награды вместо 2/3`);
       }
       if (w.firstBoss) {
         const land = locationById(loc);

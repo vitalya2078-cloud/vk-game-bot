@@ -1,6 +1,6 @@
 // Автобой: герой сам сражается с обычными врагами выбранной земли, пока не выйдет число боёв или время.
 // Запуск хранится в eltar.auto_battle_runs, шаги делает cron раз в минуту (?autobattle=1), первый шаг - сразу.
-// Награда: 2/3 золота, опыта и камней, травы, руда, изредка зелье, трофеи сразу в золото, сундук за чистый поход.
+// Награда: 2/3 золота, опыта и камней (80% в день ручной победы над боссом земли), травы, руда, изредка зелье, трофеи сразу в золото, сундук за чистый поход.
 // Не даёт: вещи, кристаллы, питомцев, игрушки, очки сезона и гильдии, достижения за победы. Задания дня - вполовину.
 
 import { BALANCE, LOCATIONS, TRIAL } from "./content.ts";
@@ -25,6 +25,8 @@ export const AUTO = {
   askMs: 5 * 60_000,
   maxErrors: 5,
 };
+
+const BOSS_PCT = `${Math.round(BALANCE.autoRewardBoss * 100)}%`;
 
 type Mode = "count" | "time";
 
@@ -163,6 +165,10 @@ export class AutoModule {
     };
   }
 
+  private bossToday(p: Player): boolean {
+    return p.data.ab?.bd === mskDay(this.c.now());
+  }
+
   private check(p: Player, locId: number) {
     const loc = locationById(locId);
     if (loc.id === TRIAL.id || p.data.battle?.tw) throw new GameError("В башне автобоя нет: сначала завершите Испытание.");
@@ -191,7 +197,8 @@ export class AutoModule {
       ...(left === null ? [] : [`🎟 Запусков на сегодня: ${left} из ${AUTO.daily}`]),
       "",
       "🎁 Награда:",
-      "• 2/3 золота и опыта, реже камни перемен",
+      `• ${this.bossToday(p) ? `${BOSS_PCT} золота и опыта (👑 бонус за босса до полуночи)` : "2/3 золота и опыта"}, реже камни перемен`,
+      ...(this.bossToday(p) ? [] : [`• победите босса земли сами: до полуночи будет ${BOSS_PCT}`]),
       "• травы, руда, иногда зелье",
       "• трофеи: сразу продаются за золото",
       `• сундук похода: от ${BALANCE.autoChest.fights} боёв без поражений${p.data.nl ? "" : `, до ${BALANCE.autoChest.daily} в день`}`,
@@ -343,6 +350,7 @@ export class AutoModule {
         autoBattle(p, {
           locId: Number(r.loc_id), potionThresholdPct: autoThreshold(p), streak: s.streak, maxStreak: AUTO.lossStreak,
           maxBattles: Number(r.fight_limit) - s.fights,
+          reward: this.bossToday(p) ? BALANCE.autoRewardBoss : BALANCE.autoReward,
         }, this.c.rng, guildBonus(p.guild_level)));
       s.fights += x.fights;
       s.wins += x.wins;
@@ -418,6 +426,7 @@ export class AutoModule {
         "🤖 Автобой идёт",
         `${loc.emoji} ${loc.name}`,
         state,
+        ...(this.bossToday(p) ? [`👑 Бонус за босса: ${BOSS_PCT} награды до полуночи`] : []),
         "",
         r.limit_mode === "count" ? `⚔ Бои: ${fmt(s.fights)} из ${fmt(r.fight_limit)}` : `⏱ Осталось: ${span(leftMin)} (до ${msk(r.ends_at)} МСК)`,
         ...(r.limit_mode === "count" ? [] : [`⚔ Бои: ${fmt(s.fights)}`]),

@@ -245,6 +245,47 @@ Deno.test("награды: находки есть, победы не идут �
   assert(!a.ach.some((x) => /^k\d/.test(x.id)));
 });
 
+Deno.test("через бота: ручная победа над боссом земли поднимает награду автобоя до полуночи", async () => {
+  const t = await makeBot();
+  const U = 3012;
+  await strong(t, U);
+  await t.press(U, { a: "abloc", l: 1 });
+  assertMatch(view(t).message, /2\/3 золота и опыта[\s\S]*победите босса земли сами/);
+  const boss = async () => {
+    const p = (await t.store.getPlayer(U))!;
+    startBattle(p, 1, seeded(1));
+    p.data.battle!.mob.boss = true;
+    p.data.battle!.mob.hp = 1;
+    await t.store.savePlayer(p);
+    await t.press(U, { a: "act", x: "hit" });
+    return view(t).message as string;
+  };
+  assertMatch(await boss(), /Бонус автобоя: до полуночи 80%/);
+  assert(!/Бонус автобоя/.test(await boss())); // второй раз за день не повторяем
+  await t.press(U, { a: "abloc", l: 1 });
+  assertMatch(view(t).message, /80% золота и опыта/);
+  const p = (await t.store.getPlayer(U))!;
+  p.data.energy = 2;
+  p.data.enTs = t.now();
+  await t.store.savePlayer(p);
+  await t.press(U, { a: "abgo", l: 1, n: 5 });
+  assertMatch(view(t).message, /Бонус за босса: 80%/);
+  t.advance(13 * 60 * MIN); // после полуночи по Москве
+  await t.press(U, { a: "ab" });
+  assert(!/Бонус за босса/.test(view(t).message));
+  await t.db.close();
+});
+
+Deno.test("порция: доля награды 80% вместо 2/3", () => {
+  const got = (reward?: number) => {
+    const p = hero();
+    startBattle(p, 1, () => 0.5);
+    return autoBattle(p, opt({ maxBattles: 1, reward }), () => 0.5);
+  };
+  const a = got(), b = got(0.8);
+  assert(Math.abs(b.xp / a.xp - 1.2) < 0.03 && Math.abs(b.gold / a.gold - 1.2) < 0.05, `${a.xp} ${b.xp}`);
+});
+
 Deno.test("награды: задание дня на победы идёт вполовину", () => {
   const p = hero();
   p.data.q = { day: "2026-12-22", list: [{ id: "kill2", need: 20, base: p.data.kills, ab: 0 }] } as any;

@@ -86,6 +86,8 @@ export interface PlayerData {
     run?: boolean;
     /** ждём «своё число» боёв */
     ask?: { l: number; until: number };
+    /** день (МСК) последней ручной победы над боссом земли: награда автобоя выше */
+    bd?: string;
     /** сундуки похода за день (МСК) */
     ch?: { d: string; n: number };
     /** настройка прошлой версии, удаляется при запуске */
@@ -793,6 +795,8 @@ export interface Rewards {
   pet?: string;
   /** камни перемен */
   stones?: number;
+  /** первая за день победа над боссом земли: автобой до полуночи даёт больше */
+  autoBonus?: boolean;
   /** находки автобоя */
   auto?: { mat?: "herb" | "ore"; potion?: boolean; trophy?: number };
 }
@@ -887,7 +891,7 @@ export function skillCooldown(p: Player): number {
   return Math.max(1, CLASSES[p.cls].skill.cooldown - mods(p).cd);
 }
 
-export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0, auto = false): TurnResult {
+export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0, auto = 0): TurnResult {
   const d = p.data;
   const b = d.battle;
   if (!b) throw new GameError("Бой уже закончен.");
@@ -1015,6 +1019,8 @@ export interface AutoBattleOptions {
   /** пить зелье при таком здоровье (в %) и ниже; 0 - не пить */
   potionThresholdPct: number;
   maxBattles: number;
+  /** доля награды от ручного боя */
+  reward?: number;
   /** поражений подряд до этого вызова и сколько их терпеть */
   streak?: number;
   maxStreak?: number;
@@ -1074,7 +1080,7 @@ export function autoBattle(p: Player, opt: AutoBattleOptions, rng: Rng, bonus = 
     if (out.turns >= maxTurns * 3) break; // очень долгий бой продолжится в следующий раз
     const drink = th > 0 && pots() > 0 && (b.pu ?? 0) < potionLimit(b) && d.hp <= stats(p).maxHp * th / 100;
     if (drink) out.potionsUsed++;
-    const tr = battleTurn(p, drink ? "potion" : b.cd <= 0 ? "skill" : "hit", rng, bonus, true);
+    const tr = battleTurn(p, drink ? "potion" : b.cd <= 0 ? "skill" : "hit", rng, bonus, opt.reward ?? BALANCE.autoReward);
     out.turns++;
     if (tr.end === "win") {
       out.fights++;
@@ -1125,16 +1131,16 @@ function autoFinds(p: Player, rng: Rng, lvl: number): NonNullable<Rewards["auto"
 }
 
 /**
- * auto - автобой: 2/3 золота, опыта и камней, находки вместо вещей. Победы идут в отдельный счётчик:
+ * auto - автобой: доля золота, опыта и камней (0 - ручной бой), находки вместо вещей. Победы идут в отдельный счётчик:
  * сезон, очки гильдии и достижения (за них дают кристаллы) - только за ручные бои.
  */
-function winRewards(p: Player, rng: Rng, bonus: number, auto = false): Rewards {
+function winRewards(p: Player, rng: Rng, bonus: number, auto = 0): Rewards {
   const b = p.data.battle!;
   const mob = b.mob;
   const loc = locationById(b.loc);
   // повторный бой с уже побеждённым боссом земли: награда и добыча скромнее
   const again = mob.boss && b.tw === undefined && (p.data.bk?.[mob.key] ?? 0) > 0;
-  const k = (mob.boss ? (again ? BALANCE.boss.repeatReward : BALANCE.boss.reward) : mob.elite ? BALANCE.elite.reward : 1) * scaleReward(mob.pw) * (auto ? BALANCE.autoReward : 1);
+  const k = (mob.boss ? (again ? BALANCE.boss.repeatReward : BALANCE.boss.reward) : mob.elite ? BALANCE.elite.reward : 1) * scaleReward(mob.pw) * (auto || 1);
   const md = mods(p);
   const xp = Math.round((12 + mob.lvl * 7) * k * (1 + bonus + md.xp));
   const gold = Math.round((6 + mob.lvl * 4.5) * k * (0.75 + rng() * 0.5) * (1 + bonus + md.gold));
@@ -1148,7 +1154,7 @@ function winRewards(p: Player, rng: Rng, bonus: number, auto = false): Rewards {
   const r: Rewards = { xp, gold, gems, levelUps: 0 };
   // камни перемен: с босса земли всегда (иногда два), с мини-босса - по шансу
   const stones = mob.boss && !again ? 1 + (rng() < GEAR.stoneBossExtra ? 1 : 0) : (mob.elite || again) && rng() < GEAR.stoneElite ? 1 : 0;
-  if (stones && (!auto || rng() < BALANCE.autoReward)) {
+  if (stones && (!auto || rng() < auto)) {
     p.data.mats.stone = (p.data.mats.stone ?? 0) + stones;
     r.stones = stones;
   }
