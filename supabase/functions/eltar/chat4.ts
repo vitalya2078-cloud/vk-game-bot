@@ -1,13 +1,10 @@
-// Пульт настроек беседы на нижних кнопках (постоянная клавиатура): защита, тексты, доступ к командам,
-// списки и почта. Каждое нажатие - новое сообщение с обновлёнными кнопками, состояние видно прямо на кнопках.
-// Тексты (приветствие, правила, запретное слово, алиас, отключённая команда) вводятся следующим сообщением.
-//
-// Нижние кнопки в ВК общие для всей беседы: открыть пульт может только модерация, а «⬅ Назад»
-// (вернуть обычные кнопки) - любой участник.
+// Пульт настроек беседы на нижних кнопках в ЛИЧКЕ админа: защита, тексты, доступ к командам, списки и почта.
+// В ВК нижние кнопки беседы общие для всех участников, поэтому в самой беседе им не место: там только игры.
+// Кнопка помнит беседу (c), права проверяются на каждое нажатие. Тексты вводятся следующим сообщением в личке.
 
 import { GameError } from "./engine.ts";
 import { ChatRow, Store } from "./store.ts";
-import { btn, Button, Keyboard, persistent } from "./vk.ts";
+import { btn, Button, HIDE_KB, Keyboard, persistent } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import { ChatModule } from "./chat.ts";
 import { ACCESS, RANK_EMOJI } from "./chat2.ts";
@@ -35,6 +32,30 @@ const ACC_LABEL: Record<string, string> = {
 
 export class ChatPanel {
   constructor(private c: ChatModule, private store: Store) {}
+
+  /** Кнопка пульта ли это (в беседе такие остались только на старой клавиатуре). */
+  static isKey(key: string): boolean {
+    return ["set", "txt", "acc", "more", "main", "w+", "w-", "mail"].includes(key) || /^(t|in|del|show|a|l):/.test(key);
+  }
+
+  /** Записать в кнопки, какой беседой они управляют. */
+  private bind(v: View, peer: number): View {
+    const kb = v.kb as Keyboard | undefined;
+    for (const b of kb?.buttons.flat() ?? []) {
+      const a = b.action as { payload?: string };
+      if (a.payload) a.payload = JSON.stringify({ ...JSON.parse(a.payload), c: peer });
+    }
+    return v;
+  }
+
+  private setInput(u: number, v: { peer: number; k: string; at: number } | null): Promise<unknown> {
+    return this.store.kvSet(`panel:${u}`, v ? JSON.stringify(v) : "");
+  }
+
+  private async getInput(u: number): Promise<{ peer: number; k: string; at: number } | null> {
+    const raw = await this.store.kvGet(`panel:${u}`);
+    return raw ? JSON.parse(raw) : null;
+  }
 
   private k(label: string, key: string, color: Color = "secondary"): Button {
     return btn.cb(label, { a: "ck", k: key }, color);
@@ -134,29 +155,29 @@ export class ChatPanel {
       };
     }
     const v = await this.c.settingsView(peer, u);
-    return { text: `${head}${v.text}\n\nНажимайте кнопки внизу: ✅ включено, ❌ выключено.`, kb: this.mainKb(c) };
+    const title = c.title ? `«${ChatModule.safeTitle(c.title)}»\n\n` : "";
+    return { text: `${head}${title}${v.text}\n\nНажимайте кнопки внизу: ✅ включено, ❌ выключено.\nВ беседе их никто не видит.`, kb: this.mainKb(c) };
   }
 
   // ---------- нажатия ----------
 
-  /** Нажатие нижней кнопки пульта. null - это не кнопка пульта. */
-  async press(m: IncomingMessage, key: string): Promise<View | null> {
-    const peer = m.peer_id, u = m.from_id;
+  /** Нажатие кнопки пульта. exit - выйти: вернуть игровую клавиатуру должен бот. */
+  async press(u: number, peer: number, key: string): Promise<View & { exit?: boolean }> {
     if (key === "main") {
-      await this.c.extra.setInput(peer, null);
-      return { text: "🏠 Обычные кнопки беседы.", kb: ChatModule.bottomKeyboard() };
+      await this.setInput(u, null);
+      return { text: "🏠 Настройки закрыты.", kb: HIDE_KB, exit: true };
     }
-    const isPanel = key === "set" || key === "txt" || key === "acc" || key === "more" || /^(t|in|del|show|a|l):/.test(key) || key === "w+" || key === "w-" || key === "mail";
-    if (!isPanel) return null;
-    const me = await this.c.perms(peer, u);
-    try {
-      await this.c.need(peer, u, "settings");
-    } catch (e) {
-      // чужие нажатия пульт не ломают: подсказываем и не меняем кнопки
-      if (key === "set") throw new GameError("Настройки беседы - для модерации.");
-      throw new GameError("Настройки меняет модерация. Вернуть обычные кнопки: «🏠 Выйти».");
-    }
+    if (!ChatPanel.isKey(key)) throw new GameError("Кнопка устарела.");
+    return this.bind(await this.act(u, peer, key), peer);
+  }
 
+  private async act(u: number, peer: number, key: string): Promise<View> {
+    const m = { from_id: u, peer_id: peer } as IncomingMessage;
+    const me = await this.c.perms(peer, u);
+    await this.c.need(peer, u, "settings");
+
+    // любая другая кнопка отменяет ожидание текста
+    if (!key.startsWith("in:") && (await this.getInput(u))) await this.setInput(u, null);
     if (key === "set" || key === "txt" || key === "acc" || key === "more") return this.page(peer, u, key);
     if (key === "w+" || key === "w-" || key.startsWith("t:")) {
       const r = await this.c.settingsToggle(u, peer, key.startsWith("t:") ? key.slice(2) : key);
@@ -183,12 +204,11 @@ export class ChatPanel {
       await this.store.chatSet(peer, what, "");
       return this.short(peer, "txt", what === "welcome" ? "🗑 Приветствие убрано." : "🗑 Правила убраны.");
     }
-    if (!key.startsWith("in:") && (await this.c.extra.ext(peer)).inp) await this.c.extra.setInput(peer, null);
     if (key.startsWith("in:")) {
       const what = key.slice(3);
       const inp = INPUTS[what];
       if (!inp) throw new GameError("Кнопка устарела.");
-      await this.c.extra.setInput(peer, { u, k: what, at: Date.now() });
+      await this.setInput(u, { peer, k: what, at: Date.now() });
       return {
         text: `${inp.ask}\nЖду 5 минут. Передумали: «отмена».`,
         kb: persistent([[this.k("✖ Отмена", "set", "negative")]]),
@@ -213,30 +233,28 @@ export class ChatPanel {
       const c = await this.store.chat(peer);
       return { text: r?.text || "Готово.", kb: this.moreKb(c) };
     }
-    return null;
+    throw new GameError("Кнопка устарела.");
   }
 
-  /** Текст, которого пульт ждёт после «✏ Задать», «➕ Запретить» и т. п. null - не ждём. */
-  async input(m: IncomingMessage, raw: string): Promise<View | null> {
-    const peer = m.peer_id, u = m.from_id;
-    const inp = (await this.c.extra.ext(peer)).inp;
-    if (!inp || inp.u !== u) return null;
-    if (Date.now() - inp.at > INPUT_MS) {
-      await this.c.extra.setInput(peer, null);
-      return null;
-    }
-    await this.c.extra.setInput(peer, null);
+  /** Текст в личке, которого ждёт пульт после «✏ Приветствие», «➕ Слово» и т. п. null - не ждём. */
+  async input(u: number, raw: string): Promise<View | null> {
+    const inp = await this.getInput(u);
+    if (!inp) return null;
+    await this.setInput(u, null);
+    if (Date.now() - inp.at > INPUT_MS) return null;
+    const peer = inp.peer;
     const page = inp.k === "welcome" || inp.k === "rules" ? "txt" : "more";
     const text = raw.trim();
-    if (!text || /^(отмена|отменить|стоп)$/i.test(text)) return this.short(peer, page, "✖ Отменено.");
+    const done = async (note: string) => this.bind(await this.short(peer, page, note), peer);
+    if (!text || /^(отмена|отменить|стоп)$/i.test(text)) return done("✖ Отменено.");
     const spec = INPUTS[inp.k];
     if (!spec) return null;
     const cmd = spec.cmd(text);
     try {
-      const r = await this.c.command({ ...m, text: cmd }, cmd);
-      return this.short(peer, page, r?.text ?? "Готово.");
+      const r = await this.c.command({ from_id: u, peer_id: peer, text: cmd } as IncomingMessage, cmd);
+      return done(r?.text ?? "Готово.");
     } catch (e) {
-      if (e instanceof GameError) return this.short(peer, page, `⚠ ${e.message}`);
+      if (e instanceof GameError) return done(`⚠ ${e.message}`);
       throw e;
     }
   }

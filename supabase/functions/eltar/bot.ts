@@ -18,6 +18,8 @@ import {
   afterAction, arenaRating, mskDay, openTalentTier, seasonId, seasonTitle, snapshot, titleOf, trialLeft, trialStart,
 } from "./progress.ts";
 import { AutoModule } from "./auto.ts";
+import { ChatGames } from "./chatgames.ts";
+import { ChatPanel } from "./chat4.ts";
 import { achLines, FEATURE_WORDS, Features } from "./features.ts";
 import { maybeSpawn, sendTo } from "./world.ts";
 import { runTick } from "./notify.ts";
@@ -177,6 +179,7 @@ export class Bot {
   readonly treasury: Treasury;
   readonly social: Social;
   readonly auto: AutoModule;
+  readonly games: ChatGames;
   private upload: PhotoUploader;
 
   constructor(deps: BotDeps) {
@@ -244,6 +247,7 @@ export class Bot {
       groupId: () => this.groupIdFn(),
       sendView: (peer, v) => this.send(peer, v),
     });
+    this.games = new ChatGames({ store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn) });
     this.auto = new AutoModule({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
       mutate: (id, fn) => this.mutate(id, fn),
@@ -408,9 +412,9 @@ export class Bot {
         console.error("guard", e);
       }
     }
-    if (inChat && !m.payload && raw) {
-      // пульт настроек ждёт текст (приветствие, правила, запретное слово…)
-      const v = await this.chat.panel.input(m, raw).catch((e) => ({ text: this.errorText(e) }));
+    if (!inChat && !m.payload && raw) {
+      // пульт настроек беседы (в личке админа) ждёт текст: приветствие, правила, запретное слово…
+      const v = await this.chat.panel.input(m.from_id, raw).catch((e) => ({ text: this.errorText(e) }));
       if (v) {
         if (v.text) await this.send(m.peer_id, v);
         return;
@@ -447,7 +451,10 @@ export class Bot {
           if (pr.off) return;
           text = pr.text;
         }
-        view = (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
+        const game = inChat && addressed ? ChatGames.WORDS[text.toLowerCase()] : undefined;
+        if (inChat && /^настройки( беседы)?$/i.test(text)) view = await this.openPanel(m.from_id, m.peer_id);
+        else if (game) view = { ...(await this.games.play(m.from_id, m.peer_id, game)), fresh: true };
+        else view = (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
       }
     } catch (e) {
       view = { text: this.errorText(e) };
@@ -666,17 +673,33 @@ export class Bot {
     if (inChat && a === "help") return this.chatMenu(peer, String(p.t ?? "act"));
     if (a === "cm") return this.chatMenu(peer, String(p.t ?? "act"));
     if (a === "cmA") return this.chatMenuAction(u, peer, String(p.t ?? "act"), String(p.k ?? ""));
-    if (a === "ck" && inChat) {
+    if (a === "ck" && !inChat) {
+      // пульт настроек беседы в личке админа
+      if (!(Number(p.c) >= CHAT_PEER)) throw new GameError("Кнопка устарела.");
+      const v = await this.chat.panel.press(u, Number(p.c), String(p.k ?? ""));
+      return { ...v, ...(v.exit && (await this.store.getPlayer(u)) ? { kb: this.mainKeyboard() } : {}), fresh: true };
+    }
+    if (a === "ck") {
       // кнопки внизу экрана беседы: всегда новым сообщением
       const k = String(p.k ?? "");
-      const pv = await this.chat.panel.press({ from_id: u, peer_id: peer } as IncomingMessage, k);
-      if (pv) return { ...pv, fresh: true };
-      if (k === "menu") return { ...(await this.chatMenu(peer, "act")), fresh: true };
+      if (k === "menu") return { ...(await this.chatMenu(peer, "game")), fresh: true };
+      if (ChatPanel.isKey(k)) {
+        // старая клавиатура с настройками: заменяем игровой, админу пульт уходит в личку
+        const v = await this.openPanel(u, peer).catch(() => null);
+        return { text: v ? v.text : "🎮 Внизу теперь игры беседы.", kb: ChatModule.bottomKeyboard(), fresh: true };
+      }
+      if (ChatGames.LABEL[k]) return this.chatGame(u, peer, k);
       const cmd = ChatModule.MENU_CMD[k];
-      const r = cmd ? await this.chat.command({ from_id: u, peer_id: peer, text: cmd.text } as IncomingMessage, cmd.text) : await this.chatMenuAction(u, peer, "act", k);
+      const r = cmd ? await this.chat.command({ from_id: u, peer_id: peer, text: cmd.text } as IncomingMessage, cmd.text) : await this.chatMenuAction(u, peer, "game", k);
       if (!r) return { text: "" };
-      if (r.snack && !r.text) return { text: r.snack };
-      return { ...r, fresh: true };
+      if (r.snack && !r.text) return r;
+      // «Стата», «Актив» и «Онлайн» были на старой клавиатуре: заодно обновляем её
+      return { ...r, ...(cmd && !r.kb ? { kb: ChatModule.bottomKeyboard() } : {}), fresh: true };
+    }
+    if (a === "cgm" || a === "rh" || a === "dg") {
+      if (!inChat) throw new GameError("Это игры для бесед.");
+      if (a === "cgm") return this.chatGame(u, peer, String(p.k));
+      return a === "rh" ? this.games.raidHit(u, peer, Number(p.i), Number(p.w)) : this.games.digOpen(u, peer, Number(p.i), Number(p.c));
     }
     if (a === "cls") return this.createHero(u, String(p.c), inChat);
     if (a === "clsV") return this.classCard(String(p.c), o);
@@ -1578,6 +1601,27 @@ export class Bot {
     return { text: (body ?? this.chat.menuText(tab)).join("\n"), kb: inline(this.chat.menuRows(tab, await this.dmLink())), fresh: false };
   }
 
+  /** Игра беседы с кнопки. Отключённую командой («отключить команду набег») не запускаем. */
+  private async chatGame(u: number, peer: number, k: string): Promise<View> {
+    const word = Object.entries(ChatGames.WORDS).find(([, v]) => v === k)?.[0] ?? "";
+    if ((await this.chat.extra.prepare(peer, word)).off) return { text: "", snack: "Эту игру в беседе отключили" };
+    const v = await this.games.play(u, peer, k);
+    return v.text ? { ...v, fresh: true } : v;
+  }
+
+  /** Пульт настроек уходит админу в личку: нижние кнопки беседы видят все. */
+  private async openPanel(u: number, peer: number): Promise<View> {
+    await this.chat.need(peer, u, "settings");
+    const v = await this.chat.panel.press(u, peer, "set");
+    try {
+      await this.send(u, v);
+    } catch (e) {
+      console.error("panel dm", u, e);
+      return { text: "⚙ Настройки приходят в личку, а писать вам я пока не могу. Откройте личку с ботом, напишите «начать» и повторите: «Эль, настройки».", kb: inline([[await this.dmLink()]]) };
+    }
+    return { text: "⚙ Настройки беседы отправил вам в личку." };
+  }
+
   private async chatMenuAction(u: number, peer: number, tab: string, k: string): Promise<View> {
     if (peer < CHAT_PEER) return this.route(u, peer, { a: "start" });
     // игра
@@ -1587,6 +1631,8 @@ export class Bot {
       if (!p) return { text: "", snack: "У вас нет героя: создайте его в личке сообщества" };
       return { ...(await this.chatHero(p)), fresh: true };
     }
+    if (k === "set") return { ...(await this.openPanel(u, peer)), fresh: true };
+    if (ChatGames.LABEL[k]) return this.chatGame(u, peer, k);
     if (k === "top") return { ...(await this.top("level", undefined, peer)), fresh: true };
     if (k === "dun" || k === "tour") return { ...(await this.party.open(u, peer, k === "tour" ? "tour" : "dungeon")), fresh: true };
     // команды беседы: списки правятся на месте под меню, события приходят отдельным сообщением

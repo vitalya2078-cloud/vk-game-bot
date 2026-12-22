@@ -351,14 +351,15 @@ Deno.test("настройки кнопками: только модерация,
   await say(t, V, "настройки");
   assertMatch(lastMsg(t), /для администраторов/);
   await say(t, U, "настройки");
-  const kb = kbPayloads(t.vk.last());
-  const mat = kb.find((p) => p.a === "cs" && p.k === "antimat")!;
-  await t.press(V, { ...mat, o: V }, CHAT);
+  assertMatch(lastMsg(t), /отправил вам в личку/);
+  const kb = kbPayloads(t.vk.calls.filter((c) => c.method === "messages.send" && c.params.peer_id === U).at(-1)!.params);
+  const mat = kb.find((p) => p.a === "ck" && p.k === "t:antimat")!;
+  await t.press(V, mat); // чужой с подделанной кнопкой
   assertMatch(snackOf(t), /для администраторов и модераторов/);
-  await t.press(U, mat, CHAT);
-  assertMatch(snackOf(t), /Включено/);
+  await t.press(U, mat);
+  assertMatch(lastMsg(t), /включено/);
   assertEquals((await t.store.chat(CHAT)).antimat, true);
-  await t.press(U, kb.find((p) => p.k === "w+")!, CHAT);
+  await t.press(U, kb.find((p) => p.k === "w+")!);
   assertEquals((await t.store.chat(CHAT)).warn_limit, 4);
   await say(t, U, "мут 15м реклама", { reply_message: { from_id: V } });
   await say(t, U, "журнал");

@@ -309,15 +309,17 @@ Deno.test("кнопки беседы внизу экрана: callback, без �
   const kb = JSON.parse(JSON.stringify(t.vk.last().keyboard));
   assertEquals(kb.inline, false);
   assert(kb.buttons.flat().every((b: any) => b.action.type === "callback"), "callback: нажатие не пишет сообщение от участника");
-  assertEquals(kb.buttons.length, 2, "компактно: два ряда");
+  assertEquals(kb.buttons.length, 3);
   const keys = kb.buttons.flat().map((b: any) => JSON.parse(b.action.payload));
-  assertEquals(keys.map((p: any) => p.k), ["menu", "me", "set", "rep", "msgs", "online"]);
+  assertEquals(keys.map((p: any) => p.k), ["raid", "hunt", "dig", "dun", "hero", "fort", "menu"], "только игры, без админских");
   await t.press(B, { a: "ck", k: "me" }, CHAT);
   assertMatch(lastText(t), /📇 \[id602/);
   await t.press(B, { a: "ck", k: "menu" }, CHAT);
   assertMatch(lastText(t), /Меню беседы/);
+  // старая клавиатура с настройками у обычного участника заменяется игровой
   await t.press(B, { a: "ck", k: "set" }, CHAT);
-  assertMatch(snack(t), /для модерации/);
+  assertMatch(lastText(t), /Внизу теперь игры/);
+  assertEquals(kbPayloads(t.vk.last())[0].k, "raid");
   await say(t, ADMIN, "убрать кнопки");
   assertEquals(t.vk.last().keyboard.one_time, true);
   await t.db.close();
@@ -343,10 +345,14 @@ Deno.test("обращение по имени: «Эль, …»", async () => {
 Deno.test("пульт настроек на нижних кнопках: переключатели, тексты вводом, доступ, ещё", async () => {
   const t = await makeBot();
   t.vk.chatAdmins = [ADMIN];
-  const press = (from: number, k: string) => t.press(from, { a: "ck", k }, CHAT);
+  const press = (from: number, k: string) => t.press(from, { a: "ck", k, c: CHAT });
+  const dm = (from: number, text: string) => t.msg(from, text);
   const keys = () => JSON.parse(JSON.stringify(t.vk.last().keyboard)).buttons.flat().map((b: any) => ({ label: b.action.label, k: JSON.parse(b.action.payload).k }));
   await press(A, "set");
-  assertMatch(snack(t), /для модерации/);
+  assertMatch(snack(t), /для администраторов/);
+  await say(t, ADMIN, "Эль, настройки");
+  assertMatch(lastText(t), /отправил вам в личку/, "в беседе - только короткий ответ");
+  assert(!t.vk.last().keyboard);
   await press(ADMIN, "set");
   assertMatch(lastText(t), /Настройки беседы/);
   const rows = JSON.parse(JSON.stringify(t.vk.last().keyboard)).buttons;
@@ -359,14 +365,14 @@ Deno.test("пульт настроек на нижних кнопках: пер�
   assert(keys().some((x: any) => x.label === "⚠ 4 +"));
   t.vk.reset();
   await press(B, "t:antimat");
-  assertMatch(snack(t), /меняет модерация/);
+  assertMatch(snack(t), /для администраторов/);
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, 0, "чужое нажатие - только подсказка");
   // тексты: «Задать» и следующее сообщение
   await press(ADMIN, "txt");
   await press(ADMIN, "in:welcome");
   assertMatch(lastText(t), /текст приветствия/);
   await say(t, B, "это не ему");
-  await say(t, ADMIN, "Добро пожаловать в таверну, {имя}!");
+  await dm(ADMIN, "Добро пожаловать в таверну, {имя}!");
   assertMatch(lastText(t), /Приветствие сохранено/);
   assert(keys().some((x: any) => x.label === "👋 ✅"));
   await say(t, ADMIN, "стата");
@@ -376,11 +382,11 @@ Deno.test("пульт настроек на нижних кнопках: пер�
   // ещё: запретное слово вводом, отмена
   await press(ADMIN, "more");
   await press(ADMIN, "in:word");
-  await say(t, ADMIN, "!кот");
+  await dm(ADMIN, "!кот");
   assertMatch(lastText(t), /«кот» под запретом \(целым словом\)/);
   assert(keys().some((x: any) => x.label === "🚫 Слова 1"));
   await press(ADMIN, "in:off");
-  await say(t, ADMIN, "отмена");
+  await dm(ADMIN, "отмена");
   assertMatch(lastText(t), /Отменено/);
   await press(ADMIN, "l:банлист");
   assertMatch(lastText(t), /Банлист пуст/);
@@ -391,8 +397,13 @@ Deno.test("пульт настроек на нижних кнопках: пер�
   assert(keys().some((x: any) => x.label === "👢 Кик: 2"));
   await press(ADMIN, "a:kick");
   assert(keys().some((x: any) => x.label === "👢 Кик: 3"));
-  await press(B, "main");
-  assertMatch(lastText(t), /Обычные кнопки беседы/);
+  await press(ADMIN, "main");
+  assertMatch(lastText(t), /Настройки закрыты/);
+  assertEquals(t.vk.last().peer_id, ADMIN);
+  // личка закрыта: подсказка вместо пульта
+  t.vk.blocked.add(ADMIN);
+  await say(t, ADMIN, "настройки");
+  assertMatch(lastText(t), /Откройте личку/);
   await new Promise((r) => setTimeout(r, 100)); // журнал пишется в фоне
   await t.db.close();
 });

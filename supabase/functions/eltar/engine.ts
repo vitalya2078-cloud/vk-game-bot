@@ -78,6 +78,8 @@ export interface PlayerData {
   potions: { small: number; big: number };
   /** расходники боя: метательные ножи, свитки молнии */
   cons?: Partial<Record<ConsKind, number>>;
+  /** игры беседы: награды за день (МСК) - набеги, охоты, раскопки; ht - время последней охоты */
+  cg?: { d: string; r?: number; h?: number; g?: number; ht?: number };
   /** Автобой: настройки и состояние (сам запуск - в auto_battle_runs). */
   ab?: {
     /** порог здоровья для зелья, %; 0 - не пить */

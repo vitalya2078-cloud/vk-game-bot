@@ -2,6 +2,7 @@
 // В бою используется supabase.rpc, в тестах - PGlite с той же схемой.
 
 import type { AutoRun } from "./auto.ts";
+import type { DigRow, HuntRow, RaidRow } from "./chatgames.ts";
 import type { Item, Player, PlayerData } from "./engine.ts";
 import type { ClassId } from "./content.ts";
 
@@ -136,6 +137,8 @@ export interface ChatRow {
   /** минимальный ранг для команд, антиботы, автокик вышедших, есть ли триггеры */
   access?: Record<string, number>; antibots?: boolean; leave_kick?: boolean; trig_n?: number;
   ext?: ChatExt;
+  /** застава: опыт и отбитые набеги */
+  fort_xp?: number; raids_won?: number;
 }
 export interface ChatRatingRow {
   peer_id: number; title: string | null; title_ts: string | null;
@@ -192,6 +195,37 @@ export class Store {
       p_id: p.id, p_version: p.version, p_name: p.name, p_level: p.level, p_xp: p.xp,
       p_gold: p.gold, p_gems: p.gems, p_pvp: p.pvp, p_data: p.data,
     }));
+  }
+
+  // ---------------- игры беседы ----------------
+
+  raidStart(peer: number, x: { mob: number; weak: number; base: number; per: number; minutes: number; gap: number; now: number }): Promise<RaidRow> {
+    return this.rpc("c_raid_start", {
+      p_peer: peer, p_mob: x.mob, p_weak: x.weak, p_base: x.base, p_per: x.per, p_minutes: x.minutes, p_gap: x.gap, p_now: new Date(x.now).toISOString(),
+    });
+  }
+  raidHit(x: { id: number; peer: number; user: number; dmg: number; kind: number; cd: number; next: number; now: number }): Promise<RaidRow> {
+    return this.rpc("c_raid_hit", {
+      p_id: x.id, p_peer: x.peer, p_user: x.user, p_dmg: x.dmg, p_kind: x.kind, p_cd: x.cd, p_next_weak: x.next, p_now: new Date(x.now).toISOString(),
+    });
+  }
+  digStart(peer: number, cells: string, minutes: number, gap: number, now: number): Promise<DigRow> {
+    return this.rpc("c_dig_start", { p_peer: peer, p_cells: cells, p_minutes: minutes, p_gap: gap, p_now: new Date(now).toISOString() });
+  }
+  digOpen(id: number, peer: number, user: number, cell: number, max: number, now: number): Promise<DigRow> {
+    return this.rpc("c_dig_open", { p_id: id, p_peer: peer, p_user: user, p_cell: cell, p_max: max, p_now: new Date(now).toISOString() });
+  }
+  async huntAdd(peer: number, day: string, user: number, prey: string, kg: number): Promise<HuntRow[]> {
+    return (await this.rpc("c_hunt_add", { p_peer: peer, p_day: day, p_user: user, p_prey: prey, p_kg: kg })) ?? [];
+  }
+  huntPrize(peer: number, day: string): Promise<HuntRow | null> {
+    return this.rpc("c_hunt_prize", { p_peer: peer, p_day: day });
+  }
+  async fortAdd(peer: number, xp: number, won = 0): Promise<number> {
+    return Number(await this.rpc("c_fort_add", { p_peer: peer, p_xp: xp, p_won: won }));
+  }
+  async fortTop(peer: number, now: number): Promise<{ u: number; dmg: number }[]> {
+    return (await this.rpc("c_fort_top", { p_peer: peer, p_now: new Date(now).toISOString() })) ?? [];
   }
 
   // ---------------- автобой: запуск переживает перезапуски функции ----------------
