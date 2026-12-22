@@ -17,6 +17,8 @@ export const DIG = { minutes: 60, gapMin: 60, perMap: 3, daily: 9, fort: 3 };
 export interface RaidRow {
   id: number; mob: number; hp: number; max_hp: number; weak: number; status: "active" | "won" | "gone"; ends_at: string;
   hits: { u: number; dmg: number; n: number }[];
+  /** что врага не берёт и верные удары подряд; нет - старая база */
+  shut?: number[]; chain?: number;
   started?: boolean; wait?: number; over?: boolean; dealt?: number; good?: boolean;
 }
 export interface DigRow {
@@ -53,7 +55,15 @@ const PREY = [
   { e: "🐉", n: "Молодой дракон", kg: [600, 1500], w: 1, g: 1 },
 ];
 
-const NO_HERO = "Сначала создайте героя в личке сообщества";
+const NO_HERO = "На это нужен герой: его создают в личке сообщества за минуту";
+
+/** Доля новобранца за набег: золото и руда новому герою. null - не ждёт или вышел срок. */
+export async function recruitShare(store: Store, u: number, now: number): Promise<{ gold: number; ore: number } | null> {
+  const v = await store.kvGet(`rec:${u}`);
+  if (!v) return null;
+  await store.kvSet(`rec:${u}`, "");
+  return now - Number(v) < 24 * 3_600_000 ? { gold: 60, ore: 3 } : null;
+}
 
 export function fortLevel(xp: number): { lvl: number; bonus: number; from: number; to: number } {
   const lvl = 1 + Math.floor(Math.sqrt(Math.max(0, xp) / 10));
@@ -166,14 +176,15 @@ export class ChatGames {
         `${m.e} ${m.n} ${m.t}`,
         "",
         `❤ ${bar(r.hp, r.max_hp)} ${fmt(r.hp)}/${fmt(r.max_hp)}`,
-        `🎯 Слабое место: ${KINDS[r.weak].e} ${KINDS[r.weak].n.toLowerCase()}`,
+        ...(r.shut ? [`🚫 Не берёт: ${r.shut.map((k) => `${KINDS[k].e} ${KINDS[k].n.toLowerCase()}`).join(", ")}`, ...((r.chain ?? 0) > 1 ? [`🔗 Цепь ударов: ${r.chain} (урон +${Math.min(50, (r.chain! - 1) * 10)}%)`] : [])]
+          : [`🎯 Слабое место: ${KINDS[r.weak].e} ${KINDS[r.weak].n.toLowerCase()}`]),
         `⏳ Осталось: ${wait(left)}`,
         ...(note ? ["", note] : []),
         "",
         ...(top.length ? ["🛡 Защитники:", ...top.map((h, i) => `${i + 1}. ${names.get(h.u)}: ${fmt(h.dmg)}`), ...(r.hits.length > 5 ? [`и ещё ${r.hits.length - 5}`] : [])]
-          : ["Бьют все вместе. Удар в слабое место в полтора раза сильнее, потом оно меняется.", `Между ударами ${RAID.cdSec} секунд. Победите, и герои получат золото, опыт и припасы.`]),
+          : ["Одно из трёх врага точно не берёт. Из двух других угадайте слабое место.", "Верные удары подряд от разных людей складываются в цепь: урон растёт.", `Между своими ударами ждать ${RAID.cdSec} секунд.`]),
       ].join("\n"),
-      kb: inline([KINDS.map((k, i) => btn.cb(`${k.e} ${k.n}`, { a: "rh", i: r.id, w: i }, i === r.weak ? "positive" : "secondary"))]),
+      kb: inline([KINDS.map((k, i) => btn.cb(`${k.e} ${k.n}`, { a: "rh", i: r.id, w: i }, r.shut ? (r.shut.includes(i) ? "secondary" : r.shut.length > 1 ? "positive" : "primary") : i === r.weak ? "positive" : "secondary"))]),
     };
   }
 
@@ -185,7 +196,7 @@ export class ChatGames {
     if (r.wait) {
       return {
         priv: true, snack: `Новый набег через ${wait(r.wait)}`,
-        text: `🏕 У заставы тихо. Разведчики ждут новый набег через ${wait(r.wait)}.\n\nА пока можно поохотиться или поискать клад.`,
+        text: `🏕 Враг зализывает раны. Вернётся через ${wait(r.wait)}.\n\nПока тихо, можно выйти на охоту или поискать клад.`,
         kb: inline([[this.b("hunt", "positive"), this.b("dig", "primary")]]),
       };
     }
@@ -203,12 +214,12 @@ export class ChatGames {
     if (r.wait) return { text: "", snack: `Замах! Следующий удар через ${r.wait} сек` };
     if (r.over) {
       if (r.status === "won") return { text: "", snack: "Враг уже повержен" };
-      return { text: "🌫 Набег закончился: враг разграбил окрестности и ушёл.\nСледующий можно начать позже.", kb: inline([]), snack: "Набег закончился" };
+      return { text: "🌫 Не удержали. Враг унёс кур и вашу гордость.\nОтыграемся в следующем набеге!", kb: inline([]), snack: "Набег закончился" };
     }
     if (r.status === "won") return this.raidWin(peer, r);
     const who = me ? me.name : "Новобранец";
-    const v = await this.raidView(r, `${KINDS[kind].e} ${who} наносит ${r.dealt}${r.good ? ", точно в слабое место!" : ""}`);
-    return { ...v, snack: `−${r.dealt}${r.good ? ", в слабое место!" : ""}${me ? "" : ". С героем удар сильнее"}` };
+    const v = await this.raidView(r, `${KINDS[kind].e} ${who} наносит ${r.dealt}${r.good ? ", точно в слабое место!" : r.shut ? ", мимо слабого места" : ""}`);
+    return { ...v, snack: `−${r.dealt}${r.good ? ", в слабое место" : ""}${me ? "!" : "! С героем удар сильнее"}` };
   }
 
   private async raidWin(peer: number, r: RaidRow): Promise<View> {
@@ -220,6 +231,8 @@ export class ChatGames {
     for (const [i, h] of r.hits.entries()) {
       if (!(await this.d.store.getPlayer(h.u))) {
         recruits++;
+        // герой, созданный за сутки, получит эту долю сразу
+        await this.d.store.kvSet(`rec:${h.u}`, String(this.d.now())).catch((e) => console.error("recruit", e));
         continue;
       }
       const share = Math.min(1.5, 0.5 + (h.dmg / r.max_hp) * r.hits.length * 0.5);
@@ -241,7 +254,7 @@ export class ChatGames {
       });
       if (i < 15) lines.push(`${["🥇", "🥈", "🥉"][i] ?? "▫"} ${names.get(h.u)}: урон ${fmt(h.dmg)}`, `      ${got}`);
     }
-    if (recruits) lines.push("", `🔰 Новобранцев в бою: ${recruits}. Создайте героя в личке сообщества, и награда будет ваша.`);
+    if (recruits) lines.push("", `🔰 Новобранцев в бою: ${recruits}. Их доля ждёт сутки: создайте героя в личке сообщества и заберёте.`);
     lines.push(...(await this.grow(peer, RAID.fort, 1)), "", `Следующий набег через ${wait(RAID.gapMin * 60)}.`);
     return { text: lines.join("\n"), kb: inline([[this.b("hunt", "positive"), this.b("fort")]]), fresh: true, snack: "Победа!" };
   }
@@ -278,7 +291,7 @@ export class ChatGames {
         r.gold ? `🪙 Скупщик даёт: ${fmt(r.gold)}` : "🎭 Сверх дневной нормы: охота ради рекорда",
         "",
         top[0]?.u === u ? "🏆 Это лучшая добыча дня!" : `🏆 Лучшая добыча дня: ${names.get(top[0].u)}, ${fmt(top[0].kg)} кг`,
-        "Лучший охотник дня получит приз завтра.",
+        "Кто добудет крупнее?",
         ...(free(p) ? [] : [`Осталось охот сегодня: ${Math.max(0, r.left)}`]),
         ...fort,
       ].join("\n"),
@@ -309,7 +322,7 @@ export class ChatGames {
     const names = await this.names(top.map((t) => t.u));
     return {
       text: ["🏆 Добыча дня", "", ...(top.length ? top.map((t, i) => `${["🥇", "🥈", "🥉"][i] ?? "▫"} ${names.get(t.u)}\n      ${t.prey}, ${fmt(t.kg)} кг`) : ["Сегодня ещё никто не охотился."]),
-        "", "В полночь лучший станет охотником дня: золото и камень перемен. Нужны хотя бы двое."].join("\n"),
+        "", "Лучший за день получит золото и камень перемен. Приз приходит с первой охотой следующего дня. Нужны хотя бы двое."].join("\n"),
       kb: inline([[this.b("hunt", "positive")]]),
       fresh: true,
     };

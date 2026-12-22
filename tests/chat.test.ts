@@ -144,7 +144,7 @@ Deno.test("приветствие, правила, антиссылки, бот 
   const t = await makeBot();
   t.vk.chatAdmins = [ADMIN];
   await t.msg(ADMIN, "", { peer_id: CHAT, action: { type: "chat_invite_user", member_id: -777 } });
-  assertMatch(t.vk.sent().at(-2)!, /Летописец прибыл/);
+  assertMatch(t.vk.sent().at(-2)!, /Летописец у ваших ворот/);
   assertMatch(lastText(t), /Чем мне заняться/);
   await say(t, ADMIN, "приветствие Добро пожаловать в таверну, {имя}!");
   await say(t, ADMIN, "правила 1. Не ругаться. 2. Не спамить.");
@@ -198,7 +198,7 @@ Deno.test("8 классов: карточки с листанием, без ка
   await t.msg(A, "начать");
   const w = t.vk.last();
   assert(!w.template);
-  assertMatch(w.message, /Класс 1 из 8/);
+  assertMatch(w.message, /Кем вы войдёте в Эльтар/);
   await t.press(A, { a: "clsV", c: "necro" });
   assertMatch(t.vk.last("messages.edit").message, /НЕКРОМАНТ/);
   await t.press(A, { a: "cls", c: "necro" });

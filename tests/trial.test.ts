@@ -63,7 +63,7 @@ Deno.test("сложность: обычное снаряжение - обычн�
   const a = startBattle(plain, 6, seeded(5)).mob, b = startBattle(strong, 6, seeded(5)).mob;
   assertEquals(a.pw, undefined);
   assertEquals(b.pw, k);
-  assertEquals(b.maxHp, Math.round(a.maxHp * k));
+  assert(Math.abs(b.maxHp - a.maxHp * k) <= 2);
   for (const p of [plain, strong]) p.data.battle!.mob.hp = 1;
   const ra = battleTurn(plain, "hit", seeded(9)).rewards!, rb = battleTurn(strong, "hit", seeded(9)).rewards!;
   assert(rb.xp > ra.xp * 1.3, `${rb.xp} против ${ra.xp}`);

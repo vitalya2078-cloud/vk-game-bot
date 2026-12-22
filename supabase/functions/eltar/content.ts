@@ -413,6 +413,8 @@ export const BALANCE = {
   lootChance: 0.3,
   gemFromBossChance: 0.35,
   deathGoldLoss: 0.1,
+  /** поражение не отнимает больше стольких монет за уровень */
+  deathGoldMax: 50,
   fleeChance: 0.55,
   inventoryMax: 30,
   potionSmall: { heal: 0.35, price: 25, herbs: 3, craftGold: 5 },

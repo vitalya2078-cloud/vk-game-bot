@@ -47,7 +47,7 @@ Deno.test("личное сообщение держится внизу, пока
   await say(t, A, "Эль, меню", 1);
   const c = t.vk.cmid;
   t.vk.reset();
-  t.advance(30_000);
+  t.advance(STICK.secs * 1000);
   await say(t, B, "ку", c + STICK.gap);
   assertEquals(toChat(t).length, 1);
   assertEquals(deleted(t), [String(c)]);
@@ -105,7 +105,7 @@ Deno.test("охота - одно сообщение, лобби и крести�
   t.vk.reset();
   t.advance(60_000);
   await say(t, B, "ку", 5000);
-  assertEquals(toChat(t).length, 2, "лобби и крестики");
+  assertEquals(toChat(t).length, 1, "вниз едет только самая свежая игра");
   t.vk.reset();
   t.advance(20 * 60_000);
   await say(t, B, "ку", 9000);

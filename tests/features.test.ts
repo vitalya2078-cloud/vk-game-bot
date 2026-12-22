@@ -40,7 +40,7 @@ Deno.test("задания дня: одинаковые в течение дня,
   // выполнить все: поднять нужные счётчики
   for (const q of q1.list) {
     const need = q.need;
-    const k = { kill: "kills", kill2: "kills", boss: "bosses", forge: "forge", gather: "gather", craft: "craft", dice: "dice", arena: "arena", wb: "wb" }[q.id] as Parameters<typeof bump>[1];
+    const k = { kill: "kills", kill2: "kills", boss: "bosses", forge: "forge", gather: "gather", craft: "craft", dice: "dice", fish: "fish", arena: "arena", wb: "wb" }[q.id] as Parameters<typeof bump>[1];
     bump(p, k, need);
     assertEquals(questProgress(p, q), need);
   }
@@ -160,7 +160,7 @@ Deno.test("задания через бота: экран, прогресс от
   // выполнить первое задание напрямую в базе (как будто набил счётчик)
   const q = p.data.q!.list[0];
   await t.db.query(
-    `update eltar.players set data = jsonb_set(data, '{c}', '{"forge":50,"gather":50,"craft":50,"dice":50,"arena":50,"wb":50}'::jsonb) || jsonb_build_object('kills', 500, 'bosses', 50), version = version + 1 where id = $1`,
+    `update eltar.players set data = jsonb_set(data, '{c}', '{"forge":50,"gather":50,"craft":50,"dice":50,"fish":50,"arena":50,"wb":50}'::jsonb) || jsonb_build_object('kills', 500, 'bosses', 50), version = version + 1 where id = $1`,
     [U],
   );
   await t.press(U, { a: "q" });

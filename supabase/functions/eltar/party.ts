@@ -37,15 +37,19 @@ export function dungeonFor(players: Player[]) {
  * Бой группы с боссом. Босс бьёт одного (воин и паладин чаще принимают удар на себя),
  * каждый четвёртый раунд - удар по всем. Паладин лечит самого раненого, друид ослабляет босса.
  */
+export const DUNGEON_SOFT = 0.8;
+
 export function simulateDungeon(players: Player[], rng: Rng): DungeonResult {
   const { def, level } = dungeonFor(players);
   const st = players.map((p) => stats(p));
   const hp = st.map((s) => s.maxHp);
   const cd = players.map(() => 1);
   const sumAtk = st.reduce((a, s) => a + s.atk + s.matk, 0);
-  const bossMax = Math.round(sumAtk * (8 + 1.5 * players.length) + level * 50);
+  // новичкам босс по силам: полную силу набирает к 8 уровню группы
+  const soft = Math.min(1, DUNGEON_SOFT + (1 - DUNGEON_SOFT) * (level - 1) / 7);
+  const bossMax = Math.round((sumAtk * (8 + 1.5 * players.length) + level * 50) * soft);
   let boss = bossMax;
-  const bossAtk = Math.round((6 + level * 3.3) * (0.95 + 0.3 * players.length) * BALANCE.mob.atk);
+  const bossAtk = Math.round((6 + level * 3.3) * (0.95 + 0.3 * players.length) * BALANCE.mob.atk * soft);
   const bossDef = Math.round(2 + level * 1.5);
   const bd = { def: bossDef, mdef: bossDef };
   // босс подземелья бьёт и оружием, и чарами поровну
@@ -96,7 +100,7 @@ export function simulateDungeon(players: Player[], rng: Rng): DungeonResult {
       if (rng() * 100 >= st[t].dodge) hp[t] -= mixDamage(bossHit(mult), st[t], rng, rng() < 0.12 ? 1.6 : 1);
     }
     for (const i of live) {
-      if (hp[i] <= 0 && log.length < 8) log.push(`☠ ${players[i].name} падает, но группа держится.`);
+      if (hp[i] <= 0 && log.length < 8) log.push(alive().length ? `☠ ${players[i].name} падает, но группа держится.` : `☠ ${players[i].name} падает последним.`);
     }
     if (!alive().length) break;
   }
@@ -200,7 +204,7 @@ export class PartyModule {
     lines.push("", "Участники:");
     ps.forEach((p, i) => lines.push(`${i + 1}. ${CLASSES[p.cls].emoji} ${mention(p.id, p.name)}, ${p.level} ур.${p.id === party.leader ? " 👑" : ""}`));
     if (note) lines.push("", note);
-    lines.push("", `Начать может создатель, когда наберётся ${min}. Лобби закроется через ${dun ? DUNGEON.lobbyMin : TOURNAMENT.lobbyMin} мин.`);
+    lines.push("", `Начать может создатель, когда наберётся ${min}. Сбор длится ${dun ? DUNGEON.lobbyMin : TOURNAMENT.lobbyMin} минут.`);
     return {
       text: lines.join("\n"),
       kb: inline([
@@ -212,7 +216,7 @@ export class PartyModule {
 
   async open(u: number, peer: number, kind: "dungeon" | "tour", feeArg?: string): Promise<View> {
     const p = await this.d.store.getPlayer(u);
-    if (!p) throw new GameError("Сначала создайте героя: напишите боту «начать».");
+    if (!p) throw new GameError("Сюда пускают только героев. Создать своего - минута: личка сообщества.");
     let fee = 0;
     if (kind === "tour") {
       fee = feeArg ? parseInt(feeArg, 10) : TOURNAMENT.defaultFee;
@@ -230,7 +234,7 @@ export class PartyModule {
     const cur = await this.d.store.partyGet(id);
     if (!cur) throw new GameError("Лобби не найдено.");
     const p = await this.d.store.getPlayer(u);
-    if (!p) throw new GameError("Сначала создайте героя: напишите боту «начать».");
+    if (!p) throw new GameError("Сюда пускают только героев. Создать своего - минута: личка сообщества.");
     if (cur.kind === "tour" && p.gold < cur.fee) throw new GameError(`Не хватает на взнос: ${fmt(cur.fee)} 🪙.`);
     if (cur.kind === "dungeon") {
       tick(p, this.d.now());
@@ -282,7 +286,7 @@ export class PartyModule {
     const lines = [...res.log, "━━━━━━━━━━━━"];
     lines.push(res.win
       ? `🏆 ${res.boss.name} ${byName(res.boss.name, "повержен")} за ${res.rounds} раундов!`
-      : `💀 Группа отступила. У босса осталось ${Math.round(res.boss.hp / res.boss.maxHp * 100)}% здоровья.`);
+      : `💀 Группа отступила. У босса осталось ${Math.max(1, Math.round(res.boss.hp / res.boss.maxHp * 100))}% здоровья.${ready.length < DUNGEON.max ? " Ещё один герой мог решить дело." : ""}`);
     lines.push("");
     const sorted = [...ready].sort((a, b) => (res.dmg[b.id] ?? 0) - (res.dmg[a.id] ?? 0));
     for (const p of sorted) {
@@ -329,7 +333,7 @@ export class PartyModule {
       const { ach } = await this.d.mutate(p.id, (x) => {
         bump(x, "tour");
         if (x.id === br.winner.id) {
-          bump(x, "tourWin");
+          if (party.fee > 0) bump(x, "tourWin");
           x.gold += first;
         } else if (br.second && x.id === br.second.id) x.gold += second;
       });

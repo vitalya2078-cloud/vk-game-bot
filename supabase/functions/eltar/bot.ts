@@ -8,7 +8,7 @@ import {
 } from "./content.ts";
 import {
   Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
-  autoEquip, bestGear, brewPrice, canMaster, potionPrice, drinkPotion, duelSim, free, invMax, equip, firstFight, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, itemRequiredLevel, locationById, minutesToEnergy,
+  autoEquip, bestGear, canMoveUp, moveUp, MOVE_UP, brewPrice, canMaster, potionPrice, drinkPotion, duelSim, free, invMax, equip, firstFight, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, itemRequiredLevel, locationById, minutesToEnergy,
   critK, minutesToFull, minutesToHp, bossProgress, bossReady, landKills, mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
   startGather, stats, tick, TurnResult, upMult, xpToNext, Affix, buyCons, buyStock, findItem, itemStats, shopStock, kindOf, ownKind, rerollCost, rerollItem, Stats,
 } from "./engine.ts";
@@ -18,11 +18,13 @@ import {
   afterAction, arenaRating, mskDay, openTalentTier, selectPet, seasonId, seasonTitle, snapshot, titleOf, trialLeft, trialStart,
 } from "./progress.ts";
 import { AutoModule } from "./auto.ts";
-import { ChatGames } from "./chatgames.ts";
+import { recruitShare, ChatGames } from "./chatgames.ts";
 import { chatCommands, guideChat, guideDm } from "./help.ts";
 import { ChatPanel } from "./chat4.ts";
 import { UnionModule } from "./union.ts";
-import { closest, find, fixLayout, gradual, KB_VER, openedAt, parentOf, picOf, PLACES, restText, similar, step, stepClaim, stepReward, STEPS, stepSync, tips } from "./nav.ts";
+import { CLASS_LINE, LAND_TEXT } from "./talk.ts";
+import { chapterLines, chapterNow, fateOpen, Road, roadWin } from "./road.ts";
+import { answer, closest, EARLY, find, fixLayout, gradual, KB_VER, openedAt, parentOf, picOf, PLACES, restText, similar, step, stepClaim, stepReward, STEPS, stepSync, tips } from "./nav.ts";
 import { Promo } from "./promo.ts";
 import { ChatBank } from "./bank.ts";
 import { Auction } from "./auction.ts";
@@ -154,6 +156,18 @@ const CHAT_VOCAB = [...new Set([
   "заметка", "заметки", "триггеры", "крестики", "прозвище", "награды", "участники", "онлайн", "молчуны", "причина", "чистка", "погода", "праздники",
 ])].filter((w) => !w.includes(" "));
 
+/** С какого уровня новичку показывают автобой: сперва он учится драться сам. */
+const AUTO_FROM = 4;
+const CLASS_LORE: Record<ClassId, string> = {
+  warrior: "Когда строй дрогнул, один щит остался стоять. С него и начинают песни.",
+  mage: "Он прочёл страницу, которую боялись перевернуть. Страница прочла его в ответ.",
+  ranger: "Стрела уже в пути, а зверь ещё не знает, что за ним пришли.",
+  paladin: "Свет не спрашивает, достоин ли ты. Он спрашивает, встанешь ли ты снова.",
+  rogue: "Двери, замки и чужие спины: для тени всё это открыто.",
+  necro: "Смерть умеет торговаться. Нужно только знать, что ей предложить.",
+  druid: "Лес помнит каждый топор. И каждого, кто встал на его сторону.",
+  berserk: "Боль приходит первой. За ней приходит он.",
+};
 const CHAT_GAME = new Set(["start", "hero", "top", "dice", "card", "cm", "cmA"]);
 
 /** Число с двумя знаками после запятой без лишних нулей: 2,4 / 1,15 / 3. */
@@ -234,6 +248,7 @@ export class Bot {
   readonly features: Features;
   readonly extra: Extra;
   private hunt: Hunt;
+  private road: Road;
   private build: Build;
   private life: Life;
   private petsUi: Pets;
@@ -301,6 +316,7 @@ export class Bot {
       attachment: (k: string) => this.attachment(k),
       groupId: () => this.groupIdFn(),
     };
+    this.road = new Road(ctx, (p, b, o) => this.battleView(p, b, [], o), (p, pre) => this.nextView(p, pre));
     this.hunt = new Hunt(ctx, (p, b, o) => this.battleView(p, b, [], o));
     this.build = new Build(ctx);
     this.petsUi = new Pets({
@@ -601,7 +617,7 @@ export class Bot {
       if (payload?.command === "start") {
         view = await this.route(m.from_id, m.peer_id, { a: "start" });
       } else if (inChat && addressed && /^меню$/i.test(text)) {
-        view = { ...(await this.chatMenu(m.peer_id, "act")), fresh: true }; // меню беседы - и тем, у кого нет героя
+        view = { ...(await this.chatMenu(m.peer_id, "game")), fresh: true }; // меню беседы - и тем, у кого нет героя
       } else if (payload && typeof payload.a === "string") {
         view = await this.route(m.from_id, m.peer_id, payload);
       } else {
@@ -808,6 +824,8 @@ export class Bot {
         st.ready ? `✅ ${st.s.t}` : `👉 ${st.s.t}`, st.ready ? "Готово, забирайте подарок!" : st.s.hint, `🎁 ${stepReward(st.s)}`, "");
       rows.push([st.ready ? btn.cb("🎁 Забрать подарок", { a: "tut", i: st.i }, "positive") : btn.cb(st.s.b, st.s.a, "positive")]);
     }
+    const goal = chapterNow(p);
+    if (!st && goal && !p.data.battle) lines.push(...chapterLines(p, bossProgress(p, goal)), "");
     if (list.length) {
       lines.push(st ? "А ещё можно:" : "🧭 Что дальше", ...(st ? [] : [""]), ...list.map((t) => `${t.b}\n      ${t.why}`));
       for (const t of list) rows.push([btn.cb(t.b, t.a, st && !st.ready && t.c === "positive" ? "secondary" : t.c)]);
@@ -842,18 +860,18 @@ export class Bot {
 
   /** Поиск раздела. Без слова - разделы и подсказка. */
   private findView(text = "", first: Button[] = []): View {
-    const hits = text ? find(text) : [], close = text && !hits.length ? similar(text) : [];
+    const hits = (text ? find(text) : []).filter((h) => h.a.a !== "nx"), close = text && !hits.length ? similar(text) : [];
     if (hits.length || close.length || first.length) {
       const list = hits.length ? hits : close;
       return {
         text: [first.length ? "🔎 Возможно, вы имели в виду:" : hits.length ? "🔎 Вот что нашлось:" : "🔎 Точно такого нет. Ближе всего:", "", ...first.map((b) => String((b.action as { label?: string }).label)),
           ...list.map((h) => `${h.b} - ${h.t}`)].join("\n"),
-        kb: inline([...first.map((b) => [b]), ...list.slice(0, 5 - first.length).map((h) => [btn.cb(h.b, h.a, "primary")]), [btn.cb("🧭 Что дальше", { a: "nx" })]]),
+        kb: inline([...first.map((b) => [b]), ...list.slice(0, 5 - first.length).map((h) => [btn.cb(h.b, h.a, "primary")]), ...(list.some((h) => h.a.a === "nx") ? [] : [[btn.cb("🧭 Что дальше", { a: "nx" })]])]),
       };
     }
     return {
       text: [
-        ...(text ? ["🔎 Такого раздела не нашлось.", ""] : []), "☰ Меню", "",
+        ...(text ? ["📜 Летописец листает книгу: такого в ней нет. Может, поищем здесь?", ""] : []), "☰ Меню", "",
         "⚔ Бой", "      земли, автобой, башня, боссы, арена, дуэли, топ",
         "👤 Герой", "      таланты, питомцы, достижения, титулы",
         "🎒 Вещи", "      сумка, кузница, рынок, аукцион",
@@ -881,6 +899,12 @@ export class Bot {
     const t = fixLayout(text.trim()), words = t.toLowerCase().replace(/ё/g, "е").split(/\s+/).filter(Boolean);
     const say = (s: string) => btn.cb(`👉 ${s}`.slice(0, 40), { a: "say", t: s.slice(0, 80) }, "positive");
     if (/^\d{1,6}$/.test(t)) return this.findView(" ", [say(`профиль ${t}`)]);
+    if (/^(а )?(что|куда|чем) (мне )?(теперь )?(тут |здесь )?(делать|дальше|идти|заняться)( дальше| теперь)?\??$|^дальше$/.test(words.join(" "))) {
+      const p = await this.store.getPlayer(u);
+      if (p) return this.nextView(await this.look(p));
+    }
+    const ans = answer(t);
+    if (ans) return { text: ans.t, kb: inline([ans.b.map((x) => btn.cb(x[0], x[1], "primary")), [btn.cb("🧭 Что дальше", { a: "nx" })]]) };
     if (words.length === 1) {
       const word = words[0].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
       const hit = word in map ? word : find(word, 5, true).length ? null : closest(word, Object.keys(map));
@@ -1103,7 +1127,7 @@ export class Bot {
     }
     if (a === "hlp") return inChat ? guideChat(await this.dmLink()) : guideDm(String(p.t ?? "start"));
     if (a === "cc" || (inChat && a === "help")) return chatCommands(String(p.t ?? "game"));
-    if (a === "cm") return this.chatMenu(peer, String(p.t ?? "act"));
+    if (a === "cm") return this.chatMenu(peer, String(p.t ?? "game"));
     if (a === "cw") return this.setup.press(u, peer, String(p.k ?? "start"));
     if (a === "cmA") return this.chatMenuAction(u, peer, String(p.t ?? "act"), String(p.k ?? ""));
     if (a === "ck" && !inChat) {
@@ -1153,12 +1177,12 @@ export class Bot {
       return this.backToMenu(await (k === "bank" ? this.bank.view(peer) : k === "world" ? this.union.worldView(peer) : this.uevents.view(peer)), "more");
     }
     if (a === "cls") return this.createHero(u, String(p.c), inChat);
-    if (a === "clsV") return this.classCard(String(p.c), o);
+    if (a === "clsV") return p.c === undefined ? this.classList(o) : this.classCard(String(p.c), o, Number(p.f) === 1);
     if (a === "about") {
       // у кого герой уже есть - назад в настройки, у новичка - к выбору класса
       const back = p.c === undefined && (await this.store.getPlayer(u))
         ? btn.cb("◀ Назад", this.pl({ a: "cat", c: "more" }, o))
-        : btn.cb("◀ К выбору класса", this.pl({ a: "clsV", c: String(p.c ?? "warrior") }, o), "primary");
+        : btn.cb("◀ К выбору класса", this.pl({ a: "clsV" }, o), "primary");
       return { text: this.aboutText(), fresh: false, kb: inline([[back]]) };
     }
     if (a === "help") return this.help(o, String(p.t ?? "game"), await this.isAdminUser(u), await this.treasury.isOwner(u));
@@ -1190,7 +1214,8 @@ export class Bot {
         delete p.data.askName;
       });
       // приветствие героя с главным меню - новым сообщением, а вопрос о нике закрываем
-      await this.send(u, { text: `${this.startText(me.name, me.cls)}\n\nСменить ник потом: «ник Новое имя».`, kb: this.mainKeyboard() });
+      await this.send(u, { text: this.startText(me.name, me.cls), kb: this.mainKeyboard() });
+      await this.send(u, this.gates(me));
       return { text: `✅ Имя героя: ${me.name}.`, kb: NO_KB, fresh: false };
     }
     if (a === "ggY") {
@@ -1255,7 +1280,7 @@ export class Bot {
     }
 
     if (inChat) {
-      if (a === "start") return this.chatMenu(peer, "act");
+      if (a === "start") return this.chatMenu(peer, "game");
       if (a === "hero") return this.chatHero(player);
       if (!CHAT_GAME.has(a)) return { ...(await this.toDm()), snack: "Вся игра - в личке сообщества" };
     }
@@ -1271,17 +1296,34 @@ export class Bot {
         const h = await this.hero(player, o);
         return inChat ? { ...h, fresh: true } : { text: h.text, kb: this.mainKeyboard(), fresh: true };
       }
-      case "nx": return this.nextView(player);
+      case "nx": return this.nextView(await this.look(player));
+      case "rd": return this.road.view(player, o);
+      case "rdX": return this.road.choose(u, Number(p.k), Number(p.x), o);
+      case "fate": return this.road.fate(player, Number(p.c), o);
+      case "fateX": return this.road.fateGo(u, Number(p.c), Number(p.x), o);
+      case "mvU": return p.ok ? this.doMoveUp(u, Number(p.i), o) : this.askMoveUp(player, Number(p.i), o);
       case "tut": return this.stepGift(u, Number(p.i));
       case "rtG": return this.comeback(u);
       case "brg": return bragView(player, String(p.k ?? ""), String(p.x ?? ""), peer, { groupId: () => this.groupIdFn() }, this.upload);
       case "find": return this.findView();
       case "hero": return this.hero(player, o);
-      case "map": return this.mapView(player, o, p.pg === undefined ? undefined : Number(p.pg));
+      case "map": return this.mapView(await this.look(player), o, p.pg === undefined ? undefined : Number(p.pg));
       case "tri": return this.trialView(player, o);
       case "trS": return this.trialGo(u, o);
       case "lock": return { text: "", snack: `Откроется с ${locationById(Number(p.l)).minLevel} уровня.` };
-      case "go": return this.fight(u, Number(p.l), o, Number(p.b ?? 0) === 1);
+      case "go": {
+        if (Number(p.b) === 1 && !p.ok && !player.data.battle) {
+          const s = stats(await this.look(player));
+          if (player.data.hp < s.maxHp * 0.7) {
+            const l = locationById(Number(p.l)), drink = this.drinkButton(player, "map", o);
+            return {
+              text: [`👑 ${l.boss.emoji} ${l.boss.name} ждёт. А вы ещё не залечили раны.`, "", `❤ ${bar(player.data.hp, s.maxHp)} ${fmt(player.data.hp)}/${fmt(s.maxHp)}`, "", drink ? "Зелье перед таким боем лишним не бывает." : `Полное здоровье через ${mins(minutesToHp(player))}.`].join("\n"),
+              kb: inline([...(drink ? [[drink]] : []), [btn.cb("👑 Всё равно в бой", this.pl({ ...p, ok: 1 }, o), "negative")]]),
+            };
+          }
+        }
+        return this.fight(u, Number(p.l), o, Number(p.b ?? 0) === 1);
+      }
       case "act": return this.act(u, String(p.x) as BattleAction, o);
       case "ab": return this.auto.open(player, o, p.pg === undefined ? undefined : Number(p.pg));
       case "abl": return this.auto.lands(player, o);
@@ -1341,7 +1383,7 @@ export class Bot {
       case "arena": return this.features.arena(player, o);
       case "arF": return this.features.arenaFight(u, Number(p.t), o);
       case "wb": return this.features.boss(player, o);
-      case "wbH": return this.features.bossHit(u, o);
+      case "wbH": return p.n ? this.features.bossHits(u, Number(p.n), o) : this.features.bossHit(u, o);
       case "wbC": return this.features.bossClaim(u, o);
       case "wbL": return this.features.bossHistory(player, Number(p.pg ?? 0), o);
       case "wbD": return this.features.bossFight(player, Number(p.b), Number(p.pg ?? 0), o);
@@ -1572,11 +1614,11 @@ export class Bot {
     const pre = [
       `📜 ${GAME_NAME}`,
       "",
-      "Королевство Эльтар пало сто лет назад. Из Бездны ползёт Тьма, а в тавернах шепчутся о героях, что ещё могут её остановить.",
+      "Сто лет назад в столице погас последний огонь. Королевство пало, из Бездны ползёт Тьма, и остановить её некому.",
       "",
-      "Я - Летописец. Запишу вашу историю, если решитесь.",
+      "Разве что вам. Я - Летописец. Чернила есть, дело за героем.",
     ].join("\n");
-    const card = this.classCard("warrior", o);
+    const card = this.classList(o);
     return {
       ...card,
       text: [pre, "", card.text].join("\n"),
@@ -1587,8 +1629,39 @@ export class Bot {
     };
   }
 
+  /** Все классы одним экраном: по фразе на каждый, подробности - по кнопке. */
+  private classList(o?: number): View {
+    const list = Object.values(CLASSES), rows: Button[][] = [];
+    for (let i = 0; i < list.length; i += 2) rows.push(list.slice(i, i + 2).map((c) => btn.cb(`${c.emoji} ${c.name}`, this.pl({ a: "clsV", c: c.id }, o), "primary")));
+    return {
+      text: ["Кем вы войдёте в Эльтар?", "", ...list.map((c) => `${c.emoji} ${c.name}: ${CLASS_LINE[c.id]}`), "", "Нажмите на класс, чтобы узнать о нём больше. Новичку легче всего воином или паладином."].join("\n"),
+      kb: inline([...rows, [btn.cb("📜 Что это за игра?", this.pl({ a: "about" }, o))]]),
+      fresh: false,
+    };
+  }
+
   /** Карточка класса с подробными статами. Стрелки листают классы, сообщение правится на месте. */
-  private classCard(id: string, o?: number): View {
+  private classCard(id: string, o?: number, full = false): View {
+    if (!full) {
+      const c = CLASSES[id as ClassId] ?? CLASSES.warrior;
+      const list = Object.values(CLASSES), i = list.indexOf(c), prev = list[(i + list.length - 1) % list.length], next = list[(i + 1) % list.length];
+      return {
+        text: [
+          `${c.emoji} ${c.name.toUpperCase()}`, CLASS_LORE[c.id], "",
+          `🎭 ${c.role[0].toUpperCase()}${c.role.slice(1)}`,
+          `🎚 Сложность: ${"★".repeat(c.diff)}${"☆".repeat(3 - c.diff)}${c.diff === 1 ? ", хорош для первого раза" : c.diff === 3 ? ", для смелых" : ""}`, "",
+          `✨ ${c.skill.name}: ${c.skill.about}`, "",
+          `👍 ${c.pros[0].toUpperCase()}${c.pros.slice(1)}`, `👎 ${c.cons[0].toUpperCase()}${c.cons.slice(1)}`,
+        ].join("\n"),
+        photo: this.attachment(`cls_${c.id}`),
+        kb: inline([
+          [btn.cb(`✅ Играть: ${c.name}`, this.pl({ a: "cls", c: c.id }, o), "positive")],
+          [btn.cb(`◀ ${prev.emoji} ${prev.name}`, this.pl({ a: "clsV", c: prev.id }, o)), btn.cb(`${next.emoji} ${next.name} ▶`, this.pl({ a: "clsV", c: next.id }, o))],
+          [btn.cb("📊 Подробнее", this.pl({ a: "clsV", c: c.id, f: 1 }, o)), btn.cb("◀ Все классы", this.pl({ a: "clsV" }, o))],
+        ]),
+        fresh: false,
+      };
+    }
     const list = Object.values(CLASSES);
     const i = Math.max(0, list.findIndex((c) => c.id === id));
     const c = list[i];
@@ -1645,9 +1718,9 @@ export class Bot {
       text,
       photo: this.attachment(`cls_${c.id}`),
       kb: inline([
-        [btn.cb(`◀ ${prev.emoji} ${prev.name}`, this.pl({ a: "clsV", c: prev.id }, o)), btn.cb(`${next.emoji} ${next.name} ▶`, this.pl({ a: "clsV", c: next.id }, o))],
         [btn.cb(`✅ Играть: ${c.name}`, this.pl({ a: "cls", c: c.id }, o), "positive")],
-        [btn.cb("📜 Что это за игра?", this.pl({ a: "about", c: c.id }, o))],
+        [btn.cb(`◀ ${prev.emoji} ${prev.name}`, this.pl({ a: "clsV", c: prev.id, f: 1 }, o)), btn.cb(`${next.emoji} ${next.name} ▶`, this.pl({ a: "clsV", c: next.id, f: 1 }, o))],
+        [btn.cb("◀ Кратко", this.pl({ a: "clsV", c: c.id }, o))],
       ]),
       fresh: false,
     };
@@ -1690,6 +1763,15 @@ export class Bot {
     } catch (e) {
       if (!(e instanceof DbError && e.code === "EXISTS")) throw e;
     }
+    // доля за набег в беседе, где бился ещё без героя
+    const share = await recruitShare(this.store, u, this.now()).catch(() => null);
+    if (share) {
+      await this.mutate(u, (p) => {
+        p.gold += share.gold;
+        p.data.mats.ore += share.ore;
+      });
+    }
+    const shareLine = share ? [`👹 Ваша доля за набег ждала вас: +${share.gold} 🪙, +${share.ore} ⛏`] : [];
     const c = CLASSES[cls as ClassId];
     const don = await this.donut.sync(u).catch((e) => {
       console.error("donut new hero", e);
@@ -1699,8 +1781,7 @@ export class Bot {
       return {
         text: [
           ...(don?.gems ? [`💳 Пропуск Эльтара: +${don.gems} 💎 из сундука уже у героя!`] : []),
-          this.startText(name, cls as ClassId),
-          "Сменить имя: «ник Новое имя».",
+          ...shareLine, this.startText(name, cls as ClassId),
         ].join("\n"),
         kb: inline([[btn.cb("⚔ Бой", { a: "map", o: u }, "primary"), btn.cb("👤 Герой", { a: "hero", o: u })]]),
         fresh: true,
@@ -1712,7 +1793,7 @@ export class Bot {
     await this.send(u, this.namePrompt(name));
     return {
       text: [
-        `${c.emoji} Выбран путь: ${c.name}.`,
+        `${c.emoji} Выбран путь: ${c.name}.`, ...shareLine,
         ...(don?.gems ? [`💳 Пропуск Эльтара: +${don.gems} 💎 из сундука уже у героя!`] : []),
       ].join("\n"),
       photo: this.attachment(`cls_${c.id}`),
@@ -1731,8 +1812,8 @@ export class Bot {
       "",
       `В дорогу: ${BALANCE.startGold} 🪙 и ${BALANCE.startPotions} 🧪 зелья.`,
       "",
-      "🚀 Впереди шесть первых шагов, за каждый подарок.",
-      "Не знаете, куда нажать? Внизу кнопка «🧭 Что дальше».",
+      "🧭 Собьётесь с пути - внизу есть «Что дальше».",
+      "✏ Сменить имя потом: «ник Новое имя».",
     ].join("\n");
   }
 
@@ -1755,7 +1836,22 @@ export class Bot {
       p.name = name;
       delete p.data.askName;
     });
-    return { text: `${this.startText(p.name, p.cls)}\n\nСменить ник потом: «ник Новое имя».`, kb: this.mainKeyboard(), fresh: true };
+    await this.send(u, { text: this.startText(p.name, p.cls), kb: this.mainKeyboard() });
+    return { ...this.gates(p), fresh: true };
+  }
+
+  /** Первая сцена: сразу к бою, без меню. */
+  private gates(p: Player): View {
+    const s = step(p);
+    return {
+      text: [
+        "🌲 Ворота заставы скрипят и закрываются за спиной. Впереди Шепчущий лес, и он уже знает ваше имя.", "",
+        "Из тумана доносится вой. Близко.", "",
+        ...(s ? [`🎁 За первую победу: ${stepReward(s.s)}`] : []),
+      ].join("\n"),
+      kb: inline([[btn.cb("⚔ Навстречу вою", { a: "go", l: LOCATIONS[0].id }, "positive")]]),
+      photo: this.attachment("loc_1"),
+    };
   }
 
   /**
@@ -1789,7 +1885,7 @@ export class Bot {
       const canDrink = p.data.hp < s.maxHp && (p.data.potions.small + p.data.potions.big) > 0 && !p.data.battle;
       return {
         text: [
-          ...head("🎒 Вещи"),
+          ...head("🎒 Вещи"), "Сталь любит заботу. Проверьте ремни перед дорогой.", "",
           `🎒 В сумке: ${p.data.inv.length}/${invMax(p)}`, `🎽 Надето: ${Object.values(p.data.eq).filter(Boolean).length} из ${SLOTS.length}`,
           `🧪 Зелья: ${p.data.potions.small} малых, ${p.data.potions.big} больших`, `❤ Здоровье: ${fmt(p.data.hp)}/${fmt(s.maxHp)}`, "",
           ...(best ? ["⚡ В сумке есть вещи сильнее надетых!", ""] : []),
@@ -1856,7 +1952,7 @@ export class Bot {
           `👥 Друзей: ${fr}`,
           ...(inc ? [`📨 Заявок: ${inc} ❗`] : []),
           "",
-          "Вместе:", "🏰 Гильдия - союз героев", "👬 Вдвоём - поход с другом", "🎓 Наставник - награды обоим", "💞 Семья - общий очаг", "",
+          ...(p.level >= 5 || p.data.rb ? ["Вместе:"] : []), "🏰 Гильдия - союз героев", "👬 Вдвоём - поход с другом", "🎓 Наставник - награды обоим", "💞 Семья - общий очаг", "",
           "По ID игрока:", "✉ написать, 🎁 подарить, 💰 перевести золото, 🔎 открыть профиль",
         ].join("\n"),
         kb: inline(pairs([
@@ -2156,10 +2252,11 @@ export class Bot {
       if (pg < pages - 1) nav.push(btn.cb("⬆ Сильнее", this.pl({ a: "map", pg: pg + 1 }, o)));
       rows.push(nav);
     }
-    const drinkM = this.drinkButton(p, "map", o);
+    const drinkM = this.drinkButton(p, "map", o), boss = open.find((l) => !p.data.bk?.[l.boss.key] && bossReady(p, l));
     rows.push([
-      btn.cb(p.data.ab?.run ? "🤖 Бой идёт" : "🤖 Автобой", this.pl({ a: "ab" }, o), "positive"),
-      btn.cb(`${TRIAL.emoji} Башня`, this.pl({ a: "tri" }, o), "positive"),
+      ...(p.level >= AUTO_FROM || p.data.ab ? [btn.cb(p.data.ab?.run ? "🤖 Бой идёт" : "🤖 Автобой", this.pl({ a: "ab" }, o), "positive")] : []),
+      // непобеждённый босс важнее башни: она есть и в «Все бои»
+      ...(boss ? [btn.cb("👑 Босс", this.pl({ a: "go", l: boss.id, b: 1 }, o), "negative")] : p.level >= EARLY.tri.l || p.data.rb ? [btn.cb(`${TRIAL.emoji} Башня`, this.pl({ a: "tri" }, o), "positive")] : []),
     ]);
     const pots = p.data.potions.small + p.data.potions.big;
     rows.push([
@@ -2181,7 +2278,7 @@ export class Bot {
     if ((p.data.bk?.[l.boss.key] ?? 0) > 0) {
       return `✅ Глава пройдена. Повторный вызов: ${n >= BALANCE.bossAfter ? "готов" : `${n}/${BALANCE.bossAfter} побед`}`;
     }
-    if (n >= BALANCE.bossAfter) return `👑 ${l.boss.name} ждёт вызова: кнопка «Босс» после боя`;
+    if (n >= BALANCE.bossAfter) return `👑 ${l.boss.name} ждёт вызова: жмите «👑 Босс»`;
     return `👑 До босса: ${n}/${BALANCE.bossAfter} побед`;
   }
 
@@ -2250,6 +2347,7 @@ export class Bot {
       }
       const toys = tr.end === "win" ? eventWinDrop(p, this.rng, boss, this.now()) : 0;
       const prize = onHunt && tr.end ? huntDone(p, tr.end, this.rng) : undefined;
+      if (tr.end === "win" && !boss && !onHunt && !tr.trial && loc !== TRIAL.id) roadWin(p, loc, this.now(), this.rng);
       return { tr, toys, prize };
     });
     const r = res.tr;
@@ -2299,7 +2397,7 @@ export class Bot {
           .map((k) => btn.cb(`${CONSUMABLES[k].e} ${CONSUMABLES[k].name.split(" ")[0]} ×${p.data.cons![k]}`, this.pl({ a: "act", x: k }, o))),
         // автобой доводит обычные бои; боссов и башню проходят сами
         [
-          ...(m.boss || trial || b.hn ? [] : [btn.cb("🤖 Автобой", this.pl({ a: "ab" }, o))]),
+          ...(m.boss || trial || b.hn || (p.level < AUTO_FROM && !p.data.ab) ? [] : [btn.cb("🤖 Автобой", this.pl({ a: "ab" }, o))]),
           trial
             ? btn.cb("🏁 Забрать", this.pl({ a: "act", x: "leave" }, o), "negative")
             : btn.cb(m.boss ? "🚪 Отступить" : "🏃 Бежать", this.pl({ a: "act", x: "flee" }, o), "negative"),
@@ -2319,9 +2417,9 @@ export class Bot {
           ? `🎁 ${this.itemLine(w.item)} - сумка полна, добыча потеряна!`
           : `🎁 Добыча: ${this.itemLine(w.item)}`);
       }
-      if (w.levelUps) lines.push("", `🎉 НОВЫЙ УРОВЕНЬ: ${p.level}! Здоровье восстановлено.`);
+      if (w.levelUps) lines.push("", `🎉 НОВЫЙ УРОВЕНЬ: ${p.level}! Здоровье восстановлено.`, ["О вас уже говорят в таверне.", "Чернила не успевают сохнуть.", "Тьма запомнила ваше имя."][p.level % 3]);
       const opened = LOCATIONS.find((l) => l.minLevel === p.level && w.levelUps);
-      if (opened) lines.push(`🗺 Открыта новая земля: ${opened.emoji} ${opened.name}!`);
+      if (opened) lines.push(`🗺 Открыта новая земля: ${opened.emoji} ${opened.name}!`, ...(LAND_TEXT[opened.id] ? [LAND_TEXT[opened.id].arrive] : []));
       const news = w.levelUps && !p.data.rb ? openedAt(p.level - w.levelUps, p.level) : [];
       if (news.length) lines.push("🔓 Теперь вам доступно:", ...news.map((x) => `      ${x}`));
       if (w.levelUps && openTalentTier(p) !== null) lines.push("🌟 Доступен новый талант: «таланты».");
@@ -2348,10 +2446,12 @@ export class Bot {
       } else if (loc !== TRIAL.id && prize === undefined && !(p.data.bk?.[locationById(loc).boss.key])) {
         const land = locationById(loc);
         const n = bossProgress(p, land);
-        lines.push(n >= BALANCE.bossAfter ? `👑 ${land.boss.emoji} ${land.boss.name} ${byName(land.boss.name, "готов")} принять вызов. Идите, когда соберётесь с силами.` : `👑 До босса земли: ${n}/${BALANCE.bossAfter} побед`);
+        lines.push(n >= BALANCE.bossAfter ? `👑 ${land.boss.emoji} ${land.boss.name} ${byName(land.boss.name, "готов")} принять вызов. Идите, когда соберётесь с силами.` : `👑 Путь к боссу: ${n} из ${BALANCE.bossAfter}`);
       }
     } else if (r.end === "lose") {
-      lines.push("Летописец записывает: «Пал, но поднимется». Отдохните или выпейте зелье.");
+      const own = p.data.battle ? [] : bestGear(p);
+      lines.push("Летописец оставляет место для следующей строки.", "",
+        own.length ? "💡 В сумке есть вещи сильнее надетых: наденьте их." : p.data.potions.small + p.data.potions.big ? "💡 В бою помогают зелья, а от замаха - «🛡 Защита»." : "💡 Запаситесь зельями и закрывайтесь от замахов.");
     }
     const hunt = prize !== undefined && p.data.hn;
     if (hunt) lines.push(...this.hunt.lines(p, prize, r.end!));
@@ -2361,6 +2461,12 @@ export class Bot {
     const rows: Button[][] = [];
     const weak = p.data.hp < s.maxHp * 0.15;
     if (weak && !this.drinkButton(p, "map", o)) lines.push(`🌙 Полное здоровье через ${mins(minutesToHp(p))}`);
+    const meet = !hunt && r.end === "win" && p.data.rd?.cur;
+    if (meet) {
+      lines.push("", "❗ На дороге вас кто-то ждёт.");
+      rows.push([btn.cb("❗ Встреча", this.pl({ a: "rd" }, o), "positive")]);
+    }
+    const fate = r.rewards?.firstBoss ? fateOpen(p) : null;
     if (hunt && !hunt.e) rows.push([btn.cb("🐾 Дальше по следу", this.pl({ a: "hn" }, o), "primary")]);
     const drinkR = this.drinkButton(p, "map", o);
     const land = loc !== TRIAL.id ? locationById(loc) : null;
@@ -2371,14 +2477,14 @@ export class Bot {
     const row2: Button[] = [btn.cb("⚔ Бой", this.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))];
     if (r.rewards?.item && !r.rewards.itemLost) row2.push(btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o)));
     rows.push(row2);
-    if (r.end === "lose") rows.push([btn.cb("🏪 Лавка", this.pl({ a: "shop" }, o))]);
+    if (r.end === "lose") rows.push([...(bestGear(p).length ? [btn.cb("⚡ Надеть лучшее", this.pl({ a: "eqB" }, o), "positive")] : []), btn.cb("🏪 Лавка", this.pl({ a: "shop" }, o))]);
     const brag = r.end !== "win" ? null : r.rewards?.firstBoss ? bragBtn("b", r.rewards.firstBoss)
       : r.rewards?.item && !r.rewards.itemLost && r.rewards.item.rarity >= BRAG_RARITY ? bragBtn("i", r.rewards.item.id)
       : ach.find((x) => x.title) ? bragBtn("t", ach.find((x) => x.title)!.id) : null;
     if (brag && o === undefined) rows.push([brag]);
     if (r.rewards?.firstBoss) {
       const i = CHAPTERS.findIndex((c) => c.boss === r.rewards!.firstBoss);
-      if (i > 0) rows.push([btn.cb("📖 Читать главу", this.pl({ a: "ch", i }, o), "positive")]);
+      if (i > 0) rows.push([btn.cb("📖 Читать главу", this.pl({ a: "ch", i }, o), "positive"), ...(fate ? [btn.cb("⚖ Решение", this.pl({ a: "fate", c: fate }, o), "positive")] : [])]);
     }
     return { text: lines.join("\n"), kb: inline(rows), photo: this.attachment(`loc_${loc}`), snack: r.end === "win" ? "Победа!" : r.end === "fled" ? "Вы сбежали" : "Поражение…" };
   }
@@ -2447,7 +2553,7 @@ export class Bot {
       const d = Math.round(st[k] * pr(it) - (ws && worn ? ws[k] * pr(worn) : 0));
       return d ? `${STAT_INFO[k].e}${d > 0 ? "+" : ""}${d}${STAT_INFO[k].pct ? "%" : ""}` : "";
     }).filter(Boolean).join(" ");
-    const kind = KINDS[kindOf(it)];
+    const kind = KINDS[kindOf(it)], mv = f.worn ? 0 : canMoveUp(p, it);
     const own = ownKind(p.cls, it);
     const raw = itemStats({ ...it, ax: [], up: 0 });
     const base = STAT_KEYS.filter((k) => Math.round(raw[k]));
@@ -2469,7 +2575,8 @@ export class Bot {
       "",
       ...(f.worn
         ? ["✅ Надето на героя."]
-        : [`Надето сейчас: ${worn ? this.itemLine(worn) : "ничего"}`, cmp ? `Если надеть: ${cmp}` : "Разницы почти нет."]),
+        : [`Надето сейчас: ${worn ? this.itemLine(worn) : "ничего"}`, cmp ? `Если надеть: ${cmp}` : "Разницы почти нет.",
+          ...(mv ? ["", `🔥 Перенести заточку: станет +${mv}, надетая вещь исчезнет`, `      цена: ${MOVE_UP.ore} ⛏ и ${MOVE_UP.stone} 🔮`] : [])]),
     ].join("\n");
     const rr: Button[] = rc.stones
       ? [
@@ -2482,6 +2589,7 @@ export class Bot {
       : [
         [btn.cb("✅ Надеть", this.pl({ a: "eq", i: it.id }, o), "positive"), btn.cb(`💰 Продать · ${sellPrice(it)}`, this.pl({ a: "sell", i: it.id }, o), "negative")],
         rr,
+        ...(mv ? [[btn.cb(`🔥 Заточка +${mv}`, this.pl({ a: "mvU", i: it.id }, o), "primary")]] : []),
         [btn.cb("🏷 На рынок", this.pl({ a: "sl", i: it.id }, o)), btn.cb("◀ В сумку", this.pl({ a: "bag" }, o))],
       ];
     return { text, kb: inline(rows.filter((r) => r.length)) };
@@ -2618,13 +2726,33 @@ export class Bot {
   private async doAutoEquip(u: number, o?: number): Promise<View> {
     const { p, r } = await this.mutate(u, (p) => autoEquip(p));
     const bag = this.bag(p, 0, o);
-    if (!r.changed.length) return { ...bag, snack: "Лучшее уже надето 👍" };
+    if (!r.changed.length) {
+      const wait = p.data.inv.filter((x) => itemRequiredLevel(x) > p.level).sort((a, b) => itemRequiredLevel(a) - itemRequiredLevel(b))[0];
+      if (Object.keys(p.data.eq).length) return { ...bag, snack: "Лучшее уже надето 👍" };
+      return { text: wait ? `🎒 ${wait.name}: надеть можно с ${itemRequiredLevel(wait)} уровня.\n\nЕщё немного боёв, и вещь ваша!` : "🎒 Надевать пока нечего: вещи падают с врагов.", kb: inline([[btn.cb("⚔ Бой", this.pl({ a: "map" }, o), "primary")]]), snack: "Пока нечего надеть" };
+    }
     const lines = [
       `⚡ Надето лучшее: сила ${fmt(r.before)} → ${fmt(r.after)} (+${fmt(r.after - r.before)})`,
       ...r.changed.map((c) => `${SLOT_INFO[c.slot].emoji} ${this.itemLine(c.item)}`),
       "",
     ];
     return { ...bag, text: [...lines, bag.text].join("\n"), snack: `Сила +${fmt(r.after - r.before)}` };
+  }
+
+  /** Старая вещь исчезает навсегда, поэтому сначала вопрос. */
+  private askMoveUp(p: Player, id: number, o?: number): View {
+    const it = p.data.inv.find((x) => x.id === id), up = it ? canMoveUp(p, it) : 0;
+    if (!it || !up) throw new GameError("Переносить нечего.");
+    return {
+      text: ["🔥 Перенести заточку?", "", `Надето: ${this.itemLine(p.data.eq[it.slot]!)}`, "      эта вещь исчезнет навсегда", "", `Новая: ${this.itemLine(it)}`, `      станет +${up} и сразу наденется`, "", `Цена: ${MOVE_UP.ore} ⛏ и ${MOVE_UP.stone} 🔮`].join("\n"),
+      kb: inline([[btn.cb("🔥 Перенести", this.pl({ a: "mvU", i: id, ok: 1 }, o), "positive"), btn.cb("◀ Назад", this.pl({ a: "it", i: id }, o))]]),
+    };
+  }
+
+  private async doMoveUp(u: number, id: number, o?: number): Promise<View> {
+    const { p, r } = await this.mutate(u, (p) => moveUp(p, id));
+    const v = this.itemView(p, r.item.id, o);
+    return { ...v, text: `🔥 Сила старой вещи перешла в новую: +${r.item.up}\n${r.old.name} рассыпается пеплом.\n\n${v.text}`, snack: `Теперь +${r.item.up}` };
   }
 
   private async doSell(u: number, id: number, o?: number): Promise<View> {
@@ -2837,7 +2965,7 @@ export class Bot {
     return {
       text: [
         "⛏ Промыслы",
-        "Отправьте героя за ресурсами - добыча придёт сама, пока вы заняты.",
+        "Кирка или корзина? Герой соберёт припасы, пока вы заняты.",
         "",
         `⛏ Рудник - руда для кузницы (~${Math.round(GATHER.ore.perHour * (1 + p.level * 0.04))} в час)`,
         `🌿 Травничество - травы для зелий (~${Math.round(GATHER.herb.perHour * (1 + p.level * 0.04))} в час)`,

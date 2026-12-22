@@ -32,7 +32,7 @@ export const EVENT: EventDef = {
   emoji: "🎄",
   from: "2026-12-19",
   to: "2027-01-10",
-  token: { name: "Ёлочные игрушки", gen: "игрушек", emoji: "🔮" },
+  token: { name: "Ёлочные игрушки", gen: "игрушек", emoji: "🔔" },
   dropChance: 0.3,
   bossDrop: 3,
   dailyDrop: 3,

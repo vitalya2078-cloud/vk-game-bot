@@ -33,7 +33,7 @@ Deno.test("поиск: слова, фразы, опечатки, пустое; �
   await t.msg(A, "где бы мне продать меч");
   assertMatch(lastAny(t).message, /Вот что нашлось[\s\S]*Сумка/);
   await t.msg(A, "абракадабра");
-  assertMatch(lastAny(t).message, /не нашлось/);
+  assertMatch(lastAny(t).message, /такого в ней нет/);
   assert(acts(t).includes("nx") && acts(t).includes("cat"));
   await t.msg(A, "найти");
   assertMatch(lastAny(t).message, /☰ Меню/);
@@ -51,8 +51,9 @@ Deno.test("первые шаги: каждый шаг кнопкой с одно
   const t = await makeBot();
   await t.press(A, { a: "cls", c: "warrior" });
   await t.press(A, { a: "nmK" });
-  assertMatch(t.vk.last().message, /Что дальше/);
-  assertEquals(kbPayloads(t.vk.last()).slice(0, 2).map((p) => p.a), ["map", "nx"], "главные кнопки первые");
+  const menu = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
+  assertMatch(menu.message, /Что дальше/);
+  assertEquals(kbPayloads(menu).slice(0, 2).map((p) => p.a), ["map", "nx"], "главные кнопки первые");
   await t.press(A, { a: "tut", i: 0 });
   assertEquals((await t.store.getPlayer(A))!.data.tut!.n, 0, "без дела подарка нет");
   for (let i = 0; i < STEPS.length; i++) {

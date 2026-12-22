@@ -9,7 +9,7 @@ import type { View } from "./bot.ts";
 
 const MIN = 60_000;
 /** Карточка поднимается, когда её отделяет столько сообщений, но не чаще раза в SECS секунд. */
-export const STICK = { gap: 6, secs: 20 };
+export const STICK = { gap: 10, secs: 60 };
 
 type P = Record<string, unknown>;
 
@@ -132,7 +132,10 @@ export class Cards {
 
   /** Поднять карточки, которые увело вверх перепиской. */
   async bump(peer: number, cmid: number): Promise<void> {
-    for (const c of await this.store.cardDue(peer, cmid, STICK.gap, STICK.secs, this.now())) {
+    const due = (await this.store.cardDue(peer, cmid, STICK.gap, STICK.secs, this.now())).sort((a, b) => b.cmid - a.cmid);
+    // поднимаем последнюю игру и последний личный ответ: иначе карточки толкают друг друга и засоряют чат
+    const one = [due.find((c) => !c.slot.startsWith("u:")), due.find((c) => c.slot.startsWith("u:"))].flatMap((c) => (c ? [c] : []));
+    for (const c of one) {
       const fresh = await this.post(peer, c.body);
       if (!fresh) continue;
       const cur = await this.store.cardMove(peer, c.slot, c.cmid, fresh);

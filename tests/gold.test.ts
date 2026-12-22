@@ -111,7 +111,7 @@ Deno.test("фонд: только владелец, вывод себе, выд�
   assertEquals((await t.store.treasury()).gold, 100);
   // чужим недоступно
   await t.msg(A, "фонд");
-  assertMatch(msg(t), /не нашлось/);
+  assertMatch(msg(t), /такого в ней нет/);
   await t.msg(A, "фонд вывести все");
   assertMatch(msg(t), /не нашлось|Ближе всего/);
   await t.press(A, { a: "trW" });
@@ -151,12 +151,12 @@ Deno.test("фонд: владелец из записи owner_id в базе, е
   await t.press(OWNER, { a: "cls", c: "warrior" });
   await t.press(OWNER, { a: "nmK" });
   await t.msg(OWNER, "фонд");
-  assertMatch(msg(t), /не нашлось/, "без владельца фонд закрыт для всех");
+  assertMatch(msg(t), /такого в ней нет/, "без владельца фонд закрыт для всех");
   await t.store.kvSet("owner_id", String(OWNER));
   await t.msg(OWNER, "фонд");
   assertMatch(msg(t), /Фонд владельца/);
   await t.msg(A, "фонд");
-  assertMatch(msg(t), /Класс 1 из 8/);
+  assertMatch(msg(t), /Кем вы войдёте в Эльтар/);
 });
 
 Deno.test("фонд виден только владельцу: кнопка в «Ещё», помощь, команда", async () => {
@@ -185,7 +185,7 @@ Deno.test("обновление клавиатуры: без героя - кла
   assertMatch(await t.bot.resetKeyboard(9999), /выбор класса/);
   const sent = t.vk.calls.filter((c) => c.method === "messages.send" && c.params.peer_id === 9999);
   assertEquals(sent[0].params.keyboard, { one_time: true, buttons: [] }, "старая нижняя клавиатура убрана");
-  assert(sent.some((c) => /Класс 1 из 8/.test(String(c.params.message)) && !c.params.template));
+  assert(sent.some((c) => /Кем вы войдёте в Эльтар/.test(String(c.params.message)) && !c.params.template));
   t.vk.reset();
   assertMatch(await t.bot.resetKeyboard(A), /главное меню/);
   assert(JSON.stringify(t.vk.last().keyboard).includes("Бой"));

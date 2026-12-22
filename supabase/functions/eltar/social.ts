@@ -208,7 +208,7 @@ export class Social {
     const incoming = await load((me.data.frIn ?? []).slice(-3));
     const lines = [`👥 Друзья: ${friends.length}/${SOCIAL.maxFriends}`, ""];
     if (friends.length) lines.push(...friends.map((f, i) => `${i + 1}. ${who(f)}`));
-    else lines.push("Пока никого. Позовите героя: «дружить 12», где 12 - его ID из профиля.");
+    else lines.push("За вашим столом пока пусто. Позовите героя: «дружить 12», где 12 - его ID из профиля.");
     if (incoming.length) lines.push("", `📨 Заявки (${me.data.frIn?.length ?? 0}):`, ...incoming.map((f) => `• ${who(f)}`));
     lines.push(
       "",

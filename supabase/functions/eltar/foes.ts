@@ -14,15 +14,19 @@ export interface Wind { k: WindKind; t: string }
 
 export const WIND = {
   /** шанс замаха за ход: обычный враг, мини-босс, босс */
-  chance: { mob: 0.22, elite: 0.35, boss: 0.45 },
+  chance: { mob: 0.4, elite: 0.45, boss: 0.45, fury: 0.65 },
   /** с какого уровня героя замахиваются обычные враги */
-  from: 3,
+  from: 2,
   /** сильный удар и ответ на атаку в шипы, во сколько раз сильнее обычного */
   strike: 2.2, spike: 1.6,
   /** какая доля урона проходит через «Защиту»: сильный удар и обычный */
   guard: 0.2, guardPlain: 0.5,
   /** ответный удар героя после верного решения */
   counter: 0.5,
+  /** каждый следующий верный ответ подряд */
+  chain: { step: 0.15, max: 0.6 },
+  /** прибавка к сильному удару боссов опытных героев */
+  bossUp: 0.8,
   /** сколько здоровья восстановит враг, если его не сбить */
   heal: 0.12,
 };
@@ -47,12 +51,28 @@ const BOSS_WINDS: Record<string, Wind[]> = {
   chaos: [{ k: "hit", t: "Хаос складывает небо пополам" }, { k: "heal", t: "Хаос лепит себя заново" }, { k: "spike", t: "Хаос принял вашу форму и ждёт" }],
 };
 
-export function pickWind(m: { key: string; name: string; boss: boolean; elite?: boolean; atk: number }, rng: Rng): Wind {
-  const own = m.boss ? BOSS_WINDS[m.key] : undefined;
+/** Повадки обычных врагов: кто лечится, кто ждёт удара в колючую защиту. Остальные бьют с размаха. */
+const HABITS: Record<string, { k: WindKind; t: string }> = {
+  slime: { k: "heal", t: "втягивает болотную воду" },
+  boar: { k: "spike", t: "выставляет клыки и ждёт" },
+  spider: { k: "spike", t: "прячется за липкой паутиной" },
+  shaman: { k: "heal", t: "бормочет над тлеющими травами" },
+  skeleton: { k: "spike", t: "закрывается ржавым щитом с шипами" },
+  necro: { k: "heal", t: "собирает кости заново" },
+  salamander: { k: "heal", t: "зарывается в горячий пепел" },
+  golem: { k: "spike", t: "раскаляется докрасна" },
+};
+
+export function pickWind(m: { key: string; name: string; boss: boolean; elite?: boolean; atk: number }, rng: Rng, canBreak = true): Wind {
+  const own = m.boss ? BOSS_WINDS[m.key]?.filter((w) => canBreak || w.k !== "heal") : undefined;
   if (own) return own[Math.floor(rng() * own.length)];
   const hit: Wind = { k: "hit", t: `${m.name} ${m.atk ? "готовит сильный удар" : "плетёт страшное заклинание"}` };
-  if (!m.boss && !m.elite) return hit;
-  return [hit, { k: "heal" as const, t: `${m.name} копит силы` }, { k: "spike" as const, t: `${m.name} ждёт вашего удара` }][Math.floor(rng() * 3)];
+  if (!m.boss && !m.elite) {
+    // у каждого врага своя повадка; чаще он всё же просто бьёт
+    const h = HABITS[m.key];
+    return h && rng() < 0.5 && (canBreak || h.k !== "heal") ? { k: h.k, t: `${m.name} ${h.t}` } : hit;
+  }
+  return [hit, ...(canBreak ? [{ k: "heal" as const, t: `${m.name} копит силы` }] : []), { k: "spike" as const, t: `${m.name} ждёт вашего удара` }].at(Math.floor(rng() * (canBreak ? 3 : 2)))!;
 }
 
 // ---------------- переломы земель ----------------

@@ -1,7 +1,7 @@
 // Занятия героя: рыбалка, дом, контракты, комплекты, перерождение, корм питомцам.
 
 import { LOCATIONS, SLOTS, SLOT_INFO } from "./content.ts";
-import { addToInventory, addXp, free, GameError, gatherYield, Item, makeItem, Player, randInt, Rng, rollRarity, stats, tierForLevel } from "./engine.ts";
+import { bump, addToInventory, addXp, free, GameError, gatherYield, Item, makeItem, Player, randInt, Rng, rollRarity, stats, tierForLevel } from "./engine.ts";
 import { eventActive, weekId } from "./event.ts";
 import { EVENT } from "./meta2.ts";
 import { achLines, Ctx } from "./features.ts";
@@ -60,6 +60,7 @@ export interface Catch { free?: boolean; right: Pull; ok: boolean; fish?: FishDe
 export function pullRod(p: Player, x: Pull, rng: Rng, now: number): Catch {
   const f = fishSync(p, now);
   if (!f.q) throw new GameError("Сначала забросьте удочку.");
+  bump(p, "fish");
   const right = f.q.x, ok = x === right;
   delete f.q;
   if (!ok && rng() > FISHING.wrong) return { right, ok: false };
@@ -172,7 +173,7 @@ export function payTax(p: Player, now: number, seen: number): { gold: number; un
 /** Контракты недели: три чудища из открытых земель. Старые с понедельника сменяются. */
 export function contracts(p: Player, now: number): NonNullable<Player["data"]["ct"]> {
   const w = weekId(now);
-  if (p.data.ct?.w === w) return p.data.ct;
+  if (p.data.ct?.w === w && !(p.data.ct.l.length && p.data.ct.l[0].lv < CONTRACT.minLevel && p.level >= CONTRACT.minLevel)) return p.data.ct;
   const lands = LOCATIONS.filter((l) => p.level >= l.minLevel).slice(-3);
   const pool = lands.flatMap((l) => l.mobs.map((m) => ({ m: m.key, l: l.id })));
   let seed = (w * 7919 + p.id * 31) >>> 0;

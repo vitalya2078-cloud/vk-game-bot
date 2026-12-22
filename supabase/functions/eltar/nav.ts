@@ -12,6 +12,7 @@ import { baitLeft, canBuild, contracts, homeTax, taxOpen } from "./life.ts";
 import { homeStock, HOME, tidyNow } from "./meta3.ts";
 import { ARENA } from "./meta.ts";
 import { arenaLeft, mskDay, openTalentTier, questProgress, questReward, trialLeft } from "./progress.ts";
+import { fateOpen } from "./road.ts";
 import { comebackReady } from "./comeback.ts";
 import { fmt, Keyboard } from "./vk.ts";
 
@@ -38,7 +39,7 @@ export type Place = keyof typeof PLACES;
 
 /** Экраны каждого места. Лавка и игры рисуют «◀» сами. */
 const INSIDE: Partial<Record<Place, string>> = {
-  map: "ab abl abloc hn hnS hnC", pvp: "wb wbH wbC arena arF top dlF",
+  map: "rd rdX ab abl abloc hn hnS hnC", pvp: "wb wbH wbC arena arF top dlF",
   hero: "tal tp tr pets ach heroF", pets: "ptc pp pf pE pS pSk pSr ex exG exC exR",
   dev: "aw awP bst story ch rb card rf",
   gear: "bag forge mkt auc set eqB junk",
@@ -129,7 +130,7 @@ export function stepClaim(p: Player, i: number, rng: Rng): Step | null {
   p.gems += s.gems ?? 0;
   p.data.potions.small += s.potion ?? 0;
   // первое оружие заметно сильнее стартового: редкое и своего класса
-  if (s.weapon && p.data.inv.length < invMax(p)) p.data.inv.push(makeItem(p, rng, "weapon", 2, 1, 2, "own"));
+  if (s.weapon && p.data.inv.length < invMax(p)) p.data.inv.push({ ...makeItem(p, rng, "weapon", 2, 1, 2, "own"), ilvl: 1 });
   if (s.xp) addXp(p, s.xp);
   p.data.tut = { n: i + 1 };
   return s;
@@ -148,6 +149,8 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   add(d.battle, "⚔ Продолжить бой", { a: "map" }, "враг ждёт вашего хода", "negative");
   add(d.gather && x.now >= d.gather.end, "⛏ Забрать добычу", { a: "gc" }, "промысел закончен", "positive");
   add(comebackReady(p, x.now), "🎁 Забрать гостинец", { a: "rtG" }, "за возвращение в Эльтар", "positive");
+  add(d.rd?.cur, "❗ Встреча на дороге", { a: "rd" }, "кто-то ждёт вашего решения", "positive");
+  add(fateOpen(p), "⚖ Принять решение", { a: "fate", c: fateOpen(p) ?? 0 }, "босс пал, но глава не закончена", "positive");
   add(x.boss?.prize, "🎁 Награда за босса", { a: "wbC" }, "мировой босс побеждён", "positive");
   add(x.now - (d.daily?.last ?? 0) >= 20 * 3_600_000, "🎁 Забрать дар", { a: "daily" }, "подарок дня готов", "positive");
   add(x.build?.prize, "🎁 Награда строителю", { a: "bdC" }, "общая стройка закончена", "positive");
@@ -196,12 +199,30 @@ export function tips(p: Player, x: TipCtx): Tip[] {
 
 export function restText(p: Player, now: number, all = false): string {
   const m = minutesToFull(p, now);
-  return `🌙 ${all ? "Все дела сделаны! " : ""}Новый бой через ${minutesToEnergy(p, now)} мин, полная энергия через ${m >= 60 ? `${Math.floor(m / 60)} ч ` : ""}${m % 60} мин.`;
+  return `🌙 ${all ? "Все дела сделаны! Костёр горит, можно отдыхать. " : "Привал. "}Новый бой через ${minutesToEnergy(p, now)} мин, полная энергия через ${m >= 60 ? `${Math.floor(m / 60)} ч ` : ""}${m % 60} мин.`;
 }
 
 // ---------------- поиск ----------------
 
 /** Раздел: начала слов, по которым его ищут, подпись кнопки, действие, пояснение. */
+export const ANSWERS: { re: RegExp; t: string; b: [string, P][] }[] = [
+  { re: /(мало|нет|восстанов|полечи|лечи|вылечи).*(хп|здоров|жизн|hp)|как.*леч|^леч/, t: "❤ Раны затягиваются сами, даже пока вас нет. Быстрее поможет зелье: малое лечит часть здоровья, большое почти всё.", b: [["🧪 Выпить зелье", { a: "drink", r: "hero" }], ["🏪 Купить", { a: "shP" }]] },
+  { re: /(как|где).*(босс)|босс.*(убит|побед|найти)|босс земли/, t: "👑 У каждой земли свой босс. Побеждайте её врагов: когда путь пройден, на карте появится кнопка «👑 Босс». Встречи на дороге дают улики и ослабляют его.\n\nНа замах отвечайте «🛡 Защитой», потом бейте в ответ.", b: [["⚔ К карте", { a: "map" }]] },
+  { re: /(смен|помен|друг).*(класс)/, t: "🎭 Класс выбирают один раз, на всю историю героя. Зато с 15 уровня открывается пробуждение: новый путь внутри класса.", b: [["👤 Герой", { a: "hero" }]] },
+  { re: /(почему|как).*(проигр|умер|умира|пал)|не могу (побед|убит)/, t: "☠ Чаще всего герой падает по трём причинам:\n\n• не надеты вещи из сумки\n• удар по врагу вместо «🛡 Защиты», когда тот замахнулся\n• бой с полупустым здоровьем", b: [["⚡ Надеть лучшее", { a: "eqB" }], ["🧪 Зелье", { a: "drink", r: "hero" }]] },
+  { re: /(где|как).*(золот|деньг|монет)|заработ/, t: "🪙 Золото приносят бои, задания дня, охота, рыбалка и промысел. Лишние вещи покупает лавка.", b: [["📜 Задания", { a: "q" }], ["🎣 Рыбалка", { a: "fsh" }]] },
+  { re: /(где|как).*(кристал|алмаз)/, t: "💎 Кристаллы дают за все задания дня, седьмой дар, достижения, башню и друзей, которые дошли до 5 уровня.", b: [["📜 Задания", { a: "q" }], ["🤝 Пригласить", { a: "inv" }]] },
+  { re: /(нет|мало|кончил|восстанов|как.*получ|где.*взять).*(энерг)/, t: "⚡ Энергия возвращается сама, понемногу и без вас. А пока можно порыбачить, отправить питомца в поход или выйти на арену.", b: [["🎣 Рыбалка", { a: "fsh" }], ["🏟 Арена", { a: "arena" }]] },
+  { re: /(как|где).*(прокач|качат|уровень|опыт)/, t: "✨ Больше всего опыта дают ручные бои в самой дальней открытой земле, охота дня, задания и встречи на дороге.", b: [["⚔ Бой", { a: "map" }], ["📜 Задания", { a: "q" }]] },
+  { re: /(как|где).*(над(е|э)т|экипир|одет)|^лучшее$/, t: "🎽 «Надеть лучшее» само выберет из сумки самые сильные вещи вашего уровня.", b: [["⚡ Надеть лучшее", { a: "eqB" }], ["🎒 Сумка", { a: "bag" }]] },
+  { re: /^(стоп|хватит|отпис\S*|не пиши\S*|отстань)$/, t: "🔕 Понимаю. Чтобы я не присылал напоминаний, напишите: «уведомления выкл». Герой никуда не денется и дождётся вас.", b: [["⚙ Настройки", { a: "cat", c: "more" }]] },
+];
+/** Короткий ответ на частый вопрос. */
+export function answer(text: string): (typeof ANSWERS)[number] | null {
+  const t = text.toLowerCase().replace(/ё/g, "е").trim();
+  return ANSWERS.find((x) => x.re.test(t)) ?? null;
+}
+
 export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["начат", "новичк", "обучен", "играт", "правил", "помо", "справк", "непонятн"], b: "❓ Помощь", a: { a: "hlp" }, t: "с чего начать" },
   { w: ["дальш", "делат", "скучн", "занят"], b: "🧭 Что дальше", a: { a: "nx" }, t: "готовые дела героя" },

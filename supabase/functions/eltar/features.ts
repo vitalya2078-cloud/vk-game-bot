@@ -1,6 +1,7 @@
 // Экраны мета-игры: задания дня, достижения и титулы, таланты, питомцы, летопись, арена,
 // мировой босс, рынок, приглашения. Правила - в progress.ts / world.ts, хранение - store.ts.
 
+import { fateOpen, friendLines } from "./road.ts";
 import { bragBtn } from "./brag.ts";
 import { byName, plural, RIFT, RIFTS } from "./foes.ts";
 import { BALANCE, CLASSES, LOCATIONS, RARITIES, SLOT_INFO, Slot } from "./content.ts";
@@ -44,6 +45,12 @@ const SLOT_LABEL: Record<string, string> = { "-": "все", w: "🗡 оружи�
 
 const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 
+/** Куда идти за заданием. */
+const QUEST_GO: Record<string, [string, { a: string } & Record<string, string | number>]> = {
+  kills: ["⚔ Бой", { a: "map" }], bosses: ["👑 К боссу", { a: "map" }], forge: ["⚒ Кузница", { a: "forge" }], gather: ["⛏ Промысел", { a: "gather" }],
+  craft: ["⚗ Варка", { a: "alch" }], dice: ["🎲 Таверна", { a: "gm" }], fish: ["🎣 Рыбалка", { a: "fsh" }], arena: ["🏟 Арена", { a: "arena" }],
+};
+
 export class Features {
   constructor(private c: Ctx) {}
 
@@ -62,7 +69,7 @@ export class Features {
     const qs = p.data.q!;
     const rw = questReward(p.level);
     const lines = [...prefix, ...(prefix.length ? [""] : []), `📜 Задания дня (${qs.day.split("-").reverse().join(".")})`, ""];
-    const claim: Button[] = [];
+    const claim: Button[] = [], todo: Button[] = [];
     qs.list.forEach((q, i) => {
       const def = QUESTS.find((x) => x.id === q.id);
       if (!def) return;
@@ -70,9 +77,11 @@ export class Features {
       const mark = q.done ? "✅" : n >= q.need ? "🎁" : "⬜";
       lines.push(`${mark} ${def.text(q.need)}`, `      ${bar(n, q.need, 8)} ${n}/${q.need}`);
       if (!q.done && n >= q.need) claim.push(btn.cb(`🎁 Награда ${i + 1}`, this.c.pl({ a: "qc", i }, o), "positive"));
+      const go = QUEST_GO[def.counter];
+      if (n < q.need && go) todo.push(btn.cb(go[0], this.c.pl(go[1], o), "primary"));
     });
     lines.push("", `Награда за задание: ${fmt(rw.gold)} 🪙 и ${fmt(rw.xp)} ✨`, `За все три: ещё +${QUEST_BONUS_GEMS} 💎${qs.bonus ? " (получено)" : ""}`, "Победы в автобое засчитываются за половину.", "Новые задания - каждый день в полночь по Москве.");
-    return { text: lines.join("\n"), kb: inline([claim, this.back(o)]) };
+    return { text: lines.join("\n"), kb: inline([claim, todo, this.back(o)].filter((r) => r.length)) };
   }
 
   async questClaim(u: number, i: number, o?: number): Promise<View> {
@@ -182,7 +191,7 @@ export class Features {
         lines.push(`🔒 ${ch.title.split(".")[0]}`, `      откроет победа над: ${loc ? `${loc.boss.emoji} ${loc.boss.name}` : "?"}`);
       }
     });
-    lines.push("", `Открыто глав: ${open.size}/${CHAPTERS.length}`);
+    lines.push("", `Открыто глав: ${open.size}/${CHAPTERS.length}`, ...friendLines(p));
     const nav: Button[] = [];
     if (pg > 0) nav.push(btn.cb("◀ Ранние главы", this.c.pl({ a: "story", pg: pg - 1 }, o)));
     if (pg < pages - 1) nav.push(btn.cb("Дальше ▶", this.c.pl({ a: "story", pg: pg + 1 }, o)));
@@ -220,6 +229,7 @@ export class Features {
     if (!this.openChapters(p).has(i)) throw new GameError("Эта глава ещё закрыта.");
     const ch = CHAPTERS[i];
     const nav: Button[] = [btn.cb("📖 Все главы", this.c.pl({ a: "story", pg: Math.floor(i / 6) }, o))];
+    if (fateOpen(p) === i) nav.push(btn.cb("⚖ Решение", this.c.pl({ a: "fate", c: i }, o), "positive"));
     if (this.openChapters(p).has(i + 1)) nav.push(btn.cb("Дальше ▶", this.c.pl({ a: "ch", i: i + 1 }, o), "primary"));
     return { text: `📖 ${ch.title}\n\n${ch.text}`, kb: inline([nav]), photo: ch.boss ? this.c.attachment(`boss_${ch.boss}`) : undefined };
   }
@@ -240,7 +250,7 @@ export class Features {
     const lines = [
       ...prefix, ...(prefix.length ? ["", "━━━━━━━━━━━━"] : []),
       "🏟 Арена Эльтара",
-      "Бой с отражением героя другого игрока: ждать его не нужно.",
+      "Трибуны гудят. Против вас выйдет отражение чужого героя, ждать соперника не нужно.",
       "",
       `⭐ Ваш рейтинг: ${rating}`,
       `🎟 Попыток сегодня: ${left}/${ARENA.perDay}`,
@@ -305,13 +315,15 @@ export class Features {
       const left = free(p) ? 1 : WB.maxHits - st.my_hits;
       rows.push([
         left > 0 ? btn.cb(`⚔ Атаковать (−${WB.energy} ⚡)`, this.c.pl({ a: "wbH" }, o), "negative") : btn.cb("✅ Атаки кончились", this.c.pl({ a: "wb" }, o)),
+        ...(left > 1 || free(p) ? [btn.cb("⚔ ×5", this.c.pl({ a: "wbH", n: 5 }, o), "negative")] : []),
         btn.cb("🔄", this.c.pl({ a: "wb" }, o)),
       ]);
     } else {
       lines.push("🐲 Мировой босс", "");
       if (st) lines.push(`Последний: ${st.name} - ${byName(st.name, st.killed ? "повержен" : "ушёл")}.`);
       lines.push(
-        "Новый появится днём по Москве (каждые 2-3 дня). Пришлю сообщение, когда он покажется.",
+        "Горизонт чист. Надолго ли?",
+        "Новый босс придёт днём по Москве, раз в 2-3 дня. Я пришлю весть.",
         "Бить его будут все игроки сразу, награда каждому по вкладу.",
       );
     }
@@ -372,6 +384,23 @@ export class Features {
     }
     const p = (await this.c.store.getPlayer(u))!;
     return { ...(await this.boss(p, o, pre)), snack: hit.killed_now ? "Босс повержен!" : `−${hit.dealt} боссу` };
+  }
+
+  /** Несколько ударов подряд одной кнопкой: бьёт, пока есть энергия, попытки и сам босс. */
+  async bossHits(u: number, n: number, o?: number): Promise<View> {
+    let sum = 0, did = 0, last: View | null = null;
+    for (let i = 0; i < Math.min(5, n); i++) {
+      try {
+        last = await this.bossHit(u, o);
+      } catch (e) {
+        if (!did || !(e instanceof GameError)) throw e;
+        break;
+      }
+      did++;
+      sum += Number(/−(\d+) боссу/.exec(last.snack ?? "")?.[1] ?? 0);
+      if (!/боссу/.test(last.snack ?? "")) return last; // босс пал
+    }
+    return { ...last!, text: `⚔ Ударов подряд: ${did}, общий вклад: −${fmt(sum)} ❤\n\n${last!.text}`, snack: `Ударов: ${did}, −${fmt(sum)}` };
   }
 
   async bossClaim(u: number, o?: number): Promise<View> {

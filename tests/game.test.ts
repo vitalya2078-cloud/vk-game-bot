@@ -147,15 +147,15 @@ Deno.test("новичок: приветствие, выбор класса, пр
   await t.msg(U, "Начать");
   const hello = t.vk.last();
   assert(!hello.template, "приветствие без карусели");
-  assertMatch(hello.message, /ВОИН\nКласс 1 из 8/);
-  assertMatch(hello.message, /❤ Здоровье 130/);
-  assertMatch(hello.message, /Умение «Сокрушение»/);
-  const pl = kbPayloads(hello);
-  assertEquals(pl.filter((p) => p.a === "clsV").map((p) => p.c), ["berserk", "mage"], "стрелки: соседние классы по кругу");
-  assertEquals(pl.find((p) => p.a === "cls")!.c, "warrior");
+  assertMatch(hello.message, /Кем вы войдёте в Эльтар/);
+  assertEquals(kbPayloads(hello).filter((p) => p.a === "clsV").length, 8, "все классы одним экраном");
   // листаем: то же сообщение правится, новое не приходит
   const before = t.vk.calls.filter((c) => c.method === "messages.send").length;
   await t.press(U, { a: "clsV", c: "mage" });
+  const short = t.vk.last("messages.edit");
+  assertMatch(short.message, /МАГ\n[\s\S]*Сложность: ★★★/);
+  assertEquals(kbPayloads(short).filter((p) => p.a === "clsV" && p.c && !p.f).map((p) => p.c), ["warrior", "ranger"], "стрелки: соседние классы по кругу");
+  await t.press(U, { a: "clsV", c: "mage", f: 1 });
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, before, "новых сообщений нет");
   const ed = t.vk.last("messages.edit");
   assertMatch(ed.message, /МАГ\nКласс 2 из 8/);
@@ -163,7 +163,7 @@ Deno.test("новичок: приветствие, выбор класса, пр
   assert(!/—/.test(ed.message), "без длинных тире");
   assertEquals(kbPayloads(ed).find((p) => p.a === "cls")!.c, "mage");
   await t.press(U, { a: "about", c: "mage" });
-  assertEquals(kbPayloads(t.vk.last("messages.edit"))[0], { a: "clsV", c: "mage" }, "из «Что это за игра?» назад к тому же классу");
+  assertEquals(kbPayloads(t.vk.last("messages.edit"))[0], { a: "clsV" }, "из «Что это за игра?» назад к выбору");
   // нижняя клавиатура убрана: «Начать» нельзя жать повторно, пока не выбран класс
   const intro = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
   assertMatch(intro.message, /Летописец/);
@@ -181,7 +181,8 @@ Deno.test("новичок: приветствие, выбор класса, пр
   await t.msg(U, "x");
   assertMatch(t.vk.last().message, /Такой ник не подойдёт/);
   await t.msg(U, "Арвен Светлая");
-  const hi = t.vk.last();
+  const hi = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
+  assertEquals(kbPayloads(t.vk.last())[0], { a: "go", l: 1 }, "следом сразу первый бой");
   assertMatch(hi.message, /Летописец открывает новую страницу/);
   assertMatch(hi.message, /Арвен Светлая, маг из рода смелых/);
   assertEquals(hi.keyboard.inline, false, "после ника - главное меню");
@@ -190,7 +191,7 @@ Deno.test("новичок: приветствие, выбор класса, пр
   assertEquals(me.data.askName, undefined);
   assert(!me.data.renamed, "бесплатная смена имени осталась");
   await t.msg(U, "абракадабра");
-  assertMatch(t.vk.last().message, /не нашлось/, "после ника незнакомое слово - не ник");
+  assertMatch(t.vk.last().message, /такого в ней нет/, "после ника незнакомое слово - не ник");
   await t.msg(U, "👤 Герой", { payload: JSON.stringify({ a: "hero" }) });
   const hero = t.vk.last().message;
   assertMatch(hero, /Арвен Светлая\nМаг, 1 уровень/);
@@ -245,8 +246,8 @@ Deno.test("приветствие: без карусели, вступление
   assertEquals(sent.length, 2);
   assert(sent.every((p: any) => !p.template), "карусели нет");
   assertEquals(sent.filter((p: any) => /Королевство/.test(p.message)).length, 1, "вступление один раз");
-  assertMatch(sent[1].message, /ВОИН/);
-  assert(kbPayloads(sent[1]).some((p) => p.a === "cls"));
+  assertMatch(sent[1].message, /Воин/);
+  assert(kbPayloads(sent[1]).some((p) => p.a === "clsV"));
   await t.db.close();
 });
 
@@ -414,7 +415,7 @@ Deno.test("беседа: меню с вкладками - своё у каждо
   await t.press(U, { a: "cls", c: "warrior" });
   await t.msg(U, "/меню", { peer_id: CHAT });
   let m = t.vk.last();
-  assertMatch(m.message, /Меню беседы[\s\S]*Репутация и актив/);
+  assertMatch(m.message, /Меню беседы[\s\S]*Игры беседы/);
   const pl = kbPayloads(m);
   assertEquals(pl.filter((p) => p.a === "cm").map((p) => p.t), ["act", "mar", "fun", "game", "more"]);
   assert(pl.every((p) => p.o === undefined), "меню общее");
@@ -477,8 +478,9 @@ Deno.test("топ и смена имени", async () => {
   // «Оставить имя» - и ник больше не спрашивается
   await t.press(U, { a: "nmK" });
   assertMatch(String(t.vk.last("messages.edit").message), /Имя героя: Игрок1001/);
-  assertMatch(t.vk.last().message, /Игрок1001, воин из рода смелых/);
-  assertEquals(t.vk.last().keyboard.inline, false, "главное меню после «Оставить»");
+  const menu = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
+  assertMatch(menu.message, /Игрок1001, воин из рода смелых/);
+  assertEquals(menu.keyboard.inline, false, "главное меню после «Оставить»");
   await t.press(U, { a: "nmK" });
   assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /Имя уже записано/);
   assertEquals((await t.store.getPlayer(U))!.data.askName, undefined);
@@ -551,7 +553,7 @@ Deno.test("картинки: приветствие без карусели, ф�
   await t.db.query("select eltar.g_media_set('cls_mage', '-777_11', null), eltar.g_media_set('tavern', '-777_12', 'abc')");
   await t.msg(U, "Начать");
   const sent = t.vk.calls.filter((c: any) => c.method === "messages.send");
-  assertMatch(sent.at(-2)!.params.message, /Королевство Эльтар пало/);
+  assertMatch(sent.at(-2)!.params.message, /Королевство пало/);
   assertEquals(sent.at(-1)!.params.template, undefined);
   await t.press(U, { a: "cls", c: "mage" });
   await t.msg(U, "таверна");
@@ -564,7 +566,7 @@ Deno.test("справка: кнопка в меню, вкладки игра/б�
   const t = await makeBot();
   await t.press(U, { a: "cls", c: "mage" });
   await t.press(U, { a: "nmK" });
-  const created = t.vk.last();
+  const created = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
   assert(kbPayloads(created).some((p) => p.a === "find"), "кнопка «Всё меню» в главном меню");
   await t.press(U, { a: "cat", c: "more" });
   assert(kbPayloads(t.vk.last("messages.edit")).some((p) => p.a === "help"), "«Команды» - в разделе «Ещё»");

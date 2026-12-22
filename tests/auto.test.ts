@@ -95,6 +95,9 @@ Deno.test("через бота: карта → земля → запуск; пе
   const U = 3001;
   await strong(t, U);
   await t.press(U, { a: "map" });
+  assert(!acts(view(t)).includes("ab"), "новичку автобой пока не показываем");
+  await t.db.query("update eltar.players set level = 4 where id = $1", [U]);
+  await t.press(U, { a: "map" });
   assert(acts(view(t)).includes("ab"));
   await t.press(U, { a: "ab" });
   assert(acts(view(t)).includes("abloc"));

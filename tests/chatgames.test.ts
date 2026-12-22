@@ -32,7 +32,7 @@ Deno.test("набег: бьют все, перерыв между ударами
   await hero(t, B, "mage");
   await bottom(t, A, "raid");
   const m = t.vk.last();
-  assertMatch(m.message, /Набег на беседу[\s\S]*Слабое место/);
+  assertMatch(m.message, /Набег на беседу[\s\S]*Не берёт/);
   const hits = kbPayloads(m);
   assertEquals(hits.map((p) => p.a), ["rh", "rh", "rh"]);
   await bottom(t, B, "raid"); // второй набег не начинается, показывается тот же
@@ -64,7 +64,7 @@ Deno.test("набег: бьют все, перерыв между ударами
   const old = kbPayloads(t.vk.last())[0];
   t.advance(RAID.minutes * MIN);
   await t.press(A, old, CHAT);
-  assertMatch(t.vk.last("messages.edit").message, /Набег закончился/);
+  assertMatch(t.vk.last("messages.edit").message, /Не удержали/);
   await t.db.close();
 });
 
@@ -73,7 +73,7 @@ Deno.test("охота: перерыв, три в день, рекорд дня �
   await hero(t, A);
   await hero(t, B);
   await bottom(t, N, "hunt");
-  assertMatch(snack(t), /создайте героя/);
+  assertMatch(snack(t), /нужен герой/);
   const gold = (await get(t, A)).gold;
   await bottom(t, A, "hunt");
   assertMatch(t.vk.last().message, /выходит на охоту[\s\S]*лучшая добыча дня/);
@@ -122,7 +122,7 @@ Deno.test("клад: подсказки, три попытки, занятая �
   await dig(A, 5);
   assertMatch(snack(t), /попытки кончились/);
   await dig(N, 5);
-  assertMatch(snack(t), /создайте героя/);
+  assertMatch(snack(t), /нужен герой/);
   await dig(B, 5);
   assertMatch(t.vk.last("messages.edit").message, /находит клад/);
   await dig(B, 6);
@@ -158,5 +158,31 @@ Deno.test("застава, слова-команды, отключение иг�
   assertEquals(kbPayloads(hello).map((p) => p.k), ["raid", "hunt", "dig", "dun", "shadow", "words", "war", "hero", "fort", "menu"]);
   assertEquals(hello.keyboard.inline, false);
   await new Promise((r) => setTimeout(r, 100));
+  await t.db.close();
+});
+
+Deno.test("набег: цепь растёт от верных ударов разных людей, промах её рвёт и показывает, что не берёт", async () => {
+  const t = await makeBot();
+  await hero(t, A);
+  await hero(t, B, "mage");
+  await bottom(t, A, "raid");
+  const hits = kbPayloads(t.vk.last());
+  const row = async () => (await t.db.query<any>("select weak, shut, chain, hp from eltar.chat_raids")).rows[0];
+  await t.db.query("update eltar.chat_raids set hp = 100000, max_hp = 100000");
+  const strike = async (u: number, good: boolean) => {
+    t.advance(RAID.cdSec * 1000);
+    const w = (await row()).weak;
+    await t.press(u, hits[good ? w : (w + 1) % 3], CHAT);
+    return row();
+  };
+  assert(!(await row()).shut.includes((await row()).weak), "слабое место не подсвечено как закрытое");
+  assertEquals((await strike(A, true)).chain, 1);
+  assertEquals((await strike(A, true)).chain, 1, "один и тот же цепь не растит");
+  assertEquals((await strike(B, true)).chain, 2);
+  assertEquals((await strike(A, true)).chain, 3);
+  const before = await row(), miss = await strike(B, false);
+  assertEquals(miss.chain, 0);
+  assertEquals(miss.weak, before.weak, "слабое место остаётся, пока не найдут");
+  assert(miss.shut.includes((before.weak + 1) % 3) && !miss.shut.includes(miss.weak));
   await t.db.close();
 });

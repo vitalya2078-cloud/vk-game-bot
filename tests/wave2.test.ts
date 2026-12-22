@@ -165,7 +165,8 @@ Deno.test("событие через бота: игрушки в бою и в д
   assert(JSON.stringify(t.vk.last().keyboard).includes("Ёлка"), "кнопка события в главном меню");
   await t.press(U, { a: "daily" });
   assertMatch(String(t.vk.last("messages.edit").message), new RegExp(`\\${EVENT.token.emoji} \\+${EVENT.dailyDrop}`));
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 20; i++) {
+    await t.db.query("update eltar.players set data = jsonb_set(data, '{hp}', '100000') where id = $1", [U]);
     await t.press(U, { a: "go", l: 1 });
     for (let k = 0; k < 30; k++) {
       const p = (await t.store.getPlayer(U))!;

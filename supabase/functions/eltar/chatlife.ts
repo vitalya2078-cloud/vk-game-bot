@@ -355,7 +355,7 @@ export class ChatLife {
     if (x === "w" || x === "c") return this.wordStart(u, peer, x);
     const t = await this.d.store.tblGet<WordState>(peer, "word");
     if (!t) return { text: "🏁 Игра уже закончилась.", kb: inline([]), snack: "Игра уже закончилась" };
-    if (t.state.by !== u && !t.state.s[u]) await this.d.chat.need(peer, u, "mute");
+    if (t.state.by !== u && !t.state.s[u] && !(await this.d.chat.need(peer, u, "mute").then(() => true, () => false))) return { text: "", snack: "Закончить могут те, кто играет" };
     const v = await this.wordEnd(t);
     return v ?? { text: "", snack: "Игра уже закончилась" };
   }
