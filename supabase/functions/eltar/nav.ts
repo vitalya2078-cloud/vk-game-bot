@@ -1,5 +1,7 @@
 // Чтобы не искать кнопки: «Что дальше» (готовые дела героя), первые шаги новичка с подарками, поиск раздела по слову.
 
+import { petPoints } from "./meta3.ts";
+import { idlePets, stageLack, tripsReady } from "./pets.ts";
 import { BALANCE, LOCATIONS, TRIAL } from "./content.ts";
 import { giftReady } from "./donut.ts";
 import { addXp, bestGear, bossReady, free, invMax, makeItem, minutesToEnergy, Player, Rng, stats } from "./engine.ts";
@@ -27,7 +29,7 @@ export const PLACES = {
   gear: { b: "Вещи", a: { a: "cat", c: "gear" } }, shop: { b: "Лавка", a: { a: "shop" } },
   life: { b: "Дела", a: { a: "cat", c: "life" } }, gm: { b: "Игры", a: { a: "gm" } },
   soc: { b: "Друзья", a: { a: "cat", c: "soc" } }, more: { b: "Настройки", a: { a: "cat", c: "more" } },
-  bag: { b: "Сумка", a: { a: "bag" } }, forge: { b: "Кузница", a: { a: "forge" } }, mkt: { b: "Рынок", a: { a: "mkt" } }, auc: { b: "Аукцион", a: { a: "auc" } },
+  pets: { b: "Питомцы", a: { a: "pets" } }, bag: { b: "Сумка", a: { a: "bag" } }, forge: { b: "Кузница", a: { a: "forge" } }, mkt: { b: "Рынок", a: { a: "mkt" } }, auc: { b: "Аукцион", a: { a: "auc" } },
   wb: { b: "Босс", a: { a: "wb" } }, wbL: { b: "Охоты", a: { a: "wbL" } }, guild: { b: "Гильдия", a: { a: "guild" } }, ach: { b: "Достижения", a: { a: "ach" } },
 } satisfies Record<string, { b: string; a: P }>;
 export type Place = keyof typeof PLACES;
@@ -35,11 +37,11 @@ export type Place = keyof typeof PLACES;
 /** Экраны каждого места. Лавка и игры рисуют «◀» сами. */
 const INSIDE: Partial<Record<Place, string>> = {
   map: "ab abl abloc", pvp: "wb wbH wbC arena arF top dlF",
-  hero: "tal tp tr pets pp ach heroF",
+  hero: "tal tp tr pets ach heroF", pets: "ptc pp pf pE pS pSk pSr ex exG exC exR",
   dev: "aw awP bst story ch rb card",
   gear: "bag forge mkt auc set eqB junk",
   bag: "it eq sell sl", forge: "cgV cg rrV fg", mkt: "lot my buy cnl", auc: "auL auM",
-  life: "daily q qc ct fsh fsC ex hs hsG gather gs gc wk ev evB pgf",
+  life: "daily q qc ct fsh fsC hs hsG gather gs gc wk ev evB pgf",
   soc: "fr inv duo mn fam faC guild", guild: "gb gbH gw", wb: "wbL", wbL: "wbD", ach: "ttl ts",
   more: "pass hlp help about pio fund",
 };
@@ -113,7 +115,7 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   add(q, "📜 Награды за задания", { a: "q" }, `выполнено: ${q}`, "positive");
   const ct = contracts(p, x.now).l.filter((k) => !k.d && k.n >= k.need).length, home = homeStock(d, x.now);
   add(ct, "🎯 Награда контракта", { a: "ct" }, `выполнено: ${ct}`, "positive");
-  add(d.pex && x.now >= d.pex.e, "🐾 Добыча питомца", { a: "exC" }, "экспедиция вернулась", "positive");
+  add(tripsReady(p, x.now), "🐾 Добыча питомца", { a: "exC" }, "вернулся из похода", "positive");
   add(home.herb + home.ore >= 5, "🧺 Собрать урожай", { a: "hsG" }, "в доме созрели запасы", "positive");
   add(giftReady(p, x.now), "🎀 Подарок покровителя", { a: "pgf" }, "подарок по пропуску", "positive");
   add(mentorReady(p), "🎓 Награда ученика", { a: "mnG" }, "новая ступень пройдена", "positive");
@@ -135,7 +137,10 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   }
   add(!d.bnk?.g && p.gold > questReward(p.level).gold * 15, "🏦 Спрятать золото", { a: "bnk" }, "в банке оно в безопасности и растёт");
   add(!d.gather, "⛏ Начать промысел", { a: "gather" }, "ресурсы, пока вас нет");
-  add(d.pets?.length && !d.pex, "🐾 Экспедиция", { a: "ex" }, "питомец принесёт добычу");
+  const grow = (d.pets ?? []).find((id) => stageLack(p, id)?.length === 0), wise = (d.pets ?? []).find((id) => petPoints(d, id) > 0);
+  add(grow, "✨ Вырастить питомца", { a: "ptc", t: grow ?? "" }, "готов к новой стадии", "positive");
+  add(wise, "🎓 Обучить питомца", { a: "pS", t: wise ?? "" }, "есть очки навыков");
+  add(idlePets(p).length, "🐾 Поход питомца", { a: "ex" }, "принесёт золото, руду или травы");
   add(baitLeft(p, x.now) >= 3, "🎣 Порыбачить", { a: "fsh" }, `наживок: ${free(p) ? "без счёта" : baitLeft(p, x.now)}, без энергии`);
   add(p.level >= HOME.level && canBuild(p), d.home ? "🏡 Улучшить дом" : "🏡 Построить дом", { a: "hs" }, d.home ? "мастера свободны, ресурсов хватает" : "бонусы и свой урожай");
   add(p.level >= ARENA.minLevel && arenaLeft(p, x.now) > 0, "🏟 Арена", { a: "arena" }, "бои за рейтинг, без энергии");
@@ -198,7 +203,7 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["питом", "животн", "зверь"], b: "🐾 Питомцы", a: { a: "pets" }, t: "спутники с бонусами" },
   { w: ["рыб", "удоч", "порыбач", "наживк", "улов"], b: "🎣 Рыбалка", a: { a: "fsh" }, t: "лови рыбу без энергии" },
   { w: ["дом", "комнат", "постро", "грядк", "урожа", "кладов"], b: "🏡 Дом", a: { a: "hs" }, t: "комнаты и бонусы" },
-  { w: ["экспедиц", "путешеств"], b: "🐾 Экспедиция", a: { a: "ex" }, t: "питомец ищет добычу" },
+  { w: ["экспедиц", "путешеств"], b: "🐾 Походы питомцев", a: { a: "ex" }, t: "питомцы ищут ресурсы" },
   { w: ["корм", "покорм"], b: "🐾 Питомцы", a: { a: "pets" }, t: "накормить и вырастить" },
   { w: ["контракт", "охот"], b: "🎯 Контракты", a: { a: "ct" }, t: "охота недели" },
   { w: ["комплект", "набор", "сет"], b: "🧩 Комплекты", a: { a: "set" }, t: "бонус за вещи одной земли" },
@@ -293,3 +298,15 @@ export function similar(text: string, max = 3): typeof FIND {
   return uniq(FIND.map((f) => ({ f, n: Math.max(0, ...words.flatMap((w) => f.w.map((k) => like(w, k)))) }))
     .filter((x) => x.n >= 0.5).sort((a, b) => b.n - a.n).map((x) => x.f)).slice(0, max);
 }
+
+// ---------------- картинки экранов ----------------
+
+/** Какая картинка (assets/media) у экрана. Свои картинки (боссы, питомцы, герой) экраны ставят сами. */
+const PICS: Record<string, string> = {
+  shop: "shop shP bgV bg stk bc bp elx res lux bnk", forge: "forge fg cgV cg rrV", alch: "alch cr", market: "mkt lot my auc auL auM", arena: "arena arF dlF",
+  guild: "guild gd gu gw", guard: "gb gbH", home: "hs hsU hsG", fishing: "fsh fsC fsP fsS fsR", gather: "gather gs gc", treasure: "daily chs chO pgf", quests: "q qc ct ctC wk",
+  fair: "ev evB",
+};
+const PIC: Record<string, string> = {};
+for (const [k, v] of Object.entries(PICS)) for (const a of v.split(" ")) PIC[a] = k;
+export const picOf = (a: string): string | undefined => PIC[a];

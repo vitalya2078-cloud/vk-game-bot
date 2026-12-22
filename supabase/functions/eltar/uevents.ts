@@ -28,6 +28,7 @@ export class UnionEvents {
   constructor(private d: {
     store: Store; chat: ChatModule; union: UnionModule; games: ChatGames; cards: Cards; rng: () => number; now: () => number;
     mutate<R>(id: number, fn: (p: Player) => R): Promise<{ r: R }>;
+    attachment(key: string): string | undefined;
   }) {}
 
   async command(m: IncomingMessage, text: string, addressed: boolean): Promise<View | null> {
@@ -111,7 +112,7 @@ export class UnionEvents {
   private async raidView(e: UEvent, note = ""): Promise<View> {
     const m = MOBS[e.mob % MOBS.length];
     return {
-      until: Date.parse(e.ends_at),
+      until: Date.parse(e.ends_at), photo: this.d.attachment("raid"),
       text: [
         `🌋 Нашествие на союз «${e.name}»!`,
         `${m.e} ${m.n}, предводитель орды`,

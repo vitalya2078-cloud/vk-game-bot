@@ -200,7 +200,7 @@ export class Features {
     const ch = CHAPTERS[i];
     const nav: Button[] = [btn.cb("📖 Все главы", this.c.pl({ a: "story", pg: Math.floor(i / 6) }, o))];
     if (this.openChapters(p).has(i + 1)) nav.push(btn.cb("Дальше ▶", this.c.pl({ a: "ch", i: i + 1 }, o), "primary"));
-    return { text: `📖 ${ch.title}\n\n${ch.text}`, kb: inline([nav]) };
+    return { text: `📖 ${ch.title}\n\n${ch.text}`, kb: inline([nav]), photo: ch.boss ? this.c.attachment(`boss_${ch.boss}`) : undefined };
   }
 
   // ================= арена =================

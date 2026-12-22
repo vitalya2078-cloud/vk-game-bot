@@ -1,5 +1,6 @@
 // «Что дальше», первые шаги, поиск раздела, обновление клавиатуры, промокоды.
 
+import { MEDIA_KEYS } from "../supabase/functions/eltar/media.ts";
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
 import { find, FIND, STEPS } from "../supabase/functions/eltar/nav.ts";
@@ -161,5 +162,21 @@ Deno.test("на каждом экране внизу «◀ место» и «�
   await t.msg(A, "рынок");
   assertEquals(lastAny(t).keyboard.buttons.at(-1)[0].action.label, "◀ Вещи", "и когда экран открыт словом");
   await t.press(A, { a: "refill" });
+  await t.db.close();
+});
+
+Deno.test("картинки: у каждого ключа есть файл, раздел показывает свою", async () => {
+  for (const k of MEDIA_KEYS) assert((await Deno.stat(`assets/media/${k}.jpg`)).size > 1000, k);
+  const t = await makeBot();
+  await t.press(A, { a: "cls", c: "warrior" });
+  await t.press(A, { a: "nmK" });
+  for (const [i, k] of MEDIA_KEYS.entries()) await t.store.mediaSet(k, `-777_${i}`, null);
+  t.advance(700_000);
+  (t.bot as any).mediaTs = 0;
+  for (const [a, k] of [["shop", "shop"], ["forge", "forge"], ["mkt", "market"], ["hs", "home"], ["fsh", "fishing"], ["q", "quests"], ["guild", "guild"], ["daily", "treasure"]]) {
+    t.advance(3000);
+    await t.press(A, { a });
+    assertEquals(lastAny(t).attachment, `photo-777_${MEDIA_KEYS.indexOf(k)}`, a);
+  }
   await t.db.close();
 });

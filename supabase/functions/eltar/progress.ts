@@ -1,6 +1,7 @@
 // Правила мета-игры (чистые функции над игроком): задания дня, достижения, титулы,
 // таланты, питомцы, сезонные очки, арена, напоминания.
 
+import { tripsOf } from "./meta3.ts";
 import { BALANCE, TRIAL } from "./content.ts";
 import { addXp, Battle, bump, counter, GameError, landsStudied, Player, Rng, stats, trialBegin } from "./engine.ts";
 import { EXTRA_TITLES } from "./meta2.ts";
@@ -338,6 +339,9 @@ export function afterAction(p: Player, before: Snapshot, now: number): { ach: Ac
 
 // ---------------- напоминания ----------------
 
+/** Когда вернулся последний из дошедших питомцев (0 - никто). */
+const tripBack = (d: Player["data"], now: number) => Math.max(0, ...tripsOf(d).filter((t) => now >= t.e).map((t) => t.e));
+
 export type NoticeKind = "energy" | "gather" | "home" | "trip" | "daily";
 
 /** Какие напоминания пора отправить (по сохранённым данным, без tick). */
@@ -353,7 +357,7 @@ export function dueNotices(p: Player, now: number): NoticeKind[] {
   }
   if (d.gather && now >= d.gather.end && d.nt?.g !== d.gather.end) out.push("gather");
   if (d.home?.b && now >= d.home.b.e && d.nt?.h !== d.home.b.e) out.push("home");
-  if (d.pex && now >= d.pex.e && d.nt?.x !== d.pex.e) out.push("trip");
+  if (tripBack(d, now) > (d.nt?.x ?? 0)) out.push("trip");
   if (d.daily && d.daily.streak >= 1) {
     const age = now - d.daily.last;
     if (age >= 40 * HOUR && age < 47 * HOUR && d.nt?.d !== d.daily.last) out.push("daily");
@@ -367,7 +371,7 @@ export function markNotices(p: Player, kinds: NoticeKind[], now: number): void {
     if (k === "energy") nt.en = now;
     if (k === "gather") nt.g = p.data.gather?.end;
     if (k === "home") nt.h = p.data.home?.b?.e;
-    if (k === "trip") nt.x = p.data.pex?.e;
+    if (k === "trip") nt.x = tripBack(p.data, now);
     if (k === "daily") nt.d = p.data.daily?.last;
   }
   p.data.nt = nt;
@@ -379,7 +383,7 @@ export function noticeText(p: Player, kinds: NoticeKind[], now: number): string 
     if (k === "energy") lines.push(`⚡ Энергия восполнена: ${BALANCE.energyMax}/${BALANCE.energyMax}. Земли Эльтара ждут: «поход».`);
     if (k === "gather") lines.push("📦 Промысел закончен, добыча ждёт: «промыслы».");
     if (k === "home") lines.push("🏡 Стройка закончена, комната готова: «дом».");
-    if (k === "trip") lines.push("🐾 Питомец вернулся из экспедиции с добычей: «экспедиция».");
+    if (k === "trip") lines.push("🐾 Питомец вернулся из похода с добычей: «походы питомцев».");
     if (k === "daily") {
       const left = Math.max(1, Math.round((p.data.daily!.last + 48 * HOUR - now) / HOUR));
       lines.push(`🎁 Серия дара (день ${p.data.daily!.streak} из 7) сгорит через ~${left} ч. Заберите: «дар».`);

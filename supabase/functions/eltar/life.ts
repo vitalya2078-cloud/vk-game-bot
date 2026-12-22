@@ -1,13 +1,12 @@
-// Занятия героя: рыбалка, дом, экспедиции питомцев, контракты, комплекты, перерождение, корм питомцам.
+// Занятия героя: рыбалка, дом, контракты, комплекты, перерождение, корм питомцам.
 
 import { LOCATIONS, SLOTS, SLOT_INFO } from "./content.ts";
 import { addToInventory, addXp, free, GameError, gatherYield, Item, makeItem, Player, randInt, Rng, rollRarity, stats, tierForLevel } from "./engine.ts";
 import { eventActive, weekId } from "./event.ts";
 import { EVENT } from "./meta2.ts";
 import { achLines, Ctx } from "./features.ts";
-import { PETS } from "./meta.ts";
 import {
-  bestSet, CONTRACT, FISH, FISHING, FishDef, HOME, homeStock, homeSync, kg, modText, PET, petLevel, petMod, petNeed, Pull, PULL_KEYS, PULLS, REBIRTH,
+  bestSet, CONTRACT, FISH, FISHING, FishDef, HOME, homeStock, homeSync, kg, modText, PET, petLevel, petMod, petNeed, Pull, PULL_KEYS, PULLS, REBIRTH, tripsOf,
   Room, ROOM_KEYS, roomCost, roomLevel, ROOMS, SET_BONUS, setName, TRIP,
 } from "./meta3.ts";
 import { givePet, questProgress } from "./progress.ts";
@@ -20,7 +19,7 @@ const SEP = ["", "━━━━━━━━━━━━"];
 export const LIFE_WORDS: Record<string, string> = {
   "занятия": "act0", "рыбалка": "fsh", "рыбачить": "fsh", "удочка": "fsh", "дом": "hs", "домик": "hs",
   "экспедиция": "ex", "экспедиции": "ex", "контракты": "ct", "контракт": "ct", "комплект": "set", "комплекты": "set", "набор": "set",
-  "перерождение": "rb", "переродиться": "rb", "кормить": "pets", "покормить": "pets",
+  "перерождение": "rb", "переродиться": "rb", "кормить": "pets", "покормить": "pets", "походы питомцев": "ex", "поход питомца": "ex",
 };
 
 // ================= правила =================
@@ -98,28 +97,6 @@ export function sellFish(p: Player): { n: number; gold: number } {
   return r;
 }
 
-export function feedPet(p: Player, what: "f" | "h"): { name: string; xp: number; lvl: number; up: boolean } {
-  const pet = PETS.find((x) => x.id === p.data.pet && p.data.pets?.includes(x.id));
-  if (!pet) throw new GameError("Сначала возьмите питомца с собой.");
-  const was = petLevel(p.data, pet.id);
-  if (was >= PET.maxLevel) throw new GameError(`${pet.name} уже вырос до предела!`);
-  let xp = PET.herbXp;
-  if (what === "f") {
-    const f = p.data.fish;
-    if (!f?.n) throw new GameError("Рыбы нет. Наловите её на рыбалке.");
-    const cost = Math.round(f.v / f.n);
-    f.n--;
-    f.v = f.n ? Math.max(0, f.v - cost) : 0;
-    xp = PET.fish;
-  } else {
-    if (p.data.mats.herb < PET.herbs) throw new GameError(`Нужно ${PET.herbs} 🌿 трав (есть ${p.data.mats.herb}).`);
-    p.data.mats.herb -= PET.herbs;
-  }
-  p.data.px = { ...(p.data.px ?? {}), [pet.id]: (p.data.px?.[pet.id] ?? 0) + xp };
-  const lvl = petLevel(p.data, pet.id);
-  return { name: pet.name, xp, lvl, up: lvl > was };
-}
-
 /** Начать стройку. Комната заработает, когда мастера закончат (homeSync). */
 export function buildRoom(p: Player, r: Room, now: number): number {
   if (!ROOMS[r]) throw new GameError("Такой комнаты нет.");
@@ -157,43 +134,6 @@ export function collectHome(p: Player, now: number): { herb: number; ore: number
   p.data.mats.ore += s.ore;
   p.data.home!.t = now;
   return s;
-}
-
-export function startTrip(p: Player, id: string, h: number, now: number): void {
-  if (p.data.pex) throw new GameError("Питомец уже в экспедиции.");
-  if (!(p.data.pets ?? []).includes(id)) throw new GameError("Этого питомца у вас нет.");
-  if (!TRIP.hours.includes(h)) throw new GameError("Неверный срок.");
-  if (p.data.battle) throw new GameError("Сначала закончите бой.");
-  p.data.pex = { id, h, e: now + h * 60 * MIN };
-  p.data.hp = Math.min(p.data.hp, stats(p).maxHp);
-}
-
-export interface TripLoot { id: string; gold: number; ore: number; herb: number; stone: number; item?: Item; lvl: number; up: boolean }
-
-export function claimTrip(p: Player, rng: Rng, now: number): TripLoot {
-  const t = p.data.pex;
-  if (!t) throw new GameError("Питомец не в экспедиции.");
-  if (now < t.e) throw new GameError(`Питомец вернётся через ${span(t.e - now)}.`);
-  const was = petLevel(p.data, t.id), k = 1 + TRIP.perLevel * (was - 1);
-  const roll = (c: number) => Array.from({ length: t.h }, () => rng() < c).filter(Boolean).length;
-  const mat = (g: "ore" | "herb") => Math.max(1, Math.round(gatherYield(p, g, t.h) * TRIP.mat * k * (0.8 + rng() * 0.4)));
-  const out: TripLoot = {
-    id: t.id, gold: Math.round((6 + p.level * 4.5) * TRIP.gold * t.h * k), ore: mat("ore"), herb: mat("herb"),
-    stone: Math.min(2, roll(TRIP.stone)), lvl: was, up: false,
-  };
-  p.gold += out.gold;
-  p.data.mats.ore += out.ore;
-  p.data.mats.herb += out.herb;
-  p.data.mats.stone = (p.data.mats.stone ?? 0) + out.stone;
-  if (roll(TRIP.item * k)) {
-    const it = makeItem(p, rng, SLOTS[randInt(rng, 0, SLOTS.length - 1)], p.level, tierForLevel(p.level), rollRarity(rng, 1, p.level));
-    if (addToInventory(p, it)) out.item = it;
-  }
-  p.data.px = { ...(p.data.px ?? {}), [t.id]: (p.data.px?.[t.id] ?? 0) + t.h * TRIP.petXp };
-  out.lvl = petLevel(p.data, t.id);
-  out.up = out.lvl > was;
-  delete p.data.pex;
-  return out;
 }
 
 /** Контракты недели: три чудища из открытых земель. Старые с понедельника сменяются. */
@@ -265,7 +205,8 @@ export class Life {
   menu(p: Player, o?: number): View {
     const now = this.c.now(), d = p.data;
     const stock = homeStock(d, now), ct = contracts(p, now).l.filter((x) => !x.d && x.n >= x.need).length;
-    const trip = d.pex ? (now >= d.pex.e ? "❗ вернулась" : `вернётся через ${span(d.pex.e - now)}`) : "питомец ищет добычу";
+    const on = tripsOf(d), back = on.filter((t) => now >= t.e).length;
+    const trip = back ? `❗ вернулись: ${back}` : on.length ? `в пути ${on.length}, ближайший через ${span(Math.min(...on.map((t) => t.e)) - now)}` : "питомцы принесут ресурсы";
     const gift = now - (d.daily?.last ?? 0) >= 20 * 3_600_000, qr = d.q?.list.filter((k) => !k.done && questProgress(p, k) >= k.need).length ?? 0;
     const mark = (x: unknown) => (x ? " ❗" : "");
     const b = (l: string, a: string, on?: unknown) => btn.cb(l + mark(on), this.c.pl({ a }, o), on ? "positive" : "secondary");
@@ -276,7 +217,7 @@ export class Life {
         `📜 Задания - ${qr ? `❗ готово: ${qr}` : "три дела на день"}`,
         `🎯 Контракты - охота недели${ct ? ` ❗ готово: ${ct}` : ""}`,
         `🎣 Рыбалка - наживок: ${free(p) ? "без счёта" : `${baitLeft(p, now)}/${FISHING.bait}`}`,
-        `🐾 Экспедиция - ${trip}`,
+        `🐾 Походы питомцев - ${trip}`,
         `🏡 Дом - ${stock.herb + stock.ore ? "❗ урожай созрел" : d.home?.b ? `стройка, ещё ${span(d.home.b.e - now)}` : d.home ? "комнаты и бонусы" : "постройте свой"}`,
         "⛏ Промысел - руда и травы",
         "📅 Неделя - ваши успехи",
@@ -285,7 +226,7 @@ export class Life {
         [b("🎁 Дар", "daily", gift), b("📜 Задания", "q", qr)],
         [b("🎯 Контракты", "ct", ct), b("⛏ Промысел", "gather", d.gather && now >= d.gather.end)],
         [b("🎣 Рыбалка", "fsh"), b("🏡 Дом", "hs", stock.herb + stock.ore)],
-        [b("🐾 Экспедиция", "ex", d.pex && now >= d.pex.e), b("📅 Неделя", "wk")],
+        [b("🐾 Походы", "ex", back), b("📅 Неделя", "wk")],
         ...(eventActive(now) ? [[btn.cb(`${EVENT.emoji} ${EVENT.name}`, this.c.pl({ a: "ev" }, o), "positive")]] : []),
       ]),
     };
@@ -356,89 +297,6 @@ export class Life {
   async sell(u: number, o?: number): Promise<View> {
     const { p, r, ach } = await this.c.mutate(u, sellFish);
     return { ...this.fishing(p, o, [`💰 Улов продан: ${r.n} шт.`, `+${fmt(r.gold)} 🪙`, ...achLines(ach)]), snack: `+${fmt(r.gold)} 🪙` };
-  }
-
-  // ---------- питомцы ----------
-
-  pets(p: Player, o?: number, prefix: string[] = []): View {
-    const d = p.data, own = PETS.filter((x) => d.pets?.includes(x.id)), cur = own.find((x) => x.id === d.pet);
-    const lines = [...this.pre(prefix), `🐾 Питомцы: ${own.length}/${PETS.length}`, ""];
-    if (cur) {
-      const l = petLevel(d, cur.id), xp = d.px?.[cur.id] ?? 0, away = d.pex?.id === cur.id;
-      lines.push(`⭐ С вами: ${cur.emoji} ${cur.name}`, `      уровень ${l}${l >= PET.maxLevel ? " (предел)" : `, опыт ${xp - petNeed(l)}/${petNeed(l + 1) - petNeed(l)}`}`,
-        `      ${away ? "в экспедиции, бонус ждёт возвращения" : modText(petMod(cur.mod, l))}`, "",
-        "Питомец растёт от корма и ваших побед в походах. Каждый уровень усиливает бонус.", "");
-    } else lines.push("Питомец даёт бонус и растёт вместе с вами.", "");
-    for (const x of own) if (x !== cur) lines.push(`${x.emoji} ${x.name}, ур. ${petLevel(d, x.id)}`, `      ${modText(petMod(x.mod, petLevel(d, x.id)))}`);
-    const rest = PETS.filter((x) => !own.includes(x));
-    if (rest.length) lines.push("", "Где искать остальных:", ...rest.map((x) => `❔ ${x.source}`));
-    const rows: Button[][] = [];
-    if (cur && petLevel(d, cur.id) < PET.maxLevel) {
-      rows.push([
-        btn.cb(`🐟 Рыба (${d.fish?.n ?? 0})`, this.c.pl({ a: "pf", x: "f" }, o), d.fish?.n ? "positive" : "secondary"),
-        btn.cb(`🌿 Травы (${PET.herbs})`, this.c.pl({ a: "pf", x: "h" }, o), d.mats.herb >= PET.herbs ? "positive" : "secondary"),
-      ]);
-    }
-    const swap = own.filter((x) => x !== cur).map((x) => btn.cb(x.emoji, this.c.pl({ a: "pp", t: x.id }, o)));
-    // до 8 кнопок смены: ряды по 4, всего на экране не больше 10
-    const room = 10 - rows.flat().length - 3;
-    const list = swap.slice(0, room);
-    for (let i = 0; i < list.length; i += 4) rows.push(list.slice(i, i + 4));
-    rows.push([btn.cb("🐾 Экспедиция", this.c.pl({ a: "ex" }, o)), btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o))]);
-    if (!d.fish?.n) rows.push([btn.cb("🎣 На рыбалку", this.c.pl({ a: "fsh" }, o))]);
-    if (list.length) lines.push("", "Сменить питомца: кнопки со зверями.");
-    return { text: lines.join("\n"), kb: inline(rows) };
-  }
-
-  async feed(u: number, x: string, o?: number): Promise<View> {
-    const { p, r } = await this.c.mutate(u, (p) => feedPet(p, x === "f" ? "f" : "h"));
-    return { ...this.pets(p, o, [`🍖 ${r.name} сыт: +${r.xp} опыта`, ...(r.up ? [`🎉 Новый уровень: ${r.lvl}!`] : [])]), snack: r.up ? `Уровень ${r.lvl}!` : `+${r.xp} опыта` };
-  }
-
-  // ---------- экспедиции ----------
-
-  trip(p: Player, o?: number, prefix: string[] = [], pick?: string): View {
-    const d = p.data, now = this.c.now(), own = PETS.filter((x) => d.pets?.includes(x.id));
-    const lines = [...this.pre(prefix), "🐾 Экспедиция", ""];
-    if (d.pex) {
-      const pet = PETS.find((x) => x.id === d.pex!.id)!, ready = now >= d.pex.e;
-      lines.push(`${pet.emoji} ${pet.name}`, ready ? "Вернулся с добычей!" : `Вернётся через ${span(d.pex.e - now)}`);
-      return { text: lines.join("\n"), kb: inline([...(ready ? [[btn.cb("🎁 Забрать добычу", this.c.pl({ a: "exC" }, o), "positive")]] : []), [this.back(o), this.next()]]) };
-    }
-    if (!own.length) {
-      lines.push("Нужен питомец. Проще всего завести кота: он придёт на десятую пойманную рыбу.");
-      return { text: lines.join("\n"), kb: inline([[btn.cb("🎣 На рыбалку", this.c.pl({ a: "fsh" }, o), "positive")], [this.back(o)]]) };
-    }
-    // по умолчанию идёт тот, кто сейчас отдыхает: бонус активного остаётся
-    const pet = own.find((x) => x.id === pick) ?? own.find((x) => x.id !== d.pet) ?? own[0];
-    lines.push(`Пойдёт: ${pet.emoji} ${pet.name}, ур. ${petLevel(d, pet.id)}`, "", "Что принесёт:", "• золото, руду и травы", "• иногда камень перемен или вещь", "• сам получит опыт", "", "Чем дольше путь и выше уровень, тем больше добычи.");
-    if (pet.id === d.pet) lines.push("", "⚠ Пока он в пути, его бонус не действует.");
-    const others = own.filter((x) => x !== pet).slice(0, 4);
-    return {
-      text: lines.join("\n"),
-      kb: inline([
-        TRIP.hours.map((h) => btn.cb(`${h} ч`, this.c.pl({ a: "exG", t: pet.id, h }, o), "positive")),
-        others.map((x) => btn.cb(x.emoji, this.c.pl({ a: "ex", t: x.id }, o))),
-        [this.back(o)],
-      ]),
-    };
-  }
-
-  async tripStart(u: number, id: string, h: number, o?: number): Promise<View> {
-    const { p } = await this.c.mutate(u, (p) => startTrip(p, id, h, this.c.now()));
-    return { ...this.trip(p, o, ["🐾 Питомец отправился в путь!"]), snack: "В путь!" };
-  }
-
-  async tripClaim(u: number, o?: number): Promise<View> {
-    const { p, r, ach } = await this.c.mutate(u, (p) => claimTrip(p, this.c.rng, this.c.now()));
-    return {
-      ...this.trip(p, o, [
-        "🎁 Добыча экспедиции:", `+${fmt(r.gold)} 🪙`, `+${r.ore} ⛏ руды`, `+${r.herb} 🌿 трав`,
-        ...(r.stone ? [`+${r.stone} 🔮 камень перемен`] : []), ...(r.item ? [this.c.itemLine(r.item)] : []),
-        ...(r.up ? [`🎉 Питомец вырос: уровень ${r.lvl}!`] : []), ...achLines(ach),
-      ]),
-      snack: "Добыча ваша!",
-    };
   }
 
   // ---------- дом ----------
@@ -558,10 +416,6 @@ export class Life {
       case "fsP": return this.pull(u, String(x.x), o);
       case "fsS": return this.sell(u, o);
       case "fsR": return this.catches(p, o);
-      case "pf": return this.feed(u, String(x.x), o);
-      case "ex": return this.trip(p, o, [], x.t === undefined ? undefined : String(x.t));
-      case "exG": return this.tripStart(u, String(x.t), Number(x.h), o);
-      case "exC": return this.tripClaim(u, o);
       case "hs": return this.home(p, o);
       case "hsU": return this.homeUp(u, String(x.r), o);
       case "hsG": return this.homeGet(u, o);

@@ -130,7 +130,7 @@ export class Extra {
     const at = open.indexOf(land);
     const from = Math.max(0, Math.min(open.length - 8, at - 3));
     const tabs = open.slice(from, from + 8).map((l) => btn.cb(l.emoji, this.c.pl({ a: "bst", l: l.id }, o), l.id === land.id ? "primary" : "secondary"));
-    return { text: lines.join("\n"), kb: inline([tabs.slice(0, 4), tabs.slice(4), [btn.cb("⚔ Бой", this.c.pl({ a: "map" }, o), "primary"), this.hero(o)]]) };
+    return { text: lines.join("\n"), photo: this.c.attachment(`boss_${land.boss.key}`), kb: inline([tabs.slice(0, 4), tabs.slice(4), [btn.cb("⚔ Бой", this.c.pl({ a: "map" }, o), "primary"), this.hero(o)]]) };
   }
 
   // ================= карточка героя =================

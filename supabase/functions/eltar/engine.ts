@@ -5,7 +5,7 @@ import {
   BALANCE, CLASS_COMBAT, CLASSES, ClassId, CONSUMABLES, ConsKind, DEFAULT_KIND, DmgType, GATHER, GATHER_HOURS, GatherKind, GEAR, Kind, KINDS,
   LOCATIONS, LocationDef, MOB_DT, RARITIES, SCALE, SHOP_GEAR_PRICE_PER_LEVEL, Slot, SLOTS, STAT_KEYS, StatKey, TIER_WORDS, TRIAL,
 } from "./content.ts";
-import { homeSync, lifeMods, PET, petLevel, petMod, Pull, Room, roomLevel } from "./meta3.ts";
+import { addPetXp, homeSync, lifeMods, PET, petAway, petCap, petLevel, petMod, Pull, Room, roomLevel, Trip, TripGoal } from "./meta3.ts";
 import { BOSS_PET, CounterKey, GEAR_CRAFT, PET_DROP_CHANCE, PETS, TALENT_TIERS, TalentMod } from "./meta.ts";
 import { AWAKEN, BESTIARY, passTier } from "./meta2.ts";
 
@@ -185,6 +185,11 @@ export interface PlayerData {
   /** опыт питомцев; питомец в экспедиции (часы, конец) */
   px?: Record<string, number>;
   pex?: { id: string; h: number; e: number };
+  /** питомцы в пути, прошлые походы (для «отправить снова»), стадии и навыки питомцев */
+  trips?: Trip[];
+  tl?: { id: string; g: TripGoal; h: number }[];
+  pst?: Record<string, number>;
+  psk?: Record<string, [number, number, number]>;
   /** рыбалка: наживка и время, рыба в садке и её цена, всего поймано, рекорды (граммы), поклёвка */
   fish?: { c: number; t: number; n: number; v: number; got: number; rec: Record<string, number>; q?: { x: Pull; s: number } };
   /** дом: уровни комнат, время последнего сбора, b - идёт стройка (комната, когда закончится) */
@@ -342,7 +347,7 @@ export function mods(p: Player): Required<TalentMod> {
   const tal = p.data.tal ?? [];
   for (const t of TALENT_TIERS) for (const o of t.opts) if (tal.includes(o.id)) add(o.mod);
   const pet = p.data.pet ? PETS.find((x) => x.id === p.data.pet && p.data.pets?.includes(x.id)) : undefined;
-  if (pet && p.data.pex?.id !== pet.id) add(petMod(pet.mod, petLevel(p.data, pet.id)));
+  if (pet && !petAway(p.data, pet.id)) add(petMod(pet.mod, petLevel(p.data, pet.id)));
   for (const x of lifeMods(p.data)) add(x);
   // ученик учится быстрее (bonds.ts)
   if (p.data.men && p.data.men.g < 3 && p.level < 30) add({ xp: 0.1 });
@@ -1170,7 +1175,7 @@ export function autoBattle(p: Player, opt: AutoBattleOptions, rng: Rng, bonus = 
 /** Питомец рядом с героем и ещё растёт. */
 function pet0(p: Player): boolean {
   const id = p.data.pet;
-  return !!id && !!p.data.pets?.includes(id) && p.data.pex?.id !== id && petLevel(p.data, id) < PET.maxLevel;
+  return !!id && !!p.data.pets?.includes(id) && !petAway(p.data, id) && petLevel(p.data, id) < petCap(p.data, id);
 }
 
 /** Находки автобоя вместо вещей: травы, руда, малое зелье и трофеи, проданные на месте. */
@@ -1212,7 +1217,7 @@ function winRewards(p: Player, rng: Rng, bonus: number, auto = 0): Rewards {
   p.data.bst = { ...(p.data.bst ?? {}), [mob.key]: (p.data.bst?.[mob.key] ?? 0) + 1 };
   if (!auto) {
     for (const x of p.data.ct?.l ?? []) if (x.m === mob.key && x.n < x.need) x.n++;
-    if (pet0(p)) p.data.px = { ...(p.data.px ?? {}), [p.data.pet!]: (p.data.px?.[p.data.pet!] ?? 0) + PET.win };
+    if (pet0(p)) addPetXp(p.data, p.data.pet!, PET.win);
   }
   let gems = 0;
   if (mob.boss && !again && rng() < BALANCE.gemFromBossChance) gems = 1;

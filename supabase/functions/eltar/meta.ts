@@ -290,12 +290,12 @@ export const CHAPTERS: Chapter[] = [
 export interface WorldBossDef { key: string; name: string; emoji: string; about: string; img: string; event?: boolean }
 
 export const WORLD_BOSSES: WorldBossDef[] = [
-  { key: "colossus", name: "Каменный Колосс Гримхольд", emoji: "🗿", about: "Ожившая гора. Каждый шаг рушит деревню.", img: "loc_2" },
-  { key: "hive", name: "Королева Роя Ш'Тарра", emoji: "🦂", about: "Её рой затмевает солнце над Пустошами.", img: "loc_4" },
-  { key: "frost", name: "Морозный Змей Илвир", emoji: "🐍", about: "Где он прополз, реки встают льдом.", img: "loc_1" },
-  { key: "moon", name: "Пожиратель Луны", emoji: "🌘", about: "Осколок Бездны, который хочет погасить ночное небо.", img: "loc_5" },
-  { key: "lich", name: "Королева-Лич Морвейн", emoji: "👑", about: "Бывшая придворная магесса. Мёртвые зовут её госпожой.", img: "loc_3" },
-  { key: "blizzard", name: "Стужень, Владыка Метели", emoji: "❄", about: "Хочет задуть огни Звёздной ели и заморозить праздник.", img: "loc_1", event: true },
+  { key: "colossus", name: "Каменный Колосс Гримхольд", emoji: "🗿", about: "Ожившая гора. Каждый шаг рушит деревню.", img: "wb_colossus" },
+  { key: "hive", name: "Королева Роя Ш'Тарра", emoji: "🦂", about: "Её рой затмевает солнце над Пустошами.", img: "wb_hive" },
+  { key: "frost", name: "Морозный Змей Илвир", emoji: "🐍", about: "Где он прополз, реки встают льдом.", img: "wb_frost" },
+  { key: "moon", name: "Пожиратель Луны", emoji: "🌘", about: "Осколок Бездны, который хочет погасить ночное небо.", img: "wb_moon" },
+  { key: "lich", name: "Королева-Лич Морвейн", emoji: "👑", about: "Бывшая придворная магесса. Мёртвые зовут её госпожой.", img: "wb_lich" },
+  { key: "blizzard", name: "Стужень, Владыка Метели", emoji: "❄", about: "Хочет задуть огни Звёздной ели и заморозить праздник.", img: "wb_blizzard", event: true },
 ];
 
 export const WB = {

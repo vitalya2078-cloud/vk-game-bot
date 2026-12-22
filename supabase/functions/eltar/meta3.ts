@@ -8,21 +8,52 @@ const H = 3_600_000;
 
 // ---------------- питомцы ----------------
 
-export const PET = { maxLevel: 10, perLevel: 0.1, win: 1, fish: 3, herbs: 5, herbXp: 2 };
+/** stage - уровней в стадии; очко навыка - каждые pointEvery уровней; tripLevel - прибавка добычи похода от уровня. */
+export const PET = {
+  maxLevel: 30, stage: 10, win: 1, fish: 3, herbs: 5, herbXp: 2, pointEvery: 3, skillMax: 5, resetGold: 2000,
+  tripLevel: (l: number) => 0.05 * (Math.min(l, 10) - 1) + 0.02 * Math.max(0, l - 10),
+};
+
+/** Стадии: каждая открывает ещё 10 уровней. */
+export const STAGES: { name: string; cost?: { gold: number; herb: number; stone: number; hero: number } }[] = [
+  { name: "малыш" },
+  { name: "взрослый", cost: { gold: 5000, herb: 40, stone: 2, hero: 10 } },
+  { name: "матёрый", cost: { gold: 30_000, herb: 120, stone: 6, hero: 30 } },
+];
+
+export type PetSkill = "str" | "nose" | "fast";
+export const SKILLS: Record<PetSkill, { e: string; name: string; about: string; k: number; sign: string }> = {
+  str: { e: "🎒", name: "Выносливость", about: "больше добычи из походов", k: 0.08, sign: "+" },
+  nose: { e: "👃", name: "Нюх", about: "чаще удача, камни и вещи", k: 0.2, sign: "+" },
+  fast: { e: "💨", name: "Резвость", about: "походы короче", k: 0.05, sign: "−" },
+};
+export const SKILL_KEYS = Object.keys(SKILLS) as PetSkill[];
 
 /** Сколько всего опыта нужно питомцу для уровня. */
 export const petNeed = (lvl: number) => 5 * lvl * (lvl - 1);
+export const petStage = (d: PlayerData, id: string) => Math.min(STAGES.length - 1, d.pst?.[id] ?? 0);
+/** Предел уровня на нынешней стадии. */
+export const petCap = (d: PlayerData, id: string) => Math.min(PET.maxLevel, PET.stage * (petStage(d, id) + 1));
 
 export function petLevel(d: PlayerData, id: string): number {
-  const x = d.px?.[id] ?? 0;
+  const x = d.px?.[id] ?? 0, cap = petCap(d, id);
   let l = 1;
-  while (l < PET.maxLevel && x >= petNeed(l + 1)) l++;
+  while (l < cap && x >= petNeed(l + 1)) l++;
   return l;
 }
 
-/** Бонус питомца с учётом его уровня. */
+/** Опыт питомцу; сверх предела стадии не копится. */
+export function addPetXp(d: PlayerData, id: string, n: number): void {
+  const x = d.px?.[id] ?? 0;
+  d.px = { ...(d.px ?? {}), [id]: Math.max(x, Math.min(x + n, petNeed(petCap(d, id)))) };
+}
+
+export const petSkills = (d: PlayerData, id: string): [number, number, number] => d.psk?.[id] ?? [0, 0, 0];
+export const petPoints = (d: PlayerData, id: string) => Math.floor(petLevel(d, id) / PET.pointEvery) - petSkills(d, id).reduce((a, b) => a + b, 0);
+
+/** Бонус питомца с учётом его уровня: до 10-го по 10% за уровень, дальше по 3%. */
 export function petMod(mod: TalentMod, lvl: number): TalentMod {
-  const k = 1 + PET.perLevel * (lvl - 1);
+  const k = 1 + 0.1 * (Math.min(lvl, 10) - 1) + 0.03 * Math.max(0, lvl - 10);
   return Object.fromEntries(Object.entries(mod).map(([a, v]) => [a, (v as number) * k]));
 }
 
@@ -128,9 +159,24 @@ export const PULL_KEYS = Object.keys(PULLS) as Pull[];
 
 export const kg = (g: number) => (g >= 1000 ? `${String(Math.round(g / 100) / 10).replace(".", ",")} кг` : `${g} г`);
 
-// ---------------- экспедиции питомцев ----------------
+// ---------------- походы питомцев ----------------
 
-export const TRIP = { hours: [2, 6, 12], gold: 1.5, mat: 0.5, stone: 0.04, item: 0.03, petXp: 1, perLevel: 0.05 };
+/** slots - с какого уровня героя открывается каждое место в пути. */
+export const TRIP = { hours: [2, 6, 12], slots: [1, 20, 40], gold: 1.6, mat: 1, fish: 0.6, stone: 0.02, item: 0.015, ruin: 4, petXp: 1.5, fav: 1.25, lucky: 0.1, luckyK: 1.5 };
+
+export type TripGoal = "gold" | "ore" | "herb" | "fish" | "ruin";
+export interface Trip { id: string; g: TripGoal; h: number; e: number }
+export const TRIP_GOALS: Record<TripGoal, { e: string; name: string; about: string; luck: string; min: number; fav: string[] }> = {
+  gold: { e: "🪙", name: "Тракт", about: "золото за помощь караванам", luck: "Купец расщедрился!", min: 1, fav: ["porter", "phoenix"] },
+  ore: { e: "⛏", name: "Рудник", about: "руда для кузницы и дома", luck: "Попалась богатая жила!", min: 1, fav: ["sala", "drake"] },
+  herb: { e: "🌿", name: "Луга", about: "травы для зелий и корма", luck: "Нашлась цветущая поляна!", min: 1, fav: ["wolf", "fox"] },
+  fish: { e: "🐟", name: "Берег", about: "рыба в садок: на продажу или на корм", luck: "Рыба шла косяком!", min: 1, fav: ["cat"] },
+  ruin: { e: "🏚", name: "Руины", about: "камни перемен и вещи, немного золота", luck: "Открылся забытый тайник!", min: 10, fav: ["owl", "shard"] },
+};
+
+/** Кто в пути. pex - старая запись с одним питомцем. */
+export const tripsOf = (d: PlayerData): Trip[] => d.trips ?? (d.pex ? [{ ...d.pex, g: "gold" }] : []);
+export const petAway = (d: PlayerData, id: string) => tripsOf(d).some((t) => t.id === id);
 
 // ---------------- контракты ----------------
 

@@ -228,10 +228,10 @@ export class Store {
   async cardDrop(peer: number, slot: string): Promise<number> {
     return Number((await this.rpc("c_card_drop", { p_peer: peer, p_slot: slot })) ?? 0);
   }
-  async cardDue(peer: number, cmid: number, gap: number, secs: number, now: number): Promise<{ slot: string; cmid: number; body: { text: string; kb?: unknown } }[]> {
+  async cardDue(peer: number, cmid: number, gap: number, secs: number, now: number): Promise<{ slot: string; cmid: number; body: { text: string; kb?: unknown; photo?: string } }[]> {
     return (await this.rpc("c_card_due", { p_peer: peer, p_cmid: cmid, p_gap: gap, p_secs: secs, p_now: new Date(now).toISOString() })) ?? [];
   }
-  cardMove(peer: number, slot: string, old: number, cmid: number): Promise<{ text: string; kb?: unknown } | null> {
+  cardMove(peer: number, slot: string, old: number, cmid: number): Promise<{ text: string; kb?: unknown; photo?: string } | null> {
     return this.rpc("c_card_move", { p_peer: peer, p_slot: slot, p_old: old, p_new: cmid });
   }
 

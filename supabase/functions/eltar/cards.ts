@@ -77,10 +77,10 @@ export class Cards {
   constructor(private vk: VkApi, private store: Store, private now: () => number) {}
 
   /** Отправка с номером сообщения в беседе: ВК возвращает его только для peer_ids, ошибка приходит внутри ответа. */
-  private async post(peer: number, v: { text: string; kb?: unknown }): Promise<number> {
+  private async post(peer: number, v: { text: string; kb?: unknown; photo?: string }): Promise<number> {
     const r = await this.vk.call<unknown>("messages.send", {
       peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), message: spaced(v.text),
-      disable_mentions: 1, dont_parse_links: 1, ...(v.kb ? { keyboard: v.kb } : {}),
+      disable_mentions: 1, dont_parse_links: 1, ...(v.kb ? { keyboard: v.kb } : {}), ...(v.photo ? { attachment: v.photo } : {}),
     });
     const x = Array.isArray(r) ? r[0] : null;
     if (x?.error) throw new Error(`card: ${JSON.stringify(x.error).slice(0, 200)}`);
@@ -107,7 +107,7 @@ export class Cards {
   async show(peer: number, slot: string, v: View): Promise<void> {
     const cmid = await this.post(peer, v);
     const old = await this.store.cardSet(peer, slot, {
-      cmid, body: { text: v.text, kb: v.kb }, stick: this.stick(slot, v), solo: /^(raid|dig):/.test(slot), until: this.until(slot, v), now: this.now(),
+      cmid, body: { text: v.text, kb: v.kb, ...(v.photo ? { photo: v.photo } : {}) }, stick: this.stick(slot, v), solo: /^(raid|dig):/.test(slot), until: this.until(slot, v), now: this.now(),
     });
     await this.remove(peer, old.filter((x) => x !== cmid));
   }
@@ -118,7 +118,7 @@ export class Cards {
 
   /** Запомнить новый вид, вернуть номер живого сообщения (0 - карточки нет). */
   update(peer: number, slot: string, v: View): Promise<number> {
-    return this.store.cardBody(peer, slot, { text: v.text, kb: v.kb }, this.until(slot, v));
+    return this.store.cardBody(peer, slot, { text: v.text, kb: v.kb, ...(v.photo ? { photo: v.photo } : {}) }, this.until(slot, v));
   }
 
   /** Обновить живую карточку на месте, откуда бы её ни меняли. Нет карточки - ничего. */
@@ -126,7 +126,7 @@ export class Cards {
     const cmid = await this.update(peer, slot, v);
     if (!cmid) return;
     await this.vk.call("messages.edit", {
-      peer_id: peer, conversation_message_id: cmid, cmid, message: spaced(v.text), disable_mentions: 1, dont_parse_links: 1, ...(v.kb ? { keyboard: v.kb } : {}),
+      peer_id: peer, conversation_message_id: cmid, cmid, message: spaced(v.text), disable_mentions: 1, dont_parse_links: 1, ...(v.kb ? { keyboard: v.kb } : {}), ...(v.photo ? { attachment: v.photo } : {}),
     }).catch((e) => console.error("card sync", peer, e));
   }
 
@@ -142,7 +142,7 @@ export class Cards {
       }
       if (JSON.stringify(cur) !== JSON.stringify(c.body)) {
         await this.vk.call("messages.edit", {
-          peer_id: peer, conversation_message_id: fresh, cmid: fresh, message: spaced(cur.text), disable_mentions: 1, dont_parse_links: 1, ...(cur.kb ? { keyboard: cur.kb } : {}),
+          peer_id: peer, conversation_message_id: fresh, cmid: fresh, message: spaced(cur.text), disable_mentions: 1, dont_parse_links: 1, ...(cur.kb ? { keyboard: cur.kb } : {}), ...(cur.photo ? { attachment: cur.photo } : {}),
         }).catch((e) => console.error("card sync", e));
       }
       await this.remove(peer, [c.cmid]);

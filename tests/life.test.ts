@@ -4,7 +4,8 @@ import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
 import { invMax, makeItem, mods, newPlayerData, Player, stats, tick } from "../supabase/functions/eltar/engine.ts";
 import { SLOTS } from "../supabase/functions/eltar/content.ts";
-import { baitLeft, buildRoom, castRod, claimContract, claimTrip, collectHome, contracts, feedPet, pullRod, rebirth, sellFish, startTrip } from "../supabase/functions/eltar/life.ts";
+import { baitLeft, buildRoom, castRod, claimContract, collectHome, contracts, pullRod, rebirth, sellFish } from "../supabase/functions/eltar/life.ts";
+import { claimTrips, feedPet, growPet, learnSkill, repeatTrips, resetSkills, stageLack, startTrip, tripBase, tripSlots, tripTime } from "../supabase/functions/eltar/pets.ts";
 import { dueNotices, markNotices } from "../supabase/functions/eltar/progress.ts";
 import { spaced } from "../supabase/functions/eltar/vk.ts";
 import { HOME, petLevel, roomCost } from "../supabase/functions/eltar/meta3.ts";
@@ -42,15 +43,60 @@ Deno.test("питомец: корм, рост бонуса; в экспедиц�
   for (let i = 0; i < 5; i++) feedPet(p, "h");
   assertEquals(petLevel(p.data, "wolf"), 2);
   assert(mods(p).hp > a);
-  for (let i = 0; i < 100; i++) if (petLevel(p.data, "wolf") < 10) p.data.px!.wolf += 10;
-  assertThrows(() => feedPet(p, "h"), Error, "предела");
-  startTrip(p, "wolf", 6, NOW);
-  assertEquals(mods(p).hp, 0);
-  assertThrows(() => claimTrip(p, rng, NOW + 5 * H), Error, "вернётся");
-  const g = p.gold, r = claimTrip(p, rng, NOW + 6 * H);
-  assertEquals(p.gold, g + r.gold);
-  assertThrows(() => claimTrip(p, rng, NOW + 7 * H));
-  assertThrows(() => startTrip(p, "wolf", 100, NOW));
+  // предел стадии: корм не помогает, пока питомец не вырос
+  p.data.px!.wolf = 440;
+  feedPet(p, "h", "wolf", 5);
+  assertEquals([petLevel(p.data, "wolf"), p.data.px!.wolf], [10, 450]);
+  assertThrows(() => feedPet(p, "h"), Error, "стадию");
+  p.data.mats = { ore: 0, herb: 0, stone: 0 };
+  assertEquals(stageLack(p, "wolf"), ["40 🌿", "2 🔮"]);
+  assertThrows(() => growPet(p, "wolf"), Error, "Не хватает");
+  p.data.mats = { ore: 0, herb: 200, stone: 2 };
+  assertEquals(growPet(p, "wolf"), "взрослый");
+  assertEquals([p.data.mats.herb, p.data.mats.stone], [160, 0]);
+  assertThrows(() => growPet(p, "wolf"), Error, "20 уровня");
+  const b10 = mods(p).hp;
+  p.data.px!.wolf = 5 * 20 * 19;
+  assertEquals(petLevel(p.data, "wolf"), 20);
+  assert(mods(p).hp > b10);
+  // навыки: очко за 3 уровня
+  for (let i = 0; i < 5; i++) learnSkill(p, "wolf", 0);
+  assertThrows(() => learnSkill(p, "wolf", 0), Error, "полностью");
+  learnSkill(p, "wolf", 2);
+  assertThrows(() => learnSkill(p, "wolf", 1), Error, "Нет очков");
+  assertEquals(tripTime(p, "wolf", 2), 114 * 60_000);
+  resetSkills(p, "wolf");
+  learnSkill(p, "wolf", 1);
+});
+
+Deno.test("походы питомцев: цели, места, добыча, повтор, старая запись", () => {
+  const p = hero(20), rng = seeded(4);
+  p.data.pets = ["wolf", "cat", "owl"]; p.data.pet = "wolf";
+  assertEquals([tripSlots(hero(1)), tripSlots(p), tripSlots(hero(40))], [1, 2, 3]);
+  assertThrows(() => startTrip(p, "wolf", "ruin", 2, NOW), Error, "10 уровня");
+  assertThrows(() => startTrip(p, "wolf", "gold", 100, NOW), Error, "срок");
+  assertThrows(() => startTrip(p, "drake", "gold", 2, NOW), Error, "нет");
+  assert(tripBase(p, "wolf", "herb", 6).herb > tripBase(p, "cat", "herb", 6).herb, "любимая цель");
+  startTrip(p, "wolf", "herb", 6, NOW);
+  assertEquals(mods(p).hp, 0, "бонуса нет, пока питомец в пути");
+  assertThrows(() => startTrip(p, "wolf", "herb", 6, NOW), Error, "уже в пути");
+  startTrip(p, "cat", "fish", 2, NOW);
+  assertThrows(() => startTrip(p, "owl", "ore", 2, NOW), Error, "места");
+  assertThrows(() => claimTrips(p, rng, NOW + H), Error, "вернётся");
+  const herb = p.data.mats.herb;
+  const one = claimTrips(p, rng, NOW + 3 * H);
+  assertEquals(one.map((x) => x.id), ["cat"]);
+  assert(one[0].fish > 0 && p.data.fish!.n === one[0].fish && p.data.fish!.v > 0);
+  const two = claimTrips(p, rng, NOW + 6 * H);
+  assertEquals(p.data.mats.herb, herb + two[0].herb);
+  assertThrows(() => claimTrips(p, rng, NOW + 7 * H), Error, "дома");
+  assertEquals(repeatTrips(p, NOW + 7 * H), 1);
+  assertThrows(() => repeatTrips(p, NOW + 7 * H), Error, "уже в пути");
+  // питомец ушёл ещё в старой версии
+  const o = hero(20);
+  o.data.pets = ["owl"]; o.data.pex = { id: "owl", h: 2, e: NOW };
+  assert(claimTrips(o, rng, NOW)[0].gold > 0);
+  assertEquals([o.data.pex, o.data.trips], [undefined, []]);
 });
 
 Deno.test("дом: цена, время, уровень героя, один мастер, урожай без накрутки", () => {
@@ -148,12 +194,27 @@ Deno.test("бот: все занятия открываются с одного 
   const f = (await t.store.getPlayer(5))!.data.fish!;
   assertMatch((await go({ a: "fsP", x: f.q!.x })).message, /Вес/);
   assertMatch((await go({ a: "pets" })).message, /С вами: 🐺/);
-  assertMatch((await go({ a: "pf", x: "f" })).message, /сыт: \+3/);
+  assertMatch((await go({ a: "pf", x: "f", t: "wolf" })).message, /сыт: \+3/);
   assertMatch((await go({ a: "ex" })).message, /Гоблин/);
-  assertMatch((await go({ a: "exG", t: "porter", h: 2 })).message, /отправился/);
+  assertMatch((await go({ a: "exG", t: "porter", g: "gold", h: 2 })).message, /отправился/);
   t.advance(2 * H);
   assert(kbPayloads(await go({ a: "nx" })).some((x) => x.a === "exC"));
-  assertMatch((await go({ a: "exC" })).message, /Добыча экспедиции/);
+  assertMatch((await go({ a: "exC" })).message, /Добыча похода[\s\S]*🪙/);
+  assertMatch((await go({ a: "exR" })).message, /Отправились в путь: 1/);
+  // все карточки, навыки и цели рисуются, у всех есть «назад»
+  for (const id of d.pets) {
+    for (const x of [{ a: "ptc", t: id }, { a: "pS", t: id }, { a: "ex", t: id }, { a: "ex", t: id, g: "gold" }]) {
+      t.vk.reset();
+      const v = await go(x);
+      assert(v.message.length > 30 && /^◀/.test(v.keyboard.buttons.at(-1)[0].action.label), JSON.stringify(x));
+    }
+  }
+  const pg = await go({ a: "pets" });
+  assert(kbPayloads(pg).filter((x) => x.a === "ptc").length === 6 && kbPayloads(pg).some((x) => x.pg === 1));
+  await t.db.query(`update eltar.players set data = jsonb_set(data, '{px}', '{"wolf": 450}'), version = version + 1 where id = 5`);
+  assertMatch((await go({ a: "ptc", t: "wolf" })).message, /Готов к новой стадии[\s\S]*взрослый/);
+  assertMatch((await go({ a: "pSk", t: "wolf", i: 0 })).message, /Выносливость: 1\/5/);
+  assertMatch((await go({ a: "pSr", t: "wolf" })).message, /Выносливость: 0\/5/);
   assertMatch((await go({ a: "hsU", r: "garden" })).message, /Мастера взялись[\s\S]*Осталось: 10 мин/);
   t.advance(25 * H);
   assertMatch((await go({ a: "hsG" })).message, /\+3 🌿/);

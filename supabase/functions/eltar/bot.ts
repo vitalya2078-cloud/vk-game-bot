@@ -22,7 +22,7 @@ import { ChatGames } from "./chatgames.ts";
 import { chatCommands, guideChat, guideDm } from "./help.ts";
 import { ChatPanel } from "./chat4.ts";
 import { UnionModule } from "./union.ts";
-import { closest, find, fixLayout, KB_VER, parentOf, PLACES, restText, similar, step, stepClaim, stepReward, STEPS, stepSync, tips } from "./nav.ts";
+import { closest, find, fixLayout, KB_VER, parentOf, picOf, PLACES, restText, similar, step, stepClaim, stepReward, STEPS, stepSync, tips } from "./nav.ts";
 import { Promo } from "./promo.ts";
 import { ChatBank } from "./bank.ts";
 import { Auction } from "./auction.ts";
@@ -40,6 +40,7 @@ import { AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, EVENT, EXTRA_TITLES, PIONEER } 
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
 import { petLevel } from "./meta3.ts";
 import { contracts, Life, LIFE_WORDS } from "./life.ts";
+import { PET_ROUTES, Pets } from "./pets.ts";
 import { bankSync, buffLines, Economy, ECO_WORDS } from "./economy.ts";
 import { Casino, checkStake, countGame, GAME_WORDS } from "./casino.ts";
 import { Treasury } from "./treasury.ts";
@@ -218,6 +219,7 @@ export class Bot {
   readonly features: Features;
   readonly extra: Extra;
   private life: Life;
+  private petsUi: Pets;
   readonly party: PartyModule;
   readonly donut: Donut;
   readonly treasury: Treasury;
@@ -273,6 +275,14 @@ export class Bot {
       attachment: (k) => this.attachment(k),
       groupId: () => this.groupIdFn(),
     });
+    this.petsUi = new Pets({
+      store: this.store, vk: this.vk, rng: this.rng, now: this.now,
+      mutate: (id, fn) => this.mutate(id, fn),
+      pl: (p, o) => this.pl(p, o),
+      itemLine: (it) => this.itemLine(it),
+      attachment: (k) => this.attachment(k),
+      groupId: () => this.groupIdFn(),
+    });
     this.party = new PartyModule({ store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn) });
     this.donut = new Donut({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
@@ -321,6 +331,7 @@ export class Bot {
     this.bank = new ChatBank({ store: this.store, chat: this.chat, union: this.union, now: this.now });
     this.uevents = new UnionEvents({
       store: this.store, chat: this.chat, union: this.union, games: this.games, cards: this.cards, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn),
+      attachment: (k) => this.attachment(k),
     });
     this.chatlife = new ChatLife({
       store: this.store, chat: this.chat, union: this.union, games: this.games, cards: this.cards, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn),
@@ -557,7 +568,7 @@ export class Bot {
     if (!view.text) return;
     if (!inChat) {
       const at = view.at ?? (payload?.a ? payload : null);
-      if (at) view = await this.polish(m.from_id, at, view);
+      if (at) view = this.dress(at, await this.polish(m.from_id, at, view));
       await this.send(m.peer_id, view);
       await this.newKeyboard(m.from_id, view).catch((e) => console.error("keyboard", e));
     }
@@ -593,7 +604,7 @@ export class Bot {
 
   /** Общее сообщение беседы. Карточки игр правим на месте, даже если нажали на старую копию. */
   private async publish(chat: number, v: View, ev?: { cmid?: number; payload: Payload }): Promise<void> {
-    const pressed = slotOf(ev?.payload), slot = v.tpl || v.photo ? null : viewSlot(v);
+    const pressed = slotOf(ev?.payload), slot = v.tpl || (v.photo && !v.until) ? null : viewSlot(v);
     if (slot) {
       const live = !v.fresh && pressed === slot ? (await this.cards.update(chat, slot, v)) || ev?.cmid : 0;
       if (live) await this.edit(chat, live, v);
@@ -640,7 +651,7 @@ export class Bot {
       ...(snack ? { event_data: { type: "show_snackbar", text: snack.slice(0, 90) } } : {}),
     }).catch((e) => console.error("eventAnswer", e));
     if (!view || !view.text) return;
-    if (ev.peer_id < CHAT_PEER) view = await this.polish(ev.user_id, view.at ?? payload, view);
+    if (ev.peer_id < CHAT_PEER) view = this.dress(view.at ?? payload, await this.polish(ev.user_id, view.at ?? payload, view));
     if (ev.peer_id >= CHAT_PEER && !view.photo && !view.tpl && (view.priv || view.note || personalPress(payload))) {
       await this.personal(ev.user_id, ev.peer_id, view, ev.conversation_message_id);
     } else if (ev.peer_id >= CHAT_PEER) {
@@ -655,6 +666,12 @@ export class Bot {
   }
 
   // ================= «что дальше», первые шаги, поиск =================
+
+  /** Картинка раздела, если экран не поставил свою. */
+  private dress(pl: Payload, v: View): View {
+    const k = picOf(String(pl.a));
+    return v.photo || v.tpl || !v.text || !k ? v : { ...v, photo: this.attachment(k) };
+  }
 
   /** Итог боя: снизу добавляем переход к следующему делу. */
   private static NEXT = new Set(["go", "act", "trS", "abstop", "cr", "bg", "bp"]);
@@ -1235,11 +1252,6 @@ export class Bot {
       case "tal": return this.features.talents(player, o);
       case "tp": return this.features.talentPick(u, String(p.t), o);
       case "tr": return this.features.talentReset(u, o);
-      case "pets": return this.life.pets(player, o);
-      case "pp": {
-        const { p: q, r } = await this.mutate(u, (x) => selectPet(x, String(p.t)));
-        return { ...this.life.pets(q, o, [r ? `⭐ Теперь с вами: ${r}` : "Питомец отдыхает дома."]), snack: r || "Без питомца" };
-      }
       case "story": return this.features.story(player, o, p.pg === undefined ? undefined : Number(p.pg));
       case "ch": return this.features.chapter(player, Number(p.i), o);
       case "arena": return this.features.arena(player, o);
@@ -1275,7 +1287,9 @@ export class Bot {
       case "gb": return this.extra.guildBoss(player, o);
       case "gbH": return this.extra.guildBossHit(u, o);
       case "gw": return this.extra.guildWar(player, o);
-      default: return (await this.life.route(u, player, a, p, o)) ?? (await this.bonds.route(u, player, a, p)) ?? (await this.auction.route(u, player, a, p)) ?? (await this.eco.route(u, player, a, p, o)) ?? (await this.casino.route(u, player, a, p, o)) ?? { text: "", snack: "Кнопка устарела." };
+      default:
+        if (PET_ROUTES.has(a)) return this.petsUi.route(u, player, a, p, o);
+        return (await this.life.route(u, player, a, p, o)) ?? (await this.bonds.route(u, player, a, p)) ?? (await this.auction.route(u, player, a, p)) ?? (await this.eco.route(u, player, a, p, o)) ?? (await this.casino.route(u, player, a, p, o)) ?? { text: "", snack: "Кнопка устарела." };
     }
   }
 
@@ -2159,7 +2173,7 @@ export class Bot {
     const potLeft = Math.max(0, potionLimit(b) - (b.pu ?? 0));
     return {
       text,
-      photo: this.attachment(`loc_${b.loc}`),
+      photo: (b.mob.boss ? this.attachment(`boss_${b.mob.key}`) : undefined) ?? this.attachment(`loc_${b.loc}`),
       kb: inline([
         [
           btn.cb("🗡 Удар", this.pl({ a: "act", x: "hit" }, o), "primary"),
