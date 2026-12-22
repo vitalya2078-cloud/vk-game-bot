@@ -48,6 +48,7 @@ import { bankSync, buffLines, Economy, ECO_WORDS } from "./economy.ts";
 import { Casino, checkStake, countGame, GAME_WORDS } from "./casino.ts";
 import { goldLimit, Treasury } from "./treasury.ts";
 import { goldLines } from "./goldstat.ts";
+import { retentionLines } from "./retention.ts";
 import type { SocialCtx } from "./social.ts";
 import { Social, who } from "./social.ts";
 import { Donut, giftReady, takeGems, passDue, passLine, passRefill, passRefillsLeft, passRename, passTick } from "./donut.ts";
@@ -402,9 +403,10 @@ export class Bot {
 
   /** Утренняя сводка владельцу за последние сутки. */
   async dailyReport(): Promise<string> {
-    const [r, g] = await Promise.all([
+    const [r, g, ret] = await Promise.all([
       this.store.dailyReport(),
       this.store.goldReport().catch((e) => (console.error("goldReport", e), null)),
+      this.store.retention(mskDay(this.now())).catch((e) => (console.error("retention", e), null)),
     ]);
     const n = (k: string) => fmt(Number(r[k] ?? 0));
     const day = new Date(this.now()).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit" });
@@ -420,6 +422,7 @@ export class Bot {
       `• играли за неделю: ${n("active_week")}`,
       `• новых приглашений: ${n("refs_day")}`,
       ...(r.top ? [`• сильнейший: ${r.top.name} (ID ${r.top.num}), ${r.top.level} ур.`] : []),
+      ...(ret ? retentionLines(ret) : []),
       ...(g ? goldLines(g) : []),
       "",
       "💳 Деньги",
@@ -464,6 +467,16 @@ export class Bot {
       },
     });
     return [out, ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...(auc ? [`аукцион: завершено ${auc}`] : []), ...life].join("\n");
+  }
+
+  /** Отметить заход: один раз в день на человека. Учёт не должен мешать игре. */
+  private visited = { d: "", ids: new Set<number>() };
+  private async visit(u: number, dm: boolean): Promise<void> {
+    if (!(u > 0)) return;
+    const d = mskDay(this.now());
+    if (this.visited.d !== d) this.visited = { d, ids: new Set() };
+    if (this.visited.ids.has(u)) return;
+    if (await this.store.visit(u, d, dm).catch((e) => (console.error("visit", e), false))) this.visited.ids.add(u);
   }
 
   /** Защита от накрутки кнопками: true - слишком часто. Окно 5 секунд, реальное время. */
@@ -542,6 +555,7 @@ export class Bot {
         if (p && typeof p === "object" && !Array.isArray(p)) payload = p;
       } catch { /* мусорный payload игнорируем */ }
     }
+    if (!inChat || payload) await this.visit(m.from_id, !inChat);
     // В беседе отвечаем только на команды: /…, !…, обращение к боту или кнопку.
     let text = raw.replace(/^\[(club|public)\d+\|[^\]]*\]\s*[,:]?\s*/i, "");
     // обращение по имени: «Эль, стата», «эль мут 30м», «Летописец, правила»
@@ -643,6 +657,7 @@ export class Bot {
 
   async onEvent(ev: IncomingEvent): Promise<void> {
     await this.loadMedia();
+    await this.visit(ev.user_id, ev.peer_id < CHAT_PEER);
     let payload: Payload = {};
     if (typeof ev.payload === "string") {
       try { payload = JSON.parse(ev.payload); } catch { payload = {}; }

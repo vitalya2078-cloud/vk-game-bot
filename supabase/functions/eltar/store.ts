@@ -178,6 +178,8 @@ export function toPlayer(r: any): Player | null {
   };
 }
 
+import type { Retention } from "./retention.ts";
+
 export interface Builder { id: number; num: number | null; name: string; share: number }
 export interface BuildState {
   cur: { id: number; key: string; need_ore: number; need_herb: number; need_gold: number; ore: number; herb: number; gold: number; people: number; my: { ore: number; herb: number; gold: number }; top: Builder[] } | null;
@@ -705,6 +707,13 @@ export class Store {
   /** Золото за сутки: появилось, потрачено, всего у героев (считает триггер в базе). */
   goldReport(): Promise<GoldReport> {
     return this.rpc("g_gold_report", {});
+  }
+  /** Человек сам зашёл в этот день (по Москве). */
+  async visit(player: number, day: string, dm: boolean): Promise<boolean> {
+    return !!(await this.rpc("g_visit", { p_player: player, p_day: day, p_dm: dm }))?.ok;
+  }
+  retention(today: string): Promise<Retention> {
+    return this.rpc("g_retention", { p_today: today });
   }
   async refCount(inviter: number): Promise<{ all: number; rewarded: number }> {
     const r = await this.rpc("g_ref_count", { p_inviter: inviter });
