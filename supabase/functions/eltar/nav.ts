@@ -4,6 +4,8 @@ import { BALANCE, LOCATIONS, TRIAL } from "./content.ts";
 import { giftReady } from "./donut.ts";
 import { addXp, bestGear, bossReady, free, invMax, makeItem, minutesToEnergy, Player, Rng, stats } from "./engine.ts";
 import { awakenOpen } from "./event.ts";
+import { baitLeft, contracts } from "./life.ts";
+import { homeStock, HOME } from "./meta3.ts";
 import { ARENA } from "./meta.ts";
 import { arenaLeft, openTalentTier, questProgress, trialLeft } from "./progress.ts";
 import { fmt } from "./vk.ts";
@@ -13,7 +15,7 @@ type Color = "primary" | "positive" | "negative" | "secondary";
 export interface Tip { b: string; a: P; why: string; c?: Color }
 
 /** Версия нижней клавиатуры: подняли - каждый игрок один раз получит новую при следующем нажатии. */
-export const KB_VER = 1;
+export const KB_VER = 2;
 
 // ---------------- первые шаги ----------------
 
@@ -75,6 +77,10 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   add(x.now - (d.daily?.last ?? 0) >= 20 * 3_600_000, "🎁 Забрать дар", { a: "daily" }, "подарок дня готов", "positive");
   const q = d.q?.list.filter((k) => !k.done && questProgress(p, k) >= k.need).length ?? 0;
   add(q, "📜 Награды за задания", { a: "q" }, `выполнено: ${q}`, "positive");
+  const ct = contracts(p, x.now).l.filter((k) => !k.d && k.n >= k.need).length, home = homeStock(d, x.now);
+  add(ct, "🎯 Награда контракта", { a: "ct" }, `выполнено: ${ct}`, "positive");
+  add(d.pex && x.now >= d.pex.e, "🐾 Добыча питомца", { a: "exC" }, "экспедиция вернулась", "positive");
+  add(home.herb + home.ore >= 5, "🧺 Собрать урожай", { a: "hsG" }, "в доме созрели запасы", "positive");
   add(giftReady(p, x.now), "🎀 Подарок покровителя", { a: "pgf" }, "подарок по пропуску", "positive");
   add(d.frIn?.length, "👥 Заявки в друзья", { a: "fr" }, `новых: ${d.frIn?.length}`, "positive");
   add(openTalentTier(p) !== null, "🌟 Выбрать талант", { a: "tal" }, "постоянный бонус герою", "positive");
@@ -90,6 +96,9 @@ export function tips(p: Player, x: TipCtx): Tip[] {
     add(d.energy >= TRIAL.energy && p.level >= 5 && trialLeft(p, x.now) > 0, "🗼 Башня Испытаний", { a: "tri" }, `попыток: ${free(p) ? "без счёта" : trialLeft(p, x.now)}`);
   }
   add(!d.gather, "⛏ Начать промысел", { a: "gather" }, "ресурсы, пока вас нет");
+  add(d.pets?.length && !d.pex, "🐾 Экспедиция", { a: "ex" }, "питомец принесёт добычу");
+  add(baitLeft(p, x.now) >= 3, "🎣 Порыбачить", { a: "fsh" }, `наживок: ${free(p) ? "без счёта" : baitLeft(p, x.now)}, без энергии`);
+  add(p.level >= HOME.level && !d.home, "🏡 Построить дом", { a: "hs" }, "бонусы и свой урожай");
   add(p.level >= ARENA.minLevel && arenaLeft(p, x.now) > 0, "🏟 Арена", { a: "arena" }, "бои за рейтинг, без энергии");
   add(p.level >= 5 && !p.guild_id, "🏰 Вступить в гильдию", { a: "guild" }, "прибавка к золоту и опыту");
   return out;
@@ -130,6 +139,14 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["талант", "навык", "умени", "перк"], b: "🌟 Таланты", a: { a: "tal" }, t: "бонус каждые 5 уровней" },
   { w: ["пробужд", "класс"], b: "✨ Пробуждение", a: { a: "aw" }, t: "путь класса" },
   { w: ["питом", "животн", "зверь"], b: "🐾 Питомцы", a: { a: "pets" }, t: "спутники с бонусами" },
+  { w: ["рыб", "удоч", "порыбач", "наживк", "улов"], b: "🎣 Рыбалка", a: { a: "fsh" }, t: "лови рыбу без энергии" },
+  { w: ["дом", "комнат", "постро", "грядк", "урожа", "кладов"], b: "🏡 Дом", a: { a: "hs" }, t: "комнаты и бонусы" },
+  { w: ["экспедиц", "путешеств"], b: "🐾 Экспедиция", a: { a: "ex" }, t: "питомец ищет добычу" },
+  { w: ["корм", "покорм"], b: "🐾 Питомцы", a: { a: "pets" }, t: "накормить и вырастить" },
+  { w: ["контракт", "охот"], b: "🎯 Контракты", a: { a: "ct" }, t: "охота недели" },
+  { w: ["комплект", "набор", "сет"], b: "🧩 Комплекты", a: { a: "set" }, t: "бонус за вещи одной земли" },
+  { w: ["перерожд", "перерод", "звезд"], b: "♻ Перерождение", a: { a: "rb" }, t: "звёзды силы" },
+  { w: ["занят", "делат", "скучн"], b: "🎣 Занятия", a: { a: "cat", c: "life" }, t: "дела без энергии" },
   { w: ["бестиар", "чудищ"], b: "📚 Бестиарий", a: { a: "bst" }, t: "изученные враги" },
   { w: ["достиж", "ачив", "подвиг"], b: "🏅 Достижения", a: { a: "ach" }, t: "награды за подвиги" },
   { w: ["титул", "звани"], b: "🎖 Титулы", a: { a: "ttl" }, t: "звание у имени" },

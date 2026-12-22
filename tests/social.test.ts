@@ -169,7 +169,7 @@ Deno.test("главное меню: 5 рядов широких кнопок, р
   assert(rows.length <= 5 && rows.every((n: number) => n === 2), `ряды: ${rows}`);
   assert(menu.buttons.every((r: any) => rowFits(r)), "подписи не обрезаются");
   const cats = menu.buttons.flat().map((b: any) => JSON.parse(b.action.payload)).filter((p: any) => p.a === "cat").map((p: any) => p.c);
-  assertEquals(cats, ["gear", "pvp", "dev", "soc", "more"]);
+  assertEquals(cats, ["gear", "pvp", "dev", "soc", "life", "more"]);
   // кнопка нижнего меню - новое сообщение с категорией
   await t.msg(A, "👥 Друзья", { payload: JSON.stringify({ a: "cat", c: "soc" }) });
   const soc = lastTo(t, A);
@@ -194,7 +194,7 @@ Deno.test("меню: из разделов нижнего меню доступ�
   await t.db.query(`update eltar.players set data = jsonb_set(jsonb_set(data, '{energy}', '1'), '{hp}', '5') where id = ${A}`);
   const seen = new Set<string>();
   for (const b of t.bot.mainKeyboard().buttons.flat()) seen.add(JSON.parse(String(b.action.payload)).a);
-  for (const c of ["gear", "pvp", "dev", "soc", "more"]) {
+  for (const c of ["gear", "pvp", "dev", "soc", "life", "more"]) {
     await t.press(A, { a: "cat", c });
     for (const p of kbPayloads(t.vk.last("messages.edit"))) seen.add(p.k ? `${p.a}:${p.k}` : p.a);
   }
@@ -203,6 +203,7 @@ Deno.test("меню: из разделов нижнего меню доступ�
     "wb", "wbL", "arena", "dlF", "top", "tavern", "guild",
     "tal", "aw", "pets", "bst", "ach", "ttl", "story", "card",
     "fr", "inv", "how:pm", "how:gift", "how:send", "how:find", "pio",
+    "fsh", "ex", "hs", "ct", "set", "rb",
     "pass", "ntf", "how:nick", "help", "about",
   ];
   const miss = need.filter((x) => !seen.has(x));

@@ -15,7 +15,7 @@ import {
 import { DbError, Store, TopBy } from "./store.ts";
 import { AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, PETS, REFERRAL, seasonName, TALENT_RESET_GEMS, WB } from "./meta.ts";
 import {
-  afterAction, arenaRating, mskDay, openTalentTier, seasonId, seasonTitle, snapshot, titleOf, trialLeft, trialStart,
+  afterAction, arenaRating, mskDay, openTalentTier, selectPet, seasonId, seasonTitle, snapshot, titleOf, trialLeft, trialStart,
 } from "./progress.ts";
 import { AutoModule } from "./auto.ts";
 import { ChatGames } from "./chatgames.ts";
@@ -35,6 +35,8 @@ import { bar, btn, Button, fmt, HIDE_KB, inline, Keyboard, mention, Payload, per
 import { awakenOpen, addToys, eventActive, eventWinDrop, weekId } from "./event.ts";
 import { AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
+import { petLevel } from "./meta3.ts";
+import { contracts, Life, LIFE_WORDS } from "./life.ts";
 import { Treasury } from "./treasury.ts";
 import { Social, who } from "./social.ts";
 import { Donut, giftReady, takeGems, passDue, passLine, passRefill, passRefillsLeft, passRename, passTick } from "./donut.ts";
@@ -199,6 +201,7 @@ export class Bot {
   private hits = new Map<number, number[]>();
   readonly features: Features;
   readonly extra: Extra;
+  private life: Life;
   readonly party: PartyModule;
   readonly donut: Donut;
   readonly treasury: Treasury;
@@ -240,6 +243,14 @@ export class Bot {
       attachment: (k) => this.attachment(k),
       groupId: () => this.groupIdFn(),
       upload: this.upload,
+    });
+    this.life = new Life({
+      store: this.store, vk: this.vk, rng: this.rng, now: this.now,
+      mutate: (id, fn) => this.mutate(id, fn),
+      pl: (p, o) => this.pl(p, o),
+      itemLine: (it) => this.itemLine(it),
+      attachment: (k) => this.attachment(k),
+      groupId: () => this.groupIdFn(),
     });
     this.party = new PartyModule({ store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn) });
     this.donut = new Donut({
@@ -605,7 +616,7 @@ export class Bot {
   /** Экраны, где дело сделано: снизу добавляем переход к следующему, чтобы не искать кнопки. */
   private static NEXT = new Set([
     "go", "act", "q", "qc", "daily", "eq", "eqB", "drink", "junk", "sell", "fg", "cr", "cg", "bg", "bp", "gather", "gs", "gc", "tal", "tp", "awP", "pp",
-    "arena", "arF", "wb", "wbH", "wbC", "guild", "refill", "ch", "story", "ach", "evB", "pgf", "abstop", "trS", "map", "hero",
+    "arena", "arF", "wb", "wbH", "wbC", "guild", "refill", "ch", "story", "ach", "evB", "pgf", "abstop", "trS", "map", "hero", "pf",
   ]);
 
   private async polish(u: number, a: string, v: View): Promise<View> {
@@ -638,7 +649,7 @@ export class Bot {
     });
     if (shown.kb && !(shown.kb as Keyboard).inline) return; // только что и показали
     await this.send(u, {
-      text: "🧭 Внизу новая кнопка «Что дальше»: сама подскажет, что забрать и куда идти.\n\nИщете раздел? Просто напишите слово, например «заточка» или «продать».",
+      text: "🧭 Нижние кнопки обновились.\n\n• «Что дальше» сама подскажет, что забрать и куда идти\n• «Занятия»: рыбалка, дом, экспедиции, контракты\n\nИщете раздел? Просто напишите слово, например «заточка» или «продать».",
       kb: this.mainKeyboard(),
     });
   }
@@ -697,7 +708,8 @@ export class Bot {
         "Или откройте раздел:",
         "🎒 Снаряжение: сумка, лавка, кузница, рынок",
         "🏆 Состязания: босс, арена, дуэли, гильдия",
-        "🌟 Развитие: таланты, питомцы, летопись",
+        "🌟 Развитие: таланты, питомцы, комплекты",
+        "🎣 Занятия: задания, рыбалка, дом, экспедиции",
         "👥 Друзья: письма, подарки, переводы",
         "⚙ Ещё: пропуск, ник, промокод, справка",
       ].join("\n"),
@@ -705,7 +717,7 @@ export class Bot {
         [btn.cb("🧭 Что дальше", { a: "nx" }, "primary")],
         [btn.cb("🎒 Снаряжение", { a: "cat", c: "gear" }), btn.cb("🏆 Состязания", { a: "cat", c: "pvp" })],
         [btn.cb("🌟 Развитие", { a: "cat", c: "dev" }), btn.cb("👥 Друзья", { a: "cat", c: "soc" })],
-        [btn.cb("⚙ Ещё", { a: "cat", c: "more" })],
+        [btn.cb("🎣 Занятия", { a: "cat", c: "life" }), btn.cb("⚙ Ещё", { a: "cat", c: "more" })],
       ]),
     };
   }
@@ -752,7 +764,7 @@ export class Bot {
     };
     const clean = word?.replace(/^[^\p{L}\p{N}]+/u, "") ?? "";
     for (const [k, v] of Object.entries(FEATURE_WORDS)) if (!(k in map)) map[k] = v;
-    for (const [k, v] of Object.entries(EXTRA_WORDS)) if (!(k in map)) map[k] = v;
+    for (const [k, v] of Object.entries({ ...EXTRA_WORDS, ...LIFE_WORDS })) if (!(k in map)) map[k] = v;
 
     // Чужой профиль: ответом/пересылкой, «профиль 12» (игровой ID), «профиль @ник».
     const hasRef = !!(m.reply_message?.from_id || m.fwd_messages?.length);
@@ -1101,8 +1113,11 @@ export class Bot {
       case "tal": return this.features.talents(player, o);
       case "tp": return this.features.talentPick(u, String(p.t), o);
       case "tr": return this.features.talentReset(u, o);
-      case "pets": return this.features.pets(player, o);
-      case "pp": return this.features.petPick(u, String(p.t), o);
+      case "pets": return this.life.pets(player, o);
+      case "pp": {
+        const { p: q, r } = await this.mutate(u, (x) => selectPet(x, String(p.t)));
+        return { ...this.life.pets(q, o, [r ? `⭐ Теперь с вами: ${r}` : "Питомец отдыхает дома."]), snack: r || "Без питомца" };
+      }
       case "story": return this.features.story(player, o, p.pg === undefined ? undefined : Number(p.pg));
       case "ch": return this.features.chapter(player, Number(p.i), o);
       case "arena": return this.features.arena(player, o);
@@ -1137,7 +1152,7 @@ export class Bot {
       case "gb": return this.extra.guildBoss(player, o);
       case "gbH": return this.extra.guildBossHit(u, o);
       case "gw": return this.extra.guildWar(player, o);
-      default: return { text: "", snack: "Кнопка устарела." };
+      default: return (await this.life.route(u, player, a, p, o)) ?? { text: "", snack: "Кнопка устарела." };
     }
   }
 
@@ -1160,6 +1175,7 @@ export class Bot {
       const now = this.now();
       tick(p, now);
       passTick(p, now);
+      contracts(p, now);
       const before = snapshot(p);
       const r = fn(p);
       const noWrite = p.data.nb;
@@ -1520,7 +1536,7 @@ export class Bot {
       [btn.text("⚔ Поход", { a: "map" }, "primary"), btn.text("👤 Герой", { a: "hero" }, "primary")],
       [btn.text("🎒 Снаряжение", { a: "cat", c: "gear" }), btn.text("🏆 Состязания", { a: "cat", c: "pvp" })],
       [btn.text("🌟 Развитие", { a: "cat", c: "dev" }), btn.text("👥 Друзья", { a: "cat", c: "soc" })],
-      [btn.text("📜 Задания", { a: "q" }), btn.text("⚙ Ещё", { a: "cat", c: "more" })],
+      [btn.text("🎣 Занятия", { a: "cat", c: "life" }), btn.text("⚙ Ещё", { a: "cat", c: "more" })],
     ]);
   }
 
@@ -1597,6 +1613,7 @@ export class Bot {
         ].slice(0, 10))),
       };
     }
+    if (c === "life") return this.life.menu(p, o);
     if (c === "dev") {
       const talOpen = openTalentTier(p) !== null, awOpen = awakenOpen(p);
       return {
@@ -1609,6 +1626,8 @@ export class Bot {
           "🏅 Достижения - награды за подвиги",
           "🎖 Титулы - звание рядом с именем",
           "📖 Летопись - сюжет",
+          "🧩 Комплекты - бонус за вещи одной земли",
+          "♻ Новый путь - перерождение со 100 уровня",
           "🖼 Карточка - герой картинкой",
         ].join("\n"),
         kb: inline(pairs([
@@ -1616,7 +1635,8 @@ export class Bot {
           b(`✨ Пробуждение${awOpen ? " ❗" : ""}`, { a: "aw" }, awOpen ? "positive" : undefined),
           b("🐾 Питомцы", { a: "pets" }), b("📚 Бестиарий", { a: "bst" }),
           b("🏅 Достижения", { a: "ach" }), b("🎖 Титулы", { a: "ttl" }),
-          b("📖 Летопись", { a: "story" }), b("🖼 Карточка", { a: "card" }),
+          b("📖 Летопись", { a: "story" }), b("🧩 Комплекты", { a: "set" }),
+          b("♻ Новый путь", { a: "rb" }), b("🖼 Карточка", { a: "card" }),
         ])),
       };
     }
@@ -1730,6 +1750,7 @@ export class Bot {
       `${c.emoji} ${p.name}`,
       `${c.name}, ${p.level} уровень`,
       ...(title ? [`🎖 Титул: «${title}»`] : []),
+      ...(d.rb ? [`♻ Перерождение: ${"⭐".repeat(d.rb)}`] : []),
       `🆔 ID: ${p.num ?? "?"} (вас найдут так: «профиль ${p.num ?? ""}»)`,
       "",
       `✨ Опыт: ${bar(p.xp, xpToNext(p.level))} ${fmt(p.xp)}/${fmt(xpToNext(p.level))}`,
@@ -1747,7 +1768,7 @@ export class Bot {
       "",
       "🌍 Положение",
       `🏰 Гильдия: ${guild ? `${guild.name} (ур. ${guild.level})` : "нет"}`,
-      ...(pet ? [`🐾 Питомец: ${pet.emoji} ${pet.name}`] : []),
+      ...(pet ? [`🐾 Питомец: ${pet.emoji} ${pet.name}, ур. ${petLevel(d, pet.id)}`] : []),
       `🏟 Арена: ⭐ ${arenaRating(p)}`,
       `🏆 Сезон «${seasonName(seasonId(this.now()))}»: ${season} очк.`,
       ...(awakenLine(p) ? [awakenLine(p)!] : []),
@@ -3221,6 +3242,7 @@ export class Bot {
       `${c.emoji} ${mention(p.id, p.name)}`,
       `${c.name}, ${p.level} уровень`,
       ...(title ? [`🎖 Титул: «${title}»`] : []),
+      ...(d.rb ? [`♻ Перерождение: ${"⭐".repeat(d.rb)}`] : []),
       `🆔 ID: ${p.num ?? "?"}`,
       ...(p.banned ? ["⛔ Герой заблокирован"] : []),
       "",
@@ -3233,7 +3255,7 @@ export class Bot {
       "",
       "🌍 Положение",
       `🏰 Гильдия: ${guild ? `${guild.name} (ур. ${guild.level})` : "нет"}`,
-      ...(pet ? [`🐾 Питомец: ${pet.emoji} ${pet.name}`] : []),
+      ...(pet ? [`🐾 Питомец: ${pet.emoji} ${pet.name}, ур. ${petLevel(d, pet.id)}`] : []),
       `🏟 Арена: ⭐ ${arenaRating(p)}`,
       "",
       "📜 Подвиги",

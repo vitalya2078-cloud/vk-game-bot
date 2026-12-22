@@ -5,6 +5,7 @@ import {
   BALANCE, CLASS_COMBAT, CLASSES, ClassId, CONSUMABLES, ConsKind, DEFAULT_KIND, DmgType, GATHER, GATHER_HOURS, GatherKind, GEAR, Kind, KINDS,
   LOCATIONS, LocationDef, MOB_DT, RARITIES, SCALE, SHOP_GEAR_PRICE_PER_LEVEL, Slot, SLOTS, STAT_KEYS, StatKey, TIER_WORDS, TRIAL,
 } from "./content.ts";
+import { lifeMods, PET, petLevel, petMod, Pull, Room, roomLevel } from "./meta3.ts";
 import { BOSS_PET, CounterKey, GEAR_CRAFT, PET_DROP_CHANCE, PETS, TALENT_TIERS, TalentMod } from "./meta.ts";
 import { AWAKEN, BESTIARY, passTier } from "./meta2.ts";
 
@@ -150,6 +151,17 @@ export interface PlayerData {
   /** питомцы и активный питомец */
   pets?: string[];
   pet?: string;
+  /** опыт питомцев; питомец в экспедиции (часы, конец) */
+  px?: Record<string, number>;
+  pex?: { id: string; h: number; e: number };
+  /** рыбалка: наживка и время, рыба в садке и её цена, всего поймано, рекорды (граммы), поклёвка */
+  fish?: { c: number; t: number; n: number; v: number; got: number; rec: Record<string, number>; q?: { x: Pull; s: number } };
+  /** дом: уровни комнат, время последнего сбора */
+  home?: { l: Partial<Record<Room, number>>; t: number };
+  /** контракты недели: чудище, земля, сколько нужно и есть, уровень героя при выдаче, награда взята */
+  ct?: { w: number; l: { m: string; l: number; need: number; n: number; lv: number; d?: 1 }[] };
+  /** звёзды перерождения */
+  rb?: number;
   /** очки и номер сезона */
   sp?: number;
   sid?: number;
@@ -299,7 +311,8 @@ export function mods(p: Player): Required<TalentMod> {
   const tal = p.data.tal ?? [];
   for (const t of TALENT_TIERS) for (const o of t.opts) if (tal.includes(o.id)) add(o.mod);
   const pet = p.data.pet ? PETS.find((x) => x.id === p.data.pet && p.data.pets?.includes(x.id)) : undefined;
-  if (pet) add(pet.mod);
+  if (pet && p.data.pex?.id !== pet.id) add(petMod(pet.mod, petLevel(p.data, pet.id)));
+  for (const x of lifeMods(p.data)) add(x);
   const aw = p.data.aw ? AWAKEN[p.cls]?.find((x) => x.id === p.data.aw) : undefined;
   if (aw) add(aw.mod);
   const lands = landsStudied(p);
@@ -357,7 +370,7 @@ export function free(p: Player): boolean {
 
 /** Размер сумки героя. */
 export function invMax(p: Player): number {
-  return free(p) ? 500 : BALANCE.inventoryMax;
+  return free(p) ? 500 : BALANCE.inventoryMax + 2 * roomLevel(p.data, "store");
 }
 
 export function tick(p: Player, now: number): void {
@@ -1117,6 +1130,12 @@ export function autoBattle(p: Player, opt: AutoBattleOptions, rng: Rng, bonus = 
   return out;
 }
 
+/** Питомец рядом с героем и ещё растёт. */
+function pet0(p: Player): boolean {
+  const id = p.data.pet;
+  return !!id && !!p.data.pets?.includes(id) && p.data.pex?.id !== id && petLevel(p.data, id) < PET.maxLevel;
+}
+
 /** Находки автобоя вместо вещей: травы, руда, малое зелье и трофеи, проданные на месте. */
 function autoFinds(p: Player, rng: Rng, lvl: number): NonNullable<Rewards["auto"]> {
   const a = BALANCE.autoLoot;
@@ -1154,6 +1173,10 @@ function winRewards(p: Player, rng: Rng, bonus: number, auto = 0): Rewards {
   p.data.wins++;
   bump(p, auto ? "autoKills" : "kills");
   p.data.bst = { ...(p.data.bst ?? {}), [mob.key]: (p.data.bst?.[mob.key] ?? 0) + 1 };
+  if (!auto) {
+    for (const x of p.data.ct?.l ?? []) if (x.m === mob.key && x.n < x.need) x.n++;
+    if (pet0(p)) p.data.px = { ...(p.data.px ?? {}), [p.data.pet!]: (p.data.px?.[p.data.pet!] ?? 0) + PET.win };
+  }
   let gems = 0;
   if (mob.boss && !again && rng() < BALANCE.gemFromBossChance) gems = 1;
   p.gems += gems;

@@ -4,11 +4,11 @@
 import { BALANCE, CLASSES, LOCATIONS, RARITIES, SLOT_INFO, Slot } from "./content.ts";
 import { duelSim, free, GameError, invMax, Item, Player, power, Rng, sellPrice, upMult } from "./engine.ts";
 import {
-  AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, MARKET, PETS, QUESTS, REFERRAL, TALENT_RESET_GEMS, TALENT_TIERS, WB,
+  AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, MARKET, QUESTS, REFERRAL, TALENT_RESET_GEMS, TALENT_TIERS, WB,
 } from "./meta.ts";
 import {
   arenaLeft, arenaRating, arenaReward, arenaUse, availableTitles, chooseTalent, claimQuest, eloDelta, ensureQuests,
-  openTalentTier, QUEST_BONUS_GEMS, questProgress, questReward, resetTalents, selectPet, setTitle, titleOf,
+  openTalentTier, QUEST_BONUS_GEMS, questProgress, questReward, resetTalents, setTitle, titleOf,
 } from "./progress.ts";
 import type { Store, WbRow, WbState } from "./store.ts";
 import { bar, btn, Button, fmt, inline, mention, Payload, VkApi } from "./vk.ts";
@@ -157,26 +157,6 @@ export class Features {
   async talentReset(u: number, o?: number): Promise<View> {
     const { p } = await this.c.mutate(u, (p) => resetTalents(p));
     return { ...this.talents(p, o, ["♻ Таланты сброшены - выбирайте заново."]), snack: "Таланты сброшены" };
-  }
-
-  // ================= питомцы =================
-
-  pets(p: Player, o?: number, prefix: string[] = []): View {
-    const own = new Set(p.data.pets ?? []);
-    const lines = [...prefix, ...(prefix.length ? [""] : []), `🐾 Питомцы: ${own.size}/${PETS.length}`, "Активный питомец даёт бонус. Питомцы иногда остаются после побед над боссами.", ""];
-    for (const pet of PETS) {
-      if (own.has(pet.id)) lines.push(`${p.data.pet === pet.id ? "⭐" : pet.emoji} ${pet.name} - ${pet.about}${p.data.pet === pet.id ? " (с вами)" : ""}`);
-      else lines.push(`❔ ??? - где искать: ${pet.source}`);
-    }
-    const btns = PETS.filter((x) => own.has(x.id) && p.data.pet !== x.id).map((x) => btn.cb(`${x.emoji} ${x.name}`, this.c.pl({ a: "pp", t: x.id }, o)));
-    const rows: Button[][] = [btns.slice(0, 2), btns.slice(2, 4), btns.slice(4, 6)];
-    rows.push([...(p.data.pet ? [btn.cb("✖ Без питомца", this.c.pl({ a: "pp", t: "-" }, o))] : []), btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o))]);
-    return { text: lines.join("\n"), kb: inline(rows) };
-  }
-
-  async petPick(u: number, id: string, o?: number): Promise<View> {
-    const { p, r } = await this.c.mutate(u, (p) => selectPet(p, id));
-    return { ...this.pets(p, o, [r ? `⭐ Теперь с вами: ${r}` : "Питомец отдыхает дома."]), snack: r || "Без питомца" };
   }
 
   // ================= летопись =================
