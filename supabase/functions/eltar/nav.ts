@@ -4,10 +4,11 @@ import { BALANCE, LOCATIONS, TRIAL } from "./content.ts";
 import { giftReady } from "./donut.ts";
 import { addXp, bestGear, bossReady, free, invMax, makeItem, minutesToEnergy, Player, Rng, stats } from "./engine.ts";
 import { awakenOpen } from "./event.ts";
+import { duoCalls, mentorReady } from "./bonds.ts";
 import { baitLeft, canBuild, contracts } from "./life.ts";
 import { homeStock, HOME } from "./meta3.ts";
 import { ARENA } from "./meta.ts";
-import { arenaLeft, openTalentTier, questProgress, trialLeft } from "./progress.ts";
+import { arenaLeft, mskDay, openTalentTier, questProgress, trialLeft } from "./progress.ts";
 import { fmt } from "./vk.ts";
 
 type P = Record<string, string | number>;
@@ -82,6 +83,10 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   add(d.pex && x.now >= d.pex.e, "🐾 Добыча питомца", { a: "exC" }, "экспедиция вернулась", "positive");
   add(home.herb + home.ore >= 5, "🧺 Собрать урожай", { a: "hsG" }, "в доме созрели запасы", "positive");
   add(giftReady(p, x.now), "🎀 Подарок покровителя", { a: "pgf" }, "подарок по пропуску", "positive");
+  add(mentorReady(p), "🎓 Награда ученика", { a: "mnG" }, "новая ступень пройдена", "positive");
+  add(d.menIn?.length, "🎓 Просятся в ученики", { a: "mn" }, `новых: ${d.menIn?.length}`, "positive");
+  add(duoCalls(p, x.now).length, "👬 Зовут в поход", { a: "duo" }, "друг ждёт вас в подземелье", "positive");
+  add(d.fam && d.fam !== mskDay(x.now), "💞 Забота о семье", { a: "faC" }, "награда вам и супругу", "positive");
   add(d.frIn?.length, "👥 Заявки в друзья", { a: "fr" }, `новых: ${d.frIn?.length}`, "positive");
   add(openTalentTier(p) !== null, "🌟 Выбрать талант", { a: "tal" }, "постоянный бонус герою", "positive");
   add(awakenOpen(p), "✨ Пробудить героя", { a: "aw" }, "открылся путь класса", "positive");
@@ -125,7 +130,12 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["алхим", "трав", "свари"], b: "⚗ Алхимик", a: { a: "alch" }, t: "зелья из трав" },
   { w: ["энерг", "устал", "восполн"], b: "🔋 Энергия", a: { a: "refill" }, t: "восполнить за кристаллы" },
   { w: ["промыс", "добыч", "работ", "ресурс", "шахт", "собира"], b: "⛏ Промыслы", a: { a: "gather" }, t: "руда и травы по таймеру" },
-  { w: ["рынок", "рынк", "торг", "аукцион", "лот"], b: "⚖ Рынок", a: { a: "mkt" }, t: "вещи между игроками" },
+  { w: ["рынок", "рынк", "торг", "лот"], b: "⚖ Рынок", a: { a: "mkt" }, t: "вещи между игроками" },
+  { w: ["аукцион", "торги"], b: "🔨 Аукцион", a: { a: "auc" }, t: "торги за вещи" },
+  { w: ["вдвоем", "напарн", "вместе"], b: "👬 Вдвоём", a: { a: "duo" }, t: "поход с другом" },
+  { w: ["наставн", "учен", "учител"], b: "🎓 Наставник", a: { a: "mn" }, t: "учёба и награды обоим" },
+  { w: ["семь", "супруг", "жен", "муж", "брак", "ребен", "очаг"], b: "💞 Семья", a: { a: "fam" }, t: "общий очаг" },
+  { w: ["недел", "итог", "успех"], b: "📅 Неделя", a: { a: "wk" }, t: "ваши успехи" },
   { w: ["задан", "квест", "мисси"], b: "📜 Задания", a: { a: "q" }, t: "три дела на день" },
   { w: ["дар", "бонус", "ежедневн", "награ", "сундук"], b: "🎁 Дар", a: { a: "daily" }, t: "подарок каждый день" },
   { w: ["золот", "деньг", "монет", "заработ"], b: "⚔ Поход", a: { a: "map" }, t: "золото за победы" },

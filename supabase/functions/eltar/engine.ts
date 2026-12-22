@@ -130,6 +130,19 @@ export interface PlayerData {
   /** личные сообщения: счётчик за день (МСК) и время последнего; режим ответа (кому, когда включён) */
   pm?: { d: string; n: number; t: number };
   pmTo?: { id: number; t: number };
+  /** поход вдвоём: сколько сегодня, кто зовёт (id → когда), близость (id → походов) */
+  duo?: { d: string; n: number };
+  duoIn?: Record<string, number>;
+  bond?: Record<string, number>;
+  /** наставник (g - забрано ступеней), просьбы в ученики, ученики */
+  men?: { id: number; g: number };
+  menIn?: number[];
+  stu?: number[];
+  /** день последней заботы о семье */
+  fam?: string;
+  /** точка отсчёта недели и итоги прошлой (s - отправлены) */
+  wk?: { i: number; l: number; c: Partial<Record<CounterKey, number>> };
+  wkp?: { i: number; l: number; c: Partial<Record<CounterKey, number>>; s?: 1 };
   /** вызовы на дуэль в личке за день (МСК) */
   dl?: { d: string; n: number };
   /** счётчики действий (для заданий, достижений, сезона) */
@@ -313,6 +326,8 @@ export function mods(p: Player): Required<TalentMod> {
   const pet = p.data.pet ? PETS.find((x) => x.id === p.data.pet && p.data.pets?.includes(x.id)) : undefined;
   if (pet && p.data.pex?.id !== pet.id) add(petMod(pet.mod, petLevel(p.data, pet.id)));
   for (const x of lifeMods(p.data)) add(x);
+  // ученик учится быстрее (bonds.ts)
+  if (p.data.men && p.data.men.g < 3 && p.level < 30) add({ xp: 10 });
   const aw = p.data.aw ? AWAKEN[p.cls]?.find((x) => x.id === p.data.aw) : undefined;
   if (aw) add(aw.mod);
   const lands = landsStudied(p);

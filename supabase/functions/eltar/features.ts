@@ -475,7 +475,7 @@ export class Features {
     nav.push(btn.cb(`🔎 ${SLOT_LABEL[SLOT_NEXT[slot]]}`, this.c.pl({ a: "mkt", s: SLOT_NEXT[slot] }, o)));
     if (page < pages - 1) nav.push(btn.cb("▶", this.c.pl({ a: "mkt", s: slot, pg: page + 1 }, o)));
     rows.push(nav);
-    rows.push([btn.cb("📦 Мои лоты", this.c.pl({ a: "my" }, o)), btn.cb("🎒 Сумка", this.c.pl({ a: "bag" }, o))]);
+    rows.push([btn.cb("📦 Мои лоты", this.c.pl({ a: "my" }, o)), btn.cb("🔨 Аукцион", this.c.pl({ a: "auc" }, o))]);
     return { text: lines.join("\n"), kb: inline(rows) };
   }
 
@@ -533,7 +533,7 @@ export class Features {
       "Выберите цену:",
     ].join("\n");
     const btns = mults.map((k) => btn.cb(`${fmt(base * k)} 🪙`, this.c.pl({ a: "slp", i: it.id, m: k }, o), "primary"));
-    return { text, kb: inline([btns.slice(0, 3), btns.slice(3), [btn.cb("◀ К вещи", this.c.pl({ a: "it", i: it.id }, o))]]) };
+    return { text, kb: inline([btns.slice(0, 3), btns.slice(3), [btn.cb("🔨 На аукцион", this.c.pl({ a: "auS", i: it.id }, o)), btn.cb("◀ К вещи", this.c.pl({ a: "it", i: it.id }, o))]]) };
   }
 
   async sellList(u: number, itemId: number, mult: number, o?: number): Promise<View> {
@@ -617,7 +617,7 @@ export const FEATURE_WORDS: Record<string, string> = {
   "летопись": "story", "сюжет": "story", "история": "story",
   "арена": "arena",
   "босс": "wb", "мировой": "wb", "охоты": "wbL",
-  "рынок": "mkt", "аукцион": "mkt", "торг": "mkt",
+  "рынок": "mkt", "аукцион": "auc", "торг": "mkt",
   "пригласить": "inv", "приглашение": "inv",
 };
 

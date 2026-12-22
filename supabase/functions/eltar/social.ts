@@ -6,6 +6,7 @@ import { CLASSES } from "./content.ts";
 import { GameError, Player } from "./engine.ts";
 import { mskDay } from "./progress.ts";
 import { btn, Button, inline } from "./vk.ts";
+import type { AchDef } from "./meta.ts";
 import type { Ctx } from "./features.ts";
 import type { View } from "./bot.ts";
 
@@ -20,6 +21,8 @@ export const SOCIAL = {
 };
 
 export interface SocialCtx extends Ctx {
+  /** bg - герой меняется не по своему нажатию */
+  mutate<R>(id: number, fn: (p: Player) => R, bg?: boolean): Promise<{ p: Player; r: R; ach: AchDef[] }>;
   /** отправить сообщение в личку (ошибки ВК пробрасываются) */
   sendView(peer: number, v: View): Promise<void>;
 }

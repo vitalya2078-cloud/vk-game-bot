@@ -5,6 +5,7 @@ import { SEASON_GEMS, seasonName } from "./meta.ts";
 import { GUILD_WAR } from "./meta2.ts";
 import { weekId } from "./event.ts";
 import { dueNotices, markNotices, mskDay, mskHour, noticeText, quietHours, seasonId } from "./progress.ts";
+import { weekLines, weekRoll } from "./bonds.ts";
 import { finalizeBosses, maybeSpawn, sendTo, TickDeps } from "./world.ts";
 
 const MAX_NOTICES = 150;
@@ -63,6 +64,25 @@ export async function runTick(d: TickDeps): Promise<string> {
       sent += await sendTo(d.vk, d.store, [p.id], `${text}\n\nОтключить напоминания: «уведомления выкл».`);
     }
     log.push(`напоминания: отправлено ${sent}`);
+  });
+
+  await step("неделя", async () => {
+    // личные итоги: понедельник, днём, один раз; кто не играл на прошлой неделе - не трогаем
+    const now = d.now(), day = new Date(now + 3 * 3_600_000).getUTCDay();
+    if (day !== 1 || mskHour(now) < 11 || mskHour(now) >= 22) return;
+    let sent = 0;
+    for (const p of await d.store.notifyCandidates()) {
+      if (sent >= MAX_NOTICES) break;
+      if (p.data.noN || p.data.nb) continue;
+      weekRoll(p, now);
+      const w = p.data.wkp;
+      if (!w || w.s || w.i !== weekId(now) - 1) continue;
+      w.s = 1;
+      const lines = weekLines(w);
+      if (!(await d.store.playerMark(p)) || !lines.length) continue;
+      sent += await sendTo(d.vk, d.store, [p.id], ["📅 Ваша прошлая неделя", "", ...lines, "", "Новая неделя началась, удачи!", "Отключить: «уведомления выкл»."].join("\n"));
+    }
+    if (sent) log.push(`личные итоги: ${sent}`);
   });
 
   await step("война гильдий", async () => {

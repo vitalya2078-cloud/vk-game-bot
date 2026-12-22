@@ -276,12 +276,13 @@ export class Life {
         `🐾 Экспедиция - ${trip}`,
         `🏡 Дом - ${stock.herb + stock.ore ? "❗ урожай созрел" : d.home?.b ? `стройка, ещё ${span(d.home.b.e - now)}` : d.home ? "комнаты и бонусы" : "постройте свой"}`,
         "⛏ Промысел - руда и травы",
+        "📅 Неделя - ваши успехи",
       ].join("\n"),
       kb: inline([
         [b("📜 Задания", "q"), b("🎯 Контракты", "ct", ct)],
         [b("🎣 Рыбалка", "fsh"), b("🐾 Экспедиция", "ex", d.pex && now >= d.pex.e)],
         [b("🏡 Дом", "hs", stock.herb + stock.ore), b("⛏ Промысел", "gather", d.gather && now >= d.gather.end)],
-        [this.next()],
+        [b("📅 Неделя", "wk"), this.next()],
       ]),
     };
   }

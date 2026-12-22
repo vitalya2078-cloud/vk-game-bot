@@ -25,6 +25,8 @@ import { UnionModule } from "./union.ts";
 import { find, KB_VER, restText, step, stepClaim, stepReward, STEPS, stepSync, tips } from "./nav.ts";
 import { Promo } from "./promo.ts";
 import { ChatBank } from "./bank.ts";
+import { Auction } from "./auction.ts";
+import { BOND_WORDS, Bonds, weekRoll } from "./bonds.ts";
 import { ChatLife } from "./chatlife.ts";
 import { UnionEvents } from "./uevents.ts";
 import { Cards, personalPress, personalText, slotOf, viewSlot } from "./cards.ts";
@@ -39,6 +41,7 @@ import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
 import { petLevel } from "./meta3.ts";
 import { contracts, Life, LIFE_WORDS } from "./life.ts";
 import { Treasury } from "./treasury.ts";
+import type { SocialCtx } from "./social.ts";
 import { Social, who } from "./social.ts";
 import { Donut, giftReady, takeGems, passDue, passLine, passRefill, passRefillsLeft, passRename, passTick } from "./donut.ts";
 import { PartyModule } from "./party.ts";
@@ -167,6 +170,7 @@ const ERRORS: Record<string, string> = {
   NOT_MARRIED: "Вы не в браке.",
   NO_PROPOSAL: "Предложение не найдено.",
   NO_ITEM: "Этой вещи уже нет в сумке.",
+  AUC_MANY: "У вас уже 3 вещи на торгах. Дождитесь конца или заберите непроданное.",
   TOO_MANY: "У вас уже 5 лотов на рынке - снимите какой-нибудь.",
   SOLD: "Лот уже продан или снят.",
   SELF_LOT: "Свой лот не купить 🙂",
@@ -215,6 +219,8 @@ export class Bot {
   readonly promo: Promo;
   readonly uevents: UnionEvents;
   readonly chatlife: ChatLife;
+  readonly bonds: Bonds;
+  readonly auction: Auction;
   private upload: PhotoUploader;
 
   constructor(deps: BotDeps) {
@@ -281,15 +287,18 @@ export class Bot {
         await sendTo(this.vk, this.store, [peer], text);
       },
     });
-    this.social = new Social({
+    const pals: SocialCtx = {
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
-      mutate: (id, fn) => this.mutate(id, fn),
+      mutate: (id, fn, bg) => this.mutate(id, fn, bg),
       pl: (p, o) => this.pl(p, o),
       itemLine: (it) => this.itemLine(it),
       attachment: (k) => this.attachment(k),
       groupId: () => this.groupIdFn(),
       sendView: (peer, v) => this.send(peer, v),
-    });
+    };
+    this.social = new Social(pals);
+    this.bonds = new Bonds(pals);
+    this.auction = new Auction(pals);
     this.cards = new Cards(this.vk, this.store, this.now);
     this.union = new UnionModule({ store: this.store, vk: this.vk, chat: this.chat, rng: this.rng, now: this.now });
     this.games = new ChatGames({ store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn) });
@@ -391,6 +400,7 @@ export class Bot {
 
   /** Расписание (cron): мировой босс, сезон, напоминания. */
   async tick(): Promise<string> {
+    const auc = await this.auction.sweep().catch((e) => (console.error("auction", e), 0));
     const life = await this.chatlife.tick().catch((e) => (console.error("chatlife", e), [] as string[]));
     const ev = await this.uevents.sweep().catch((e) => (console.error("uevents", e), 0));
     const out = await runTick({
@@ -404,7 +414,7 @@ export class Bot {
         return "сводка: отправлена владельцу";
       },
     });
-    return [out, ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...life].join("\n");
+    return [out, ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...(auc ? [`аукцион: завершено ${auc}`] : []), ...life].join("\n");
   }
 
   /** Защита от накрутки кнопками: true - слишком часто. Окно 5 секунд, реальное время. */
@@ -779,7 +789,7 @@ export class Bot {
     };
     const clean = word?.replace(/^[^\p{L}\p{N}]+/u, "") ?? "";
     for (const [k, v] of Object.entries(FEATURE_WORDS)) if (!(k in map)) map[k] = v;
-    for (const [k, v] of Object.entries({ ...EXTRA_WORDS, ...LIFE_WORDS })) if (!(k in map)) map[k] = v;
+    for (const [k, v] of Object.entries({ ...EXTRA_WORDS, ...LIFE_WORDS, ...BOND_WORDS })) if (!(k in map)) map[k] = v;
 
     // Чужой профиль: ответом/пересылкой, «профиль 12» (игровой ID), «профиль @ник».
     const hasRef = !!(m.reply_message?.from_id || m.fwd_messages?.length);
@@ -859,6 +869,18 @@ export class Bot {
       const body = hasRef ? text.replace(/^\S+\s*/, "") : text.replace(/^\S+\s+\S+\s*/, "");
       return this.social.write(u, target, body);
     }
+
+    // «наставник 12» - попроситься в ученики, «ребёнок Имя» - пополнение в семье
+    if (clean === "ребенок" || clean === "ребёнок") {
+      if (inChat && !addressed) return { text: "" };
+      return this.bonds.kid(u, restRaw);
+    }
+    if (clean === "наставник" && rest.length && !inChat) {
+      const target = await this.resolveTarget(m, restRaw);
+      if (!target) throw new GameError("Игрок не найден. Пример: «наставник 12», где 12 - ID героя.");
+      return this.bonds.ask(u, target);
+    }
+    if (inChat && addressed && !rest.length && BOND_WORDS[clean] === "fam") return this.bonds.familyPress(u, "fam");
 
     if (clean === "подарить") {
       const args = restRaw.trim().split(/\s+/).filter(Boolean);
@@ -957,6 +979,7 @@ export class Bot {
       if (!inChat) throw new GameError("Это игры для бесед.");
       return this.chatlife.press(u, peer, a, p);
     }
+    if (inChat && (a === "fam" || a === "faC")) return this.bonds.familyPress(u, a);
     if (a === "ue" || a === "uh") {
       if (!inChat) throw new GameError("Это кнопки для бесед.");
       if (a === "uh") return this.uevents.hit(u, peer, Number(p.i), Number(p.w));
@@ -1176,7 +1199,7 @@ export class Bot {
       case "gb": return this.extra.guildBoss(player, o);
       case "gbH": return this.extra.guildBossHit(u, o);
       case "gw": return this.extra.guildWar(player, o);
-      default: return (await this.life.route(u, player, a, p, o)) ?? { text: "", snack: "Кнопка устарела." };
+      default: return (await this.life.route(u, player, a, p, o)) ?? (await this.bonds.route(u, player, a, p)) ?? (await this.auction.route(u, player, a, p)) ?? { text: "", snack: "Кнопка устарела." };
     }
   }
 
@@ -1200,6 +1223,7 @@ export class Bot {
       tick(p, now);
       passTick(p, now);
       contracts(p, now);
+      weekRoll(p, now);
       const before = snapshot(p);
       const r = fn(p);
       const noWrite = p.data.nb;
@@ -1679,13 +1703,17 @@ export class Bot {
           "🎁 Подарок - кристаллы или подарок дня другу",
           "💰 Перевод - золото другу",
           "🔎 Найти - профиль героя по ID",
+          "👬 Вдвоём - поход с другом",
+          "🎓 Наставник - учёба и награды обоим",
+          "💞 Семья - общий очаг",
           "🏁 Конкурс - Первопроходцы",
         ].join("\n"),
         kb: inline(pairs([
           b(`👥 Мои друзья${inc ? " ❗" : ""}`, { a: "fr" }, inc ? "positive" : "primary"), b("🤝 Пригласить", { a: "inv" }, "positive"),
           b("✉ Письмо", { a: "how", k: "pm" }), b("🎁 Подарок", { a: "how", k: "gift" }),
           b("💰 Перевод", { a: "how", k: "send" }), b("🔎 Найти", { a: "how", k: "find" }),
-          b("🏁 Конкурс", { a: "pio" }),
+          b("👬 Вдвоём", { a: "duo" }), b("🎓 Наставник", { a: "mn" }),
+          b("💞 Семья", { a: "fam" }), b("🏁 Конкурс", { a: "pio" }),
         ])),
       };
     }

@@ -1,6 +1,9 @@
 // Доступ к базе: все операции - SQL-функции g_* (см. supabase/migrations).
 // В бою используется supabase.rpc, в тестах - PGlite с той же схемой.
 
+import { AUC } from "./auction.ts";
+import type { AucLot } from "./auction.ts";
+import type { Family } from "./bonds.ts";
 import type { BuildKey, LandHit, LandRow, TableRow, WeekReport } from "./chatlife.ts";
 import type { AutoRun } from "./auto.ts";
 import type { PromoRow } from "./promo.ts";
@@ -352,6 +355,51 @@ export class Store {
   }
   async fortTop(peer: number, now: number): Promise<{ u: number; dmg: number }[]> {
     return (await this.rpc("c_fort_top", { p_peer: peer, p_now: new Date(now).toISOString() })) ?? [];
+  }
+
+  // ---------------- аукцион и семья ----------------
+
+  private auc<T extends AucLot>(r: any): T {
+    return { ...r, id: Number(r.id), seller: Number(r.seller), start: Number(r.start), buyout: Number(r.buyout), bid: r.bid == null ? null : Number(r.bid), bidder: r.bidder == null ? null : Number(r.bidder) };
+  }
+  aucNew(u: number, item: number, start: number, buyout: number, max: number, ends: number): Promise<unknown> {
+    return this.rpc("g_auc_new", { p_seller: u, p_item: item, p_start: start, p_buyout: buyout, p_max: max, p_ends: new Date(ends).toISOString() });
+  }
+  async aucBid(u: number, id: number, n: number, now: number): Promise<AucLot & { ok: boolean; reason?: string; min?: number; prev?: number | null }> {
+    const r = await this.rpc("g_auc_bid", { p_user: u, p_id: id, p_n: n, p_step: AUC.step, p_fee: AUC.fee, p_extend: `${AUC.extendMin} minutes`, p_now: new Date(now).toISOString() });
+    return r.ok ? { ...this.auc<AucLot>(r), ok: true, prev: r.prev == null ? null : Number(r.prev) } : r;
+  }
+  aucTake(u: number, id: number, inv: number): Promise<{ item: Item }> {
+    return this.rpc("g_auc_take", { p_user: u, p_id: id, p_inv_max: inv });
+  }
+  async aucDue(now: number): Promise<AucLot[]> {
+    return ((await this.rpc("g_auc_due", { p_fee: AUC.fee, p_now: new Date(now).toISOString() })) ?? []).map((r: any) => this.auc(r));
+  }
+  async aucPage(offset: number, limit: number, now: number): Promise<{ total: number; lots: AucLot[] }> {
+    const r = await this.rpc("g_auc_page", { p_offset: offset, p_limit: limit, p_now: new Date(now).toISOString() });
+    return { total: Number(r.total), lots: r.lots.map((x: any) => this.auc(x)) };
+  }
+  async aucGet(id: number): Promise<AucLot | null> {
+    const r = await this.rpc("g_auc_get", { p_id: id });
+    return r ? this.auc(r) : null;
+  }
+  async aucMine(u: number): Promise<AucLot[]> {
+    return ((await this.rpc("g_auc_mine", { p_user: u })) ?? []).map((r: any) => this.auc(r));
+  }
+  private fam<T extends Family>(r: any): T {
+    return { ...r, peer_id: Number(r.peer_id), a: Number(r.a), b: Number(r.b) };
+  }
+  async family(u: number): Promise<Family | null> {
+    const r = await this.rpc("g_fam_get", { p_user: u });
+    return r ? this.fam(r) : null;
+  }
+  async familyCare(u: number, day: string): Promise<Family | null> {
+    const r = await this.rpc("g_fam_care", { p_user: u, p_day: day });
+    return r ? this.fam(r) : null;
+  }
+  async familyKid(u: number, name: string, fx: number, now: number): Promise<Family & { ok: boolean; reason?: string }> {
+    const r = await this.rpc("g_fam_kid", { p_user: u, p_name: name, p_fx: fx, p_now: new Date(now).toISOString() });
+    return r.ok ? { ...this.fam<Family>(r), ok: true } : r;
   }
 
   // ---------------- жизнь беседы: постройки, игры с ходами, земли, итоги ----------------
