@@ -1,6 +1,7 @@
 // Экраны мета-игры: задания дня, достижения и титулы, таланты, питомцы, летопись, арена,
 // мировой босс, рынок, приглашения. Правила - в progress.ts / world.ts, хранение - store.ts.
 
+import { byName, plural, RIFT, RIFTS } from "./foes.ts";
 import { BALANCE, CLASSES, LOCATIONS, RARITIES, SLOT_INFO, Slot } from "./content.ts";
 import { duelSim, free, GameError, invMax, Item, paidToday, Player, power, Rng, sellPrice, upMult } from "./engine.ts";
 import {
@@ -132,7 +133,7 @@ export class Features {
   talents(p: Player, o?: number, prefix: string[] = []): View {
     const tal = p.data.tal ?? [];
     const open = openTalentTier(p);
-    const lines = [...prefix, ...(prefix.length ? [""] : []), "🌟 Таланты", "Каждые 5 уровней - выбор одного из двух.", ""];
+    const lines = [...prefix, ...(prefix.length ? [""] : []), "🌟 Таланты", "На каждой ступени - выбор одного из двух.", ""];
     TALENT_TIERS.forEach((t, i) => {
       const chosen = t.opts.find((x) => tal.includes(x.id));
       if (chosen) lines.push(`✅ ${t.level} ур.: ${chosen.name} - ${chosen.about}`);
@@ -184,7 +185,26 @@ export class Features {
     const nav: Button[] = [];
     if (pg > 0) nav.push(btn.cb("◀ Ранние главы", this.c.pl({ a: "story", pg: pg - 1 }, o)));
     if (pg < pages - 1) nav.push(btn.cb("Дальше ▶", this.c.pl({ a: "story", pg: pg + 1 }, o)));
-    return { text: lines.join("\n"), kb: inline([btns.slice(0, 2), btns.slice(2, 4), btns.slice(4, 6), nav, this.back(o)]) };
+    return { text: lines.join("\n"), kb: inline([btns.slice(0, 2), btns.slice(2, 4), btns.slice(4, 6), nav, [btn.cb("🌋 Переломы земель", this.c.pl({ a: "rf" }, o))], this.back(o)]) };
+  }
+
+  /** Переломы: новые правила знакомых земель, их стражи и страницы летописи. */
+  rifts(p: Player, o?: number, page?: number): View {
+    const r = page ? RIFTS.find((x) => x.land === page && p.data.rf?.[x.land]?.g) : undefined;
+    if (r) return { text: [`${r.emoji} ${r.title}`, "", r.text].join("\n"), kb: inline([[btn.cb("🌋 Все переломы", this.c.pl({ a: "rf" }, o))]]), photo: this.c.attachment(`loc_${r.land}`) };
+    const lines = ["🌋 Переломы земель", `Герой растёт, и знакомая земля меняет правила. В ней +${Math.round(RIFT.xp * 100)}% опыта, а после ${RIFT.wins} побед выходит страж.`, ""];
+    const btns: Button[] = [];
+    for (const x of RIFTS) {
+      const land = LOCATIONS.find((l) => l.id === x.land)!, st = p.data.rf?.[x.land];
+      lines.push(`${x.emoji} ${x.name}: ${land.name}`);
+      if (p.level < x.level) lines.push(`      🔒 с ${x.level} уровня`);
+      else {
+        lines.push(`      ${x.rule}`, st?.g ? `      ✅ страж побеждён: ${x.guard.name}` : `      👣 до стража: ${Math.min(st?.n ?? 0, RIFT.wins)}/${RIFT.wins} побед`);
+        if (st?.g) btns.push(btn.cb(`📖 ${x.short}`, this.c.pl({ a: "rf", l: x.land }, o), "primary"));
+      }
+    }
+    lines.push("", "В автобое правила переломов не действуют.");
+    return { text: lines.join("\n"), kb: inline([btns.slice(0, 2), btns.slice(2, 4)]) };
   }
 
   openChapters(p: Player): Set<number> {
@@ -288,7 +308,7 @@ export class Features {
       ]);
     } else {
       lines.push("🐲 Мировой босс", "");
-      if (st) lines.push(`Последний: ${st.name} - ${st.killed ? "повержен" : "ушёл"}.`);
+      if (st) lines.push(`Последний: ${st.name} - ${byName(st.name, st.killed ? "повержен" : "ушёл")}.`);
       lines.push(
         "Новый появится днём по Москве (каждые 2-3 дня). Пришлю сообщение, когда он покажется.",
         "Бить его будут все игроки сразу, награда каждому по вкладу.",
@@ -314,9 +334,9 @@ export class Features {
       `⚔ Сражаются: ${st.fighters}`,
       "",
       ...(st.top.length ? ["Лучшие:", ...st.top.map((t, i) => `${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${mention(t.id, t.name)} - ${fmt(t.dmg)}`), ""] : []),
-      st.my_dmg ? `Ваш урон: ${fmt(st.my_dmg)} (место ${st.my_rank})` : "Вы ещё не вступали в бой.",
+      st.my_dmg ? `Ваш вклад: ${fmt(st.my_dmg)} (место ${st.my_rank})` : "Вы ещё не вступали в бой.",
       ...(unl ? [`⚔ Ваши атаки: ${st.my_hits} (без лимита)`] : [`⚔ Ваши атаки: ${st.my_hits}/${WB.maxHits}${st.my_hits >= WB.maxHits ? " - вы сделали всё, что могли. Дальше дело за остальными." : ""}`]),
-      "Босс рассчитан на всех: в одиночку его не одолеть, зовите друзей.",
+      "Удар считается по меркам вашего уровня: новичок и ветеран полезны одинаково. В одиночку босса не одолеть, зовите друзей.",
     ];
   }
 
@@ -335,7 +355,7 @@ export class Features {
     });
     let hit;
     try {
-      hit = await this.c.store.wbHit(u, r.dmg, unl ? 0 : WB.maxHits);
+      hit = await this.c.store.wbHit(u, r.share, unl ? 0 : WB.maxHits);
     } catch (e) {
       // босс ушёл между проверкой и ударом - вернуть энергию
       await this.c.mutate(u, (p) => {
@@ -344,9 +364,9 @@ export class Features {
       });
       throw e;
     }
-    const pre = [...r.lines, `Итого: −${fmt(hit.dealt)} ❤ боссу`];
+    const pre = [...r.lines, `💥 Урон: ${fmt(r.dmg)}`, `🎯 Вклад: −${fmt(hit.dealt)} ❤ боссу`];
     if (hit.killed_now) {
-      pre.push("", "💀 ПОСЛЕДНИЙ УДАР! Босс повержен вашей рукой!");
+      pre.push("", "💀 ПОСЛЕДНИЙ УДАР! Победа добыта вашей рукой!");
       await finalizeBosses({ store: this.c.store, vk: this.c.vk, rng: this.c.rng, now: this.c.now }).catch((e) => console.error("finalize", e));
     }
     const p = (await this.c.store.getPlayer(u))!;
@@ -641,10 +661,6 @@ function wbOutcome(b: { killed: boolean; ended_at: string | null; ends_at: strin
   return "⚔ Охота идёт";
 }
 
-function plural(n: number, one: string, few: string, many: string): string {
-  const a = n % 10, b = n % 100;
-  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
-}
 
 function fighterLines(r: WbRow, total: number, me: boolean): string[] {
   const cls = r.cls ? CLASSES[r.cls as keyof typeof CLASSES] : undefined;

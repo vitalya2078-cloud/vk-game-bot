@@ -1,9 +1,10 @@
 // Мировой босс: один на всех, общий запас здоровья, награда по вкладу.
 // Появляется по расписанию (notify.ts → tick), бьют его из экрана «босс», награды забирают там же.
 
+import { byName } from "./foes.ts";
 import { CLASSES, RARITIES, SLOTS } from "./content.ts";
 import {
-  addToInventory, addXp, bump, makeItem, mixDamage, Player, randInt, Rng, rollRarity, sellPrice, skillOut, stats, tierForLevel,
+  shopHero, addToInventory, addXp, bump, critK, free, makeItem, mixDamage, Player, randInt, Rng, rollRarity, sellPrice, skillOut, stats, tierForLevel,
 } from "./engine.ts";
 import { WB, WB_PET_CHANCE, WORLD_BOSSES, WorldBossDef } from "./meta.ts";
 import { givePet, mskHour } from "./progress.ts";
@@ -17,8 +18,8 @@ export function bossDef(key: string): WorldBossDef {
   return WORLD_BOSSES.find((b) => b.key === key) ?? WORLD_BOSSES[0];
 }
 
-/** Урон одной атаки по мировому боссу: умение + два удара (броня босса - как у врага того же уровня). */
-export function wbDamage(p: Player, rng: Rng): { dmg: number; lines: string[] } {
+/** Урон одной атаки по боссу: умение + два удара (броня босса - как у врага того же уровня). share - вклад для мирового босса. */
+export function wbDamage(p: Player, rng: Rng): { dmg: number; share: number; lines: string[] } {
   const s = stats(p);
   const def = Math.round(2 + p.level * 1.5);
   const k = skillOut(p, s, { def, mdef: def }, p.data.hp, rng);
@@ -26,11 +27,20 @@ export function wbDamage(p: Player, rng: Rng): { dmg: number; lines: string[] } 
   const lines = [k.text];
   for (let i = 0; i < 2; i++) {
     const crit = rng() * 100 < s.crit;
-    const d = mixDamage(s, { def, mdef: def }, rng, crit ? 1.8 : 1);
+    const d = mixDamage(s, { def, mdef: def }, rng, crit ? critK(s) : 1);
     dmg += d;
     lines.push(crit ? `⚡ КРИТ! −${d}` : `🗡 Удар: −${d}`);
   }
-  return { dmg, lines };
+  return { dmg, share: contribution(p, dmg), lines };
+}
+
+/**
+ * Вклад в бой с мировым боссом: урон относительно обычного для своего уровня (герой в лавочных вещах - около WB.unit).
+ * Новичок и ветеран полезны одинаково, решают вещи и число атак. Герой без лимитов бьёт не сильнее обычного: атак у него сколько угодно.
+ */
+export function contribution(p: Player, dmg: number): number {
+  const k = Math.pow(dmg / Math.max(1, expectedDamage(shopHero(p))), WB.gear);
+  return Math.max(1, Math.round(WB.unit * Math.max(0.3, Math.min(free(p) ? 1 : 3, k))));
 }
 
 /** Ожидаемый урон атаки (для расчёта здоровья босса). */
@@ -40,11 +50,11 @@ export function expectedDamage(p: Player): number {
 }
 
 /**
- * Здоровье босса: на всех активных игроков, но не меньше, чем сильнейший снимет за все свои атаки, умноженное на soloFactor.
- * Так один герой (даже самый сильный) не одолеет босса в одиночку: нужна хотя бы тройка таких же.
+ * Здоровье босса (в единицах вклада): на всех активных игроков, но не меньше, чем сильнейший снимет за все свои атаки, умноженное на soloFactor.
+ * Так один герой (даже самый сильный) не одолеет босса в одиночку, а вдвоём с равным другом - уже можно.
  */
 export function bossHp(players: Player[]): number {
-  const dmg = players.map(expectedDamage);
+  const dmg = players.map((p) => contribution(p, expectedDamage(p)));
   const sum = dmg.reduce((a, d) => a + d, 0);
   const solo = Math.max(0, ...dmg) * WB.maxHits * WB.soloFactor;
   return Math.max(WB.minHp, Math.round(Math.max(sum * WB.hitsPerPlayer, solo) / 500) * 500);
@@ -163,8 +173,8 @@ export async function finalizeBosses(d: TickDeps): Promise<string[]> {
     const ids = players.filter((p): p is Player => !!p && !p.data.noN && !p.data.nb).map((p) => p.id);
     const def = bossDef(b.key);
     const text = b.killed
-      ? `${def.emoji} ${b.name} повержен! Эльтар празднует.\nВаша награда ждёт: «босс» → «Забрать награду».\n\nОтключить напоминания: «уведомления выкл».`
-      : `${def.emoji} ${b.name} ушёл, не дождавшись последнего удара.\nЗа участие положена небольшая награда: «босс».\n\nОтключить напоминания: «уведомления выкл».`;
+      ? `${def.emoji} ${b.name} ${byName(b.name, "повержен")}! Эльтар празднует.\nВаша награда ждёт: «босс» → «Забрать награду».\n\nОтключить напоминания: «уведомления выкл».`
+      : `${def.emoji} ${b.name} ${byName(b.name, "ушёл")}, не дождавшись последнего удара.\nЗа участие положена небольшая награда: «босс».\n\nОтключить напоминания: «уведомления выкл».`;
     await sendTo(d.vk, d.store, ids, text);
   }
   return log;
@@ -194,6 +204,7 @@ export async function maybeSpawn(d: TickDeps, force = false): Promise<string | n
     "",
     `Здоровье: ${hp.toLocaleString("ru-RU")}. Бить его можно вместе со всеми ${WB.hours} ч, у каждого героя ${WB.maxHits} атак.`,
     "В одиночку его не одолеть: зовите друзей.",
+    "Удар считается по меркам вашего уровня: новичок и ветеран полезны одинаково.",
     "Награда каждому по вкладу, тройке лучших - трофеи. В бой: «босс».",
     "",
     "Отключить напоминания: «уведомления выкл».",

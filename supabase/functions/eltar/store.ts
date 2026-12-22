@@ -178,6 +178,15 @@ export function toPlayer(r: any): Player | null {
   };
 }
 
+export interface Builder { id: number; num: number | null; name: string; share: number }
+export interface BuildState {
+  cur: { id: number; key: string; need_ore: number; need_herb: number; need_gold: number; ore: number; herb: number; gold: number; people: number; my: { ore: number; herb: number; gold: number }; top: Builder[] } | null;
+  done: number;
+  pend: { id: number; key: string; share: number; rank: number }[];
+}
+// deno-lint-ignore no-explicit-any
+const people = (l: any[]): Builder[] => (l ?? []).map((t) => ({ id: Number(t.id), num: t.num == null ? null : Number(t.num), name: t.name, share: Number(t.share) }));
+
 const KNOWN = /\b([A-Z_]{3,})\b/;
 
 export class Store {
@@ -557,6 +566,29 @@ export class Store {
   }
   seasonClose(sid: number, gems: number[]): Promise<{ id: number; rank: number; gems: number; sp: number }[] | null> {
     return this.rpc("g_season_close", { p_sid: sid, p_gems: gems });
+  }
+
+  async buildState(player: number): Promise<BuildState> {
+    const r = await this.rpc("g_build_state", { p_player: player });
+    const n = (x: any, keys: string[]) => Object.fromEntries(keys.map((k) => [k, Number(x[k])]));
+    return {
+      cur: r.cur ? { ...n(r.cur, ["id", "need_ore", "need_herb", "need_gold", "ore", "herb", "gold", "people"]), key: r.cur.key, my: n(r.cur.my, ["ore", "herb", "gold"]), top: people(r.cur.top) } as any : null,
+      done: Number(r.done), pend: r.pend.map((x: any) => ({ key: x.key, ...n(x, ["id", "share", "rank"]) })),
+    };
+  }
+  buildOpen(key: string, ore: number, herb: number, gold: number): Promise<unknown> {
+    return this.rpc("g_build_open", { p_key: key, p_ore: ore, p_herb: herb, p_gold: gold });
+  }
+  async buildGive(player: number, kind: string, amount: number, cap: number): Promise<{ id: number; key: string; took: number; done: boolean; people?: number[] }> {
+    const r = await this.rpc("g_build_give", { p_player: player, p_kind: kind, p_amount: amount, p_cap: cap });
+    return { id: Number(r.id), key: r.key, took: Number(r.took), done: !!r.done, people: r.people?.map(Number) };
+  }
+  buildClaimed(player: number, ids: number[]): Promise<unknown> {
+    return this.rpc("g_build_claimed", { p_player: player, p_ids: ids });
+  }
+  async buildList(limit: number, offset: number): Promise<{ total: number; list: { key: string; done_at: string; people: number; top: Builder[] }[] }> {
+    const r = await this.rpc("g_build_list", { p_limit: limit, p_offset: offset });
+    return { total: Number(r.total), list: r.list.map((x: any) => ({ key: x.key, done_at: x.done_at, people: Number(x.people), top: people(x.top) })) };
   }
 
   async wbState(player: number): Promise<WbState | null> {

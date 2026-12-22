@@ -1,5 +1,6 @@
 // Ивенты союза бесед: нашествие (общий враг на все беседы) и состязание (чья беседа наиграет больше за сутки).
 
+import { byName } from "./foes.ts";
 import { CHAT_PEER, ChatModule } from "./chat.ts";
 import { ChatGames, KINDS, MOBS, raidDamage, wait } from "./chatgames.ts";
 import type { Cards } from "./cards.ts";
@@ -172,7 +173,7 @@ export class UnionEvents {
   private async win(e: UEvent, peer: number): Promise<View> {
     const m = MOBS[e.mob % MOBS.length];
     await this.d.chat.freshTitles(e.chats);
-    const lines = [`🏆 Союз «${e.name}» отбил нашествие! ${m.e} ${m.n} повержен.`, "", "🌐 Беседы:"];
+    const lines = [`🏆 Союз «${e.name}» отбил нашествие! ${m.e} ${m.n} ${byName(m.n, "повержен")}.`, "", "🌐 Беседы:"];
     for (const [i, c] of e.chats.entries()) {
       if (!c.pts) continue;
       const got = await this.prize(c.peer_id, "raid", i === 0 ? UEV.raid.best : UEV.raid.bank);

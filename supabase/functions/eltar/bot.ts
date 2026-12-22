@@ -9,7 +9,7 @@ import {
 import {
   Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
   autoEquip, bestGear, brewPrice, canMaster, potionPrice, drinkPotion, duelSim, free, invMax, equip, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, itemRequiredLevel, locationById, minutesToEnergy,
-  bossProgress, bossReady, landKills, mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
+  critK, minutesToFull, minutesToHp, bossProgress, bossReady, landKills, mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
   startGather, stats, tick, TurnResult, upMult, xpToNext, Affix, buyCons, buyStock, findItem, itemStats, shopStock, kindOf, ownKind, rerollCost, rerollItem, Stats,
 } from "./engine.ts";
 import { DbError, Store, TopBy } from "./store.ts";
@@ -39,6 +39,9 @@ import { awakenOpen, addToys, eventActive, eventWinDrop, weekId } from "./event.
 import { AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
 import { petLevel } from "./meta3.ts";
+import { Build, BUILD_WORDS } from "./build.ts";
+import { byName, plural, RIFT, riftOf, WIND_HINT } from "./foes.ts";
+import { Hunt, HUNT_WORDS, huntDone, huntOf, huntOpen, HUNT, HuntPrize } from "./hunt.ts";
 import { contracts, Life, LIFE_WORDS } from "./life.ts";
 import { PET_ROUTES, Pets } from "./pets.ts";
 import { bankSync, buffLines, Economy, ECO_WORDS } from "./economy.ts";
@@ -189,6 +192,9 @@ const ERRORS: Record<string, string> = {
   SELF_LOT: "Свой лот не купить 🙂",
   BAG_FULL: "Сумка полна - освободите место.",
   NO_BOSS: "Мирового босса сейчас нет.",
+  BUILD_NONE: "Сейчас ничего не строят. Откройте «стройка» ещё раз.",
+  BUILD_FULL: "Этого уже хватает, несите другое.",
+  BUILD_CAP: "Вы дали всё, что можно одному: остальное за другими героями.",
   WB_LIMIT: `Все ваши атаки по этому боссу сделаны (${WB.maxHits}). Дальше бьют остальные.`,
   QUIZ_ACTIVE: "Викторина уже идёт - отвечайте!",
   NO_PLAYER: "Игрок не найден.",
@@ -219,6 +225,8 @@ export class Bot {
   private hits = new Map<number, number[]>();
   readonly features: Features;
   readonly extra: Extra;
+  private hunt: Hunt;
+  private build: Build;
   private life: Life;
   private petsUi: Pets;
   readonly party: PartyModule;
@@ -276,6 +284,16 @@ export class Bot {
       attachment: (k) => this.attachment(k),
       groupId: () => this.groupIdFn(),
     });
+    const ctx = {
+      store: this.store, vk: this.vk, rng: this.rng, now: this.now,
+      mutate: <R>(id: number, fn: (p: Player) => R) => this.mutate(id, fn),
+      pl: (p: Payload, o?: number) => this.pl(p, o),
+      itemLine: (it: Item) => this.itemLine(it),
+      attachment: (k: string) => this.attachment(k),
+      groupId: () => this.groupIdFn(),
+    };
+    this.hunt = new Hunt(ctx, (p, b, o) => this.battleView(p, b, [], o));
+    this.build = new Build(ctx);
     this.petsUi = new Pets({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
       mutate: (id, fn) => this.mutate(id, fn),
@@ -737,7 +755,7 @@ export class Bot {
 
   /** Готовые дела героя: одна кнопка на каждое, важное сверху. */
   private async nextView(p: Player, prefix: string[] = []): Promise<View> {
-    const [wb, pend] = await Promise.all([this.store.wbState(p.id), this.store.wbPending(p.id)]).catch(() => [null, []] as const);
+    const [wb, pend, bld] = await Promise.all([this.store.wbState(p.id), this.store.wbPending(p.id), this.store.buildState(p.id)]).catch(() => [null, [], null] as const);
     const st = step(p);
     const list = tips(p, {
       now: this.now(),
@@ -745,6 +763,7 @@ export class Bot {
         active: !!wb?.active, left: p.data.nl ? 1 : WB.maxHits - (wb?.my_hits ?? 0),
         prize: pend.some((x) => !(p.data.wbc ?? []).includes(x.boss)),
       },
+      build: bld ? { prize: bld.pend.some((x) => !(p.data.bld ?? []).includes(x.id)) } : undefined,
     }).filter((t) => !st || st.ready || t.a.a !== st.s.a.a).slice(0, st ? 3 : 4);
     const rows: Button[][] = [];
     const lines = [...prefix, ...(prefix.length ? ["", "━━━━━━━━━━━━"] : [])];
@@ -757,7 +776,7 @@ export class Bot {
       lines.push(st ? "А ещё можно:" : "🧭 Что дальше", ...(st ? [] : [""]), ...list.map((t) => `${t.b}\n      ${t.why}`));
       for (const t of list) rows.push([btn.cb(t.b, t.a, st && !st.ready && t.c === "positive" ? "secondary" : t.c)]);
     }
-    if (!list.some((t) => t.a.a === "map") && p.data.energy < BALANCE.fightEnergy) lines.push("", restText(p, this.now()));
+    if (!list.some((t) => t.a.a === "map" || t.a.a === "go") && p.data.energy < BALANCE.fightEnergy) lines.push("", restText(p, this.now(), !list.length && !st));
     rows.push([btn.cb("☰ Всё меню", { a: "find" })]);
     return { text: lines.join("\n"), kb: inline(rows) };
   }
@@ -857,8 +876,8 @@ export class Bot {
     const map: Record<string, string> = {
       "начать": "start", "старт": "start", "start": "start", "меню": "start", "привет": "start",
       "герой": "hero", "профиль": "hero", "проф": "hero",
-      "поход": "map", "бой": "map", "охота": "map", "карта": "map",
-      "дальше": "nx", "найти": "find", "поиск": "find", "разделы": "find",
+      "поход": "map", "бой": "map", "карта": "map", "переломы": "rf", "перелом": "rf",
+      "дальше": "nx", "что дальше": "nx", "найти": "find", "поиск": "find", "разделы": "find",
       "автобой": "ab", "авто": "ab",
       "испытание": "tri", "испытания": "tri", "башня": "tri",
       "сумка": "bag", "инвентарь": "bag", "инв": "bag",
@@ -876,7 +895,7 @@ export class Bot {
     };
     const clean = word?.replace(/^[^\p{L}\p{N}]+/u, "") ?? "";
     for (const [k, v] of Object.entries(FEATURE_WORDS)) if (!(k in map)) map[k] = v;
-    for (const [k, v] of Object.entries({ ...EXTRA_WORDS, ...LIFE_WORDS, ...BOND_WORDS, ...ECO_WORDS, ...GAME_WORDS })) if (!(k in map)) map[k] = v;
+    for (const [k, v] of Object.entries({ ...EXTRA_WORDS, ...LIFE_WORDS, ...HUNT_WORDS, ...BUILD_WORDS, ...BOND_WORDS, ...ECO_WORDS, ...GAME_WORDS })) if (!(k in map)) map[k] = v;
 
     // Чужой профиль: ответом/пересылкой, «профиль 12» (игровой ID), «профиль @ник».
     const hasRef = !!(m.reply_message?.from_id || m.fwd_messages?.length);
@@ -1184,7 +1203,7 @@ export class Bot {
     }
 
     // пока идёт автобой, ручной бой закрыт: иначе расписание и игрок ходят одним героем
-    if (a === "go" || a === "act" || a === "trS" || (a === "map" && player.data.battle)) {
+    if (a === "go" || a === "act" || a === "hnF" || a === "trS" || (a === "map" && player.data.battle)) {
       const busy = await this.auto.busy(player, o);
       if (busy) return busy;
     }
@@ -1292,6 +1311,15 @@ export class Bot {
       case "gb": return this.extra.guildBoss(player, o);
       case "gbH": return this.extra.guildBossHit(u, o);
       case "gw": return this.extra.guildWar(player, o);
+      case "rf": return this.features.rifts(player, o, p.l === undefined ? undefined : Number(p.l));
+      case "hn": return this.hunt.view(player, o);
+      case "hnS": return this.hunt.start(u, o);
+      case "hnF": return this.hunt.go(u, Number(p.n), Number(p.x) === 1, o);
+      case "hnC": return this.hunt.camp(u, Number(p.n), Number(p.x) === 1, o);
+      case "bd": return this.build.view(player, o);
+      case "bdG": return this.build.give(u, String(p.k) as "ore", Number(p.n), o);
+      case "bdC": return this.build.claim(u, o);
+      case "bdL": return this.build.list(Number(p.pg ?? 0), o);
       default:
         if (PET_ROUTES.has(a)) return this.petsUi.route(u, player, a, p, o);
         return (await this.life.route(u, player, a, p, o)) ?? (await this.bonds.route(u, player, a, p)) ?? (await this.auction.route(u, player, a, p)) ?? (await this.eco.route(u, player, a, p, o)) ?? (await this.casino.route(u, player, a, p, o)) ?? { text: "", snack: "Кнопка устарела." };
@@ -1737,7 +1765,7 @@ export class Bot {
       return {
         text: [
           ...head("📈 Развитие героя"),
-          `🌟 Таланты - бонус каждые 5 уровней${talOpen ? " ❗ доступен новый" : ""}`,
+          `🌟 Таланты - выбор бонусов по мере роста${talOpen ? " ❗ доступен новый" : ""}`,
           `✨ Пробуждение - путь класса с ${AWAKEN_LEVEL} уровня${awOpen ? " ❗" : ""}`,
           "🐾 Питомцы - спутники с бонусами",
           "📚 Бестиарий - бонусы за изученных чудищ",
@@ -1832,15 +1860,17 @@ export class Bot {
   /** Характеристики героя столбиком. */
   private statLines(s: Stats, cls: ClassId): string[] {
     const dt = CLASS_COMBAT[cls].dt === "m" ? "магический" : "физический";
+    const top = (k: keyof typeof GEAR.cap, v: number) => (v >= GEAR.cap[k] ? " (предел)" : "");
     return [
       `💥 Урон класса: ${dt}`,
       `⚔ Физ. атака: ${fmt(s.atk)}`,
       `🪄 Маг. атака: ${fmt(s.matk)}`,
       `🛡 Физ. защита: ${fmt(s.def)}`,
       `🧿 Маг. защита: ${fmt(s.mdef)}`,
-      `🎯 Крит: ${s.crit}%`,
-      `💨 Уклонение: ${s.dodge}%`,
-      `⏩ Второй ход: ${s.haste}%`,
+      `🎯 Крит: ${s.crit}%${top("crit", s.crit)}`,
+      `⚡ Сила крита: ×${fmt2(critK(s))}${s.crit >= GEAR.cap.crit ? " (растёт от лишнего крита)" : ""}`,
+      `💨 Уклонение: ${s.dodge}%${top("dodge", s.dodge)}`,
+      `⏩ Второй ход: ${s.haste}%${top("haste", s.haste)}`,
     ];
   }
 
@@ -2049,9 +2079,10 @@ export class Bot {
       ...(pages > 1 ? [`📄 Земли ${first + 1}-${end} из ${open.length}`] : []),
       `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`,
       `🎒 Вылазка стоит: ${BALANCE.fightEnergy} ⚡`,
-      ...(k > 1 ? [`⚖ Ваше снаряжение сильнее обычного: враги крепче в ${fmt2(k)} раза, награда ×${fmt2(scaleReward(k))}`] : []),
+      ...(k > 1 ? [`🎁 Ваши вещи лучше обычных: награда ×${fmt2(scaleReward(k))}, враги вам под стать`] : []),
+      ...(huntOpen(p, this.now()) ? [`🐾 Охота дня: ${huntOf(p, this.now())?.n ?? 0} из ${HUNT.fights}`] : []),
       "",
-      ...shown.flatMap((l) => [`${l.emoji} ${l.name}`, `      👹 враги ${l.mobLevel[0]}-${l.mobLevel[1]} ур.`, `      ${l.about}`, `      ${this.bossLine(p, l)}`]),
+      ...shown.flatMap((l) => [`${l.emoji} ${l.name}`, `      👹 враги ${l.mobLevel[0]}-${l.mobLevel[1]} ур.`, `      ${l.about}`, `      ${this.bossLine(p, l)}`, ...this.riftLine(p, l)]),
       ...(next && pg === pages - 1 ? ["", `🔒 ${next.name} - откроется на ${next.minLevel} уровне`] : []),
     ].join("\n");
     const rows: Button[][] = shown.map((l) => [
@@ -2068,8 +2099,18 @@ export class Bot {
       btn.cb(p.data.ab?.run ? "🤖 Бой идёт" : "🤖 Автобой", this.pl({ a: "ab" }, o), "positive"),
       btn.cb(`${TRIAL.emoji} Башня`, this.pl({ a: "tri" }, o), "positive"),
     ]);
-    rows.push([...(drinkM ? [drinkM] : []), btn.cb("⚔ Все бои", this.pl({ a: "cat", c: "pvp" }, o))]);
+    const pots = p.data.potions.small + p.data.potions.big;
+    rows.push([
+      ...(drinkM ? [btn.cb(pots > 99 ? "🧪 Зелье" : `🧪 ×${pots}`, this.pl({ a: "drink", r: "map" }, o), "positive")] : []),
+      ...(p.level >= HUNT.level ? [btn.cb("🐾 Охота", this.pl({ a: "hn" }, o), huntOpen(p, this.now()) ? "positive" : "secondary")] : []),
+      btn.cb(drinkM ? "⚔ Все" : "⚔ Все бои", this.pl({ a: "cat", c: "pvp" }, o)),
+    ]);
     return { text, kb: inline(rows) };
+  }
+
+  private riftLine(p: Player, l: LocationDef): string[] {
+    const r = riftOf(l.id, p.level), x = p.data.rf?.[l.id];
+    return r ? [`      ${r.emoji} Перелом: ${r.name.toLowerCase()}${x?.g ? "" : `, страж ${Math.min(x?.n ?? 0, RIFT.wins)}/${RIFT.wins}`}`] : [];
   }
 
   /** Строка о боссе земли: сколько побед до вызова, готов, глава пройдена. */
@@ -2133,12 +2174,12 @@ export class Bot {
   }
 
   private async act(u: number, action: BattleAction, o?: number): Promise<View> {
-    if (!["hit", "skill", "potion", "flee", "leave", "knife", "scroll"].includes(action)) throw new GameError("Неизвестное действие.");
+    if (!["hit", "skill", "guard", "potion", "flee", "leave", "knife", "scroll"].includes(action)) throw new GameError("Неизвестное действие.");
     let loc = 0;
     const { p, r: res, ach } = await this.mutate(u, (p) => {
       if (!p.data.battle) throw new GameError("Бой уже закончен.");
       loc = p.data.battle.loc;
-      const boss = p.data.battle.mob.boss;
+      const boss = p.data.battle.mob.boss, onHunt = !!p.data.battle.hn;
       const tr = battleTurn(p, action, this.rng, guildBonus(p.guild_level));
       const today = mskDay(this.now());
       if (tr.end === "win" && boss && tr.rewards && p.data.ab?.bd !== today) {
@@ -2146,11 +2187,12 @@ export class Bot {
         tr.rewards.autoBonus = true;
       }
       const toys = tr.end === "win" ? eventWinDrop(p, this.rng, boss, this.now()) : 0;
-      return { tr, toys };
+      const prize = onHunt && tr.end ? huntDone(p, tr.end, this.rng) : undefined;
+      return { tr, toys, prize };
     });
     const r = res.tr;
     if (!r.end) return this.battleView(p, p.data.battle!, r.lines, o);
-    return this.battleEnd(p, r, loc, o, ach, res.toys);
+    return this.battleEnd(p, r, loc, o, ach, res.toys, res.prize);
   }
 
   private battleView(p: Player, b: Battle, fresh: string[], o?: number): View {
@@ -2159,20 +2201,22 @@ export class Bot {
     const loc = locationById(b.loc);
     const m = b.mob;
     const log = (fresh.length ? fresh : b.log).slice(-6);
-    const trial = !!b.tw;
+    const trial = !!b.tw, rift = b.rf ? riftOf(b.rf, 1000) : undefined;
     const text = [
-      `${loc.emoji} ${loc.name}`,
+      `${loc.emoji} ${loc.name}${b.hn ? ": охота на след" : ""}`,
       trial ? `🌊 Волна ${b.tw}   ⏱ Ход ${b.turn}` : `⏱ Ход ${b.turn}`,
       ...(trial ? [`💰 Копилка: ${fmt(b.tb?.xp ?? 0)} ✨  ${fmt(b.tb?.gold ?? 0)} 🪙`] : []),
+      ...(rift ? [`${rift.emoji} ${rift.name}: ${rift.land === 7 ? (b.turn % 2 ? "отлив, сильнее удар" : "прилив, сильнее умение") : rift.land === 6 ? `мороз ${b.turn % 3 ? `через ${3 - b.turn % 3} ${plural(3 - b.turn % 3, "ход", "хода", "ходов")}` : "в этот ход"}` : rift.land === 8 ? "ответный удар вдвое сильнее" : b.lp?.h ? "ваша петля потрачена" : "смерть отмотается один раз"}`] : []),
       "",
       `${m.boss ? "👑 БОСС " : m.elite ? "💢 МИНИ-БОСС " : ""}${m.emoji} ${m.name} (ур. ${m.lvl})`,
-      ...(m.pw && m.pw > 1 ? [`⚖ Сила врага ×${fmt2(m.pw)}${trial ? "" : `, награда ×${fmt2(scaleReward(m.pw))}`}`] : []),
+      ...(m.pw && m.pw > 1 ? [trial ? `⚖ Враг вам под стать: ×${fmt2(m.pw)}` : `🎁 Награда ×${fmt2(scaleReward(m.pw))}: враг вам под стать`] : []),
       `❤ ${bar(m.hp, m.maxHp)} ${fmt(m.hp)}/${fmt(m.maxHp)}`,
       "",
       `${c.emoji} ${p.name} (ур. ${p.level})`,
       `❤ ${bar(p.data.hp, s.maxHp)} ${fmt(p.data.hp)}/${fmt(s.maxHp)}`,
       "━━━━━━━━━━━━",
       ...log,
+      ...(b.w ? ["", `❗ ${b.w.t}!`, WIND_HINT[b.w.k]] : b.ct ? ["", "↩ Ответный удар готов: бейте!"] : []),
     ].join("\n");
     const pots = p.data.potions.small + p.data.potions.big;
     const potLeft = Math.max(0, potionLimit(b) - (b.pu ?? 0));
@@ -2184,12 +2228,15 @@ export class Bot {
           btn.cb("🗡 Удар", this.pl({ a: "act", x: "hit" }, o), "primary"),
           btn.cb(b.cd > 0 ? `⏳ ${c.skill.name} (${b.cd})` : `💥 ${c.skill.name}`, this.pl({ a: "act", x: "skill" }, o), b.cd > 0 ? "secondary" : "positive"),
         ],
+        [
+          btn.cb("🛡 Защита", this.pl({ a: "act", x: "guard" }, o), b.w && b.w.k !== "heal" ? "positive" : "secondary"),
+          btn.cb(`🧪 Зелье ${Math.min(pots, potLeft)}/${potionLimit(b)}`, this.pl({ a: "act", x: "potion" }, o)),
+        ],
         (Object.keys(CONSUMABLES) as ConsKind[]).filter((k) => (p.data.cons?.[k] ?? 0) > 0)
           .map((k) => btn.cb(`${CONSUMABLES[k].e} ${CONSUMABLES[k].name.split(" ")[0]} ×${p.data.cons![k]}`, this.pl({ a: "act", x: k }, o))),
         // автобой доводит обычные бои; боссов и башню проходят сами
-        m.boss || trial ? [] : [btn.cb("🤖 Автобой", this.pl({ a: "ab" }, o))],
         [
-          btn.cb(`🧪 Зелье ${Math.min(pots, potLeft)}/${potionLimit(b)}`, this.pl({ a: "act", x: "potion" }, o)),
+          ...(m.boss || trial || b.hn ? [] : [btn.cb("🤖 Автобой", this.pl({ a: "ab" }, o))]),
           trial
             ? btn.cb("🏁 Забрать", this.pl({ a: "act", x: "leave" }, o), "negative")
             : btn.cb(m.boss ? "🚪 Отступить" : "🏃 Бежать", this.pl({ a: "act", x: "flee" }, o), "negative"),
@@ -2198,7 +2245,7 @@ export class Bot {
     };
   }
 
-  private battleEnd(p: Player, r: TurnResult, loc: number, o?: number, ach: AchDef[] = [], toys = 0): View {
+  private battleEnd(p: Player, r: TurnResult, loc: number, o?: number, ach: AchDef[] = [], toys = 0, prize?: HuntPrize | null): View {
     if (r.trial) return this.trialEnd(p, r, o, ach);
     const lines = [...r.lines, ""];
     if (r.end === "win" && r.rewards) {
@@ -2222,6 +2269,10 @@ export class Bot {
       if (w.autoBonus) {
         lines.push("", `🤖 Бонус автобоя: до полуночи ${Math.round(BALANCE.autoRewardBoss * 100)}% награды вместо 2/3`);
       }
+      if (w.rift) {
+        const x = riftOf(w.rift, 1000)!;
+        lines.push("", `${x.emoji} Страж перелома побеждён!`, `📖 В летописи новая запись: «${x.title}»`);
+      }
       if (w.firstBoss) {
         const land = locationById(loc);
         const ch = CHAPTERS.find((c) => c.boss === w.firstBoss);
@@ -2229,22 +2280,27 @@ export class Bot {
         lines.push("", `🏁 Глава «${land.name}» завершена!`);
         if (ch) lines.push(`📖 Открыта глава летописи: «${ch.title}»`);
         if (next) lines.push(p.level >= next.minLevel ? `🗺 Дальше: ${next.emoji} ${next.name}` : `🗺 Дальше: ${next.emoji} ${next.name} с ${next.minLevel} уровня`);
-      } else if (loc !== TRIAL.id && !(p.data.bk?.[locationById(loc).boss.key])) {
+      } else if (loc !== TRIAL.id && prize === undefined && !(p.data.bk?.[locationById(loc).boss.key])) {
         const land = locationById(loc);
         const n = bossProgress(p, land);
-        lines.push(n >= BALANCE.bossAfter ? `👑 ${land.boss.emoji} ${land.boss.name} готов принять вызов. Идите, когда будете готовы.` : `👑 До босса земли: ${n}/${BALANCE.bossAfter} побед`);
+        lines.push(n >= BALANCE.bossAfter ? `👑 ${land.boss.emoji} ${land.boss.name} ${byName(land.boss.name, "готов")} принять вызов. Идите, когда соберётесь с силами.` : `👑 До босса земли: ${n}/${BALANCE.bossAfter} побед`);
       }
     } else if (r.end === "lose") {
       lines.push("Летописец записывает: «Пал, но поднимется». Отдохните или выпейте зелье.");
     }
+    const hunt = prize !== undefined && p.data.hn;
+    if (hunt) lines.push(...this.hunt.lines(p, prize, r.end!));
     lines.push(...achLines(ach));
     const s = stats(p);
     lines.push("", `❤ Здоровье: ${fmt(p.data.hp)}/${fmt(s.maxHp)}`, `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`, `🪙 Золото: ${fmt(p.gold)}`);
     const rows: Button[][] = [];
+    const weak = p.data.hp < s.maxHp * 0.15;
+    if (weak && !this.drinkButton(p, "map", o)) lines.push(`🌙 Полное здоровье через ${mins(minutesToHp(p))}`);
+    if (hunt && !hunt.e) rows.push([btn.cb("🐾 Дальше по следу", this.pl({ a: "hn" }, o), "primary")]);
     const drinkR = this.drinkButton(p, "map", o);
     const land = loc !== TRIAL.id ? locationById(loc) : null;
-    const bossB = land && bossReady(p, land) ? btn.cb("👑 Босс", this.pl({ a: "go", l: loc, b: 1 }, o), "negative") : null;
-    if (r.end !== "lose") rows.push([btn.cb("⚔ Ещё бой", this.pl({ a: "go", l: loc }, o), "primary"), ...(bossB ? [bossB] : [])]);
+    const bossB = land && !hunt && bossReady(p, land) ? btn.cb("👑 Босс", this.pl({ a: "go", l: loc, b: 1 }, o), "negative") : null;
+    if (hunt) { /* дальше - по следу */ } else if (r.end !== "lose" && !weak) rows.push([btn.cb("⚔ Ещё бой", this.pl({ a: "go", l: loc }, o), "primary"), ...(bossB ? [bossB] : [])]);
     else if (bossB) rows.push([bossB]);
     if (drinkR) rows.push([drinkR]);
     const row2: Button[] = [btn.cb("⚔ Бой", this.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))];
@@ -2486,7 +2542,7 @@ export class Bot {
   private async doDrink(u: number, kind: "small" | "big" | undefined, back: string, o?: number): Promise<View> {
     const { p, r } = await this.mutate(u, (p) => drinkPotion(p, kind));
     const snack = `${r.kind === "big" ? "⚗ Большое зелье" : "🧪 Зелье"}: +${fmt(r.heal)} ❤ (${fmt(r.hp)}/${fmt(r.max)})`;
-    const view = back === "map" ? await this.mapView(p, o) : await this.hero(p, o);
+    const view = back === "map" ? await this.mapView(p, o) : back === "hunt" ? this.hunt.view(p, o) : await this.hero(p, o);
     return { ...view, text: `${snack}\nОсталось зелий:\n🧪 малых: ${p.data.potions.small}\n⚗ больших: ${p.data.potions.big}\n\n${view.text}`, snack };
   }
 
@@ -2774,6 +2830,17 @@ export class Bot {
   }
 
   private async doRefill(u: number, o?: number): Promise<View> {
+    const me = await this.look((await this.store.getPlayer(u))!);
+    if (me.data.energy < BALANCE.energyMax && passRefillsLeft(me, this.now()) <= 0 && me.gems < BALANCE.energyRefillGems) {
+      return {
+        text: [
+          "⚡ Энергия", "", `Сейчас: ${me.data.energy}/${BALANCE.energyMax}`, `Ещё одна через ${mins(minutesToEnergy(me, this.now()))}`, `Полная через ${mins(minutesToFull(me, this.now()))}`, "",
+          `Восполнить сразу: ${BALANCE.energyRefillGems} 💎`, `У вас: ${me.gems} 💎`, "", "Без энергии можно рыбачить, строить дом и сражаться на арене.",
+        ].join("\n"),
+        kb: inline([[btn.cb("📜 Дела", { a: "cat", c: "life" }, "primary"), btn.cb("🏟 Арена", this.pl({ a: "arena" }, o))]]),
+        snack: `Нужно ${BALANCE.energyRefillGems} 💎, у вас ${me.gems}`,
+      };
+    }
     const { p, r: free } = await this.mutate(u, (p) => {
       if (passRefill(p, this.now())) return true;
       refillEnergy(p, this.now());
@@ -3240,13 +3307,14 @@ export class Bot {
         "🌟 Развитие и снаряжение",
         "",
         "🌟 Герой",
-        "• таланты - выбор каждые 5 уровней",
+        "• таланты - выбор по мере роста, последний на 220 уровне",
         "• питомцы - бонусы от зверей",
         "• достижения - награды за подвиги",
         "• титулы - звание рядом с именем («титул 3»)",
         `• пробуждение - путь класса с ${AWAKEN_LEVEL} уровня`,
         "• бестиарий - изучай чудищ, получай бонусы",
         "• летопись - сюжет, главы за боссов земель",
+        "• переломы - новые правила в знакомых землях с 45, 75, 130 и 220 уровня",
         "",
         "🎒 Вещи",
         "• сумка - вещи и «⚡ Надеть лучшее»",
@@ -3305,6 +3373,9 @@ export class Bot {
         "• автобой - герой сражается сам",
         "• герой - профиль и игровой ID",
         "• зелье - выпить вне боя",
+        "• ❗ враг готовит приём - подсказка под боем: закрыться, сбить или не бить",
+        "• после верного ответа ваш следующий удар сильнее",
+        "• охота - пять боёв с развилками раз в день",
         `• в бою: до ${BALANCE.potionLimit.mob} зелий, с мини-боссом ${BALANCE.potionLimit.elite}, с боссом ${BALANCE.potionLimit.boss}, в башне ${BALANCE.potionLimit.trialWave} на волну`,
         `• босс земли - по кнопке «👑 Босс» после ${BALANCE.bossAfter} побед в земле, победа завершает главу`,
         "• задания - три задания дня",
@@ -3682,4 +3753,9 @@ function withoutPhotos(tpl: unknown): unknown {
   const t = tpl as { elements?: Record<string, unknown>[] };
   if (!t?.elements) return tpl;
   return { ...t, elements: t.elements.map(({ photo_id: _p, action: _a, ...rest }) => rest) };
+}
+
+/** «1 ч 20 мин» */
+function mins(m: number): string {
+  return `${m >= 60 ? `${Math.floor(m / 60)} ч ` : ""}${m % 60 || m < 60 ? `${m % 60} мин` : ""}`.trim();
 }

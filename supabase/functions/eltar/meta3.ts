@@ -61,7 +61,7 @@ const MOD_NAME: Partial<Record<keyof TalentMod, string>> = { hp: "здоровь
 
 export function modText(m: TalentMod): string {
   return (Object.keys(m) as (keyof TalentMod)[]).filter((k) => m[k]).map((k) => {
-    const v = k === "crit" || k === "dodge" ? m[k]! : m[k]! * 100;
+    const v = k === "crit" || k === "dodge" || k === "haste" ? m[k]! : m[k]! * 100;
     return `+${String(Math.round(v * 10) / 10).replace(".", ",")}% ${MOD_NAME[k] ?? k}`;
   }).join(", ");
 }

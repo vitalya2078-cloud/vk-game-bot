@@ -2,10 +2,11 @@
 // Лобби хранится в eltar.parties, вступление и старт - атомарные SQL-функции. Бой считается сразу,
 // без ходов: в беседе никто не ждёт друг друга.
 
+import { byName } from "./foes.ts";
 import { BALANCE, CLASSES, SLOTS } from "./content.ts";
 import {
   addToInventory, addXp, bump, duelSim, GameError, makeItem, mixDamage, Player, randInt, Rng, rollRarity, skillCooldown,
-  skillOut, stats, tick, tierForLevel,
+  critK, skillOut, stats, tick, tierForLevel,
   paidToday,
 } from "./engine.ts";
 import { DUNGEON, DUNGEONS, EVENT, TOURNAMENT } from "./meta2.ts";
@@ -73,7 +74,7 @@ export function simulateDungeon(players: Player[], rng: Rng): DungeonResult {
       } else {
         cd[i]--;
         const crit = rng() * 100 < st[i].crit;
-        d = mixDamage(st[i], bd, rng, crit ? 1.8 : 1);
+        d = mixDamage(st[i], bd, rng, crit ? critK(st[i]) : 1);
       }
       boss -= d;
       dmg[p.id] = (dmg[p.id] ?? 0) + d;
@@ -280,7 +281,7 @@ export class PartyModule {
     const { level, tier } = dungeonFor(ready);
     const lines = [...res.log, "━━━━━━━━━━━━"];
     lines.push(res.win
-      ? `🏆 ${res.boss.name} повержен за ${res.rounds} раундов!`
+      ? `🏆 ${res.boss.name} ${byName(res.boss.name, "повержен")} за ${res.rounds} раундов!`
       : `💀 Группа отступила. У босса осталось ${Math.round(res.boss.hp / res.boss.maxHp * 100)}% здоровья.`);
     lines.push("");
     const sorted = [...ready].sort((a, b) => (res.dmg[b.id] ?? 0) - (res.dmg[a.id] ?? 0));

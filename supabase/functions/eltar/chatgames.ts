@@ -1,6 +1,7 @@
 // Игры беседы, связанные с героями: набег (бьют все вместе), охота (добыча дня), клад (карта 3×3), застава.
 // Награды уходят герою в основную игру. Дневная норма наград считается на героя по всем беседам сразу.
 
+import { byName } from "./foes.ts";
 import { ClassId, CLASSES } from "./content.ts";
 import { addXp, free, GameError, Player, Rng } from "./engine.ts";
 import type { AchDef } from "./meta.ts";
@@ -214,7 +215,7 @@ export class ChatGames {
     const m = MOBS[r.mob % MOBS.length];
     const { k, b } = await this.base(peer), mine = b.mine ?? 0;
     const names = await this.names(r.hits.slice(0, 15).map((h) => h.u));
-    const lines = [`🏆 Набег отбит! ${m.e} ${m.n} повержен.`, ""];
+    const lines = [`🏆 Набег отбит! ${m.e} ${m.n} ${byName(m.n, "повержен")}.`, ""];
     let recruits = 0;
     for (const [i, h] of r.hits.entries()) {
       if (!(await this.d.store.getPlayer(h.u))) {

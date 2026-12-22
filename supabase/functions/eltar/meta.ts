@@ -98,11 +98,15 @@ export interface TalentMod {
   gold?: number; xp?: number; potion?: number; cd?: number;
   /** сила умения (пробуждение) */
   skill?: number;
+  /** шанс второго хода, % */
+  haste?: number;
+  /** прибавка к силе крита и к ответному удару (0.2 = +20%) */
+  critp?: number; ctr?: number;
 }
 
 export interface TalentDef { id: string; name: string; about: string; mod: TalentMod }
 
-/** Ярус талантов открывается на уровне 5, 10, ..., в каждом выбор из двух. */
+/** Ярусы талантов: до 30 уровня каждые 5, дальше - на переломах земель. В каждом выбор из двух. */
 export const TALENT_TIERS: { level: number; opts: [TalentDef, TalentDef] }[] = [
   { level: 5, opts: [
     { id: "t1a", name: "Закалка", about: "+10% здоровья", mod: { hp: 0.10 } },
@@ -127,6 +131,22 @@ export const TALENT_TIERS: { level: number; opts: [TalentDef, TalentDef] }[] = [
   { level: 30, opts: [
     { id: "t6a", name: "Колосс", about: "+20% здоровья", mod: { hp: 0.20 } },
     { id: "t6b", name: "Палач", about: "+8% крита", mod: { crit: 8 } },
+  ] },
+  { level: 45, opts: [
+    { id: "t7a", name: "Хладнокровие", about: "Ответный удар сильнее на 30%", mod: { ctr: 0.3 } },
+    { id: "t7b", name: "Напор", about: "+15% силы умения", mod: { skill: 0.15 } },
+  ] },
+  { level: 75, opts: [
+    { id: "t8a", name: "Глубина", about: "+15% здоровья", mod: { hp: 0.15 } },
+    { id: "t8b", name: "Точный глаз", about: "Крит бьёт сильнее на 20%", mod: { critp: 0.2 } },
+  ] },
+  { level: 130, opts: [
+    { id: "t9a", name: "Громоотвод", about: "+15% защиты", mod: { def: 0.15 } },
+    { id: "t9b", name: "Гроза", about: "+10% атаки", mod: { atk: 0.10 } },
+  ] },
+  { level: 220, opts: [
+    { id: "t10a", name: "Хозяин мига", about: "+5% второго хода", mod: { haste: 5 } },
+    { id: "t10b", name: "Несгибаемый", about: "+10% здоровья и защиты", mod: { hp: 0.10, def: 0.10 } },
   ] },
 ];
 
@@ -304,13 +324,15 @@ export const WB = {
   /** пауза между боссами, часов */
   pause: 12,
   energy: 2,
-  minHp: 3_000,
-  /** во сколько атак каждого активного игрока рассчитан босс (за 48 ч игрок успевает 40-60) */
-  hitsPerPlayer: 25,
+  minHp: 20_000,
+  /** вклад обычной атаки героя в вещах из лавки; gear - насколько важны вещи (1 - прямо пропорционально) */
+  unit: 1000, gear: 0.7,
+  /** во сколько атак каждого активного игрока рассчитан босс (придут не все и не на все атаки) */
+  hitsPerPlayer: 14,
   /** атак одного героя за охоту */
   maxHits: 20,
   /** во сколько раз босс крепче, чем сильнейший герой успеет снять за все свои атаки (в одиночку не одолеть) */
-  soloFactor: 2.5,
+  soloFactor: 1.6,
 };
 
 // ---------------- арена ----------------

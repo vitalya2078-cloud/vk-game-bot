@@ -253,6 +253,7 @@ export class Life {
         `🐾 Походы питомцев - ${trip}`,
         `🏡 Дом - ${stock.herb + stock.ore ? "❗ урожай созрел" : d.home?.b ? `стройка, ещё ${span(d.home.b.e - now)}` : d.home ? "комнаты и бонусы" : "постройте свой"}`,
         "⛏ Промысел - руда и травы",
+        "🏗 Стройка - строим Эльтар всем миром",
         "📅 Неделя - ваши успехи",
       ].join("\n"),
       kb: inline([
@@ -260,7 +261,7 @@ export class Life {
         [b("🎯 Контракты", "ct", ct), b("⛏ Промысел", "gather", d.gather && now >= d.gather.end)],
         [b("🎣 Рыбалка", "fsh"), b("🏡 Дом", "hs", stock.herb + stock.ore)],
         [b("🐾 Походы", "ex", back), b("📅 Неделя", "wk")],
-        ...(eventActive(now) ? [[btn.cb(`${EVENT.emoji} ${EVENT.name}`, this.c.pl({ a: "ev" }, o), "positive")]] : []),
+        [b("🏗 Стройка", "bd"), ...(eventActive(now) ? [btn.cb(`${EVENT.emoji} Ярмарка`, this.c.pl({ a: "ev" }, o), "positive")] : [])],
       ]),
     };
   }

@@ -1,5 +1,6 @@
 // Игра вместе: поход вдвоём, наставник и ученик, семья, личные итоги недели.
 
+import { byName } from "./foes.ts";
 import { addXp, counter, free, GameError, Player, tierForLevel } from "./engine.ts";
 import { dungeonReward, simulateDungeon } from "./party.ts";
 import { DUNGEON } from "./meta2.ts";
@@ -194,7 +195,7 @@ export class Bonds {
       }, p.id !== u);
       got.push(`👤 ${p.name}: урон ${fmt(res.dmg[p.id] ?? 0)}\n${r}`);
     }
-    const text = ["👬 Поход вдвоём", "", ...res.log, "", res.win ? `🏆 ${res.boss.name} повержен за ${res.rounds} раундов!` : `💀 Пришлось отступить. У босса осталось ${Math.round(res.boss.hp / res.boss.maxHp * 100)}% здоровья.`, "", got[0], "", got[1]].join("\n");
+    const text = ["👬 Поход вдвоём", "", ...res.log, "", res.win ? `🏆 ${res.boss.name} ${byName(res.boss.name, "повержен")} за ${res.rounds} раундов!` : `💀 Пришлось отступить. У босса осталось ${Math.round(res.boss.hp / res.boss.maxHp * 100)}% здоровья.`, "", got[0], "", got[1]].join("\n");
     const kb = (id: number) => [[btn.cb("⚔ Позвать ещё раз", { a: "duA", t: id }, "positive")], [btn.cb("👬 Вдвоём", { a: "duo" })]];
     await this.tell(from, text, kb(u));
     return { text, kb: inline(kb(from)), snack: res.win ? "Победа!" : "Отступление" };

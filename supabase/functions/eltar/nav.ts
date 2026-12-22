@@ -4,9 +4,10 @@ import { petPoints } from "./meta3.ts";
 import { idlePets, stageLack, tripsReady } from "./pets.ts";
 import { BALANCE, LOCATIONS, TRIAL } from "./content.ts";
 import { giftReady } from "./donut.ts";
-import { addXp, bestGear, bossReady, free, invMax, makeItem, minutesToEnergy, Player, Rng, stats } from "./engine.ts";
+import { addXp, bestGear, bossReady, free, invMax, makeItem, minutesToEnergy, minutesToFull, minutesToHp, Player, Rng, stats } from "./engine.ts";
 import { awakenOpen } from "./event.ts";
 import { duoCalls, mentorReady } from "./bonds.ts";
+import { HUNT, huntOf, huntOpen } from "./hunt.ts";
 import { baitLeft, canBuild, contracts, homeTax, taxOpen } from "./life.ts";
 import { homeStock, HOME, tidyNow } from "./meta3.ts";
 import { ARENA } from "./meta.ts";
@@ -36,12 +37,12 @@ export type Place = keyof typeof PLACES;
 
 /** Экраны каждого места. Лавка и игры рисуют «◀» сами. */
 const INSIDE: Partial<Record<Place, string>> = {
-  map: "ab abl abloc", pvp: "wb wbH wbC arena arF top dlF",
+  map: "ab abl abloc hn hnS hnC", pvp: "wb wbH wbC arena arF top dlF",
   hero: "tal tp tr pets ach heroF", pets: "ptc pp pf pE pS pSk pSr ex exG exC exR",
-  dev: "aw awP bst story ch rb card",
+  dev: "aw awP bst story ch rb card rf",
   gear: "bag forge mkt auc set eqB junk",
   bag: "it eq sell sl", forge: "cgV cg rrV fg", mkt: "lot my buy cnl", auc: "auL auM",
-  life: "daily q qc ct fsh fsC hs hsG gather gs gc wk ev evB pgf",
+  life: "daily q qc ct fsh fsC hs hsG gather gs gc wk ev evB pgf bd bdG bdC bdL",
   soc: "fr inv duo mn fam faC guild", guild: "gb gbH gw", wb: "wbL", wbL: "wbD", ach: "ttl ts",
   more: "pass hlp help about pio fund",
 };
@@ -99,7 +100,7 @@ export function stepClaim(p: Player, i: number, rng: Rng): Step | null {
 
 // ---------------- что делать дальше ----------------
 
-export interface TipCtx { now: number; boss?: { active: boolean; left: number; prize: boolean } }
+export interface TipCtx { now: number; boss?: { active: boolean; left: number; prize: boolean }; build?: { prize: boolean } }
 
 /** Дела героя по важности: сначала то, что можно просто забрать. */
 export function tips(p: Player, x: TipCtx): Tip[] {
@@ -111,6 +112,7 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   add(d.gather && x.now >= d.gather.end, "⛏ Забрать добычу", { a: "gc" }, "промысел закончен", "positive");
   add(x.boss?.prize, "🎁 Награда за босса", { a: "wbC" }, "мировой босс побеждён", "positive");
   add(x.now - (d.daily?.last ?? 0) >= 20 * 3_600_000, "🎁 Забрать дар", { a: "daily" }, "подарок дня готов", "positive");
+  add(x.build?.prize, "🎁 Награда строителю", { a: "bdC" }, "общая стройка закончена", "positive");
   const q = d.q?.list.filter((k) => !k.done && questProgress(p, k) >= k.need).length ?? 0;
   add(q, "📜 Награды за задания", { a: "q" }, `выполнено: ${q}`, "positive");
   const ct = contracts(p, x.now).l.filter((k) => !k.d && k.n >= k.need).length, home = homeStock(d, x.now);
@@ -127,12 +129,17 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   add(awakenOpen(p), "✨ Пробудить героя", { a: "aw" }, "открылся путь класса", "positive");
   add(!d.battle && bestGear(p).length > 0, "⚡ Надеть лучшее", { a: "eqB" }, "в сумке есть вещи сильнее", "positive");
   add(!d.battle && d.hp < s.maxHp * 0.4 && d.potions.small + d.potions.big > 0, "🧪 Выпить зелье", { a: "drink", r: "hero" }, `здоровье ${fmt(d.hp)} из ${fmt(s.maxHp)}`);
+  // на ногах еле стоит: в бой не зовём, сначала лечиться
+  const weak = !d.battle && d.hp < s.maxHp * 0.3, rest = `здоровье полное через ${minutesToHp(p)} мин`;
+  add(weak && d.potions.small + d.potions.big === 0, "❤ Купить зелье", { a: "shP" }, `${rest}, зелье лечит сразу`);
   add(d.ab?.run, "🤖 Автобой идёт", { a: "ab" }, "посмотреть, как дела");
   if (!d.battle && !d.ab?.run) {
-    const boss = d.energy >= BALANCE.fightEnergy && LOCATIONS.find((l) => p.level >= l.minLevel && !d.bk?.[l.boss.key] && bossReady(p, l));
+    const boss = !weak && d.energy >= BALANCE.fightEnergy && LOCATIONS.find((l) => p.level >= l.minLevel && !d.bk?.[l.boss.key] && bossReady(p, l));
     add(x.boss?.active && x.boss.left > 0 && d.energy >= 2, "🐲 Бить мирового босса", { a: "wb" }, `осталось атак: ${x.boss?.left}`, "negative");
-    add(boss, "👑 Вызвать босса", { a: "map" }, boss ? `${boss.emoji} ${boss.name}: новая глава` : "", "negative");
-    add(d.energy >= BALANCE.fightEnergy, "⚔ Бой", { a: "map" }, `энергии: ${d.energy}`, "primary");
+    add(boss, "👑 Вызвать босса", boss ? { a: "go", l: boss.id, b: 1 } : { a: "map" }, boss ? `${boss.emoji} ${boss.name}: новая глава` : "", "negative");
+    const hunt = huntOf(p, x.now);
+    add(!weak && d.energy >= BALANCE.fightEnergy && huntOpen(p, x.now), "🐾 Охота дня", { a: "hn" }, hunt ? `след: ${hunt.n} из ${HUNT.fights}` : "пять боёв, развилки и вожак", "primary");
+    add(!weak && d.energy >= BALANCE.fightEnergy, "⚔ Бой", { a: "map" }, `энергии: ${d.energy}`, "primary");
     add(d.energy >= TRIAL.energy && p.level >= 5 && trialLeft(p, x.now) > 0, "🗼 Башня Испытаний", { a: "tri" }, `попыток: ${free(p) ? "без счёта" : trialLeft(p, x.now)}`);
   }
   add(!d.bnk?.g && p.gold > questReward(p.level).gold * 15, "🏦 Спрятать золото", { a: "bnk" }, "в банке оно в безопасности и растёт");
@@ -149,19 +156,26 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   return out;
 }
 
-export function restText(p: Player, now: number): string {
-  const m = minutesToEnergy(p, now);
-  return `🌙 Все дела сделаны! Энергия восполнится через ${m >= 60 ? `${Math.floor(m / 60)} ч ` : ""}${m % 60} мин.`;
+export function restText(p: Player, now: number, all = false): string {
+  const m = minutesToFull(p, now);
+  return `🌙 ${all ? "Все дела сделаны! " : ""}Новый бой через ${minutesToEnergy(p, now)} мин, полная энергия через ${m >= 60 ? `${Math.floor(m / 60)} ч ` : ""}${m % 60} мин.`;
 }
 
 // ---------------- поиск ----------------
 
 /** Раздел: начала слов, по которым его ищут, подпись кнопки, действие, пояснение. */
 export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
+  { w: ["начат", "новичк", "обучен", "играт", "правил", "помо", "справк", "непонятн"], b: "❓ Помощь", a: { a: "hlp" }, t: "с чего начать" },
+  { w: ["дальш", "делат", "скучн", "занят"], b: "🧭 Что дальше", a: { a: "nx" }, t: "готовые дела героя" },
+  { w: ["охот", "развилк", "вожак", "тропа"], b: "🐾 Охота дня", a: { a: "hn" }, t: "пять боёв с развилками" },
+  { w: ["стройк", "строим", "строите", "мост", "маяк"], b: "🏗 Стройка", a: { a: "bd" }, t: "строим всем миром" },
+  { w: ["перелом", "страж", "стуж", "прилив", "гроза", "петл"], b: "🌋 Переломы", a: { a: "rf" }, t: "новые правила земель" },
+  { w: ["крит", "уклон", "второй", "второго", "характерист"], b: "📊 Характеристики", a: { a: "heroF" }, t: "крит, уклонение, второй ход" },
+  { w: ["умер", "умир", "погиб", "пал", "воскре", "проигра"], b: "🧪 Выпить зелье", a: { a: "drink", r: "hero" }, t: "восстановить здоровье" },
   { w: ["поход", "бой", "бит", "драт", "враг", "монстр", "карт", "земл", "локац", "сраж", "прокач", "опыт", "уровен"], b: "⚔ Бой", a: { a: "map" }, t: "бои, опыт и вещи" },
   { w: ["автоб", "авто", "сам", "фарм"], b: "🤖 Автобой", a: { a: "ab" }, t: "герой сражается сам" },
   { w: ["башн", "испытан", "волн"], b: "🗼 Башня", a: { a: "tri" }, t: "волны врагов" },
-  { w: ["геро", "профил", "стат", "характерист", "персонаж", "айди", "сил"], b: "👤 Герой", a: { a: "hero" }, t: "сила, вещи, ID" },
+  { w: ["геро", "профил", "стат", "характерист", "персонаж", "айди", "сил", "баланс"], b: "👤 Герой", a: { a: "hero" }, t: "сила, вещи, ID" },
   { w: ["сумк", "инвентар", "вещ", "прода", "хлам", "предмет", "рюкзак"], b: "🎒 Сумка", a: { a: "bag" }, t: "вещи, надеть и продать" },
   { w: ["наде", "экипир", "снаряж", "оружи", "меч", "брон", "шлем", "сапог"], b: "⚡ Надеть лучшее", a: { a: "eqB" }, t: "собрать сильный набор" },
   { w: ["лавк", "магазин", "купи", "покуп", "товар", "нож", "свитк", "торгов", "скидк"], b: "🏪 Лавка", a: { a: "shop" }, t: "зелья, вещи, сундуки, банк" },
@@ -179,6 +193,8 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["задан", "квест", "мисси"], b: "📜 Задания", a: { a: "q" }, t: "три дела на день" },
   { w: ["дар", "бонус", "ежедневн", "награ"], b: "🎁 Дар", a: { a: "daily" }, t: "подарок каждый день" },
   { w: ["золот", "деньг", "монет", "заработ"], b: "⚔ Бой", a: { a: "map" }, t: "золото за победы" },
+  { w: ["кристал", "алмаз"], b: "📜 Задания", a: { a: "q" }, t: "кристаллы за все дела дня" },
+  { w: ["кристал", "алмаз"], b: "🗼 Башня", a: { a: "tri" }, t: "кристаллы за каждые 10 волн" },
   { w: ["кристал", "алмаз", "донат", "пропуск", "подписк"], b: "💳 Пропуск", a: { a: "pass" }, t: "кристаллы и подарки" },
   { w: ["мирово", "босс", "дракон"], b: "🐲 Мировой босс", a: { a: "wb" }, t: "бьём всем миром" },
   { w: ["арен", "рейтинг", "пвп"], b: "🏟 Арена", a: { a: "arena" }, t: "бои с героями" },
@@ -199,17 +215,17 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["скупщ", "камн", "камен", "обмен"], b: "🌿 Ресурсы", a: { a: "res" }, t: "купить и продать" },
   { w: ["роскош", "расшир", "богат"], b: "👑 Роскошь", a: { a: "lux" }, t: "место в сумке и титулы" },
   { w: ["гильд", "клан", "союз"], b: "🏰 Гильдия", a: { a: "guild" }, t: "играть вместе" },
-  { w: ["талант", "навык", "умени", "перк"], b: "🌟 Таланты", a: { a: "tal" }, t: "бонус каждые 5 уровней" },
+  { w: ["талант", "навык", "умени", "перк"], b: "🌟 Таланты", a: { a: "tal" }, t: "бонусы по мере роста" },
   { w: ["пробужд", "класс"], b: "✨ Пробуждение", a: { a: "aw" }, t: "путь класса" },
   { w: ["питом", "животн", "зверь"], b: "🐾 Питомцы", a: { a: "pets" }, t: "спутники с бонусами" },
   { w: ["рыб", "удоч", "порыбач", "наживк", "улов"], b: "🎣 Рыбалка", a: { a: "fsh" }, t: "лови рыбу без энергии" },
   { w: ["дом", "комнат", "постро", "грядк", "урожа", "кладов", "налог"], b: "🏡 Дом", a: { a: "hs" }, t: "комнаты и бонусы" },
   { w: ["экспедиц", "путешеств"], b: "🐾 Походы питомцев", a: { a: "ex" }, t: "питомцы ищут ресурсы" },
   { w: ["корм", "покорм"], b: "🐾 Питомцы", a: { a: "pets" }, t: "накормить и вырастить" },
-  { w: ["контракт", "охот"], b: "🎯 Контракты", a: { a: "ct" }, t: "охота недели" },
+  { w: ["контракт"], b: "🎯 Контракты", a: { a: "ct" }, t: "охота недели" },
   { w: ["комплект", "набор", "сет"], b: "🧩 Комплекты", a: { a: "set" }, t: "бонус за вещи одной земли" },
   { w: ["перерожд", "перерод", "звезд"], b: "♻ Перерождение", a: { a: "rb" }, t: "звёзды силы" },
-  { w: ["занят", "дела", "делат", "скучн"], b: "📜 Дела", a: { a: "cat", c: "life" }, t: "дела без энергии" },
+  { w: ["дела"], b: "📜 Дела", a: { a: "cat", c: "life" }, t: "дела без энергии" },
   { w: ["бестиар", "чудищ"], b: "📚 Бестиарий", a: { a: "bst" }, t: "изученные враги" },
   { w: ["достиж", "ачив", "подвиг"], b: "🏅 Достижения", a: { a: "ach" }, t: "награды за подвиги" },
   { w: ["титул", "звани"], b: "🎖 Титулы", a: { a: "ttl" }, t: "звание у имени" },
@@ -223,7 +239,6 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["ник", "имя", "переимен"], b: "✏ Ник", a: { a: "how", k: "nick" }, t: "сменить имя" },
   { w: ["промо", "код"], b: "🎟 Промокод", a: { a: "how", k: "promo" }, t: "ввести код" },
   { w: ["напомин", "уведомл", "настро", "отключ"], b: "⚙ Настройки", a: { a: "cat", c: "more" }, t: "напоминания и прочее" },
-  { w: ["помо", "справк", "непонятн", "начат", "правил"], b: "❓ Помощь", a: { a: "hlp" }, t: "с чего начать" },
 ];
 
 const STOP = new Set(["где", "как", "что", "мне", "мой", "моя", "мои", "это", "для", "можно", "нужно", "хочу", "найти", "есть", "тут", "или", "его", "она", "они"]);

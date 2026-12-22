@@ -1,6 +1,8 @@
 // Правила игры. Чистые функции над объектом игрока - без сети и базы,
 // поэтому их легко проверять тестами. Случайность передаётся параметром rng.
 
+import { byName, pickWind, plural, RIFT, riftOf, WIND } from "./foes.ts";
+import type { RiftDef, Wind } from "./foes.ts";
 import {
   BALANCE, CLASS_COMBAT, CLASSES, ClassId, CONSUMABLES, ConsKind, DEFAULT_KIND, DmgType, GATHER, GATHER_HOURS, GatherKind, GEAR, Kind, KINDS,
   LOCATIONS, LocationDef, MOB_DT, RARITIES, SCALE, SHOP_GEAR_PRICE_PER_LEVEL, Slot, SLOTS, STAT_KEYS, StatKey, TIER_WORDS, TRIAL,
@@ -50,6 +52,8 @@ export interface Mob {
   boss: boolean;
   /** мини-босс: случайный усиленный враг земли */
   elite?: boolean;
+  /** страж перелома земли */
+  rg?: boolean;
   /** во сколько раз враг усилен под силу героя (нет - обычный) */
   pw?: number;
 }
@@ -67,6 +71,16 @@ export interface Battle {
   tb?: { xp: number; gold: number };
   /** выпито зелий в этом бою (в Башне - на этой волне) */
   pu?: number;
+  /** замах: что враг сделает следующим ходом */
+  w?: Wind;
+  /** ход последней «Защиты»; готов ответный удар */
+  df?: number;
+  ct?: boolean;
+  /** перелом земли (номер земли); петля времени: кто уже отмотал смерть */
+  rf?: number;
+  lp?: { h?: boolean; m?: boolean };
+  /** бой дневной охоты */
+  hn?: boolean;
 }
 
 /** Игорный дом: ставка, проигрыш за день, попытки мини-игр за день, начатые партии (n - номер хода: старые кнопки не сработают). */
@@ -80,6 +94,12 @@ export interface GameState {
   mg?: { a: number; b: number; h: number; n: number };
 }
 
+/**
+ * Охота дня: n - сколько боёв выиграно, r - сколько раз выбрана опасная тропа, l - земля;
+ * p - выбранная тропа ждёт боя (1 - опасная), c - привал перед следующим боем, e - чем кончилась.
+ */
+export interface HuntState { d: string; l: number; n: number; r: number; p?: 0 | 1; c?: boolean; e?: "win" | "lose" }
+
 export interface PlayerData {
   hp: number;
   hpTs: number;
@@ -92,6 +112,12 @@ export interface PlayerData {
   cons?: Partial<Record<ConsKind, number>>;
   /** игры беседы: награды за день (МСК) - набеги, охоты, раскопки, нашествия союза; ht - время последней охоты */
   cg?: { d: string; w?: number; m?: number; r?: number; h?: number; g?: number; u?: number; ht?: number };
+  /** переломы земель: победы и пал ли страж */
+  rf?: Record<number, { n: number; g?: 1 }>;
+  /** общие стройки, за которые награда получена */
+  bld?: number[];
+  /** дневная охота на след (hunt.ts) */
+  hn?: HuntState;
   /** Автобой: настройки и состояние (сам запуск - в auto_battle_runs). */
   ab?: {
     /** порог здоровья для зелья, %; 0 - не пить */
@@ -284,6 +310,13 @@ export interface Stats {
   maxHp: number; atk: number; matk: number; def: number; mdef: number; crit: number; dodge: number;
   /** шанс второго хода, % */
   haste: number;
+  /** во сколько раз сильнее крит (нет - 1.8) */
+  cm?: number;
+}
+
+/** Множитель крита: крит сверх предела не пропадает, а делает удар сильнее. */
+export function critK(s: Stats): number {
+  return s.cm ?? GEAR.critK;
 }
 
 export function upMult(item: Item): number {
@@ -341,13 +374,14 @@ export function stats(p: Player): Stats {
     def: Math.round(r.def * (1 + md.def)), mdef: Math.round(r.mdef * (1 + md.def)),
     crit: Math.min(GEAR.cap.crit, Math.round(r.crit + md.crit)),
     dodge: Math.max(0, Math.min(GEAR.cap.dodge, Math.round(r.dodge + md.dodge))),
-    haste: Math.max(0, Math.min(GEAR.cap.haste, Math.round(r.haste))),
+    haste: Math.max(0, Math.min(GEAR.cap.haste, Math.round(r.haste + md.haste))),
+    cm: Math.round((GEAR.critK + Math.min(GEAR.critOver.max, Math.max(0, r.crit + md.crit - GEAR.cap.crit) * GEAR.critOver.per) + md.critp) * 100) / 100,
   };
 }
 
 /** Сумма бонусов талантов и активного питомца. */
 export function mods(p: Player): Required<TalentMod> {
-  const m: Required<TalentMod> = { hp: 0, atk: 0, def: 0, crit: 0, dodge: 0, gold: 0, xp: 0, potion: 0, cd: 0, skill: 0 };
+  const m: Required<TalentMod> = { hp: 0, atk: 0, def: 0, crit: 0, dodge: 0, gold: 0, xp: 0, potion: 0, cd: 0, skill: 0, haste: 0, critp: 0, ctr: 0 };
   const add = (x: TalentMod) => {
     for (const k of Object.keys(x) as (keyof TalentMod)[]) m[k] += x[k] ?? 0;
   };
@@ -382,10 +416,8 @@ export function landsStudied(p: Player): number {
 }
 
 /** Урон умения с учётом пробуждения. */
-export function skillOut(p: Player, s: Stats, foe: Def, hp: number, rng: Rng): SkillOut {
-  const k = useSkill(p.cls, s, foe, hp, rng);
-  const m = mods(p).skill;
-  if (m) k.dmg = Math.round(k.dmg * (1 + m));
+export function skillOut(p: Player, s: Stats, foe: Def, hp: number, rng: Rng, mult = 1): SkillOut {
+  const k = useSkill(p.cls, s, foe, hp, rng, mult * (1 + mods(p).skill));
   return k;
 }
 
@@ -465,10 +497,21 @@ export function tick(p: Player, now: number): void {
   }
 }
 
+/** Минут до полного здоровья. */
+export function minutesToHp(p: Player): number {
+  const max = stats(p).maxHp;
+  return p.data.hp >= max ? 0 : Math.max(1, Math.ceil((max - p.data.hp) / (max / BALANCE.hpRegenFullMin)));
+}
+
 export function minutesToEnergy(p: Player, now: number): number {
   if (p.data.energy >= BALANCE.energyMax) return 0;
   const step = BALANCE.energyRegenMin * MIN;
   return Math.max(1, Math.ceil((p.data.enTs + step - now) / MIN));
+}
+
+/** Минут до полной энергии. */
+export function minutesToFull(p: Player, now: number): number {
+  return p.data.energy >= BALANCE.energyMax ? 0 : minutesToEnergy(p, now) + (BALANCE.energyMax - p.data.energy - 1) * BALANCE.energyRegenMin;
 }
 
 /** Без ограничений играют только руками: в автобое энергия у всех одна, иначе бои идут без пауз и ломают экономику. */
@@ -818,6 +861,11 @@ export function bossProgress(p: Player, loc: LocationDef): number {
  * Таланты, питомцы и пробуждение остаются - усиление врага зависит только от снаряжения.
  */
 export function refPower(p: Player): number {
+  return power(shopHero(p));
+}
+
+/** Тот же герой в лавочном снаряжении своего уровня. */
+export function shopHero(p: Player): Player {
   const fake: Player = { ...p, data: { ...p.data, eq: {} } };
   const mid = () => 0.5;
   const tier = tierForLevel(p.level);
@@ -826,7 +874,7 @@ export function refPower(p: Player): number {
     const it = makeItem({ ...fake, data: { ...fake.data, nextItemId: id++ } }, mid, slot, p.level, tier, 0, kindsFor(slot, p.cls)[0]);
     fake.data.eq[slot] = it;
   }
-  return power(fake);
+  return fake;
 }
 
 /** Во сколько раз усилить врага под героя (1 - обычный враг). Мастерская заточка врага не усиливает: герою просто легче. */
@@ -849,13 +897,18 @@ export function scaleMob(mob: Mob, k: number): Mob {
   return mob;
 }
 
+/** Обычные враги знакомых земель (герой их перерос) не крепнут; боссы и свои земли - под силу героя. */
+export function landScale(p: Player, loc: LocationDef): number {
+  return p.level > loc.mobLevel[1] ? 1 : mobScale(p);
+}
+
 /** Множитель награды за усиленного врага. */
 export function scaleReward(k: number | undefined): number {
   return k && k > 1 ? 1 + (k - 1) * SCALE.reward : 1;
 }
 
-/** boss - вызов босса земли (по кнопке, когда герой готов). */
-export function startBattle(p: Player, locId: number, rng: Rng, boss = false): Battle {
+/** boss - вызов босса земли (по кнопке, когда герой готов); plain - только обычный враг (охота). */
+export function startBattle(p: Player, locId: number, rng: Rng, boss = false, plain = false): Battle {
   const d = p.data;
   if (d.battle) throw new GameError("Вы уже в бою!");
   if (locId === TRIAL.id) throw new GameError("В башню входят через «Испытание».");
@@ -864,20 +917,52 @@ export function startBattle(p: Player, locId: number, rng: Rng, boss = false): B
   if (boss && !bossReady(p, loc)) {
     throw new GameError(`${loc.boss.emoji} ${loc.boss.name} примет вызов после ${BALANCE.bossAfter} побед в этой земле: пока ${bossProgress(p, loc)}/${BALANCE.bossAfter}.`);
   }
-  if (d.energy < BALANCE.fightEnergy) throw new GameError("Нет сил для вылазки - отдохните или выпейте эликсир энергии.");
+  if (d.energy < BALANCE.fightEnergy) throw new GameError("Нет энергии для вылазки: она восстановится сама.");
   const max = stats(p).maxHp;
   if (d.hp < max * 0.15) throw new GameError("Вы едва стоите на ногах. Подлечитесь зельем или отдохните.");
   d.energy -= BALANCE.fightEnergy; // отсчёт восстановления уже выставил tick()
-  const mob = scaleMob(spawnMob(loc, p.level, rng, boss, landKills(p, loc) >= BALANCE.elite.after), mobScale(p));
+  const rift = boss ? undefined : riftOf(locId, p.level);
+  const mob = scaleMob(
+    rift && !plain && riftGuardNext(p, locId) ? riftGuard(p, loc, rift) : spawnMob(loc, p.level, rng, boss, !plain && landKills(p, loc) >= BALANCE.elite.after),
+    boss ? mobScale(p) : landScale(p, loc),
+  );
   d.battle = {
     loc: locId, mob, turn: 1, cd: 0, stun: false,
     log: [
       mob.boss
         ? `‼ Вы бросаете вызов: БОСС ${mob.emoji} ${mob.name}!`
+        : mob.rg ? `${rift!.emoji} Сам страж перелома: ${mob.name}!`
         : mob.elite ? `💢 Дорогу преграждает мини-босс - ${mob.emoji} ${mob.name}!` : `На пути - ${mob.emoji} ${mob.name}.`,
     ],
+    ...(rift ? { rf: rift.land } : {}),
   };
   return d.battle;
+}
+
+/** Пора ли встретить стража перелома: побед хватает, а он ещё не пал. */
+export function riftGuardNext(p: Player, land: number): boolean {
+  const x = p.data.rf?.[land];
+  return !!x && !x.g && x.n >= RIFT.wins;
+}
+
+function riftGuard(p: Player, loc: LocationDef, r: RiftDef): Mob {
+  const G = RIFT.guard, lvl = Math.max(loc.mobLevel[0], Math.min(loc.mobLevel[1], p.level)) + G.lvl;
+  const hp = Math.round((34 + lvl * 21) * G.hp * BALANCE.mob.hp);
+  return { ...r.guard, lvl, boss: false, elite: true, rg: true, hp, maxHp: hp, ...mobPower(r.guard.key, (6 + lvl * 3.3) * G.atk * BALANCE.mob.atk, (2 + lvl * 1.5) * G.def) };
+}
+
+/** Враг задумал сильный приём: ход на ответ. */
+function maybeWind(p: Player, b: Battle, rng: Rng): void {
+  const m = b.mob, big = m.boss || m.elite;
+  if (!big && p.level < WIND.from) return;
+  const c = (m.boss ? WIND.chance.boss : m.elite ? WIND.chance.elite : WIND.chance.mob) * (b.rf === 8 ? RIFT.storm.chance : 1);
+  if (rng() < c) b.w = pickWind(m, rng);
+}
+
+/** Прилив Аркана: чётный ход усиливает умение, нечётный - удар. */
+function tide(b: Battle, skill: boolean): number {
+  if (b.rf !== 7) return 1;
+  return skill === (b.turn % 2 === 0) ? 1 + (skill ? RIFT.tide : RIFT.tideHit) : 1 - (skill ? RIFT.tideHit : 0.1);
 }
 
 /** Сколько зелий можно выпить в этом бою (в Башне - за волну). */
@@ -886,7 +971,7 @@ export function potionLimit(b: Battle): number {
   return b.tw ? l.trialWave : b.mob.boss ? l.boss : b.mob.elite ? l.elite : l.mob;
 }
 
-export type BattleAction = "hit" | "skill" | "potion" | "flee" | "leave" | "knife" | "scroll";
+export type BattleAction = "hit" | "skill" | "guard" | "potion" | "flee" | "leave" | "knife" | "scroll";
 
 export interface Rewards {
   /** сверх дневной нормы (герой без ограничений): только опыт */
@@ -900,6 +985,8 @@ export interface Rewards {
   stones?: number;
   /** первая за день победа над боссом земли: автобой до полуночи даёт больше */
   autoBonus?: boolean;
+  /** пал страж перелома этой земли */
+  rift?: number;
   /** находки автобоя */
   auto?: { mat?: "herb" | "ore"; potion?: boolean; trophy?: number };
 }
@@ -940,9 +1027,9 @@ export function mixDamage(a: Atk, d: Def, rng: Rng, mult = 1, pierce = false): n
 export interface SkillOut { dmg: number; heal: number; stun?: boolean; weak?: boolean; text: string }
 
 /** Умение класса - общее для походов и дуэлей. */
-export function useSkill(cls: ClassId, s: Stats, foe: Def, hp: number, rng: Rng): SkillOut {
+export function useSkill(cls: ClassId, s: Stats, foe: Def, hp: number, rng: Rng, up = 1): SkillOut {
   const name = CLASSES[cls].skill.name;
-  const hit = (mult: number, pierce = false) => mixDamage(s, foe, rng, mult, pierce);
+  const hit = (mult: number, pierce = false) => Math.round(mixDamage(s, foe, rng, mult, pierce) * up);
   switch (cls) {
     case "warrior": {
       const dmg = hit(2.2);
@@ -954,7 +1041,7 @@ export function useSkill(cls: ClassId, s: Stats, foe: Def, hp: number, rng: Rng)
     }
     case "paladin": {
       // свет небес - святая магия: вся сила удара магическая
-      const dmg = mixDamage({ atk: 0, matk: s.atk + s.matk }, foe, rng, 1.7);
+      const dmg = Math.round(mixDamage({ atk: 0, matk: s.atk + s.matk }, foe, rng, 1.7) * up);
       const heal = Math.round(s.maxHp * 0.25);
       return { dmg, heal, text: `✨ ${name}: −${dmg}, +${heal} ❤` };
     }
@@ -964,7 +1051,7 @@ export function useSkill(cls: ClassId, s: Stats, foe: Def, hp: number, rng: Rng)
     }
     case "necro": {
       const dmg = hit(2.1);
-      const heal = Math.round(dmg * 0.75);
+      const heal = Math.round(dmg / up * 0.75);
       return { dmg, heal, text: `🩸 ${name}: −${dmg}, +${heal} ❤` };
     }
     case "druid": {
@@ -1002,6 +1089,16 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
   const c = CLASSES[p.cls];
   const mob = b.mob;
   const lines: string[] = [];
+  // приём, который враг готовил с прошлого хода (в автобое приёмов нет)
+  const wind = b.w;
+  let broke = false;
+  /** ответный удар: после верного решения следующий удар или умение сильнее */
+  const answer = () => {
+    if (!b.ct) return 1;
+    b.ct = false;
+    lines.push("↩ Ответный удар!");
+    return 1 + WIND.counter + mods(p).ctr + (b.rf === 8 ? RIFT.storm.counter : 0);
+  };
 
   // ход героя
   if (action === "leave") {
@@ -1021,6 +1118,10 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     } else {
       lines.push("🏃 Сбежать не вышло!");
     }
+  } else if (action === "guard") {
+    if (!wind && b.df === b.turn - 1) throw new GameError("Дважды подряд не закрыться: нужен ход.");
+    b.df = b.turn;
+    lines.push("🛡 Вы закрылись.");
   } else if (action === "potion") {
     const lim = potionLimit(b);
     if ((b.pu ?? 0) >= lim) {
@@ -1041,11 +1142,14 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     const pow = s.atk + s.matk;
     const dmg = mixDamage(cn.magic ? { atk: 0, matk: pow } : { atk: pow }, mob, rng, cn.mult);
     mob.hp -= dmg;
+    broke = true;
     lines.push(`${cn.e} ${cn.name}: −${dmg}`);
   } else if (action === "skill") {
-    if (b.cd > 0) throw new GameError(`«${c.skill.name}» будет готово через ${b.cd} ход.`);
+    if (b.cd > 0) throw new GameError(`«${c.skill.name}» будет готово через ${b.cd} ${plural(b.cd, "ход", "хода", "ходов")}.`);
     b.cd = skillCooldown(p);
-    const k = skillOut(p, s, mob, d.hp, rng);
+    broke = true;
+    const x = answer() * tide(b, true);
+    const k = skillOut(p, s, mob, d.hp, rng, x);
     mob.hp -= k.dmg;
     if (k.heal) d.hp = Math.min(s.maxHp, d.hp + k.heal);
     if (k.stun) b.stun = true;
@@ -1053,7 +1157,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     lines.push(k.text);
   } else {
     const crit = rng() * 100 < s.crit;
-    const dmg = mixDamage(s, mob, rng, crit ? 1.8 : 1);
+    const dmg = mixDamage(s, mob, rng, (crit ? critK(s) : 1) * answer() * tide(b, false));
     mob.hp -= dmg;
     lines.push(crit ? `⚡ КРИТ! Удар: −${dmg}` : `🗡 Удар: −${dmg}`);
   }
@@ -1061,40 +1165,80 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
   // второй ход: после удара или умения - ещё один удар, пока враг не ответил
   if ((action === "hit" || action === "skill") && mob.hp > 0 && rng() * 100 < s.haste) {
     const crit = rng() * 100 < s.crit;
-    const dmg = mixDamage(s, mob, rng, crit ? 1.8 : 1);
+    const dmg = mixDamage(s, mob, rng, crit ? critK(s) : 1);
     mob.hp -= dmg;
     lines.push(`⏩ Второй ход: ${crit ? "КРИТ! " : ""}−${dmg}`);
   }
 
+  // стужа: каждый третий ход мороз ранит обоих, но не добивает
+  if (b.rf === 6 && b.turn % RIFT.frost.every === 0 && mob.hp > 0) {
+    const f = Math.min(mob.hp - 1, Math.round(mob.maxHp * RIFT.frost.foe)), h = Math.min(d.hp - 1, Math.round(s.maxHp * RIFT.frost.hero));
+    mob.hp -= f;
+    d.hp -= h;
+    lines.push(`🥶 Стужа: врагу −${f}, вам −${h}`);
+  }
+  // петля времени: первая гибель врага отматывается
+  if (b.rf === 9 && mob.hp <= 0 && !b.lp?.m) {
+    b.lp = { ...b.lp, m: true };
+    mob.hp = Math.round(mob.maxHp * RIFT.loop.foe);
+    lines.push(`🔁 Петля: ${mob.name} снова на ногах, ❤ ${mob.hp}`);
+  }
+
   // победа
   if (mob.hp <= 0 && b.tw) {
-    lines.push(`🏆 ${mob.emoji} ${mob.name} повержен!`);
+    lines.push(`🏆 ${mob.emoji} ${mob.name} ${byName(mob.name, "повержен")}!`);
     return { lines: [...lines, ...trialNextWave(p, rng, bonus)] };
   }
   if (mob.hp <= 0) {
     mob.hp = 0;
     const rewards = winRewards(p, rng, bonus, auto);
-    lines.push(`🏆 ${mob.emoji} ${mob.name} повержен!`);
+    lines.push(`🏆 ${mob.emoji} ${mob.name} ${byName(mob.name, "повержен")}!`);
     d.battle = null;
     return { lines, end: "win", rewards };
   }
 
   // ход монстра
+  b.w = undefined;
   if (b.stun) {
     b.stun = false;
-    lines.push(`💫 ${mob.name} оглушён и пропускает ход.`);
+    lines.push(`💫 ${mob.name} пропускает ход: оглушение.`);
+    if (wind) b.ct = true;
+  } else if (wind?.k === "heal") {
+    if (broke) {
+      b.ct = true;
+      lines.push(`👊 Вы сбили приём! Следующий удар сильнее.`);
+    } else {
+      const heal = Math.min(mob.maxHp - mob.hp, Math.round(mob.maxHp * WIND.heal));
+      mob.hp += heal;
+      lines.push(`💚 ${mob.name} восстанавливает ${heal} ❤`);
+    }
+  } else if (wind?.k === "spike" && action !== "hit" && action !== "skill") {
+    b.ct = true;
+    lines.push("👀 Враг не дождался удара. Ваш следующий удар сильнее!");
   } else if (rng() * 100 < s.dodge) {
     lines.push(`💨 Вы увернулись от атаки!`);
   } else {
     const crit = rng() < (mob.boss ? 0.15 : 0.08);
     const weak = b.weak ? 0.5 : 1;
     b.weak = false;
-    const dmg = mixDamage({ atk: mob.atk * weak, matk: (mob.matk ?? 0) * weak }, s, rng, crit ? 1.6 : 1);
+    // сильный приём бьёт без крита: его и так видно заранее
+    const big = wind ? (wind.k === "hit" ? WIND.strike : WIND.spike) : 0;
+    const shield = action !== "guard" ? 1 : wind ? WIND.guard : WIND.guardPlain;
+    const dmg = Math.max(1, Math.round(mixDamage({ atk: mob.atk * weak, matk: (mob.matk ?? 0) * weak }, s, rng, big || (crit ? 1.6 : 1)) * shield));
     d.hp -= dmg;
     const how = !mob.matk ? "атакует" : mob.atk ? "бьёт и колдует" : "колдует";
-    lines.push(crit ? `🩸 ${mob.name} ${mob.matk && !mob.atk ? "обрушивает чары" : "бьёт наотмашь"}: −${dmg}` : `${mob.emoji} ${mob.name} ${how}: −${dmg}`);
+    if (big && action === "guard") {
+      b.ct = true;
+      lines.push(`🛡 Сильный удар принят на защиту: −${dmg}. Следующий ваш удар сильнее!`);
+    } else if (big) lines.push(wind!.k === "hit" ? `💢 ${mob.name} бьёт со всей силы: −${dmg}` : `🌵 ${mob.name} возвращает удар: −${dmg}`);
+    else lines.push(crit ? `🩸 ${mob.name} ${mob.matk && !mob.atk ? "обрушивает чары" : "бьёт наотмашь"}: −${dmg}` : `${mob.emoji} ${mob.name} ${how}: −${dmg}`);
   }
 
+  if (d.hp <= 0 && b.rf === 9 && !b.lp?.h) {
+    b.lp = { ...b.lp, h: true };
+    d.hp = Math.round(s.maxHp * RIFT.loop.hero);
+    lines.push(`🔁 Петля: миг отмотан, вы на ногах. ❤ ${d.hp}`);
+  }
   if (d.hp <= 0 && b.tw) {
     d.hp = 1;
     d.deaths++;
@@ -1112,6 +1256,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     return { lines, end: "lose", goldLost: lost };
   }
 
+  if (!wind && !auto) maybeWind(p, b, rng);
   b.turn++;
   b.log = [...b.log, ...lines].slice(-6);
   return { lines };
@@ -1186,9 +1331,10 @@ export function autoBattle(p: Player, opt: AutoBattleOptions, rng: Rng, bonus = 
       }
       startBattle(p, opt.locId, rng, false);
       if (free(p)) d.energy = BALANCE.energyMax;
+      delete d.battle!.rf; // переломы земель - только для ручных боёв
     }
     const b: Battle = d.battle!;
-    if (b.tw || b.mob.boss || b.loc !== opt.locId) { out.halt = "Вы начали другой бой."; break; }
+    if (b.tw || b.hn || b.mob.boss || b.loc !== opt.locId) { out.halt = "Вы начали другой бой."; break; }
     if (out.turns >= maxTurns * 3) break; // очень долгий бой продолжится в следующий раз
     const drink = th > 0 && pots() > 0 && (b.pu ?? 0) < potionLimit(b) && d.hp <= stats(p).maxHp * th / 100;
     if (drink) out.potionsUsed++;
@@ -1262,7 +1408,7 @@ function winRewards(p: Player, rng: Rng, bonus: number, auto = 0): Rewards {
   const k = (mob.boss ? (again ? BALANCE.boss.repeatReward : BALANCE.boss.reward) : mob.elite ? BALANCE.elite.reward : 1) * (auto ? Math.min(BALANCE.autoScaleMax, scaleReward(mob.pw)) * auto : scaleReward(mob.pw));
   const paid = paidToday(p, "fight", BALANCE.paid.fight) || (mob.boss && !again);
   const md = mods(p);
-  const xp = Math.round((12 + mob.lvl * 7) * k * (1 + bonus + md.xp));
+  const xp = Math.round((12 + mob.lvl * 7) * k * (1 + bonus + md.xp + (b.rf ? RIFT.xp : 0)));
   const gold = Math.round((6 + mob.lvl * 4.5) * k * (0.75 + rng() * 0.5) * (1 + bonus + md.gold) * (paid ? 1 : 0));
   p.gold += gold;
   p.data.wins++;
@@ -1281,6 +1427,19 @@ function winRewards(p: Player, rng: Rng, bonus: number, auto = 0): Rewards {
   if (stones && paid && (!auto || rng() < auto)) {
     p.data.mats.stone = (p.data.mats.stone ?? 0) + stones;
     r.stones = stones;
+  }
+  if (b.rf && !auto) {
+    const x = p.data.rf?.[b.rf] ?? { n: 0 };
+    x.n++;
+    if (mob.rg && !x.g) {
+      x.g = 1;
+      p.gems += RIFT.gems;
+      r.gems += RIFT.gems;
+      p.data.mats.stone = (p.data.mats.stone ?? 0) + RIFT.stones;
+      r.stones = (r.stones ?? 0) + RIFT.stones;
+      r.rift = b.rf;
+    }
+    p.data.rf = { ...p.data.rf, [b.rf]: x };
   }
   if (mob.boss) {
     bump(p, "bosses");
@@ -1371,6 +1530,7 @@ function trialNextWave(p: Player, rng: Rng, bonus: number): string[] {
   b.mob = trialMob(p, w + 1, rng);
   b.stun = false;
   b.weak = false;
+  b.w = undefined;
   b.pu = 0;
   b.turn++;
   const lines = [
@@ -1672,7 +1832,7 @@ export function duelSim(a: Player, b: Player, rng: Rng): { winner: 0 | 1; log: s
     } else {
       cd[me]--;
       const crit = rng() * 100 < st[me].crit;
-      const dmg = mixDamage(my, st[foe], rng, crit ? 1.8 : 1);
+      const dmg = mixDamage(my, st[foe], rng, crit ? critK(my) : 1);
       hp[foe] -= dmg;
       say(`${crit ? "⚡" : "🗡"} ${P[me].name}: −${dmg}`);
     }
