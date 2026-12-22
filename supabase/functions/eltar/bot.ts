@@ -123,6 +123,8 @@ export interface BotDeps {
   ownerId?: number;
   /** адрес сайта игры; пустой - вход через браузер закрыт */
   webUrl?: string;
+  /** номер мини-приложения ВК; 0 - нет */
+  miniApp?: number;
 }
 
 export interface IncomingMessage {
@@ -284,6 +286,7 @@ export class Bot {
   private upload: PhotoUploader;
   private setup: ChatSetup;
   private webUrl: string;
+  private miniApp: number;
 
   constructor(deps: BotDeps) {
     this.store = deps.store;
@@ -294,6 +297,7 @@ export class Bot {
     this.admins = new Set(deps.adminIds ?? []);
     this.upload = deps.upload ?? vkUploader(this.vk);
     this.webUrl = deps.webUrl ?? WEB.url;
+    this.miniApp = deps.miniApp ?? 0;
     this.chat = new ChatModule(this.store, this.vk, this.rng, deps.groupId ?? (() => Promise.resolve(0)), this.upload);
     this.userVk = deps.userVk ?? (() => Promise.resolve(null));
     this.groupIdFn = deps.groupId ?? (() => Promise.resolve(0));
@@ -828,6 +832,11 @@ export class Bot {
     return webState(await this.store.webState(u), this.now(), fresh);
   }
 
+  /** Приложение видно всем после записи mini_open = 1 в eltar.kv, до этого - только владельцу. */
+  private async miniOpen(u: number): Promise<boolean> {
+    return this.miniApp > 0 && (u === (await this.ownerIdFn()) || (await this.store.kvGet("mini_open").catch(() => "")) === "1");
+  }
+
   /** Личная ссылка на сайт: одна живая на игрока, на один вход. */
   private async webLink(u: number): Promise<View> {
     if (!this.webUrl) return { text: "🌐 Врата в браузере сейчас закрыты. Вся игра здесь, в сообщениях." };
@@ -841,6 +850,7 @@ export class Bot {
         "⚠ Никому её не пересылайте: по ней войдут в игру вашим героем.",
       ].join("\n"),
       kb: inline([
+        ...((await this.miniOpen(u)) ? [[btn.app("🎮 Играть в ВК", this.miniApp, await this.groupIdFn())]] : []),
         [btn.link("🌐 Открыть игру", `${this.webUrl}#k=${key}`)], [btn.cb("🔄 Новая ссылка", { a: "web" })],
         ...(hero ? [] : [[btn.cb("⚔ Играть здесь", { a: "start" })]]), [btn.cb("🚪 Выйти на всех устройствах", { a: "webX" }, "negative")],
       ]),

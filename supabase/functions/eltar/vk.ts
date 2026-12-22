@@ -79,6 +79,10 @@ export const btn = {
   link: (label: string, link: string): Button => ({
     action: { type: "open_link", label: cut(label), link },
   }),
+  /** Открыть мини-приложение прямо в ВК. */
+  app: (label: string, app_id: number, group: number): Button => ({
+    action: { type: "open_app", label: cut(label), app_id, owner_id: -group, hash: "" },
+  }),
 };
 
 // ---------- ширина подписей ----------

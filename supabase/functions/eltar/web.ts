@@ -24,7 +24,7 @@ import type { Button, CarouselElement, Keyboard, Payload } from "./vk.ts";
 export const WEB = {
   url: "https://vitalya2078-cloud.github.io/vk-game-bot/",
   /** ссылка живёт минут, сессия - дней, устройств одновременно */
-  keyMin: 10, days: 30, sessions: 5,
+  keyMin: 10, days: 30, sessions: 10,
   /** предел запроса, байт */
   body: 4096,
   only: "Этот раздел есть только в сообщениях сообщества.",
@@ -264,7 +264,26 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
   throw new ApiError("bad", UNREAD);
 }
 
-export interface ApiDeps { bot: Bot; store: Store; webUrl?: string; /** бот переехал на другой сервер */ busy?: () => Promise<boolean> }
+export interface Mini { app: number; secret: string }
+/** Параметры запуска живут сутки: дальше ВК даст свежие при новом открытии. */
+export const MINI_TTL = 86_400;
+
+/**
+ * Кто открыл мини-приложение. ВК подписывает все параметры vk_* защищённым ключом приложения:
+ * сортировка по имени, query-строка, HMAC-SHA256, base64url без «=». Чужая, старая или подделанная строка - null.
+ */
+export async function vkUser(query: string, m: Mini, now = Date.now()): Promise<number | null> {
+  const q = new URLSearchParams(query), all = [...q].filter(([k]) => k.startsWith("vk_")), sign = q.get("sign") ?? "";
+  if (!m.app || !m.secret || !/^[\w-]{43}$/.test(sign) || new Set(all.map((x) => x[0])).size !== all.length) return null;
+  const text = all.sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(m.secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  const raw = Uint8Array.from(atob(sign.replace(/-/g, "+").replace(/_/g, "/") + "="), (c) => c.charCodeAt(0));
+  if (!(await crypto.subtle.verify("HMAC", key, raw, new TextEncoder().encode(text)))) return null;
+  const u = Number(q.get("vk_user_id")), age = now / 1000 - Number(q.get("vk_ts") || NaN);
+  return Number(q.get("vk_app_id")) === m.app && age > -300 && age < MINI_TTL && Number.isSafeInteger(u) && u > 0 && u < 2_000_000_000 ? u : null;
+}
+
+export interface ApiDeps { bot: Bot; store: Store; webUrl?: string; /** мини-приложение ВК: номер и защищённый ключ */ mini?: Mini; /** бот переехал на другой сервер */ busy?: () => Promise<boolean> }
 
 /** Счётчики в памяти экземпляра: берегут базу от перебора и потока пустых запросов. Окно - минута. */
 export const GUARD = { login: 30, bad: 60, all: 600, session: 120 };
@@ -308,6 +327,22 @@ export function webApi(d: ApiDeps): (req: Request) => Promise<Response> {
       const session = newToken();
       if (!(await d.store.webLogin(await sha(b.k), await sha(session), WEB.days, WEB.sessions))) throw new ApiError("auth", OLD_LINK);
       return { session };
+    }
+    if (b.op === "vk") {
+      if (!d.mini?.app || !d.mini.secret) throw new ApiError("auth", "Врата из ВКонтакте ещё не открыты.");
+      const u = typeof b.q === "string" ? await vkUser(b.q, d.mini).catch(() => null) : null;
+      if (!u) {
+        guard.fail(ip);
+        throw new ApiError("auth", "Вход устарел. Закройте игру и откройте её снова.");
+      }
+      guard.hit(`v${u}`, GUARD.login);
+      const session = newToken(), key = await sha(newToken()), hash = await sha(session);
+      // тот же путь, что у ссылки из бота: разовый ключ сразу меняем на сессию
+      for (let i = 0; i < 3; i++) {
+        await d.store.webKey(u, key, WEB.keyMin);
+        if (await d.store.webLogin(key, hash, WEB.days, WEB.sessions)) return { session };
+      }
+      throw new ApiError("busy", "Врата заело. Попробуйте ещё раз.");
     }
     const token = req.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1] ?? "";
     const hash = TOKEN.test(token) ? await sha(token) : "";

@@ -1,4 +1,5 @@
 // Экраны каркаса: ворота, вступление, класс, имя, порог и первые шаги, лагерь, люди, настройки.
+import { VK } from "./vk.js";
 import { h, icon, img, num, settings, vibrate, sheet, confirmBox, pick, disk, press, calm, refresh } from "./core.js";
 import { placeGroups, placesOf, paintScene, lookOf, tabOf, IN_SETTINGS } from "./places.js";
 import { words } from "./lines.js";
@@ -25,6 +26,7 @@ const gate = {
     }
     const g = GATE[ctx.kind] ?? GATE.guest;
     paintScene(ctx, { pic: g.pic, title: g.title });
+    if (ctx.kind === "vk") return void root.append(h("div", { class: "paper" }, h("p", { class: "saga saga--cap", text: g.lines.join("\n") })));
     root.append(
       h("div", { class: "paper" }, h("p", { class: "saga saga--cap", text: g.lines.join("\n") })),
       h("a", { class: "btn btn--main btn--wide", href: GATE.link, target: "_blank", rel: "noopener noreferrer" }, icon("key"), h("span", { text: g.button })),
@@ -262,7 +264,7 @@ export function settingsSheet(ctx, { logout }) {
       places.map((x) => row(lookOf(x.key), x.name, (el) => press(x.p, { from: el }))),
       row("book", "Об игре", (el) => press({ a: "about" }, { from: el }))),
     h("p", { class: "small muted center", text: "Звук, вибрация и движение хранятся на этом устройстве." }),
-    h("button", { class: "btn btn--negative btn--wide", type: "button", on: { click: async () => { if (await confirmBox({ title: "Закрыть книгу?", text: "Герой останется цел. Чтобы вернуться, возьмите новую ссылку в сообщениях сообщества.", yes: "Выйти", no: "Остаться", danger: true })) logout(); } } }, icon("flee"), "Выйти"),
+    !VK && h("button", { class: "btn btn--negative btn--wide", type: "button", on: { click: async () => { if (await confirmBox({ title: "Закрыть книгу?", text: "Герой останется цел. Чтобы вернуться, возьмите новую ссылку в сообщениях сообщества.", yes: "Выйти", no: "Остаться", danger: true })) logout(); } } }, icon("flee"), "Выйти"),
   ), { title: "Настройки" });
 }
 

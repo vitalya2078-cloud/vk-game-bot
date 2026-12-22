@@ -157,3 +157,10 @@ export function kbPayloads(params: Record<string, any>): Record<string, any>[] {
   if (!kb) return [];
   return kb.buttons.flat().map((b: any) => (b.action.payload ? JSON.parse(b.action.payload) : {}));
 }
+
+/** Подпись параметров запуска мини-приложения, как её ставит ВК. Строка уже отсортирована по именам. */
+export async function signLaunch(sorted: string, secret: string): Promise<string> {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const b = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(sorted)));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+}

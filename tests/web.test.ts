@@ -1,13 +1,13 @@
 // Игра в браузере: вход по разовой ссылке, белый список, экраны и состояние как данные, бой и создание героя через API.
 
 import { assert, assertEquals, assertMatch, assertNotMatch } from "jsr:@std/assert@1";
-import { FakeVk, kbPayloads, makeBot } from "./harness.ts";
+import { signLaunch, FakeVk, kbPayloads, makeBot } from "./harness.ts";
 import { createApp } from "../supabase/functions/eltar/app.ts";
 import type { ClassId } from "../supabase/functions/eltar/content.ts";
 import { makeItem, newPlayerData } from "../supabase/functions/eltar/engine.ts";
 import { btn, carousel, inline } from "../supabase/functions/eltar/vk.ts";
 import { MEDIA_KEYS } from "../supabase/functions/eltar/media.ts";
-import { GUARD, newToken, sha, toWeb, WEB, webAllowed, webApi } from "../supabase/functions/eltar/web.ts";
+import { GUARD, newToken, sha, toWeb, WEB, vkUser, webAllowed, webApi } from "../supabase/functions/eltar/web.ts";
 
 const U = 501, V = 502, CHAT = 2_000_000_001, SITE = new URL(WEB.url).origin;
 type T = Awaited<ReturnType<typeof makeBot>>;
@@ -384,5 +384,34 @@ Deno.test("поток неудачных входов упирается в сч
   assertEquals((await call(t, { op: "state" }, s)).status, 200);
   for (let i = 0; i < GUARD.login; i++) st.push((await call(t, { op: "login", k: newToken() })).status);
   assertEquals(st.at(-1), 429);
+  await t.db.close();
+});
+
+Deno.test("вход из ВК: подпись, срок и приложение проверяются", async () => {
+  // пример из официального репозитория VKCOM/vk-apps-launch-params, дополнить нельзя: в нём нет vk_ts, поэтому сверяем саму подпись
+  const sample = "vk_access_token_settings=&vk_app_id=6736218&vk_are_notifications_enabled=1&vk_is_app_user=1&vk_language=ru&vk_platform=android&vk_user_id=494075";
+  assertEquals(await signLaunch(sample, "wvl68m4dR1UpLrVRli"), "htQFduJpLxz7ribXRZpDFUH-XEUhC9rBPTJkjUFEkRA");
+  const mini = { app: 77, secret: "тайна" }, now = Math.floor(Date.now() / 1000);
+  const line = async (o: Any = {}, secret = mini.secret) => {
+    const p: Any = { vk_app_id: 77, vk_platform: "mobile_android", vk_ref: "a b,c", vk_ts: now, vk_user_id: U, ...o };
+    const s = Object.keys(p).sort().map((k) => `${k}=${encodeURIComponent(p[k])}`).join("&");
+    return `${s}&sign=${await signLaunch(s, secret)}`;
+  };
+  assertEquals(await vkUser(await line(), mini), U);
+  const good = await line();
+  for (const bad of [good.replace(`vk_user_id=${U}`, "vk_user_id=5"), `${good}&vk_user_id=5`, good.replace(/sign=.*/, "sign="), good.replace(/&sign=.*/, ""), await line({}, "чужой ключ"), await line({ vk_app_id: 78 }), await line({ vk_ts: now - 90000 }), await line({ vk_ts: now + 9000 }), await line({ vk_user_id: "1e3x" }), ""]) {
+    assertEquals(await vkUser(bad, mini).catch(() => null), null, bad);
+  }
+  assertEquals(await vkUser(good, { app: 77, secret: "" }), null);
+  const t = await setup();
+  assertEquals((await call(t, { op: "vk", q: good })).status, 401); // приложение не настроено
+  const api = webApi({ bot: t.bot, store: t.store, mini }), v = { ...t, api };
+  await hero(t);
+  const both = await Promise.all([call(v, { op: "vk", q: good }), call(v, { op: "vk", q: good })]);
+  assert(both.some((x) => x.status === 200));
+  const s = both.find((x) => x.session)!.session;
+  assertEquals((await call(v, { op: "state" }, s)).state.hero.name, `Герой${U}`);
+  assertEquals((await call(v, { op: "vk", q: good.replace(`vk_user_id=${U}`, "vk_user_id=5") })).status, 401);
+  assertEquals((await call(v, { op: "vk", q: 5 })).status, 401);
   await t.db.close();
 });

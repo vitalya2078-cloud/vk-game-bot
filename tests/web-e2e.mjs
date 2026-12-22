@@ -1,5 +1,5 @@
 // Сквозная проверка сайта на стенде server/webdev.ts в настоящем браузере.
-//   node tests/web-e2e.mjs [http://127.0.0.1:4190] [--shots папка] [--only 12] [--wide]
+//   node tests/web-e2e.mjs [http://127.0.0.1:4190] [--shots папка] [--only 12] [--wide] [--vk]
 // Новичок: ворота -> класс -> имя -> бой -> подарки -> Лагерь. Затем каждый раздел героями 1, 12, 60 и 200 уровня.
 // Ловит: ошибки консоли, горизонтальную прокрутку, потерянные слова и кнопки, мелкие кнопки, служебные слова на экране.
 import { createRequire } from "node:module";
@@ -10,7 +10,7 @@ let pw;
 try { pw = require("playwright"); } catch { pw = require("/opt/node-tools/node_modules/playwright"); }
 const args = process.argv.slice(2), opt = (k) => { const i = args.indexOf(k); return i < 0 ? null : args[i + 1]; };
 const BASE = (args.find((a) => /^http/.test(a)) ?? "http://127.0.0.1:4190").replace(/\/$/, "");
-const SHOTS = opt("--shots"), ONLY = opt("--only"), WIDE = args.includes("--wide");
+const SHOTS = opt("--shots"), ONLY = opt("--only"), WIDE = args.includes("--wide"), VK = args.includes("--vk") ? `&vk=${WIDE ? "desktop_web" : "mobile_android"}` : "";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const view = WIDE ? { width: 1280, height: 800 } : { width: 360, height: 740 };
 const problems = [];
@@ -22,6 +22,7 @@ const browser = await pw.chromium.launch();
 async function open(name) {
   const c = await browser.newContext({ viewport: view, locale: "ru-RU", ...(WIDE ? {} : { hasTouch: true, isMobile: true }) }), page = await c.newPage();
   page.where = name;
+  if (VK) await page.addInitScript(() => { try { localStorage.setItem("eltar.vk.news", "1"); } catch { /* пустая страница */ } }); // вопрос о вестях проверяем отдельно
   page.on("console", (m) => { if (m.type() === "error" && !/status of (400|401|429)|INTERNET_DISCONNECTED/.test(m.text())) bad(page.where, "консоль: " + m.text().slice(0, 200)); });
   page.on("pageerror", (e) => bad(page.where, "ошибка: " + e.message));
   return page;
@@ -50,7 +51,7 @@ async function check(page) {
 }
 const shot = (page, name) => SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null;
 const screen = (page) => page.evaluate(() => document.querySelector(".page").dataset.screen);
-const login = async (page, q) => { await page.goto(`${BASE}/dev/login?u=${++uid}&${q}`); await page.waitForSelector(".page:not([aria-busy])"); };
+const login = async (page, q) => { await page.goto(`${BASE}/dev/login?u=${++uid}&${q}${VK}`); await page.waitForSelector(".page:not([aria-busy])"); };
 /** Нажать так же, как это делает кнопка. Вернёт ответ сервера. */
 const press = (page, p) => page.evaluate(async (p) => {
   const c = await import(new URL("./js/core.js", document.baseURI).href);
@@ -150,6 +151,10 @@ async function hero(lv, cls) {
   if (await page.$(".netbar")) bad(page.where, "плашка не исчезла после повтора");
   page.where = `${lv} ур., выход`;
   await page.click('.tab[data-t="camp"]'); await sleep(250); await page.click(".top__menu"); await sleep(300);
+  if (VK) { // в ВК выходить незачем: игрока подтверждает сам ВК
+    if (await page.$("text=Выйти")) bad(page.where, "в ВК лишняя кнопка «Выйти»");
+    return void await page.context().close();
+  }
   await page.click("text=Выйти"); await sleep(350); await page.click(".sheet.is-open >> nth=-1 >> .btn--negative >> nth=-1"); await sleep(500);
   if (await page.evaluate(() => localStorage.getItem("eltar.s")) || await screen(page) !== "gate") bad(page.where, "сессия не забыта");
   await page.context().close();

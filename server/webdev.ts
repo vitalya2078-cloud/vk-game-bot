@@ -3,19 +3,20 @@
 // http://127.0.0.1:4190/dev/login?u=1&lv=12&cls=mage - войти героем (lv=0 - без героя; без lv - каким остался)
 // Слушает только этот компьютер. На боевой сервер не ставить: вход здесь без проверки.
 
-import { FakeVk, makeDb } from "../tests/harness.ts";
+import { FakeVk, makeDb, signLaunch } from "../tests/harness.ts";
 import { Bot } from "../supabase/functions/eltar/bot.ts";
 import { BALANCE, CLASSES, ClassId, LOCATIONS, SLOTS } from "../supabase/functions/eltar/content.ts";
 import { autoEquip, makeItem, newPlayerData, stats, tierForLevel } from "../supabase/functions/eltar/engine.ts";
 import { MEDIA_KEYS } from "../supabase/functions/eltar/media.ts";
 import { newToken, sha, WEB, webApi } from "../supabase/functions/eltar/web.ts";
 
+const MINI = { app: 1, secret: "dev" }; // выдуманное приложение ВК
 const at = Deno.args.indexOf("--port");
 const port = Number(at >= 0 ? Deno.args[at + 1] : 4190) || 4190;
 const { db, store } = await makeDb();
 const vk = new FakeVk();
 const bot = new Bot({ store, vk, groupId: () => Promise.resolve(vk.groupId), rateLimit: 12, webUrl: `http://127.0.0.1:${port}/`, upload: () => Promise.resolve("photo-777_1") });
-const api = webApi({ bot, store, webUrl: "http://127.0.0.1/" });
+const api = webApi({ bot, store, webUrl: "http://127.0.0.1/", mini: MINI });
 await Promise.all(MEDIA_KEYS.map((k, i) => store.mediaSet(k, `-777_${1000 + i}`, null)));
 
 /** Герой нужного уровня: вещи на себе и в сумке, золото, зелья, питомец. */
@@ -60,6 +61,10 @@ async function login(q: URLSearchParams): Promise<Response> {
   if (!Number.isSafeInteger(u) || u <= 0 || u >= 2_000_000_000 || !(cls in CLASSES)) return new Response(`u - число, cls - один из: ${ids.join(", ")}`, { status: 400 });
   const lv = q.has("lv") ? Math.max(0, Math.min(300, Math.floor(Number(q.get("lv"))) || 0)) : (await store.getPlayer(u)) ? null : 1;
   if (lv !== null) await hero(u, lv, cls as ClassId, q.get("name") ?? "Странник");
+  if (q.has("vk")) { // как из ВК: &vk=mobile_android
+    const p = `vk_app_id=${MINI.app}&vk_platform=${q.get("vk") || "desktop_web"}&vk_ts=${Math.floor(Date.now() / 1000)}&vk_user_id=${u}`;
+    return new Response(null, { status: 302, headers: { location: `/?${p}&sign=${await signLaunch(p, MINI.secret)}`, "cache-control": "no-store" } });
+  }
   const key = newToken();
   await store.webKey(u, await sha(key), WEB.keyMin);
   return new Response(null, { status: 302, headers: { location: `/#k=${key}`, "cache-control": "no-store" } });

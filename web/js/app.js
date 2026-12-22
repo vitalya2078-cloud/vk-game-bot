@@ -1,5 +1,6 @@
 // Каркас: вход, шапка, вкладки, история и выбор экрана после ответа (design §0-1).
 import * as core from "./core.js";
+import { VK, vkAllow, vkInit } from "./vk.js";
 import { h, disk, confirmBox, icon, img, num, store, subscribe, press, say, refresh, toast, sheet, closeSheets, closeTop, sheetOpen, call, setSession, isBusy, calm } from "./core.js";
 import { paintScene, tabDot } from "./places.js";
 import { renderView, viewTitle, parentPress } from "./view.js";
@@ -436,13 +437,32 @@ function takeKey() {
   if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
   return k;
 }
-function enter() { const k = takeKey(); return k ? login(k) : start(); }
-addEventListener("hashchange", () => { const k = takeKey(); if (k) { closeSheets(); cur = { id: "", screen: null, view: null }; login(k); } });
+/** Внутри ВК ссылка не нужна: игрока подтверждает сам ВК. */
+let vkAt = 0;
+async function vkEnter() {
+  if (!store.session) {
+    vkAt = Date.now();
+    try { setSession((await call({ op: "vk", q: VK.query })).session); }
+    catch (e) { return e.code === "auth" || e.code === "bad" ? gate("vk") : gate("net", vkEnter); }
+  }
+  await start();
+}
+/** Один раз спросить, можно ли присылать вести: без разрешения сообщество молчит. */
+async function askNews(s) {
+  if (!VK || cur.id !== "camp" || sheetOpen() || (s?.hero?.level ?? 0) < 3 || disk.get("vk.news")) return;
+  disk.set("vk.news", "1");
+  if (await confirmBox({ title: "Присылать вести?", text: "Друзья, дуэли, полная энергия и подарки: Летописец напишет в сообщения ВКонтакте.", yes: "Присылать", no: "Не нужно" })) await vkAllow();
+}
+
+function enter() { if (VK) return vkEnter(); const k = takeKey(); return k ? login(k) : start(); }
+addEventListener("hashchange", () => { if (VK) return; const k = takeKey(); if (k) { closeSheets(); cur = { id: "", screen: null, view: null }; login(k); } });
 
 subscribe((a) => {
   if (a.state?.hero) disk.set("hero", String(a.state.hero.num));
-  if (a.type === "auth") { closeSheets(); return gate("ended"); }
+  if (a.type === "auth" && VK && Date.now() - vkAt > 60000) return void vkEnter();
+  if (a.type === "auth") { closeSheets(); return gate(VK ? "vk" : "ended"); }
   try { route(a); } catch (e) { console.error(e); if (a.view) show("view", { view: a.view }); }
+  if (VK) setTimeout(askNews, 1200, a.state);
 });
 
 document.addEventListener("visibilitychange", () => {
@@ -456,4 +476,5 @@ setInterval(() => {
   if (cur.id !== "battle" && !isBusy() && x.energy < x.energyMax && x.energyIn > 0 && minsLeft() <= -0.1) refresh({ quiet: true });
 }, 10000);
 
+vkInit();
 enter();
