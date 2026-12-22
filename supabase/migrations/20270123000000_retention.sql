@@ -45,7 +45,7 @@ begin
     'won', (select count(*) from m where coalesce((data->>'wins')::int, 0) > 0),
     'lvl5', (select count(*) from m where level >= 5 or coalesce((data->>'rb')::int, 0) > 0),
     'nohero', (select count(distinct v.player_id) from visits v where v.day between p_today - 28 and p_today - 1 and not exists (select 1 from players p where p.id = v.player_id)),
-    'lost', (select coalesce(jsonb_agg(jsonb_build_object('level', level, 'wins', coalesce((data->>'wins')::int, 0), 'tut', data->'tut'->'n', 'name', coalesce(data->>'askName', '') = 'true')), '[]'::jsonb)
+    'lost', (select coalesce(jsonb_agg(jsonb_build_object('level', level, 'wins', coalesce((data->>'wins')::int, 0), 'tut', data->'tut'->'n', 'name', coalesce((data->>'askName')::bigint, 0) > 0)), '[]'::jsonb)
              from m where coalesce(last, d) < p_today - 3)
   ) into r;
   return r;

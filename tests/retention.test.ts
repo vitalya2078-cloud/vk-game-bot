@@ -10,6 +10,7 @@ Deno.test("удержание: считаем только законченны�
     [11, "2026-12-01", ["2026-12-02", "2026-12-09"], { wins: 40, tut: { n: 6 } }, 12],
     [12, "2026-12-14", ["2026-12-15"], { wins: 3, tut: { n: 1 } }, 2],
     [13, "2026-12-20", [], { wins: 0, tut: { n: 0 } }, 1],
+    [16, "2026-12-15", [], { wins: 0, tut: { n: 0 }, askName: 1797000000000 }, 1],
     [14, "2026-12-21", [], { wins: 1, tut: { n: 1 } }, 1], // следующий день ещё идёт
     [15, "2026-12-10", ["2026-12-11"], { wins: 9, nl: true }, 50],
   ];
@@ -18,11 +19,11 @@ Deno.test("удержание: считаем только законченны�
     for (const x of [d, ...days]) await t.store.visit(id, x, true);
   }
   const r = await t.store.retention("2026-12-22");
-  assertEquals([r.d1, r.d7], [{ n: 3, back: 2 }, { n: 2, back: 1 }]);
-  assertEquals([r.new, r.won, r.lvl5, r.nohero, r.lost.length], [4, 3, 1, 0, 2]);
-  assertEquals(r.lost.map(lostAt).sort(), ["на 5-14 уровне", "шаг «Наденьте снаряжение»"]);
+  assertEquals([r.d1, r.d7], [{ n: 4, back: 2 }, { n: 2, back: 1 }]);
+  assertEquals([r.new, r.won, r.lvl5, r.nohero, r.lost.length], [5, 3, 1, 0, 3]);
+  assertEquals(r.lost.map(lostAt).sort(), ["на 5-14 уровне", "не выбрали имя", "шаг «Наденьте снаряжение»"]);
   const s = retentionLines(r).join("\n");
-  assertMatch(s, /следующий день: 2 из 3 \(67%\)[\s\S]*через неделю и позже: 1 из 2 \(50%\)[\s\S]*Новичков пока меньше/);
+  assertMatch(s, /следующий день: 2 из 4 \(50%\)[\s\S]*через неделю и позже: 1 из 2 \(50%\)[\s\S]*Новичков пока меньше/);
   // личка: отмечен и тот, у кого нет героя; в беседе - только герой; один раз в день
   const seen = async (id: number) => (await t.db.query(`select 1 from eltar.visits where player_id = ${id} and day = '2026-12-22'`)).rows.length;
   await t.msg(77, "привет");
