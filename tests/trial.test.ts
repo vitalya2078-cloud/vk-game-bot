@@ -3,7 +3,7 @@
 import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
 import { BALANCE, LOCATIONS, SLOTS, TRIAL } from "../supabase/functions/eltar/content.ts";
-import {
+import { takeBoon,
   addXp, battleTurn, GameError, kindsFor, makeItem, mobScale, newPlayerData, Player, power, refPower, scaleReward, startBattle,
   tierForLevel, trialBegin, xpToNext,
 } from "../supabase/functions/eltar/engine.ts";
@@ -83,6 +83,7 @@ Deno.test("испытание: волны, копилка, «Забрать», �
   // побеждаем 12 волн подряд
   for (let w = 1; w <= 12; w++) {
     p.data.battle!.mob.hp = 1;
+    if (p.data.battle?.gf) takeBoon(p, "purse" === p.data.battle.gf[0] ? p.data.battle.gf[1] : p.data.battle.gf[0]);
     const r = battleTurn(p, "hit", rng);
     assertEquals(r.end, undefined, "башня продолжается");
     assertMatch(r.lines.join("\n"), new RegExp(`Волна ${w} пройдена`));

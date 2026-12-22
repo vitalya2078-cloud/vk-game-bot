@@ -5,7 +5,7 @@ import { fateOpen, friendLines } from "./road.ts";
 import { bragBtn } from "./brag.ts";
 import { byName, plural, RIFT, RIFTS } from "./foes.ts";
 import { BALANCE, CLASSES, LOCATIONS, RARITIES, SLOT_INFO, Slot } from "./content.ts";
-import { duelSim, free, GameError, invMax, Item, paidToday, Player, power, Rng, sellPrice, upMult } from "./engine.ts";
+import { duelSim, STANCE, STANCES, stanceEdge, stanceHabit, stancePick, free, GameError, invMax, Item, paidToday, Player, power, Rng, sellPrice, upMult } from "./engine.ts";
 import {
   AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, MARKET, QUESTS, CHAT_INVITE, REFERRAL, TALENT_RESET_GEMS, TALENT_TIERS, WB, WORLD_BOSSES,
 } from "./meta.ts";
@@ -143,7 +143,7 @@ export class Features {
   talents(p: Player, o?: number, prefix: string[] = []): View {
     const tal = p.data.tal ?? [];
     const open = openTalentTier(p);
-    const lines = [...prefix, ...(prefix.length ? [""] : []), "🌟 Таланты", "На каждой ступени - выбор одного из двух.", ""];
+    const lines = [...prefix, ...(prefix.length ? [""] : []), "🌟 Таланты", "На каждой ступени - выбор одного из двух. Таланты 12, 35 и 60 уровней меняют сам бой, когда дерётесь вы, а не автобой.", ""];
     TALENT_TIERS.forEach((t, i) => {
       const chosen = t.opts.find((x) => tal.includes(x.id));
       if (chosen) lines.push(`✅ ${t.level} ур.: ${chosen.name} - ${chosen.about}`);
@@ -266,7 +266,25 @@ export class Features {
     return { text: lines.join("\n"), kb: inline(rows) };
   }
 
-  async arenaFight(u: number, target: number, o?: number): Promise<View> {
+  /** Перед боем: повадка соперника и выбор тактики. Попытка пока не тратится. */
+  async arenaPlan(p: Player, target: number, o?: number): Promise<View> {
+    if (target === p.id) throw new GameError("С собой не сразиться.");
+    const foe = await this.c.store.getPlayer(target);
+    if (!foe || foe.banned || foe.level < ARENA.minLevel) throw new GameError("Этот соперник недоступен.");
+    const h = STANCES[stanceHabit(foe)];
+    return {
+      text: [
+        `🏟 Против вас ${CLASSES[foe.cls].emoji} ${foe.name}, ${foe.level} ур.`, `💪 Сила ${fmt(power(foe))}, ваша ${fmt(power(p))}`, "",
+        `👁 Трибуны шепчут: чаще всего начинает так - ${h.e} ${h.n}. Но бывает по-всякому.`, "",
+        "Как начнёте бой?", ...STANCES.map((x) => `${x.e} ${x.n} ${x.t}`), "",
+        "Угадаете - ваши удары сильнее, ошибётесь - слабее. Ваш выбор запомнят те, кто выйдет против вас.",
+      ].join("\n"),
+      kb: inline([STANCES.map((x, k) => btn.cb(`${x.e} ${x.n}`, this.c.pl({ a: "arF", t: target, k }, o), "primary")), [btn.cb("◀ Арена", this.c.pl({ a: "arena" }, o))]]),
+    };
+  }
+
+  async arenaFight(u: number, target: number, k: number, o?: number): Promise<View> {
+    if (!STANCES[k]) throw new GameError("Кнопка устарела.");
     if (target === u) throw new GameError("С собой не сразиться.");
     const foe = await this.c.store.getPlayer(target);
     if (!foe || foe.banned || foe.level < ARENA.minLevel) throw new GameError("Этот соперник недоступен.");
@@ -275,7 +293,9 @@ export class Features {
       if (p.data.battle) throw new GameError("Сначала закончите бой в походе.");
       arenaUse(p, this.c.now());
       const myR = arenaRating(p);
-      const sim = duelSim(p, foe, this.c.rng);
+      const his = stancePick(foe, this.c.rng), edge = stanceEdge(k, his) * STANCE.edge;
+      p.data.at = k;
+      const sim = duelSim(p, foe, this.c.rng, [1 + edge, 1 - edge]);
       const win = sim.winner === 0;
       const delta = win ? eloDelta(myR, foeR) : eloDelta(foeR, myR);
       p.data.ar = Math.max(0, myR + (win ? delta : -delta));
@@ -286,12 +306,14 @@ export class Features {
         p.gold += gold;
         p.data.c.arenaWin = (p.data.c.arenaWin ?? 0) + 1;
       }
-      return { win, delta, gold, log: sim.log };
+      return { win, delta, gold, log: sim.log, his, edge };
     });
     await this.c.store.arenaAdjust(foe.id, r.win ? -r.delta : r.delta).catch((e) => console.error("arenaAdjust", e));
     const log = r.log.length > 6 ? [...r.log.slice(0, 2), "…", ...r.log.slice(-3)] : r.log;
     const pre = [
       `⚔ Арена: ${p.name} против ${foe.name}`,
+      `${STANCES[k].e} ${STANCES[k].n} против ${STANCES[r.his].e} ${STANCES[r.his].n}: ${r.edge > 0 ? "вы угадали!" : r.edge < 0 ? "соперник вас перехитрил" : "равные начала"}`,
+      "",
       ...log,
       "━━━━━━━━━━━━",
       ...(r.win ? ["🏆 Победа!", `• +${fmt(r.gold)} 🪙`, `• ⭐ рейтинг +${r.delta} → ${arenaRating(p)}`] : ["💢 Поражение.", `• ⭐ рейтинг −${r.delta} → ${arenaRating(p)}`]),

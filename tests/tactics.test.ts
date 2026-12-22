@@ -7,7 +7,7 @@ import { HUNT, huntCamp, huntChoose, huntDone, huntStart } from "../supabase/fun
 import { BUILD, buildNeeds } from "../supabase/functions/eltar/build.ts";
 import { find, tips } from "../supabase/functions/eltar/nav.ts";
 import { bossHp, contribution, expectedDamage, wbDamage } from "../supabase/functions/eltar/world.ts";
-import { WB } from "../supabase/functions/eltar/meta.ts";
+import { TALENT_TIERS, WB } from "../supabase/functions/eltar/meta.ts";
 import { chooseTalent, openTalentTier } from "../supabase/functions/eltar/progress.ts";
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
 
@@ -184,11 +184,11 @@ Deno.test("таланты: новые ступени 45, 75, 130 и 220 рабо
   const before = stats(p);
   let n = 0;
   while (openTalentTier(p) !== null) {
-    const i = openTalentTier(p)! + 1;
-    chooseTalent(p, `t${i}${i === 8 ? "b" : "a"}`);
+    const o = TALENT_TIERS[openTalentTier(p)!].opts;
+    chooseTalent(p, o[o[0].id === "t8a" ? 1 : 0].id);
     n++;
   }
-  assertEquals(n, 10);
+  assertEquals(n, TALENT_TIERS.length);
   const s = stats(p);
   assert(s.haste === before.haste + 5 && critK(s) > critK(before) + 0.19);
   assertEquals(openTalentTier(hero(44)), 0);

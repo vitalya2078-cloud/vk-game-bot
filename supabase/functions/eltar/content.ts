@@ -457,11 +457,11 @@ export const TRIAL = {
   id: 99, name: "Башня Испытаний", emoji: "🗼",
   energy: 3, perDay: 3,
   /** рост силы врага за волну, лечение между волнами (доля здоровья), каждая N-я волна - босс */
-  growth: 0.05, heal: 0.35, bossEvery: 5, bossHp: 1.6, bossAtk: 1.15,
+  growth: 0.055, heal: 0.35, bossEvery: 5, bossHp: 1.6, bossAtk: 1.15,
   /** доля копилки при гибели; кристаллы за каждые N пройденных волн */
   loseKeep: 0.5, gemsEvery: 10,
   /** награда волны: доля обычной награды за врага того же уровня, рост за волну */
-  rewardBase: 1, rewardGrowth: 0.15,
+  rewardBase: 1, rewardGrowth: 0.12,
 };
 
 // Промыслы: добыча по таймеру

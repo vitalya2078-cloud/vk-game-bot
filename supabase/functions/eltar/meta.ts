@@ -107,7 +107,7 @@ export interface TalentMod {
 
 export interface TalentDef { id: string; name: string; about: string; mod: TalentMod }
 
-/** Ярусы талантов: до 30 уровня каждые 5, дальше - на переломах земель. В каждом выбор из двух. */
+/** Ярусы талантов: в каждом выбор из двух. f… (12, 35, 60 уровни) меняют сам ход ручного боя, их правила - в battleTurn. */
 export const TALENT_TIERS: { level: number; opts: [TalentDef, TalentDef] }[] = [
   { level: 5, opts: [
     { id: "t1a", name: "Закалка", about: "+10% здоровья", mod: { hp: 0.10 } },
@@ -116,6 +116,10 @@ export const TALENT_TIERS: { level: number; opts: [TalentDef, TalentDef] }[] = [
   { level: 10, opts: [
     { id: "t2a", name: "Глаз орла", about: "+5% крита", mod: { crit: 5 } },
     { id: "t2b", name: "Стальная кожа", about: "+12% защиты", mod: { def: 0.12 } },
+  ] },
+  { level: 12, opts: [
+    { id: "f1a", name: "Стойка", about: "Отбитый «Защитой» замах лечит 6% здоровья", mod: {} },
+    { id: "f1b", name: "Первая кровь", about: "Первый удар или умение в бою сильнее на 60%", mod: {} },
   ] },
   { level: 15, opts: [
     { id: "t3a", name: "Удачливый", about: "+15% золота в походах", mod: { gold: 0.15 } },
@@ -133,9 +137,17 @@ export const TALENT_TIERS: { level: number; opts: [TalentDef, TalentDef] }[] = [
     { id: "t6a", name: "Колосс", about: "+20% здоровья", mod: { hp: 0.20 } },
     { id: "t6b", name: "Палач", about: "+8% крита", mod: { crit: 8 } },
   ] },
+  { level: 35, opts: [
+    { id: "f2a", name: "Эхо", about: "После умения следующий удар сильнее на 30%", mod: {} },
+    { id: "f2b", name: "Упорство", about: "Раз за бой смертельный удар оставляет 15% здоровья", mod: {} },
+  ] },
   { level: 45, opts: [
     { id: "t7a", name: "Хладнокровие", about: "Ответный удар сильнее на 30%", mod: { ctr: 0.3 } },
     { id: "t7b", name: "Напор", about: "+15% силы умения", mod: { skill: 0.15 } },
+  ] },
+  { level: 60, opts: [
+    { id: "f3a", name: "Добивание", about: "Урон +25%, когда у врага меньше трети здоровья", mod: {} },
+    { id: "f3b", name: "Ритм", about: "Верный ответ на замах ускоряет умение на ход", mod: {} },
   ] },
   { level: 75, opts: [
     { id: "t8a", name: "Глубина", about: "+15% здоровья", mod: { hp: 0.15 } },

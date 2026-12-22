@@ -43,7 +43,7 @@ const INSIDE: Partial<Record<Place, string>> = {
   hero: "tal tp tr pets ach heroF", pets: "ptc pp pf pE pS pSk pSr ex exG exC exR",
   dev: "aw awP bst story ch rb card rf",
   gear: "bag forge mkt auc set eqB junk",
-  bag: "it eq sell sl", forge: "cgV cg rrV fg", mkt: "lot my buy cnl", auc: "auL auM",
+  bag: "it eq sell sl", forge: "cgV cg rrV fg fgV fgT", mkt: "lot my buy cnl", auc: "auL auM",
   life: "daily q qc ct fsh fsC hs hsG gather gs gc wk ev evB pgf bd bdG bdC bdL",
   soc: "fr inv duo mn fam faC guild", guild: "gb gbH gw", wb: "wbL", wbL: "wbD", ach: "ttl ts",
   more: "pass hlp help about pio fund brg",
@@ -378,7 +378,7 @@ export function similar(text: string, max = 3): typeof FIND {
 
 /** Какая картинка (assets/media) у экрана. Свои картинки (боссы, питомцы, герой) экраны ставят сами. */
 const PICS: Record<string, string> = {
-  shop: "shop shP bgV bg stk bc bp elx res lux bnk", forge: "forge fg cgV cg rrV", alch: "alch cr", market: "mkt lot my auc auL auM", arena: "arena arF dlF",
+  shop: "shop shP bgV bg stk bc bp elx res lux bnk", forge: "forge fg fgV fgT cgV cg rrV", alch: "alch cr", market: "mkt lot my auc auL auM", arena: "arena arF dlF",
   guild: "guild gd gu gw", guard: "gb gbH", home: "hs hsU hsG hsT hsP", fishing: "fsh fsC fsP fsS fsR", gather: "gather gs gc", treasure: "daily chs chO pgf", quests: "q qc ct ctC wk",
   fair: "ev evB",
 };

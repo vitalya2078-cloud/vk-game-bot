@@ -1,6 +1,7 @@
 // Правила игры. Чистые функции над объектом игрока - без сети и базы,
 // поэтому их легко проверять тестами. Случайность передаётся параметром rng.
 
+import { BOON, boonOf, boonStats, has, offerBoons } from "./boons.ts";
 import { BERSERK_LOW, FIGHT_TEXT, LAND_TEXT, say, SKILL_TEXT } from "./talk.ts";
 import { byName, pickWind, plural, RIFT, riftOf, WIND } from "./foes.ts";
 import type { RiftDef, Wind } from "./foes.ts";
@@ -86,6 +87,14 @@ export interface Battle {
   ch?: number;
   /** босс в ярости (здоровья меньше половины) */
   fu?: boolean;
+  /** Башня: взятые дары и предложенные на выбор (пока не выбран - хода нет) */
+  bn?: string[];
+  gf?: string[];
+  /** таланты: готово «Эхо», потрачено «Упорство» */
+  ec?: boolean;
+  sv?: boolean;
+  /** талант «Первая кровь» уже сработал */
+  fb?: boolean;
 }
 
 /** Игорный дом: ставка, проигрыш за день, попытки мини-игр за день, начатые партии (n - номер хода: старые кнопки не сработают). */
@@ -119,6 +128,8 @@ export interface PlayerData {
   cg?: { d: string; w?: number; m?: number; r?: number; h?: number; g?: number; u?: number; ht?: number };
   /** переломы земель: победы и пал ли страж */
   rf?: Record<number, { n: number; g?: 1 }>;
+  /** последняя тактика на арене */
+  at?: number;
   /** общие стройки, за которые награда получена */
   bld?: number[];
   /** дневная охота на след (hunt.ts) */
@@ -1012,7 +1023,7 @@ function tide(b: Battle, skill: boolean): number {
 /** Сколько зелий можно выпить в этом бою (в Башне - за волну). */
 export function potionLimit(b: Battle): number {
   const l = BALANCE.potionLimit;
-  return b.tw ? l.trialWave : b.mob.boss ? l.boss : b.mob.elite ? l.elite : l.mob;
+  return b.tw ? l.trialWave + has(b, "flask") : b.mob.boss ? l.boss : b.mob.elite ? l.elite : l.mob;
 }
 
 export type BattleAction = "hit" | "skill" | "guard" | "potion" | "flee" | "leave" | "knife" | "scroll";
@@ -1128,7 +1139,10 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
   const d = p.data;
   const b = d.battle;
   if (!b) throw new GameError("Бой уже закончен.");
-  const s = stats(p);
+  if (b.gf && action !== "leave") throw new GameError("Сначала выберите дар башни.");
+  const s = boonStats(b, stats(p));
+  /** таланты, меняющие ход боя: только когда герой дерётся сам */
+  const fx = (id: string) => !auto && !!d.tal?.includes(id);
   const c = CLASSES[p.cls];
   const mob = b.mob;
   const lines: string[] = [];
@@ -1144,6 +1158,14 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     lines.push(say(FIGHT_TEXT.counter, n));
     return 1 + WIND.counter + Math.min(WIND.chain.max, WIND.chain.step * Math.max(0, (b.ch ?? 1) - 1)) + mods(p).ctr + (b.rf === 8 ? RIFT.storm.counter : 0);
   };
+
+  const finish = () => (fx("f3a") && mob.hp < mob.maxHp / 3 ? 1.25 : 1) * (first ? 1.6 : 1);
+  const first = fx("f1b") && !b.fb && (action === "hit" || action === "skill");
+  if (first) {
+    b.fb = true;
+    lines.push("🩸 Первая кровь: удар без предупреждения!");
+  }
+  const foeHp = mob.hp;
 
   // ход героя
   if (action === "leave") {
@@ -1193,7 +1215,8 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     if (b.cd > 0) throw new GameError(`«${c.skill.name}» будет готово через ${b.cd} ${plural(b.cd, "ход", "хода", "ходов")}.`);
     b.cd = skillCooldown(p);
     broke = true;
-    const x = answer() * tide(b, true);
+    const x = answer() * tide(b, true) * finish();
+    if (fx("f2a")) b.ec = true;
     const k = skillOut(p, s, mob, d.hp, rng, x);
     mob.hp -= k.dmg;
     if (k.heal) d.hp = Math.min(s.maxHp, d.hp + k.heal);
@@ -1202,7 +1225,12 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     lines.push(k.text);
   } else {
     const crit = rng() * 100 < s.crit;
-    const dmg = mixDamage(s, mob, rng, (crit ? critK(s) : 1) * answer() * tide(b, false));
+    const echo = b.ec ? 1.3 : 1;
+    if (b.ec) {
+      b.ec = false;
+      lines.push("🔔 Эхо умения ещё звенит в руках.");
+    }
+    const dmg = mixDamage(s, mob, rng, (crit ? critK(s) : 1) * answer() * tide(b, false) * echo * finish());
     mob.hp -= dmg;
     lines.push(say(crit ? FIGHT_TEXT.crit : FIGHT_TEXT.hit, n, { mob: foe, dmg }));
   }
@@ -1213,6 +1241,12 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     const dmg = mixDamage(s, mob, rng, crit ? critK(s) : 1);
     mob.hp -= dmg;
     lines.push(say(FIGHT_TEXT.second, n, { dmg: crit ? `${dmg}‼` : dmg }));
+  }
+
+  if (has(b, "leech") && mob.hp < foeHp && d.hp < s.maxHp) {
+    const heal = Math.min(s.maxHp - d.hp, Math.round(s.maxHp * BOON.leech * has(b, "leech")));
+    d.hp += heal;
+    lines.push(`🩸 Жажда: +${heal} ❤`);
   }
 
   // стужа: каждый третий ход мороз ранит обоих, но не добивает
@@ -1266,7 +1300,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     lines.push(say(FIGHT_TEXT.dodge, n, { mob: foe }));
   } else {
     const crit = rng() < (mob.boss ? 0.15 : 0.08);
-    const weak = b.weak ? 0.5 : 1;
+    const weak = (b.weak ? 0.5 : 1) * (1 - BOON.shell * has(b, "shell"));
     b.weak = false;
     // сильный приём бьёт без крита: его и так видно заранее
     const big = wind ? (wind.k === "hit" ? WIND.strike + (mob.boss && !b.tw ? WIND.bossUp * grown(p.level) : 0) : WIND.spike) : 0;
@@ -1276,6 +1310,11 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     if (big && action === "guard") {
       b.ct = true;
       lines.push(say(FIGHT_TEXT.guardBig, n, { mob: foe, dmg }));
+      if (fx("f1a") && d.hp > 0 && d.hp < s.maxHp) {
+        const heal = Math.min(s.maxHp - d.hp, Math.round(s.maxHp * 0.06));
+        d.hp += heal;
+        lines.push(`🧱 Стойка: +${heal} ❤`);
+      }
     } else if (big) lines.push(say(wind!.k === "hit" ? FIGHT_TEXT.foeBig : FIGHT_TEXT.foeSpike, n, { mob: foe, dmg }));
     else lines.push(crit ? (mob.matk && !mob.atk ? `🩸 ${mob.name} обрушивает чары: −${dmg}` : say(FIGHT_TEXT.foeCrit, n, { mob: foe, dmg })) : say(!mob.matk ? FIGHT_TEXT.foeHit : mob.atk ? FIGHT_TEXT.foeMixed : FIGHT_TEXT.foeMagic, n, { mob: foeE, dmg }));
   }
@@ -1284,6 +1323,11 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     b.lp = { ...b.lp, h: true };
     d.hp = Math.round(s.maxHp * RIFT.loop.hero);
     lines.push(`🔁 Петля: миг отмотан, вы на ногах. ❤ ${d.hp}`);
+  }
+  if (d.hp <= 0 && fx("f2b") && !b.sv) {
+    b.sv = true;
+    d.hp = Math.round(s.maxHp * 0.15);
+    lines.push("✊ Упорство: вы должны были упасть. Но не упали.");
   }
   if (d.hp <= 0 && b.tw) {
     d.hp = 1;
@@ -1304,6 +1348,10 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
 
   if (wind && !auto) {
     b.ch = b.ct ? (b.ch ?? 0) + 1 : 0;
+    if (b.ct && b.cd > 0 && fx("f3b")) {
+      b.cd--;
+      lines.push("🥁 Ритм: умение ближе на ход.");
+    }
     if (b.ch > 1) lines.push(`🔗 Верных ответов подряд: ${b.ch}. Ответный удар ещё сильнее!`);
   }
   if (!auto && mob.boss && !b.tw && !b.fu && mob.hp < mob.maxHp / 2) {
@@ -1574,12 +1622,15 @@ function trialNextWave(p: Player, rng: Rng, bonus: number): string[] {
   const b = p.data.battle!;
   const w = b.tw!;
   const r = trialWaveReward(p, b.mob, w, bonus);
+  const purse = 1 + BOON.purse * has(b, "purse");
+  r.xp = Math.round(r.xp * purse);
+  r.gold = Math.round(r.gold * purse);
   b.tb = { xp: (b.tb?.xp ?? 0) + r.xp, gold: (b.tb?.gold ?? 0) + r.gold };
   bump(p, "kills");
   p.data.wins++;
   if (b.mob.boss) bump(p, "bosses");
   const s = stats(p);
-  const heal = Math.min(s.maxHp - p.data.hp, Math.round(s.maxHp * TRIAL.heal));
+  const heal = Math.min(s.maxHp - p.data.hp, Math.round(s.maxHp * (TRIAL.heal + BOON.breath * has(b, "breath"))));
   p.data.hp += heal;
   b.tw = w + 1;
   b.mob = trialMob(p, w + 1, rng);
@@ -1588,6 +1639,7 @@ function trialNextWave(p: Player, rng: Rng, bonus: number): string[] {
   b.w = undefined;
   b.pu = 0;
   b.turn++;
+  if (w % BOON.every === 0) b.gf = offerBoons(b, rng);
   const lines = [
     `✅ Волна ${w} пройдена: +${r.xp} ✨ +${r.gold} 🪙 в копилку`,
     ...(heal > 0 ? [`💚 Передышка: +${heal} ❤`] : []),
@@ -1595,6 +1647,18 @@ function trialNextWave(p: Player, rng: Rng, bonus: number): string[] {
   ];
   b.log = [...b.log, ...lines].slice(-6);
   return lines;
+}
+
+/** Взять дар башни. */
+export function takeBoon(p: Player, id: string): Battle {
+  const b = p.data.battle;
+  if (!b?.gf) throw new GameError("Дар уже выбран.");
+  if (!b.gf.includes(id)) throw new GameError("Кнопка устарела.");
+  b.bn = [...(b.bn ?? []), id];
+  delete b.gf;
+  const x = boonOf(id)!;
+  b.log = [...b.log, `${x.e} Дар башни: ${x.n}`].slice(-6);
+  return b;
 }
 
 /** Конец Испытания: выдать копилку (при гибели - часть), кристаллы за волны, рекорд. */
@@ -1701,6 +1765,36 @@ export function forge(p: Player, slot: Slot, rng: Rng): { ok: boolean; item: Ite
   bump(p, "forge");
   if (ok) bump(p, "forgeOk");
   return { ok, item: it, lost };
+}
+
+/** Сколько золота в среднем уйдёт, чтобы довести вещь до +to (с учётом откатов). */
+export function forgeExpect(it: Item, to: number): number {
+  const e: number[] = [];
+  for (let u = 0; u < to; u++) {
+    const c = forgeCost({ ...it, up: u }), one = e[u - 1] ?? 0, two = one + (e[u - 2] ?? 0);
+    e.push((c.gold + (1 - c.chance) * (c.drop ? (1 - c.drop2) * one + c.drop2 * two : 0)) / c.chance);
+  }
+  return Math.round(e.slice(it.up).reduce((a, x) => a + x, 0));
+}
+
+export const FORGE_RUN = { max: 200, targets: [3, 5, 7, 10, 12, 15] };
+/** Точить, пока не выйдет +to: не дороже limit и не дольше FORGE_RUN.max ударов. */
+export function forgeTo(p: Player, slot: Slot, to: number, limit: number, rng: Rng) {
+  const from = p.data.eq[slot]?.up ?? 0, it0 = p.data.eq[slot];
+  if (!it0) throw new GameError("В этом слоте ничего не надето.");
+  if (!FORGE_RUN.targets.includes(to) || to <= from) throw new GameError("Вещь уже заточена не слабее.");
+  if (!(limit > 0)) throw new GameError("Кнопка устарела.");
+  let spent = 0, hits = 0, top = from;
+  while (it0.up < to && hits < FORGE_RUN.max) {
+    const c = forgeCost(it0).gold;
+    if (hits && (spent + c > limit || p.gold < c)) break;
+    if (c > limit) throw new GameError(`Один удар стоит ${c} 🪙: это больше предела.`);
+    forge(p, slot, rng);
+    spent += c;
+    hits++;
+    top = Math.max(top, it0.up);
+  }
+  return { item: it0, from, spent, hits, top, done: it0.up >= to };
 }
 
 /** Перенос заточки: новая вещь того же места получает заточку надетой минус два, старая рассыпается. */
@@ -1882,7 +1976,24 @@ export function dice(p: Player, stake: number, rng: Rng): { me: [number, number]
 
 // ---------- дуэль ----------
 
-export function duelSim(a: Player, b: Player, rng: Rng): { winner: 0 | 1; log: string[] } {
+/** Тактики арены: каждая бьёт предыдущую по кругу (оборона гасит натиск, хитрость обходит оборону, натиск ломает хитрость). */
+export const STANCES = [
+  { e: "⚔", n: "Натиск", t: "ломает хитрость" }, { e: "🛡", n: "Оборона", t: "гасит натиск" }, { e: "🎭", n: "Хитрость", t: "обходит оборону" },
+] as const;
+export const STANCE = { edge: 0.15, keep: 0.6 };
+const STANCE_OF: Record<ClassId, number> = { warrior: 0, berserk: 0, mage: 0, paladin: 1, druid: 1, ranger: 2, rogue: 2, necro: 2 };
+/** Чем герой обычно начинает: последняя выбранная тактика, а до первого боя - по классу. */
+export const stanceHabit = (p: Player): number => p.data.at ?? STANCE_OF[p.cls];
+/** 1 - первая тактика лучше, -1 - хуже, 0 - равны. */
+export const stanceEdge = (a: number, b: number): number => a === b ? 0 : (a - b + 3) % 3 === 1 ? 1 : -1;
+/** Соперник чаще верен привычке, но не всегда. */
+export function stancePick(p: Player, rng: Rng): number {
+  const h = stanceHabit(p);
+  return rng() < STANCE.keep ? h : (h + 1 + Math.floor(rng() * 2)) % 3;
+}
+
+/** k - множители силы ударов (тактики арены). */
+export function duelSim(a: Player, b: Player, rng: Rng, k: [number, number] = [1, 1]): { winner: 0 | 1; log: string[] } {
   const P = [a, b];
   const st = [stats(a), stats(b)];
   const hp = [st[0].maxHp, st[1].maxHp];
@@ -1895,19 +2006,19 @@ export function duelSim(a: Player, b: Player, rng: Rng): { winner: 0 | 1; log: s
   for (let round = 0; round < 80; round++) {
     const me = turn, foe = 1 - turn;
     turn = foe;
-    const mult = weak[me] ? 0.5 : 1;
+    const mult = (weak[me] ? 0.5 : 1) * k[me];
     weak[me] = false;
     const my = { ...st[me], atk: st[me].atk * mult, matk: st[me].matk * mult };
     if (rng() * 100 < st[foe].dodge) {
       say(`💨 ${P[foe].name} уклоняется`);
     } else if (cd[me] === 0) {
       cd[me] = skillCooldown(P[me]);
-      const k = skillOut(P[me], my, st[foe], hp[me], rng);
-      hp[foe] -= k.dmg;
-      if (k.heal) hp[me] = Math.min(st[me].maxHp, hp[me] + k.heal);
+      const sk = skillOut(P[me], my, st[foe], hp[me], rng);
+      hp[foe] -= sk.dmg;
+      if (sk.heal) hp[me] = Math.min(st[me].maxHp, hp[me] + sk.heal);
       // в дуэли оглушение не отнимает ход, а ослабляет следующий удар (иначе Воин слишком силён)
-      if (k.stun || k.weak) weak[foe] = true;
-      say(`${P[me].name} - ${k.text}`);
+      if (sk.stun || sk.weak) weak[foe] = true;
+      say(`${P[me].name} - ${sk.text}`);
     } else {
       cd[me]--;
       const crit = rng() * 100 < st[me].crit;

@@ -8,7 +8,7 @@ import {
 } from "./content.ts";
 import {
   Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
-  autoEquip, bestGear, canMoveUp, moveUp, MOVE_UP, brewPrice, canMaster, potionPrice, drinkPotion, duelSim, free, invMax, equip, firstFight, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, itemRequiredLevel, locationById, minutesToEnergy,
+  autoEquip, bestGear, canMoveUp, FORGE_RUN, forgeExpect, forgeTo, takeBoon, moveUp, MOVE_UP, brewPrice, canMaster, potionPrice, drinkPotion, duelSim, free, invMax, equip, firstFight, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, itemRequiredLevel, locationById, minutesToEnergy,
   critK, minutesToFull, minutesToHp, bossProgress, bossReady, landKills, mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
   startGather, stats, tick, TurnResult, upMult, xpToNext, Affix, buyCons, buyStock, findItem, itemStats, shopStock, kindOf, ownKind, rerollCost, rerollItem, Stats,
 } from "./engine.ts";
@@ -22,6 +22,7 @@ import { recruitShare, ChatGames } from "./chatgames.ts";
 import { chatCommands, guideChat, guideDm } from "./help.ts";
 import { ChatPanel } from "./chat4.ts";
 import { UnionModule } from "./union.ts";
+import { boonOf } from "./boons.ts";
 import { CLASS_LINE, LAND_TEXT } from "./talk.ts";
 import { chapterLines, chapterNow, fateOpen, Road, roadWin } from "./road.ts";
 import { answer, closest, EARLY, find, fixLayout, gradual, KB_VER, openedAt, parentOf, picOf, PLACES, restText, similar, step, stepClaim, stepReward, STEPS, stepSync, tips } from "./nav.ts";
@@ -1355,6 +1356,8 @@ export class Bot {
       case "bc": return this.doBuyCons(u, String(p.k) as ConsKind, o);
       case "forge": return this.forgeView(player, o);
       case "fg": return this.doForge(u, String(p.s) as Slot, o);
+      case "fgV": return this.forgeRunView(player, p.s === undefined ? undefined : String(p.s) as Slot, o);
+      case "fgT": return this.doForgeTo(u, String(p.s) as Slot, Number(p.t), Number(p.m), Number(p.f), o);
       case "cgV": return this.craftView(player, o);
       case "alch": return this.alchView(player, o);
       case "cr": return this.doCraft(u, p.k === "b" ? "big" : "small", o);
@@ -1381,7 +1384,11 @@ export class Bot {
       case "story": return this.features.story(player, o, p.pg === undefined ? undefined : Number(p.pg));
       case "ch": return this.features.chapter(player, Number(p.i), o);
       case "arena": return this.features.arena(player, o);
-      case "arF": return this.features.arenaFight(u, Number(p.t), o);
+      case "arF": return p.k === undefined ? this.features.arenaPlan(player, Number(p.t), o) : this.features.arenaFight(u, Number(p.t), Number(p.k), o);
+      case "trG": {
+        const { p: me, r } = await this.mutate(u, (x) => takeBoon(x, String(p.k)));
+        return { ...this.battleView(me, r, [], o), snack: "Дар принят" };
+      }
       case "wb": return this.features.boss(player, o);
       case "wbH": return p.n ? this.features.bossHits(u, Number(p.n), o) : this.features.bossHit(u, o);
       case "wbC": return this.features.bossClaim(u, o);
@@ -2299,6 +2306,7 @@ export class Bot {
       `• вход: ${TRIAL.energy} ⚡, здоровье восполняется`,
       `• между волнами передышка: +${Math.round(TRIAL.heal * 100)}% ❤`,
       "• награда копится за каждую волну",
+      "• после каждой 5-й волны - дар на выбор, до конца восхождения",
       "• «Забрать» - уйти со всей копилкой",
       `• гибель - уцелеет ${Math.round(TRIAL.loseKeep * 100)}% копилки`,
       `• за каждые ${TRIAL.gemsEvery} волн: +1 💎`,
@@ -2365,7 +2373,7 @@ export class Bot {
     const text = [
       `${loc.emoji} ${loc.name}${b.hn ? ": охота на след" : ""}`,
       trial ? `🌊 Волна ${b.tw}   ⏱ Ход ${b.turn}` : `⏱ Ход ${b.turn}`,
-      ...(trial ? [`💰 Копилка: ${fmt(b.tb?.xp ?? 0)} ✨  ${fmt(b.tb?.gold ?? 0)} 🪙`] : []),
+      ...(trial ? [`💰 Копилка: ${fmt(b.tb?.xp ?? 0)} ✨  ${fmt(b.tb?.gold ?? 0)} 🪙`, ...(b.bn?.length ? [`🎁 Дары: ${b.bn.map((id) => boonOf(id)?.e ?? "").join(" ")}`] : [])] : []),
       ...(rift ? [`${rift.emoji} ${rift.name}: ${rift.land === 7 ? (b.turn % 2 ? "отлив, сильнее удар" : "прилив, сильнее умение") : rift.land === 6 ? `мороз ${b.turn % 3 ? `через ${3 - b.turn % 3} ${plural(3 - b.turn % 3, "ход", "хода", "ходов")}` : "в этот ход"}` : rift.land === 8 ? "ответный удар вдвое сильнее" : b.lp?.h ? "ваша петля потрачена" : "смерть отмотается один раз"}`] : []),
       "",
       `${m.boss ? "👑 БОСС " : m.elite ? "💢 МИНИ-БОСС " : ""}${m.emoji} ${m.name} (ур. ${m.lvl})`,
@@ -2379,6 +2387,20 @@ export class Bot {
       ...(firstFight(p) ? ["", b.w ? "👉 Враг замахнулся! Жмите «🛡 Защита»." : b.ct ? "👉 Вы закрылись! Теперь «🗡 Удар»: он будет сильнее." : b.turn === 1 ? "👉 Ваш первый бой. Начните с «🗡 Удар»." : "👉 Добивайте: «🗡 Удар» или умение."]
         : b.w ? ["", `❗ ${b.w.t}!`, WIND_HINT[b.w.k]] : b.ct ? ["", "↩ Ответный удар готов: бейте!"] : []),
     ].join("\n");
+    if (b.gf) {
+      const list = b.gf.map((id) => boonOf(id)!);
+      return {
+        text: [
+          `${TRIAL.emoji} ${TRIAL.name}: волна ${b.tw! - 1} позади`, `💰 Копилка: ${fmt(b.tb?.xp ?? 0)} ✨  ${fmt(b.tb?.gold ?? 0)} 🪙`, `❤ ${bar(p.data.hp, s.maxHp)} ${fmt(p.data.hp)}/${fmt(s.maxHp)}`, "",
+          "На ступенях лежат три дара. Башня позволяет взять один, и только до конца восхождения.", "",
+          ...list.map((x) => `${x.e} ${x.n}: ${x.about}`),
+          ...(b.bn?.length ? ["", "Уже с вами:", ...b.bn.map((id) => `${boonOf(id)!.e} ${boonOf(id)!.n}`)] : []), "",
+          `Дальше ${m.boss ? "👑 " : ""}${m.emoji} ${m.name}, ${m.lvl} ур.`,
+        ].join("\n"),
+        photo: this.attachment(`loc_${b.loc}`),
+        kb: inline([list.map((x) => btn.cb(`${x.e} ${x.n}`, this.pl({ a: "trG", k: x.id }, o), "positive")), [btn.cb("🏁 Забрать", this.pl({ a: "act", x: "leave" }, o), "negative")]]),
+      };
+    }
     const pots = p.data.potions.small + p.data.potions.big;
     const potLeft = Math.max(0, potionLimit(b) - (b.pu ?? 0));
     return {
@@ -2882,7 +2904,7 @@ export class Bot {
       kb: inline([
         ups.slice(0, 3), ups.slice(3),
         [btn.cb("🔨 Выковать", this.pl({ a: "cgV" }, o), "positive"), btn.cb("🔮 Перековка", this.pl({ a: "rrV" }, o), "primary")],
-        [btn.cb("⛏ Промыслы", this.pl({ a: "gather" }, o))],
+        [...(ups.length ? [btn.cb("🔥 Точить до…", this.pl({ a: "fgV" }, o), "positive")] : []), btn.cb("⛏ Промыслы", this.pl({ a: "gather" }, o))],
       ].filter((r) => r.length)),
     };
   }
@@ -2906,6 +2928,52 @@ export class Bot {
     const { p, r, ach } = await this.mutate(u, (p) => craftGear(p, slot, this.rng));
     const v = this.craftView(p, o);
     return { ...v, text: [`🔨 Бран выковал: ${this.itemLine(r)}`, "Вещь в сумке.", ...achLines(ach), "", v.text].join("\n"), snack: `Готово: ${r.name}` };
+  }
+
+  /** Заточка до нужного уровня: какая вещь, до скольких и сколько золота можно потратить. */
+  private forgeRunView(p: Player, slot?: Slot, o?: number, pre: string[] = []): View {
+    const cap = canMaster(p) ? BALANCE.forgeMax : BALANCE.forgeSoft;
+    const back = [btn.cb("◀ Кузница", this.pl({ a: "forge" }, o))];
+    if (!slot) {
+      const list = SLOTS.filter((s) => p.data.eq[s] && p.data.eq[s]!.up < cap);
+      const b = list.map((s) => btn.cb(`${SLOT_INFO[s].emoji} +${p.data.eq[s]!.up}`, this.pl({ a: "fgV", s }, o), "primary"));
+      return {
+        text: ["🔥 Точить до нужного уровня", "", ...(list.length ? ["Какую вещь кладём на наковальню?", "", ...list.map((s) => `${SLOT_INFO[s].emoji} ${this.itemLine(p.data.eq[s]!)}`)] : ["Точить пока нечего."])].join("\n"),
+        kb: inline([b.slice(0, 3), b.slice(3), back].filter((r) => r.length)),
+      };
+    }
+    const it = p.data.eq[slot];
+    if (!(slot in SLOT_INFO) || !it) throw new GameError("В этом слоте ничего не надето.");
+    const goals = FORGE_RUN.targets.filter((t) => t > it.up && t <= cap).slice(0, 4).map((t) => {
+      const avg = forgeExpect(it, t);
+      return { t, avg, max: Math.min(p.gold, Math.round(avg * 1.5)) };
+    });
+    const can = goals.filter((g) => g.max >= forgeCost(it).gold);
+    return {
+      text: [
+        ...pre, ...(pre.length ? ["", "━━━━━━━━━━━━"] : []), "🔥 Точить до нужного уровня", "", this.itemLine(it), `🪙 Золото: ${fmt(p.gold)}`, "",
+        ...goals.map((g) => `+${g.t}: обычно уходит ${fmt(g.avg)} 🪙\n      потрачу не больше ${fmt(g.max)} 🪙`), "",
+        !goals.length ? "Дальше точить некуда." : can.length ? "Бран бьёт, пока не выйдет или пока не кончится отведённое золото. Откаты возможны, как и при обычной заточке." : "Золота не хватает даже на один удар.",
+      ].join("\n"),
+      kb: inline([can.map((g) => btn.cb(`🔥 До +${g.t}`, this.pl({ a: "fgT", s: slot, t: g.t, m: g.max, f: it.up }, o), "positive")), [btn.cb("🎽 Другая вещь", this.pl({ a: "fgV" }, o)), ...back]].filter((r) => r.length)),
+    };
+  }
+
+  private async doForgeTo(u: number, slot: Slot, to: number, max: number, from: number, o?: number): Promise<View> {
+    if (!(slot in SLOT_INFO)) throw new GameError("Нет такого слота.");
+    const { p, r, ach } = await this.mutate(u, (p) => {
+      // второе нажатие той же кнопки не должно потратить золото ещё раз
+      if (p.data.eq[slot]?.up !== from) throw new GameError("Заточка уже другая. Откройте выбор заново.");
+      if (to > BALANCE.forgeSoft && !canMaster(p)) throw new GameError(`Заточка выше +${BALANCE.forgeSoft} открывается с ${BALANCE.forgeMaster.level} уровня героя.`);
+      return forgeTo(p, slot, to, max, this.rng);
+    });
+    return {
+      ...this.forgeRunView(p, slot, o, [
+        r.done ? `🔥 Готово! ${r.item.name} +${r.item.up}` : `🧱 Не вышло: сейчас +${r.item.up}, а было +${r.from}`,
+        `🔨 Ударов: ${r.hits}`, `🪙 Потрачено: ${fmt(r.spent)}`, ...(!r.done && r.top > r.item.up ? [`🎲 Лучшее, что выходило: +${r.top}`] : []), ...achLines(ach),
+      ]),
+      snack: r.done ? `Готово: +${r.item.up}` : `Пока +${r.item.up}`,
+    };
   }
 
   private async doForge(u: number, slot: Slot, o?: number): Promise<View> {

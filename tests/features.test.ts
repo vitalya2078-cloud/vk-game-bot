@@ -291,11 +291,15 @@ Deno.test("арена: соперники, бой меняет рейтинг о
   assert(fight, "есть соперник");
   assertEquals(fight!.t, V);
   await t.press(U, { a: "arF", t: V });
+  assertMatch(t.vk.last("messages.edit").message, /чаще всего начинает так/);
+  assertEquals((await t.store.getPlayer(U))!.data.ar, undefined, "выбор тактики попытку не тратит");
+  await t.press(U, { a: "arF", t: V, k: 1 });
+  assertEquals((await t.store.getPlayer(U))!.data.at, 1);
   const u = (await t.store.getPlayer(U))!, v = (await t.store.getPlayer(V))!;
   assert(u.data.ar !== undefined && u.data.ar !== 1000);
   assertEquals((u.data.ar! - 1000) + ((v.data.ar ?? 1000) - 1000), 0, "сумма изменений рейтинга - ноль");
-  for (let i = 0; i < 4; i++) await t.press(U, { a: "arF", t: V });
-  await t.press(U, { a: "arF", t: V });
+  for (let i = 0; i < 4; i++) await t.press(U, { a: "arF", t: V, k: 0 });
+  await t.press(U, { a: "arF", t: V, k: 0 });
   assertMatch(snackOf(t), /закончились/);
   await t.press(U, { a: "arF", t: U });
   assertMatch(snackOf(t), /С собой/);
