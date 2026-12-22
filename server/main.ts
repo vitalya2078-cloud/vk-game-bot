@@ -1,5 +1,6 @@
 // Бот на своём сервере: события по Long Poll, расписания внутри, база рядом. Запускает systemd (server/install.sh).
-// Настройки - в /etc/eltar.env: ELTAR_VK_TOKEN, ELTAR_DB_URL, необязательно ELTAR_ADMIN_IDS, ELTAR_OWNER_ID.
+// Настройки - в /etc/eltar.env: ELTAR_VK_TOKEN, ELTAR_DB_URL, необязательно ELTAR_ADMIN_IDS, ELTAR_OWNER_ID,
+// ELTAR_WEB_URL (адрес сайта игры; без него вход через браузер закрыт: сервер слушает только себя, сайту сюда не дойти).
 
 import { createApp } from "../supabase/functions/eltar/app.ts";
 import { DONUT_EVENTS } from "../supabase/functions/eltar/donut.ts";
@@ -12,7 +13,7 @@ const token = env("ELTAR_VK_TOKEN"), dbUrl = env("ELTAR_DB_URL");
 if (!token || !dbUrl) throw new Error("Нужны ELTAR_VK_TOKEN и ELTAR_DB_URL (файл /etc/eltar.env)");
 
 const client = new VkClient(token, "5.199", env("ELTAR_VK_API") || undefined);
-const app = createApp({ token, dbUrl, pool: 16, selfUrl: "https://localhost/eltar", vk: new BatchVk(client) });
+const app = createApp({ token, dbUrl, pool: 16, selfUrl: "https://localhost/eltar", vk: new BatchVk(client), webUrl: env("ELTAR_WEB_URL") });
 const gid = await app.groupId();
 if (!gid) throw new Error("ВК не принял ключ сообщества");
 

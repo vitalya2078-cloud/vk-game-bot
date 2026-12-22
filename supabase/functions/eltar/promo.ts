@@ -14,10 +14,12 @@ const prize = (x: { gold: number; gems: number }) => [...(x.gold ? [`+${fmt(x.go
 export class Promo {
   constructor(private d: { store: Store; now: () => number; owner: (u: number) => Promise<boolean> }) {}
 
-  async command(u: number, args: string[]): Promise<View> {
-    if (!args.length) return (await this.d.owner(u)) ? this.list() : { text: "🎟 Напишите: «промокод КОД»." };
+  /** manage - можно ли владельцу создавать и закрывать коды (на сайте нельзя). */
+  async command(u: number, args: string[], manage = true): Promise<View> {
+    const owner = manage && (await this.d.owner(u));
+    if (!args.length) return owner ? this.list() : { text: "🎟 Напишите: «промокод КОД»." };
     const w = args[0].toLowerCase();
-    if (await this.d.owner(u)) {
+    if (owner) {
       if (w === "создать") return this.create(args.slice(1));
       if (w === "закрыть") {
         const ok = await this.d.store.promoStop(norm(args[1] ?? ""), this.d.now());

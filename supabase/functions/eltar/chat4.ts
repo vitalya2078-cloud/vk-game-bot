@@ -35,7 +35,7 @@ export class ChatPanel {
 
   /** Кнопка пульта ли это (в беседе такие остались только на старой клавиатуре). */
   static isKey(key: string): boolean {
-    return ["set", "txt", "acc", "more", "main", "w+", "w-", "mail"].includes(key) || /^(t|in|del|show|a|l):/.test(key);
+    return ["set", "txt", "acc", "more", "main", "w+", "w-", "mail"].includes(key) || /^(t|in|del|show|a|l|nw):/.test(key);
   }
 
   /** Записать в кнопки, какой беседой они управляют. */
@@ -87,6 +87,7 @@ export class ChatPanel {
     return persistent([
       [this.k(`👋 ${c.welcome ? "✅" : "❌"}`, "show:welcome"), this.k("✏ Приветствие", "in:welcome", "positive"), this.k("🗑", "del:welcome", "negative")],
       [this.k(`📜 ${c.rules ? "✅" : "❌"}`, "show:rules"), this.k("✏ Правила", "in:rules", "positive"), this.k("🗑", "del:rules", "negative")],
+      [this.k(this.c.news.buttons(c).quiet, "nw:quiet", c.ext?.nk ? "positive" : "secondary"), this.k(`${this.c.news.buttons(c).card ? "✅" : "❌"} Карточка`, "nw:card")],
       this.back(),
     ]);
   }
@@ -193,6 +194,7 @@ export class ChatPanel {
       const r = await this.c.command({ ...m, text: `почта ${on ? "вкл" : "выкл"}` }, `почта ${on ? "вкл" : "выкл"}`);
       return this.short(peer, "more", r?.text ?? "Готово.");
     }
+    if (key.startsWith("nw:")) return this.short(peer, "txt", await this.c.news.press(peer, key.slice(3)));
     if (key.startsWith("show:")) {
       const c = await this.store.chat(peer);
       const what = key.slice(5);

@@ -10,7 +10,8 @@ import { duoCalls, mentorReady } from "./bonds.ts";
 import { HUNT, huntOf, huntOpen } from "./hunt.ts";
 import { baitLeft, canBuild, contracts, homeTax, taxOpen } from "./life.ts";
 import { homeStock, HOME, tidyNow } from "./meta3.ts";
-import { ARENA } from "./meta.ts";
+import { ARENA, WB } from "./meta.ts";
+import { AWAKEN_LEVEL } from "./meta2.ts";
 import { arenaLeft, mskDay, openTalentTier, questProgress, questReward, trialLeft } from "./progress.ts";
 import { fateOpen } from "./road.ts";
 import { comebackReady } from "./comeback.ts";
@@ -46,7 +47,7 @@ const INSIDE: Partial<Record<Place, string>> = {
   bag: "it eq sell sl", forge: "cgV cg rrV fg fgV fgT", mkt: "lot my buy cnl", auc: "auL auM",
   life: "daily q qc ct fsh fsC hs hsG gather gs gc wk ev evB pgf bd bdG bdC bdL",
   soc: "fr inv duo mn fam faC guild", guild: "gb gbH gw", wb: "wbL", wbL: "wbD", ach: "ttl ts",
-  more: "pass hlp help about pio fund brg",
+  more: "pass hlp help about pio fund brg web webX",
 };
 const PARENT: Record<string, Place> = {};
 for (const [k, v] of Object.entries(INSIDE)) for (const a of v.split(" ")) PARENT[a] = k as Place;
@@ -58,13 +59,16 @@ export function parentOf(a: string, k?: string): Place | undefined {
 
 // ---------------- разделы открываются по мере роста ----------------
 
+/** С какого уровня новичку показывают автобой: сперва он учится драться сам. */
+export const AUTO_FROM = 4;
+
 /** С какого уровня кнопка появляется в меню. Команды и поиск работают и раньше: прячем лишнее, а не запрещаем. */
 export const EARLY: Record<string, { l: number; t: string }> = {
   forge: { l: 2, t: "⚒ Кузница" }, fsh: { l: 2, t: "🎣 Рыбалка" }, story: { l: 2, t: "📖 Летопись" },
   ct: { l: 3, t: "🎯 Контракты" }, wk: { l: 3, t: "📅 Неделя" }, bd: { l: 3, t: "🏗 Стройка" }, pets: { l: 3, t: "🐾 Питомцы" }, ex: { l: 3, t: "🐾 Походы питомцев" }, wbL: { l: 3, t: "" }, card: { l: 3, t: "🖼 Карточка" }, ttl: { l: 3, t: "🎖 Титулы" },
-  hs: { l: 5, t: "🏡 Дом" }, mkt: { l: 5, t: "⚖ Рынок" }, tri: { l: 5, t: "🗼 Башня" }, duo: { l: 5, t: "👬 Поход вдвоём" }, arena: { l: 5, t: "🏟 Арена" }, dlF: { l: 5, t: "🤺 Дуэли" }, guild: { l: 5, t: "🏰 Гильдия" }, bst: { l: 5, t: "📚 Бестиарий" }, mn: { l: 5, t: "" },
+  hs: { l: 5, t: "🏡 Дом" }, mkt: { l: 5, t: "⚖ Рынок" }, tri: { l: 5, t: "🗼 Башня" }, duo: { l: 5, t: "👬 Поход вдвоём" }, arena: { l: ARENA.minLevel, t: "🏟 Арена" }, dlF: { l: 5, t: "🤺 Дуэли" }, guild: { l: 5, t: "🏰 Гильдия" }, bst: { l: 5, t: "📚 Бестиарий" }, mn: { l: 5, t: "" },
   auc: { l: 8, t: "🔨 Аукцион" }, set: { l: 8, t: "🧩 Комплекты" }, fam: { l: 8, t: "" },
-  aw: { l: 15, t: "✨ Пробуждение" }, rb: { l: 80, t: "♻ Новый путь" },
+  aw: { l: AWAKEN_LEVEL, t: "✨ Пробуждение" }, rb: { l: 80, t: "♻ Новый путь" },
 };
 const tooEarly = (p: Player, a: unknown) => !p.data.rb && p.level < (EARLY[String(a)]?.l ?? 0);
 
@@ -140,6 +144,20 @@ export function stepClaim(p: Player, i: number, rng: Rng): Step | null {
 
 export interface TipCtx { now: number; boss?: { active: boolean; left: number; prize: boolean }; build?: { prize: boolean } }
 
+export function tipCtx(p: Player, now: number, wb: { active: boolean; my_hits: number } | null, pend: number[], built: number[]): TipCtx {
+  return {
+    now,
+    boss: { active: !!wb?.active, left: p.data.nl ? 1 : WB.maxHits - (wb?.my_hits ?? 0), prize: pend.some((x) => !(p.data.wbc ?? []).includes(x)) },
+    build: { prize: built.some((x) => !(p.data.bld ?? []).includes(x)) },
+  };
+}
+
+/** Короткий список «что дальше»: новичку - шаг и три дела, остальным - четыре. */
+export function nextTips(p: Player, all: Tip[]): Tip[] {
+  const st = step(p);
+  return all.filter((t) => !st || st.ready || t.a.a !== st.s.a.a).slice(0, st ? 3 : 4);
+}
+
 /** Дела героя по важности: сначала то, что можно просто забрать. */
 export function tips(p: Player, x: TipCtx): Tip[] {
   const d = p.data, out: Tip[] = [], s = stats(p);
@@ -208,7 +226,7 @@ export function restText(p: Player, now: number, all = false): string {
 export const ANSWERS: { re: RegExp; t: string; b: [string, P][] }[] = [
   { re: /(мало|нет|восстанов|полечи|лечи|вылечи).*(хп|здоров|жизн|hp)|как.*леч|^леч/, t: "❤ Раны затягиваются сами, даже пока вас нет. Быстрее поможет зелье: малое лечит часть здоровья, большое почти всё.", b: [["🧪 Выпить зелье", { a: "drink", r: "hero" }], ["🏪 Купить", { a: "shP" }]] },
   { re: /(как|где).*(босс)|босс.*(убит|побед|найти)|босс земли/, t: "👑 У каждой земли свой босс. Побеждайте её врагов: когда путь пройден, на карте появится кнопка «👑 Босс». Встречи на дороге дают улики и ослабляют его.\n\nНа замах отвечайте «🛡 Защитой», потом бейте в ответ.", b: [["⚔ К карте", { a: "map" }]] },
-  { re: /(смен|помен|друг).*(класс)/, t: "🎭 Класс выбирают один раз, на всю историю героя. Зато с 15 уровня открывается пробуждение: новый путь внутри класса.", b: [["👤 Герой", { a: "hero" }]] },
+  { re: /(смен|помен|друг).*(класс)/, t: `🎭 Класс выбирают один раз, на всю историю героя. Зато с ${AWAKEN_LEVEL} уровня открывается пробуждение: новый путь внутри класса.`, b: [["👤 Герой", { a: "hero" }]] },
   { re: /(почему|как).*(проигр|умер|умира|пал)|не могу (побед|убит)/, t: "☠ Чаще всего герой падает по трём причинам:\n\n• не надеты вещи из сумки\n• удар по врагу вместо «🛡 Защиты», когда тот замахнулся\n• бой с полупустым здоровьем", b: [["⚡ Надеть лучшее", { a: "eqB" }], ["🧪 Зелье", { a: "drink", r: "hero" }]] },
   { re: /(где|как).*(золот|деньг|монет)|заработ/, t: "🪙 Золото приносят бои, задания дня, охота, рыбалка и промысел. Лишние вещи покупает лавка.", b: [["📜 Задания", { a: "q" }], ["🎣 Рыбалка", { a: "fsh" }]] },
   { re: /(где|как).*(кристал|алмаз)/, t: "💎 Кристаллы дают за все задания дня, седьмой дар, достижения, башню и друзей, которые дошли до 5 уровня.", b: [["📜 Задания", { a: "q" }], ["🤝 Пригласить", { a: "inv" }]] },
@@ -267,7 +285,7 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["двер", "лестниц", "залы"], b: "🚪 Двери", a: { a: "dr" }, t: "залы дракона" },
   { w: ["замок", "замк", "взлом", "отмыч"], b: "🔐 Замок", a: { a: "lk" }, t: "подобрать руны" },
   { w: ["копи", "сапер", "ловуш", "мины"], b: "💣 Копи", a: { a: "mi" }, t: "поле с ловушками" },
-  { w: ["магич", "магия", "магом", "магу", "чары", "фальк"], b: "🧙 Маг", a: { a: "mg" }, t: "поединок на смекалку" },
+  { w: ["магич", "магия", "магом", "магу", "чары", "фальк"], b: "🧙 Фальк", a: { a: "mg" }, t: "поединок на смекалку" },
   { w: ["банк", "вклад", "процент", "копит", "хранил"], b: "🏦 Банк", a: { a: "bnk" }, t: "хранит и растит золото" },
   { w: ["эликс", "бафф", "усилен", "буст"], b: "✨ Эликсиры", a: { a: "elx" }, t: "усиления на 2 часа" },
   { w: ["сундук", "кейс", "лутбокс"], b: "🎁 Сундуки", a: { a: "chs" }, t: "вещи и золото на удачу" },
@@ -298,6 +316,7 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["ник", "имя", "переимен"], b: "✏ Ник", a: { a: "how", k: "nick" }, t: "сменить имя" },
   { w: ["промо", "код"], b: "🎟 Промокод", a: { a: "how", k: "promo" }, t: "ввести код" },
   { w: ["напомин", "уведомл", "настро", "отключ"], b: "⚙ Настройки", a: { a: "cat", c: "more" }, t: "напоминания и прочее" },
+  { w: ["сайт", "браузер", "веб", "компьютер"], b: "🌐 В браузере", a: { a: "web" }, t: "та же игра на сайте" },
 ];
 
 const STOP = new Set(["где", "как", "что", "мне", "мой", "моя", "мои", "это", "для", "можно", "нужно", "хочу", "найти", "есть", "тут", "или", "его", "она", "они"]);

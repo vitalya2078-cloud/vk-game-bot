@@ -206,18 +206,21 @@ export class Road {
         risks.map(({ q, i, n }) => b(`${WAY[q.w].e} ${q.b}`, i, n >= 70 ? "positive" : "primary")),
         [b(`🌿 ${sc.safe.b}`, 2), ...(sc.help ? [b(`🧪 ${sc.help.b}`, 3)] : [])],
       ]),
-      photo: this.c.attachment(`loc_${r.cur.l}`),
+      photo: this.c.attachment(`loc_${r.cur.l}`), who: sc.who,
     };
   }
 
   async choose(u: number, k: number, x: number, o?: number): Promise<View> {
-    const { p, r } = await this.c.mutate(u, (p) => roadChoose(p, k, x, this.c.rng));
+    const { p, r } = await this.c.mutate(u, (p) => {
+      const who = sceneOf(p.data.rd?.cur?.id ?? "")?.who;
+      return { ...roadChoose(p, k, x, this.c.rng), who };
+    });
     if (r.battle) return { ...this.fight(p, r.battle, o), snack: "Засада!" };
     const land = LOCATIONS.filter((l) => p.level >= l.minLevel).at(-1)!, weak = p.data.hp < stats(p).maxHp * 0.15;
     return {
       text: r.lines.join("\n"),
       kb: inline([[weak ? btn.cb("🧪 Подлечиться", this.c.pl({ a: "drink", r: "map" }, o), "positive") : btn.cb("⚔ В путь", this.c.pl({ a: "go", l: land.id }, o), "primary"), btn.cb("🧭 Дальше", this.c.pl({ a: "nx" }, o))]]),
-      snack: "Записано в летопись",
+      snack: "Записано в летопись", who: r.who,
     };
   }
 
@@ -225,7 +228,7 @@ export class Road {
     const f = FATES.find((x) => x.ch === ch);
     if (!f || p.data.sg?.f?.[ch]) return { text: "📖 Решение уже принято, и Летописец его записал.", kb: inline([[btn.cb("📖 Летопись", this.c.pl({ a: "story" }, o))]]) };
     const b = (q: { b: string }, x: number) => btn.cb(q.b, this.c.pl({ a: "fateX", c: ch, x }, o), "primary");
-    return { text: [`📖 ${CHAPTERS[ch].title}: решение`, "", f.text, "", `• ${f.a.t}`, `• ${f.z.t}`, "", "Выбор один, и в следующей главе он отзовётся."].join("\n"), kb: inline([[b(f.a, 1), b(f.z, 2)]]) };
+    return { text: [`📖 ${CHAPTERS[ch].title}: решение`, "", f.text, "", `• ${f.a.t}`, `• ${f.z.t}`, "", "Выбор один, и в следующей главе он отзовётся."].join("\n"), kb: inline([[b(f.a, 1), b(f.z, 2)]]), who: f.who };
   }
 
   async fateGo(u: number, ch: number, x: number, _o?: number): Promise<View> {

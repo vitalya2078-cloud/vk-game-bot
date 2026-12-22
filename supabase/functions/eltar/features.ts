@@ -525,7 +525,7 @@ export class Features {
   // ================= рынок =================
 
   async market(p: Player, o?: number, slot = "-", page = 0, prefix: string[] = []): Promise<View> {
-    if (!(slot in SLOT_CODES)) slot = "-";
+    if (!Object.hasOwn(SLOT_CODES, slot)) slot = "-";
     page = Math.max(0, Number.isFinite(page) ? page : 0);
     const r = await this.c.store.marketPage(SLOT_CODES[slot], page * MARKET.page, MARKET.page);
     const pages = Math.max(1, Math.ceil(r.total / MARKET.page));

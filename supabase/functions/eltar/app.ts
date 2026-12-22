@@ -9,6 +9,7 @@ import { VkApi, VkClient } from "./vk.ts";
 import { uploadCover, uploadMedia } from "./media.ts";
 import { refreshLiveCover } from "./livecover.ts";
 import { exportTable, moveKey, MOVED } from "./move.ts";
+import { webApi } from "./web.ts";
 import { applyInfo, authFinish, authStartUrl, DEFAULT_APP_ID, userVk } from "./manage.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -20,6 +21,10 @@ export interface AppOptions {
   /** соединений с базой */
   pool: number;
   vk?: VkApi;
+  /** своя база (тесты) */
+  store?: Store;
+  /** адрес сайта игры; пустой - вход через браузер закрыт. Нет - ELTAR_WEB_URL или обычный адрес */
+  webUrl?: string;
 }
 
 // deno-lint-ignore no-explicit-any
@@ -29,11 +34,12 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
   // владелец бота (фонд комиссий): секрет ELTAR_OWNER_ID, иначе запись owner_id в eltar.kv, иначе первый админ
   const OWNER_ID = parseInt(env("ELTAR_OWNER_ID"), 10) || 0;
   const SELF_URL = o.selfUrl;
+  const WEB_URL = o.webUrl ?? (env("ELTAR_WEB_URL") || undefined);
   const VKID_APP = env("ELTAR_VKID_APP") || DEFAULT_APP_ID;
   const AUTH_REDIRECT = `${SELF_URL}/auth`;
 
   const sql = postgres(o.dbUrl, { prepare: false, max: o.pool, idle_timeout: 20, connect_timeout: 10 });
-  const store = new Store(sqlRpc((q) => sql.unsafe(q) as unknown as Promise<{ r: unknown }[]>));
+  const store = o.store ?? new Store(sqlRpc((q) => sql.unsafe(q) as unknown as Promise<{ r: unknown }[]>));
   const vk = o.vk ?? new VkClient(VK_TOKEN);
 
   /** Бот переехал: старая копия молчит, чтобы игроки не получали сообщения дважды. */
@@ -67,7 +73,8 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
 
   const isGameAdmin = async (id: number) => ADMIN_IDS.includes(id) || (await store.isAdmin(id).catch(() => false));
   const adminVk = () => userVk(store, VKID_APP);
-  const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, ownerId: OWNER_ID, groupId: () => myGroupId().catch(() => 0), userVk: adminVk, rateLimit: 12 });
+  const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, ownerId: OWNER_ID, groupId: () => myGroupId().catch(() => 0), userVk: adminVk, rateLimit: 12, webUrl: WEB_URL });
+  const api = webApi({ bot, store, webUrl: WEB_URL, busy: moved });
 
   function safeEqual(a: string, b: string): boolean {
     if (a.length !== b.length) return false;
@@ -153,6 +160,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
   async function handle(req: Request): Promise<Response> {
     if (!VK_TOKEN) return text("ELTAR_VK_TOKEN не задан в секретах функции", 500);
     const url = new URL(req.url);
+    if (url.pathname.endsWith("/api")) return api(req); // игра в браузере
     if (req.method === "GET" && (await moved())) return text("бот переехал на свой сервер"); // расписания Supabase больше ничего не делают
     if (req.method === "GET") {
       // вход админа через VK ID

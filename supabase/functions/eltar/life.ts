@@ -302,7 +302,7 @@ export class Life {
   }
 
   async pull(u: number, x: string, o?: number): Promise<View> {
-    if (!(x in PULLS)) throw new GameError("Кнопка устарела.");
+    if (!Object.hasOwn(PULLS, x)) throw new GameError("Кнопка устарела.");
     const { p, r, ach } = await this.c.mutate(u, (p) => pullRod(p, x as Pull, this.c.rng, this.c.now()));
     if (!r.ok) return { ...this.fishing(p, o, ["💦 Сорвалась!", `Запомните: ${PULLS[r.right].tip}.`]), snack: "Сорвалась!" };
     const f = r.fish!;

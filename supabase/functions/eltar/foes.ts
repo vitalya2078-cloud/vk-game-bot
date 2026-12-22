@@ -137,6 +137,17 @@ export function riftOf(land: number, level: number): RiftDef | undefined {
 
 const SHE = /^(Виверна|Королева|Плакальщица|Саламандра|Тень|Сирена|Мать|Смотрительница|\S+ая)(?=[\s-]|$)/, IT = /^(Щупальце|Эхо|Око|Сердце|\S+ое)(?=[\s-]|$)/;
 
+/** Строка о переломе, в котором идёт бой. */
+export function riftHint(b: { rf?: number; turn: number; lp?: { h?: boolean } }): string | null {
+  const r = b.rf ? riftOf(b.rf, 1000) : undefined;
+  if (!r) return null;
+  const left = 3 - b.turn % 3;
+  const now = r.land === 7 ? (b.turn % 2 ? "отлив, сильнее удар" : "прилив, сильнее умение")
+    : r.land === 6 ? `мороз ${b.turn % 3 ? `через ${left} ${plural(left, "ход", "хода", "ходов")}` : "в этот ход"}`
+    : r.land === 8 ? "ответный удар вдвое сильнее" : b.lp?.h ? "ваша петля потрачена" : "смерть отмотается один раз";
+  return `${r.emoji} ${r.name}: ${now}`;
+}
+
 /** Окончание по роду имени: word("повержен", "Виверна Пеплокрылая") → «повержена». */
 export function byName(name: string, word: string): string {
   const s = /^Волчья Мать/.test(name) || SHE.test(name) ? "а" : IT.test(name) ? "о" : "";

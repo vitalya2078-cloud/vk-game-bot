@@ -119,6 +119,8 @@ export interface ChatMember {
 export interface MemberExt {
   immune?: number; badge?: string; quiet?: boolean; ignore_until?: string; allow?: string[]; deny?: string[];
   bd?: string; left_at?: string;
+  /** новичок: когда вошёл и ещё молчит, когда предупредили; до какого времени ждём анкету */
+  jn?: string; jw?: string; aw?: string;
 }
 /** Доп. настройки беседы: алиасы, отключённые команды, запретные слова, названия рангов, привязки, переписка. */
 export interface ChatExt {
@@ -128,6 +130,8 @@ export interface ChatExt {
   inp?: { u: number; k: string; at: number };
   /** идёт игра в слова; слать ли итоги недели; версия нижней клавиатуры */
   wg?: number; weekly?: boolean; kb?: number;
+  /** срок тихим новичкам: дней и когда включили; карточка при входе */
+  nk?: { d: number; at: string }; card?: boolean;
 }
 export interface Ttt { id: number; peer_id: number; x: number; o: number; board: string; turn: number; status: string; winner: number | null }
 export interface ChatListRow {
@@ -166,6 +170,8 @@ function toPoll(r: any): ChatPoll {
     target: r.target == null ? null : Number(r.target), need: r.need == null ? null : Number(r.need),
   };
 }
+
+export interface WebRow { p: Player | null; guild: string | null; wb: { active: boolean; my_hits: number } | null; pend: number[]; build: number[]; auto: { unit: "fights" | "min"; left: number } | null; /** когда героя последний раз сохраняли, мс */ seen: number | null }
 
 export function toPlayer(r: any): Player | null {
   if (!r) return null;
@@ -763,7 +769,13 @@ export class Store {
     return g ? { ...g, id: Number(g.id), leader: Number(g.leader) } : null;
   }
 
+  private logged = new Map<string, number>();
+  /** Одинаковую ошибку пишем не чаще раза в минуту: иначе журнал легко забить. */
   logError(place: string, msg: string): Promise<unknown> {
+    const k = place + msg.slice(0, 120), t = Date.now();
+    if (t - (this.logged.get(k) ?? 0) < 60_000) return Promise.resolve();
+    if (this.logged.size > 500) this.logged.clear();
+    this.logged.set(k, t);
     return this.rpc("g_log_error", { p_place: place, p_msg: msg });
   }
   async errors(limit = 10): Promise<{ at: string; place: string; msg: string }[]> {
@@ -792,7 +804,7 @@ export class Store {
   chatOnMessage(peer: number, user: number): Promise<{
     muted: boolean; muted_until: string | null; banned: boolean; role: number; antilink: boolean;
     antimat?: boolean; antiflood?: boolean; flood_n?: number; quiz?: boolean; captcha?: boolean; trig?: boolean;
-    cext?: ChatExt; immune?: number; ignore?: boolean;
+    cext?: ChatExt; immune?: number; ignore?: boolean; aw?: string;
   }> {
     return this.rpc("c_on_message", { p_peer: peer, p_user: user });
   }
@@ -807,6 +819,13 @@ export class Store {
   async chat(peer: number): Promise<ChatRow> {
     const c = await this.rpc("c_chat", { p_peer: peer });
     return { ...c, admins: (c.admins ?? []).map(Number), ext: c.ext ?? {} };
+  }
+  async newcomer(user: number): Promise<{ all: number; month: number }> {
+    const r = await this.rpc("c_newcomer", { p_user: user });
+    return { all: Number(r?.all ?? 0), month: Number(r?.month ?? 0) };
+  }
+  async newbiesDue(now: string): Promise<{ peer_id: number; user_id: number; d: number; warned: boolean }[]> {
+    return ((await this.rpc("c_newbies_due", { p_now: now })) ?? []).map((x: any) => ({ ...x, peer_id: Number(x.peer_id), user_id: Number(x.user_id) }));
   }
   // беседы, часть 3
   async chatExt(peer: number, patch: Record<string, unknown>): Promise<ChatExt> {
@@ -982,6 +1001,29 @@ export class Store {
   }
   cleanup(): Promise<unknown> {
     return this.rpc("g_cleanup", {});
+  }
+
+  // ---------- игра в браузере: сюда приходят только хеши ----------
+  webKey(player: number, hash: string, minutes: number): Promise<unknown> {
+    return this.rpc("g_web_key", { p_player: player, p_hash: hash, p_minutes: minutes });
+  }
+  async webLogin(key: string, hash: string, days: number, max: number): Promise<number | null> {
+    return Number((await this.rpc("g_web_login", { p_key: key, p_hash: hash, p_days: days, p_max: max }))?.player) || null;
+  }
+  async webAuth(hash: string): Promise<{ player: number; banned: boolean } | null> {
+    const r = await this.rpc("g_web_auth", { p_hash: hash });
+    return r ? { player: Number(r.player), banned: !!r.banned } : null;
+  }
+  webLogout(hash: string): Promise<unknown> {
+    return this.rpc("g_web_logout", { p_hash: hash });
+  }
+  async webLogoutAll(player: number): Promise<number> {
+    return Number((await this.rpc("g_web_logout_all", { p_player: player }))?.n ?? 0);
+  }
+  /** Герой и всё, что нужно для подсказок, одним запросом. */
+  async webState(player: number): Promise<WebRow> {
+    const r = await this.rpc("g_web_state", { p_player: player });
+    return { p: toPlayer(r.p), guild: r.guild ?? null, wb: r.wb ? { active: !!r.wb.active, my_hits: Number(r.wb.my_hits) } : null, pend: r.pend.map(Number), build: r.build.map(Number), auto: r.auto ?? null, seen: r.p?.last_seen ? Date.parse(r.p.last_seen) : null };
   }
 
   adminGive(id: number, gold: number, gems: number): Promise<{ gold: number; gems: number } | null> {

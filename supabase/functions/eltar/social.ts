@@ -13,6 +13,7 @@ import type { View } from "./bot.ts";
 export const SOCIAL = {
   maxLen: 1000, // символов в письме
   perDay: 40, // писем в день
+  asksPerDay: 20, // заявок в друзья в день
   gapMs: 3_000, // не чаще раза в 3 секунды
   replyMs: 10 * 60_000, // режим ответа держится 10 минут
   maxFriends: 50,
@@ -142,6 +143,16 @@ export class Social {
     // встречная заявка - сразу дружба
     if (me.data.frIn?.includes(to)) return this.accept(u, to);
     if ((me.data.fr?.length ?? 0) >= SOCIAL.maxFriends) throw new GameError(`Друзей уже ${SOCIAL.maxFriends} - больше не поместится.`);
+    const now = this.c.now(), d = mskDay(now);
+    if (!me.data.frIn?.includes(to) && !friend.data.frIn?.includes(u)) {
+      if (friend.data.blk?.includes(u)) throw new GameError("Этот игрок не принимает от вас заявки.");
+      await this.c.mutate(u, (p) => {
+        const q = p.data.frq?.d === d ? p.data.frq : { d, n: 0, t: 0 };
+        if (q.n >= SOCIAL.asksPerDay && !p.data.nl) throw new GameError(`На сегодня заявок хватит: ${SOCIAL.asksPerDay} в день. Завтра снова можно.`);
+        if (now - q.t < SOCIAL.gapMs && !p.data.nl) throw new GameError("Не так быстро: подождите пару секунд.");
+        p.data.frq = { d, n: q.n + 1, t: now };
+      });
+    }
     let fresh = true;
     await this.c.mutate(to, (p) => {
       if (p.data.blk?.includes(u)) throw new GameError("Этот игрок не принимает от вас заявки.");

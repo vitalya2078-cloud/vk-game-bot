@@ -195,6 +195,8 @@ export interface PlayerData {
   blk?: number[];
   /** личные сообщения: счётчик за день (МСК) и время последнего; режим ответа (кому, когда включён) */
   pm?: { d: string; n: number; t: number };
+  /** заявки в друзья за день */
+  frq?: { d: string; n: number; t: number };
   pmTo?: { id: number; t: number };
   /** поход вдвоём: сколько сегодня, кто зовёт (id → когда), близость (id → походов) */
   duo?: { d: string; n: number };
@@ -1261,6 +1263,12 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     b.lp = { ...b.lp, m: true };
     mob.hp = Math.round(mob.maxHp * RIFT.loop.foe);
     lines.push(`🔁 Петля: ${mob.name} снова на ногах, ❤ ${mob.hp}`);
+  }
+
+  // самый первый бой: враг доживает до замаха, иначе урок защиты пропадает
+  if (!auto && b.turn === 1 && !mob.boss && !b.tw && firstFight(p) && mob.hp < mob.maxHp * 0.2) {
+    mob.hp = Math.round(mob.maxHp * 0.2);
+    lines.push(`😤 ${mob.name} шатается, но ещё стоит.`);
   }
 
   // победа

@@ -15,6 +15,7 @@ import { PhotoUploader, renderChart } from "./images.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import { ACCESS, ChatTools, norm, RANK_EMOJI, rankName } from "./chat2.ts";
 import { ChatExtra, wordHit } from "./chat3.ts";
+import { Newcomers } from "./newcomer.ts";
 import { ChatPanel } from "./chat4.ts";
 
 export const CHAT_PEER = 2_000_000_000;
@@ -29,7 +30,7 @@ export const CAPTCHA_MIN = 3;
 
 const ACTION_NAME: Record<string, string> = {
   mute: "🔇 мут", unmute: "🔊 размут", warn: "⚠ варн", unwarn: "✅ снят варн", kick: "👢 кик", ban: "⛔ бан", unban: "✅ разбан",
-  moder: "🛡 ранг", unmoder: "🛡 снят ранг", flood: "🌊 флуд", captcha: "🤖 капча", warnkick: "⛔ лимит варнов",
+  moder: "🛡 ранг", unmoder: "🛡 снят ранг", flood: "🌊 флуд", captcha: "🤖 капча", quiet: "⏳ молчал с входа", warnkick: "⛔ лимит варнов",
   leave: "🚪 автокик вышедшего", antibot: "🤖 антиботы", amnesty: "🕊 амнистия", clean: "🧹 чистка", access: "🔐 доступ",
   masskick: "👢 массовый кик", votekick: "🗳 кик голосованием",
   word: "🚫 запретное слово", wordban: "🚫 слово под запрет", wordok: "✅ слово разрешено", ignore: "🙈 игнор", unignore: "🙉 снят игнор",
@@ -89,6 +90,7 @@ export class ChatModule {
   readonly tools: ChatTools;
   readonly extra: ChatExtra;
   readonly panel: ChatPanel;
+  readonly news: Newcomers;
 
   constructor(
     private store: Store,
@@ -100,6 +102,7 @@ export class ChatModule {
     this.tools = new ChatTools(this, store, vk, rng);
     this.extra = new ChatExtra(this, store, vk, rng);
     this.panel = new ChatPanel(this, store);
+    this.news = new Newcomers(this, store);
   }
 
   log(peer: number, actor: number, target: number, action: string, detail = ""): void {
@@ -236,6 +239,11 @@ export class ChatModule {
       }
     }
     if (st.ignore) return true; // бот не слушает этого участника
+    const about = st.aw ? await this.news.input(m.peer_id, m.from_id, st.aw, text).catch((e) => (console.error("anketa", e), null)) : null;
+    if (about) {
+      await this.say(m.peer_id, about);
+      return true;
+    }
     if (st.quiz && text.length <= 60) {
       const r = await this.store.quizAnswer(m.peer_id, m.from_id, normAnswer(text), QUIZ_SECONDS);
       if (r) {
@@ -327,19 +335,8 @@ export class ChatModule {
         return { text: `⛔ ${await this.link(member)} в бане этой беседы. Сделайте бота администратором, чтобы он мог исключать.` };
       }
     }
-    const chat = await this.store.chat(m.peer_id);
-    if (chat.captcha) {
-      await this.store.captchaAdd(m.peer_id, member, CAPTCHA_MIN);
-      const who = await this.link(member);
-      const hello = chat.welcome ? chat.welcome.replace(/\{имя\}|\{name\}/gi, who) + "\n\n" : `👋 ${who}, добро пожаловать!\n\n`;
-      return {
-        text: `${hello}🤖 Подтвердите, что вы человек: нажмите кнопку в течение ${CAPTCHA_MIN} мин., иначе бот исключит вас из беседы.`,
-        kb: inline([[btn.cb("✅ Я не бот", { a: "cap", o: member }, "positive")]]),
-      };
-    }
-    if (!chat.welcome) return null;
-    const who = await this.link(member);
-    return { text: `${chat.welcome.replace(/\{имя\}|\{name\}/gi, who)}${/\{имя\}|\{name\}/i.test(chat.welcome) ? "" : `\n\n👋 ${who}`}${chat.rules ? "\n\n📜 Правила: «правила»" : ""}` };
+    if ((await this.store.chat(m.peer_id)).captcha) await this.store.captchaAdd(m.peer_id, member, CAPTCHA_MIN);
+    return this.news.greet(m.peer_id, member, m.from_id, CAPTCHA_MIN);
   }
 
   // ---------- команды ----------
@@ -364,6 +361,8 @@ export class ChatModule {
         ? { text: "⌨ Кнопки внизу убраны. Вернуть: «кнопки».", kb: HIDE_KB }
         : { text: "🎮 Игры беседы теперь внизу экрана у всех участников.\n\n👹 Набег: бьёте врага вместе\n🏹 Охота: у кого добыча крупнее\n🗺 Клад: ищете по подсказкам\n🕳 Подземелье: поход группой\n🏰 Застава: растёт от общих побед\n\nНаграды идут вашему герою.\nУбрать: «убрать кнопки». Настройки для админов: «Эль, настройки».", kb: ChatModule.bottomKeyboard() };
     }
+    const nc = inChat ? await this.news.command(m, text, target) : null;
+    if (nc) return nc;
     const ex = await this.extra.command(m, text);
     if (ex) return ex;
     const tool = await this.tools.command(m, text);
@@ -371,8 +370,8 @@ export class ChatModule {
     if (w01 === "рейтинг бесед" || w01 === "топ бесед" || w01 === "рейтинг беседы") {
       return { text: (await this.ratingLines(inChat ? m.peer_id : null)).join("\n") };
     }
-    const isChatCmd = REP_PLUS.has(lower) || REP_MINUS.has(lower) || CHAT_WORDS.has(w0) || CHAT_WORDS.has(w01) || w0 in RP;
-    if (!isChatCmd) return null;
+    const isChatCmd = REP_PLUS.has(lower) || REP_MINUS.has(lower) || CHAT_WORDS.has(w0) || CHAT_WORDS.has(w01) || Object.hasOwn(RP, w0);
+    if (!isChatCmd || (!inChat && lower === "настройки")) return null; // в личке это настройки игры
     if (!inChat) {
       return { text: "Эта команда работает в беседах. Добавьте меня в беседу с друзьями - там и репутация, и браки, и модерация 🙂" };
     }
@@ -433,7 +432,7 @@ export class ChatModule {
     }
 
     // --- ролевые действия и развлечения ---
-    if (w0 in RP) {
+    if (Object.hasOwn(RP, w0)) {
       if (!target) throw new GameError(`Кого? Ответьте на сообщение: «${w0}».`);
       const r = RP[w0];
       return { text: `${r.emoji} ${await this.link(u)} ${r.verb.split(" ")[0]} ${await this.link(target, r.case)}${r.verb.includes(" ") ? " " + r.verb.split(" ").slice(1).join(" ") : ""}` };
@@ -677,6 +676,8 @@ export class ChatModule {
       `${on(c.antibots)} Антиботы`,
       `${on(c.leave_kick)} Автокик вышедших`,
       `${on(!c.hidden)} В рейтинге бесед`,
+      `${on(!!c.ext?.nk)} Автокик тихих новичков${c.ext?.nk ? `: ${c.ext.nk.d} дн.` : ""}`,
+      `${on(this.news.buttons(c).card)} Карточка новичка`,
       "",
       `⚠ Лимит варнов: ${c.warn_limit}`,
       `👋 Приветствие: ${c.welcome ? "задано" : "нет"}`,
@@ -1020,6 +1021,8 @@ export class ChatModule {
         "• правила <текст>, приветствие <текст с {имя}>",
         "• антиссылки, антимат, антифлуд, капча - вкл/выкл",
         "• антиботы, автокик (вышедших) - вкл/выкл",
+        "• автокик новичков 7 - исключать, кто вошёл и молчит",
+        "• карточка новичка - вкл/выкл",
         "• +триггер фраза = ответ, -триггер фраза",
         "• +заметка имя текст, -заметка имя",
         "• наградить <название>, снять награду 2",
@@ -1054,7 +1057,7 @@ export const CHAT_WORDS = new Set([
   "брак", "пожениться", "сделать предложение", "развод", "развестись", "браки",
   "кто", "шанс", "вероятность", "выбери", "ролл", "roll",
   "викторина", "пара дня", "герой дня", "рулетка",
-  "правила", "приветствие", "антиссылки", "антимат", "антифлуд", "лимит варнов", "модеры", "команды беседы",
+  "анкета", "автокик новичков", "карточка новичка", "правила", "приветствие", "антиссылки", "антимат", "антифлуд", "лимит варнов", "модеры", "команды беседы",
   "настройки", "журнал", "капча", "график", "график активности", "команды модерации",
   "ранг", "снять ранг",
 
