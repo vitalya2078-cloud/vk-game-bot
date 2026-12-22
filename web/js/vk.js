@@ -26,7 +26,7 @@ export function vkInit() {
       });
       send("VKWebAppInit").then(() => done(true), () => done(false));
       if (VK.platform === "desktop_web") can("VKWebAppResizeWindow").then((ok) => ok && send("VKWebAppResizeWindow", { width: 1000, height: 780 })).catch(() => {});
-      else can("VKWebAppSetViewSettings").then((ok) => ok && send("VKWebAppSetViewSettings", { status_bar_style: "light", action_bar_color: "#0b0c0f" })).catch(() => {});
+      else can("VKWebAppSetViewSettings").then((ok) => ok && send("VKWebAppSetViewSettings", { status_bar_style: "light", action_bar_color: "#241f33" })).catch(() => {});
     };
     document.head.append(s);
   });

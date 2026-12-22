@@ -20,16 +20,17 @@ const gate = {
   id: "gate",
   render(root, ctx) {
     if (ctx.kind === "net") {
-      paintScene(ctx, { pic: "loc_99", title: "Туман на дороге", sub: "Ответа от Летописца пока нет." });
+      paintScene(ctx, { pic: "loc_99", blob: true, title: "Туман на дороге", sub: "Ответа от Летописца пока нет." });
       root.append(h("div", { class: "paper" }, h("p", { class: "saga", text: pick(ERRORS.net) + "." })), mainBtn(ERRORS.retry, "counter", (el) => { el.classList.add("is-busy"); ctx.retry(); }));
       return;
     }
     const g = GATE[ctx.kind] ?? GATE.guest;
-    paintScene(ctx, { pic: g.pic, title: g.title });
+    paintScene(ctx, { pic: g.pic, blob: true, title: g === GATE.guest ? ["Хроники ", h("em", { text: "Эльтара" })] : g.title });
     if (ctx.kind === "vk") return void root.append(h("div", { class: "paper" }, h("p", { class: "saga saga--cap", text: g.lines.join("\n") })));
     root.append(
       h("div", { class: "paper" }, h("p", { class: "saga saga--cap", text: g.lines.join("\n") })),
       h("a", { class: "btn btn--main btn--wide", href: GATE.link, target: "_blank", rel: "noopener noreferrer" }, icon("key"), h("span", { text: g.button })),
+      h("div", { class: "pills" }, [["hero", "8 классов"], ["boss", "Бои и боссы"], ["guild", "Друзья и гильдии"]].map(([i, t]) => h("span", { class: "pill" }, icon(i), t))),
       h("section", { class: "panel" }, h("h2", { class: "panel__head h2", text: "Как войти" }), h("ol", { class: "steps-list" }, GATE.how.map((t, i) => h("li", null, h("span", { class: "ent__n", text: i + 1 }), h("span", { text: t }))))),
       h("p", { class: "small muted center", text: GATE.note }), h("p", { class: "small muted center", text: GATE.safe }));
   },
@@ -200,7 +201,7 @@ const camp = {
   draw(ctx) {
     const s = ctx.state, x = s.hero, t = x.tut, land = s.map?.find((l) => l.current);
     const pet = s.pet && h("button", { class: "camp__pet", type: "button", aria: { label: `${s.pet.name}, уровень ${s.pet.level}` }, on: { click: (e) => ctx.press({ a: "pets" }, { from: e.currentTarget }) } }, h("img", { src: img(s.pet.pic), alt: "" }), h("span", { class: "face__lvl", text: s.pet.level }));
-    paintScene(ctx, { pic: land?.pic ?? "loc_1", title: x.name, sub: [x.clsName, `сила ${num(x.power)}`, x.title && `«${x.title}»`, x.guild && `гильдия «${x.guild.name ?? x.guild}»`].filter(Boolean).join(", "), nodes: [pet].filter(Boolean) });
+    paintScene(ctx, { pic: `cls_${x.cls}`, blob: true, title: x.name, sub: [x.clsName, `сила ${num(x.power)}`, x.title && `«${x.title}»`, x.guild && `гильдия «${x.guild.name ?? x.guild}»`].filter(Boolean).join(", "), nodes: [pet].filter(Boolean) });
 
     const tips = (s.next ?? []).filter((n) => n.p?.a !== "tut" && !(s.battle && ["map", "go", "act"].includes(n.p?.a)) && !(t && !t.ready && n.p?.a === t.p.a));
     const out = [];

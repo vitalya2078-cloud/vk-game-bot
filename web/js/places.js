@@ -79,13 +79,13 @@ function hills() {
 }
 
 /** Нарисовать сцену экрана (картина над текстом, на компьютере - слева). Вызывать из render/update. */
-export function paintScene(ctx, { pic, title, sub, low, land, nodes = [] } = {}) {
+export function paintScene(ctx, { pic, title, sub, low, blob, land, nodes = [] } = {}) {
   const s = ctx.scene;
   const old = s.querySelector(".scene__pic");
   const src = pic ? img(pic) : null;
   // ту же картину не перезагружаем: иначе мигает
   const p = old && old.dataset.pic === pic ? old : h("img", { class: "scene__pic", alt: "", data: { pic }, src, decoding: "async" });
-  s.className = "scene" + (low ? " scene--low" : "");
+  s.className = "scene" + (low ? " scene--low" : "") + (blob ? " scene--blob" : "");
   if (land) s.dataset.land = land; else delete s.dataset.land;
-  s.replaceChildren(...[p, hills(), title || sub ? h("div", { class: "scene__cap" }, title && h("h1", { class: "h-title", text: title }), sub && h("p", { text: sub })) : null, ...nodes].filter(Boolean));
+  s.replaceChildren(...[p, hills(), title || sub ? h("div", { class: "scene__cap" }, title && h("h1", { class: "h-title" }, title), sub && h("p", { text: sub })) : null, ...nodes].filter(Boolean));
 }
