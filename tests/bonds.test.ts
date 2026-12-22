@@ -2,7 +2,7 @@
 
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
-import { makeItem, Player, stats } from "../supabase/functions/eltar/engine.ts";
+import { makeItem, mods, Player, stats } from "../supabase/functions/eltar/engine.ts";
 import { bondOf, DUO, famLevel, famNeed, weekDiff, weekRoll } from "../supabase/functions/eltar/bonds.ts";
 import { AUC, minBid } from "../supabase/functions/eltar/auction.ts";
 
@@ -66,6 +66,9 @@ Deno.test("наставник: просьба, прибавка опыта, ст
   await t.press(A, { a: "mnA", t: B });
   assertEquals((await get(t, B)).data.men, { id: A, g: 0 });
   assertEquals((await get(t, A)).data.stu, [B]);
+  const men = await get(t, B), plain = structuredClone(men);
+  delete plain.data.men;
+  assertEquals(Math.round((mods(men).xp - mods(plain).xp) * 100), 10, "ученик: ровно +10% опыта");
   assert(x0);
   await t.press(B, { a: "mnG" });
   assertMatch(snack(t), /не достигнута/);

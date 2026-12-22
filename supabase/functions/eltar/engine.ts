@@ -327,7 +327,7 @@ export function mods(p: Player): Required<TalentMod> {
   if (pet && p.data.pex?.id !== pet.id) add(petMod(pet.mod, petLevel(p.data, pet.id)));
   for (const x of lifeMods(p.data)) add(x);
   // ученик учится быстрее (bonds.ts)
-  if (p.data.men && p.data.men.g < 3 && p.level < 30) add({ xp: 10 });
+  if (p.data.men && p.data.men.g < 3 && p.level < 30) add({ xp: 0.1 });
   const aw = p.data.aw ? AWAKEN[p.cls]?.find((x) => x.id === p.data.aw) : undefined;
   if (aw) add(aw.mod);
   const lands = landsStudied(p);
