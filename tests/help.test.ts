@@ -26,7 +26,7 @@ Deno.test("помощь и команды в личке: и новичку, и �
   await t.db.close();
 });
 
-Deno.test("помощь и команды в беседе: без обращения и без героя, вкладки листает любой", async () => {
+Deno.test("помощь и команды в беседе: без обращения и без героя, вкладки в личке", async () => {
   const t = await makeBot();
   t.vk.chatAdmins = [A];
   for (const w of ["помощь", "Эль, помощь", "/помощь"]) {
@@ -43,7 +43,7 @@ Deno.test("помощь и команды в беседе: без обращен
   assertEquals(tabs.map((p) => p.t), ["game", "ppl", "fun", "use"]);
   assert(tabs.every((p) => p.o === undefined), "без админской вкладки и без владельца");
   for (const p of tabs) {
-    await t.press(A, p, CHAT);
+    await t.press(N, p);
     assert(!/[—–]/.test(t.vk.last("messages.edit").message));
   }
   assertMatch(t.vk.last("messages.edit").message, /Полезное/);

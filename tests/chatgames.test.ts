@@ -57,7 +57,7 @@ Deno.test("набег: бьют все, перерыв между ударами
   const a = await get(t, A);
   assert(a.gold > before.gold && a.data.mats.herb > before.data.mats.herb && a.data.mats.ore > before.data.mats.ore);
   await bottom(t, A, "raid");
-  assertMatch(t.vk.last().message, /новый набег через 2 ч/);
+  assertMatch(snack(t), /Новый набег через 2 ч/);
   t.advance(RAID.gapMin * MIN);
   await bottom(t, A, "raid");
   assertMatch(t.vk.last().message, /Набег на беседу/);
@@ -128,7 +128,7 @@ Deno.test("клад: подсказки, три попытки, занятая �
   await dig(B, 6);
   assertMatch(t.vk.last("messages.edit").message, /уже закрыта/);
   await bottom(t, A, "dig");
-  assertMatch(t.vk.last().message, /Новую карту принесут через 1 ч/);
+  assertMatch(snack(t), /Новая карта через 1 ч/);
   await t.db.query(`update eltar.players set data = jsonb_set(data, '{cg,g}', '${DIG.daily}') where id = ${A}`);
   t.advance(DIG.gapMin * MIN);
   await bottom(t, A, "dig");

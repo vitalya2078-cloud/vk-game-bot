@@ -375,12 +375,21 @@ Deno.test("беседа: полная игра - в личке; кнопки г�
   const CHAT = 2_000_000_007;
   // героя в беседе не создать - ссылка в личку
   await t.press(U, { a: "cls", c: "warrior" }, CHAT);
-  assertMatch(t.vk.last("messages.edit").message, /создают в сообщениях сообщества/);
+  assertEquals(t.vk.last().peer_id, U, "начало игры - сразу в личку");
+  assertMatch(t.vk.last().message, /Класс 1 из 8/);
   assertEquals(await t.store.getPlayer(U), null);
   await t.press(U, { a: "cls", c: "warrior" });
   // поход в беседе: ссылка в личку, а не карта
   await t.msg(U, "/поход", { peer_id: CHAT });
   let m = t.vk.last();
+  assertEquals(m.peer_id, U);
+  assertMatch(m.message, /Вся игра здесь/);
+  // личка закрыта - в беседе остаётся ссылка
+  t.vk.blocked.add(U);
+  await t.msg(U, "/поход", { peer_id: CHAT });
+  t.vk.blocked.delete(U);
+  m = t.vk.last();
+  assertEquals(m.peer_id, CHAT);
   assertMatch(m.message, /Полная игра - в сообщениях сообщества/);
   const link = m.keyboard.buttons.flat().find((b: any) => b.action.type === "open_link");
   assertEquals(link.action.link, "https://vk.me/club777");
@@ -406,7 +415,7 @@ Deno.test("беседа: полная игра - в личке; кнопки г�
   await t.db.close();
 });
 
-Deno.test("беседа: меню с вкладками, кнопки нажимает любой, списки правятся на месте", async () => {
+Deno.test("беседа: меню приходит в личку, помнит беседу, списки правятся на месте", async () => {
   const t = await makeBot();
   const CHAT = 2_000_000_008;
   t.vk.chatAdmins = [U];
@@ -419,28 +428,33 @@ Deno.test("беседа: меню с вкладками, кнопки нажим
   assert(pl.every((p) => p.o === undefined), "меню общее");
   // «+» ответом, затем топ репутации кнопкой - от другого участника
   await t.msg(U, "+", { peer_id: CHAT, reply_message: { from_id: V } });
-  await t.press(V, { a: "cmA", t: "act", k: "rep" }, CHAT);
+  await t.msg(V, "/меню", { peer_id: CHAT });
+  assertEquals(t.vk.last().peer_id, V);
+  const cp = { cp: CHAT };
+  assert(kbPayloads(t.vk.last()).every((p) => p.cp === CHAT));
+  await t.press(V, { a: "cmA", t: "act", k: "rep", ...cp });
   let e = t.vk.last("messages.edit");
   assertMatch(e.message, /Топ репутации[\s\S]*\+1[\s\S]*Меню беседы/);
   assert(kbPayloads(e).some((p) => p.a === "cm" && p.t === "mar"), "вкладки остаются");
   // вкладка «Игры»: набег, охота, клад, подземелье; ссылка в личку и герой - в «Ещё»
-  await t.press(V, { a: "cm", t: "game" }, CHAT);
+  await t.press(V, { a: "cm", t: "game", ...cp });
   e = t.vk.last("messages.edit");
   assertMatch(e.message, /Игры беседы/);
-  await t.press(V, { a: "cm", t: "more" }, CHAT);
+  await t.press(V, { a: "cm", t: "more", ...cp });
   e = t.vk.last("messages.edit");
-  assert(e.keyboard.buttons.flat().some((b: any) => b.action.type === "open_link"));
+  assert(!e.keyboard.buttons.flat().some((b: any) => b.action.type === "open_link"), "ссылка в личку из лички не нужна");
   await t.press(U, { a: "cmA", t: "game", k: "hero" }, CHAT);
   assertMatch(t.vk.last().message, /\(ID 1\)/);
   await t.press(V, { a: "cmA", t: "game", k: "hero" }, CHAT);
   assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /нет героя/);
-  await t.press(U, { a: "cmA", t: "game", k: "dun" }, CHAT);
+  await t.press(U, { a: "cmA", t: "game", k: "dun", ...cp });
+  assertEquals(t.vk.last().peer_id, CHAT, "лобби - общее, в беседу");
   assert(kbPayloads(t.vk.last()).some((p) => p.a === "pj"), "лобби подземелья");
   // модерация: не админу - подсказка, админу - пульт в личку
   await t.press(V, { a: "cmA", t: "mod", k: "set" }, CHAT);
   assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /администратор/);
   await t.press(U, { a: "cmA", t: "mod", k: "set" }, CHAT);
-  assertMatch(t.vk.last().message, /отправил вам в личку/);
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /у вас в личке/);
   const dm = t.vk.calls.filter((c) => c.method === "messages.send" && c.params.peer_id === U).at(-1)!.params;
   assert(kbPayloads(dm).every((p) => p.a === "ck" && p.c === CHAT));
   // помощь в беседе - путеводитель, меню отдельно
@@ -448,7 +462,7 @@ Deno.test("беседа: меню с вкладками, кнопки нажим
   assertMatch(t.vk.last().message, /Как обратиться/);
   // все вкладки: не больше 10 кнопок
   for (const tab of ["act", "mar", "fun", "game", "more"]) {
-    await t.press(U, { a: "cm", t: tab }, CHAT);
+    await t.press(U, { a: "cm", t: tab, ...cp });
     assert(t.vk.last("messages.edit").keyboard.buttons.flat().length <= 10, tab);
   }
   await t.db.close();

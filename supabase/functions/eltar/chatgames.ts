@@ -151,6 +151,7 @@ export class ChatGames {
     const names = await this.names(top.map((h) => h.u));
     const left = Math.max(1, Math.ceil((Date.parse(r.ends_at) - this.d.now()) / 1000));
     return {
+      until: Date.parse(r.ends_at),
       text: [
         "👹 Набег на беседу!",
         `${m.e} ${m.n} ${m.t}`,
@@ -174,6 +175,7 @@ export class ChatGames {
     });
     if (r.wait) {
       return {
+        priv: true, snack: `Новый набег через ${wait(r.wait)}`,
         text: `🏕 У заставы тихо. Разведчики ждут новый набег через ${wait(r.wait)}.\n\nА пока можно поохотиться или поискать клад.`,
         kb: inline([[this.b("hunt", "positive"), this.b("dig", "primary")]]),
       };
@@ -270,7 +272,7 @@ export class ChatGames {
         ...fort,
       ].join("\n"),
       kb: inline([[btn.cb("🏹 И я!", { a: "cgm", k: "hunt" }, "positive"), this.b("prey")]]),
-      fresh: true, snack: `${q.n}, ${fmt(r.kg)} кг`,
+      fresh: true, card: "hunt", snack: `${q.n}, ${fmt(r.kg)} кг`,
     };
   }
 
@@ -315,6 +317,7 @@ export class ChatGames {
     };
     const on = d.status === "active";
     return {
+      until: Date.parse(d.ends_at),
       text: [
         "🗺 Карта клада",
         "",
@@ -332,7 +335,7 @@ export class ChatGames {
   private async dig(peer: number): Promise<View> {
     const d = await this.d.store.digStart(peer, digCells(this.d.rng), DIG.minutes, DIG.gapMin, this.d.now());
     if (d.wait) {
-      return { text: `🗺 Клад уже выкопан. Новую карту принесут через ${wait(d.wait)}.`, kb: inline([[this.b("raid", "negative"), this.b("hunt", "positive")]]) };
+      return { priv: true, snack: `Новая карта через ${wait(d.wait)}`, text: `🗺 Клад уже выкопан. Новую карту принесут через ${wait(d.wait)}.`, kb: inline([[this.b("raid", "negative"), this.b("hunt", "positive")]]) };
     }
     return this.digView(d);
   }

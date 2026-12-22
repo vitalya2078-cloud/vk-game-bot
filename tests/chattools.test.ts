@@ -275,11 +275,11 @@ Deno.test("меню беседы: вкладка «Ещё», монетка и �
   t.vk.chatAdmins = [ADMIN];
   await say(t, ADMIN, "+заметка устав Не будите дракона");
   await t.msg(A, "/меню", { peer_id: CHAT });
-  await t.press(A, { a: "cm", t: "more" }, CHAT);
+  await t.press(A, { a: "cm", t: "more", cp: CHAT });
   const e = t.vk.last("messages.edit");
   assertMatch(e.message, /🧰 Ещё/);
   assertEquals(kbPayloads(e).filter((p) => p.a === "cmA").map((p) => p.k), ["hero", "me", "online", "rules"]);
-  await t.press(A, { a: "cmA", t: "more", k: "notes" }, CHAT);
+  await t.press(A, { a: "cmA", t: "more", k: "notes", cp: CHAT });
   assertMatch(t.vk.last("messages.edit").message, /#устав[\s\S]*Меню беседы/);
   await say(t, A, "монетка");
   assertMatch(lastText(t), /Орёл|Решка/);

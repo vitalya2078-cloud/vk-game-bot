@@ -197,6 +197,32 @@ export class Store {
     }));
   }
 
+  // ---------------- карточки беседы (cards.ts) ----------------
+
+  async cardSet(peer: number, slot: string, x: { cmid: number; body: unknown; stick: boolean; solo: boolean; until: number; now: number }): Promise<number[]> {
+    return ((await this.rpc("c_card_set", {
+      p_peer: peer, p_slot: slot, p_cmid: x.cmid, p_body: x.body, p_stick: x.stick, p_solo: x.solo,
+      p_until: new Date(x.until).toISOString(), p_now: new Date(x.now).toISOString(),
+    })) ?? []).map(Number);
+  }
+  /** Номер сообщения карточки, null - карточки нет. */
+  async cardGet(peer: number, slot: string, now: number): Promise<number | null> {
+    const r = await this.rpc("c_card_get", { p_peer: peer, p_slot: slot, p_now: new Date(now).toISOString() });
+    return r === null || r === undefined ? null : Number(r);
+  }
+  async cardBody(peer: number, slot: string, body: unknown, until: number): Promise<number> {
+    return Number((await this.rpc("c_card_body", { p_peer: peer, p_slot: slot, p_body: body, p_until: new Date(until).toISOString() })) ?? 0);
+  }
+  async cardDrop(peer: number, slot: string): Promise<number> {
+    return Number((await this.rpc("c_card_drop", { p_peer: peer, p_slot: slot })) ?? 0);
+  }
+  async cardDue(peer: number, cmid: number, gap: number, secs: number, now: number): Promise<{ slot: string; cmid: number; body: { text: string; kb?: unknown } }[]> {
+    return (await this.rpc("c_card_due", { p_peer: peer, p_cmid: cmid, p_gap: gap, p_secs: secs, p_now: new Date(now).toISOString() })) ?? [];
+  }
+  cardMove(peer: number, slot: string, old: number, cmid: number): Promise<{ text: string; kb?: unknown } | null> {
+    return this.rpc("c_card_move", { p_peer: peer, p_slot: slot, p_old: old, p_new: cmid });
+  }
+
   // ---------------- игры беседы ----------------
 
   raidStart(peer: number, x: { mob: number; weak: number; base: number; per: number; minutes: number; gap: number; now: number }): Promise<RaidRow> {

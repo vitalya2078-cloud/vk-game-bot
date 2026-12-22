@@ -24,7 +24,7 @@ export class FakeVk implements VkApi {
   members: { id: number; online?: boolean; deact?: boolean; join?: number }[] = [];
 
   call<T = any>(method: string, params: Record<string, unknown>): Promise<T> {
-    this.calls.push({ method, params: params as Record<string, any> });
+    this.calls.push({ method, params: { ...params, ...(params.peer_ids ? { peer_id: Number(params.peer_ids) } : {}) } as Record<string, any> });
     if (method === "users.get") {
       return Promise.resolve(String(params.user_ids).split(",").map((id) => ({ id: Number(id), first_name: `Игрок${id}` })) as T);
     }
@@ -59,11 +59,19 @@ export class FakeVk implements VkApi {
     if (method === "messages.send" && params.template && this.failTemplate) {
       return Promise.reject(new Error("VK 911: Keyboard format is invalid"));
     }
+    if (method === "messages.send" && params.peer_ids) {
+      // как в ВК: для peer_ids ответ - список с номером сообщения в беседе
+      return Promise.resolve([{ peer_id: Number(params.peer_ids), message_id: 1, conversation_message_id: ++this.cmid }] as T);
+    }
     return Promise.resolve(1 as T);
   }
 
+  /** номер последнего сообщения, отправленного карточкой */
+  cmid = 1000;
+
+  /** Последний вызов. Подсказку «ответ у вас в личке» (раз в сутки) пропускаем: важен сам ответ. */
   last(method = "messages.send") {
-    const c = [...this.calls].reverse().find((x) => x.method === method);
+    const c = [...this.calls].reverse().find((x) => x.method === method && !/^📩 \[id\d+\|/.test(String(x.params.message ?? "")));
     if (!c) throw new Error(`no ${method} call`);
     return c.params;
   }

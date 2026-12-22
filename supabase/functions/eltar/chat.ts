@@ -262,6 +262,7 @@ export class ChatModule {
 
   async kick(peer: number, user: number) {
     await this.vk.call("messages.removeChatUser", { chat_id: peer - CHAT_PEER, member_id: user });
+    await this.store.cardDrop(peer, `dm:${user}`).catch((e) => console.error("dm access", e)); // меню беседы из лички - только участникам
   }
 
   /** Служебные события беседы: вход участника, добавление бота. */
