@@ -165,10 +165,14 @@ export type PhotoUploader = (peer: number, jpg: Uint8Array) => Promise<string>;
 /** Загрузить фото для сообщения: вернёт «photo<owner>_<id>[_<key>]». */
 export function vkUploader(vk: VkApi): PhotoUploader {
   return async (peer, jpg) => {
-    const server = await vk.call<{ upload_url: string }>("photos.getMessagesUploadServer", { peer_id: peer });
-    const form = new FormData();
-    form.append("photo", new Blob([jpg as BlobPart], { type: "image/jpeg" }), "image.jpg");
-    const up = await (await fetch(server.upload_url, { method: "POST", body: form })).json();
+    // сервер картинок ВК иногда отвечает страницей ошибки: берём новый адрес и пробуем ещё раз
+    let up: any = null;
+    for (let i = 0; i < 2 && !up; i++) {
+      const server = await vk.call<{ upload_url: string }>("photos.getMessagesUploadServer", { peer_id: peer });
+      const form = new FormData();
+      form.append("photo", new Blob([jpg as BlobPart], { type: "image/jpeg" }), "image.jpg");
+      up = await fetch(server.upload_url, { method: "POST", body: form }).then((r) => r.json()).catch(() => null);
+    }
     if (!up?.photo || up.photo === "[]") throw new Error("ВК не принял картинку");
     const saved = await vk.call<{ id: number; owner_id: number; access_key?: string }[]>("photos.saveMessagesPhoto", {
       photo: up.photo, server: up.server, hash: up.hash,

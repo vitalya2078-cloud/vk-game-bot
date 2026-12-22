@@ -38,9 +38,11 @@ export const bragBtn = (k: "b" | "w" | "i" | "t", x: string | number) => btn.cb(
 export async function bragView(p: Player, k: string, x: string, peer: number, c: Pick<Ctx, "groupId">, upload: PhotoUploader): Promise<View> {
   const b = bragOf(p, k, x);
   const link = `https://vk.me/club${await c.groupId()}?ref=r${p.num ?? ""}-card`;
+  // без картинки похвастаться тоже можно
+  const photo = await renderVictory(p, b).then((jpg) => upload(peer, jpg)).catch((e) => (console.error("brag", e), undefined));
   return {
     text: [`🏆 ${p.name}: ${b.head}!`, b.sub, "", "Играй со мной в «Хроники Эльтара»:", link, "", "Перешлите это сообщение друзьям или в беседу."].join("\n"),
-    photo: await upload(peer, await renderVictory(p, b)), fresh: true, snack: "Карточка готова",
+    photo, fresh: true, snack: "Карточка готова",
     kb: inline([[btn.link("📤 Поделиться ссылкой", `https://vk.com/share.php?url=${encodeURIComponent(link)}`)], [btn.cb("🧭 Дальше", { a: "nx" }, "primary")]]),
   };
 }
