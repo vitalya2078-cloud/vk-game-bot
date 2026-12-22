@@ -1,5 +1,6 @@
 // Ядро клиента: разметка, хранилище, связь с сервером, всплывашки и листы. Экранов здесь нет.
 import { ERRORS } from "./texts.js";
+import { VK } from "./vk.js";
 
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 export const API = LOCAL ? "/api" : "https://borubfgvjhntepnijxxo.supabase.co/functions/v1/eltar/api";
@@ -87,13 +88,15 @@ export function vibrate(ms) {
 // ---------------- хранилище ----------------
 
 /** state - последний ответ сервера, prev - предыдущий, at - когда пришёл (мс). */
-export const store = { state: null, prev: null, session: disk.get("s"), at: 0 };
+// в ВК у каждого вошедшего своя запись: чужой герой с того же телефона не откроется
+const SEAT = VK ? "s.vk" + VK.user : "s";
+export const store = { state: null, prev: null, session: disk.get(SEAT), at: 0 };
 const subs = new Set();
 /** fn({ type: "answer"|"auth", view, snack, notes, state, prev, p, from }) после каждого ответа. Вернёт отписку. */
 export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
 const emit = (e) => { for (const f of [...subs]) try { f(e); } catch (err) { console.error(err); } };
 
-export function setSession(s) { store.session = s; disk.set("s", s); if (!s) { store.state = store.prev = null; } }
+export function setSession(s) { store.session = s; disk.set(SEAT, s); if (!s) { store.state = store.prev = null; } }
 
 // ---------------- связь ----------------
 

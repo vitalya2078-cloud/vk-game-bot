@@ -1,46 +1,42 @@
 /* «Хроники Эльтара»: основа.
-   Мир: летопись, раскрытая ночью при свете лампады. Ночь и чернила - фон, кожа переплёта - панели,
-   пергамент - слово Летописца, киноварь и золото - главное действие. Цвета названы по старым краскам. */
+   Стиль: графит и слоновая кость, один стальной акцент. Спокойные плашки со скруглением, крупные кнопки-таблетки,
+   цвет дают картины земель и редкость вещей, а не рамки. */
 
-@font-face { font-family: "Cormorant SC"; font-weight: 700; font-display: swap; src: url("../fonts/cormorant-sc-bold.woff2") format("woff2"); }
-@font-face { font-family: "Philosopher"; font-weight: 400; font-display: swap; src: url("../fonts/philosopher-regular.woff2") format("woff2"); }
-@font-face { font-family: "Philosopher"; font-weight: 700; font-display: swap; src: url("../fonts/philosopher-bold.woff2") format("woff2"); }
+@font-face { font-family: "Manrope"; font-weight: 200 800; font-display: swap; src: url("../fonts/manrope-cyrillic.woff2") format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Manrope"; font-weight: 200 800; font-display: swap; src: url("../fonts/manrope-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 
 :root {
   color-scheme: dark;
 
-  /* ночь (фон страницы) */
-  --night-0: #0b0d16;
-  --night-1: #12151f;
-  --night-2: #1b1f2d;
-  /* кожа и дерево (панели) */
-  --hide-0: #1a1413;
-  --hide-1: #241c1a;
-  --hide-2: #332824;
-  --bronze: #8f7349;
-  --bronze-dim: #57452f;
-  /* пергамент и чернила */
-  --paper: #ead9b4;
-  --paper-2: #d9c294;
-  --ink: #2a1a10;
-  --ink-2: #5a4029;
+  /* фон и плашки: от страницы к верхнему слою */
+  --night-0: #0b0c0f;
+  --night-1: #131419;
+  --night-2: #1a1c22;
+  --hide-0: #0b0c0f;
+  --hide-1: #131419;
+  --hide-2: #23262e;
+  --card: #1a1c22;
+  --line: rgba(255, 255, 255, .08);
+  --line-2: rgba(255, 255, 255, .16);
+
+  /* текст */
+  --text: #f2f1ec;
+  --text-2: #b7b6b3;
+  --text-3: #8d8d8f;
+  --on: #0b0c0f;            /* на светлой кнопке */
+  --text-good: #8fc9a3;
+  --text-bad: #ec9f9b;
+  --text-warn: #e0bc74;
+
   /* краски */
-  --gold: #e9c176;
-  --gold-hi: #f8e2ab;
-  --cinnabar: #b0332a;      /* киноварь: главное, здоровье */
-  --cinnabar-ink: #8f221b;  /* она же на пергаменте */
-  --verdigris: #1f6b69;     /* ярь-медянка: силы, согласие */
-  --ochre: #d39a3c;         /* охра: опыт, предупреждение */
-  --lapis: #2f558f;         /* лазурит: умение, магия */
+  --acc: #7fa7d9;           /* сталь: выбор, опыт, ссылка */
+  --coin: #e0bc74;
+  --hp: #c9554f;
+  --energy: #3f8f86;
+  --xp: #7fa7d9;
+  --skill: #41679b;
 
-  /* текст на ночи и коже */
-  --text: #f2e6cd;
-  --text-2: #c3b395;
-  --text-good: #8fd0b4;
-  --text-bad: #ff9c8a;
-  --text-warn: #f3bf62;
-
-  /* редкости 0..6 (текст и свет в ячейке) */
+/* редкости 0..6 (текст и свет в ячейке) */
   --r0: #bdb5a6;
   --r1: #84c489;
   --r2: #7fb2f2;
@@ -61,8 +57,10 @@
   --s6: 36px;
   --s7: 56px;
 
-  /* радиусы: углы в игре вырезанные, скругление почти нигде не нужно */
-  --rad: 3px;
+  /* радиусы: мелочь, плашка, лист */
+  --rad: 10px;
+  --rad-2: 16px;
+  --rad-3: 22px;
   --round: 50%;
 
   /* тени */
@@ -70,14 +68,14 @@
   --shade-2: 0 10px 28px rgba(4, 4, 9, .6);
 
   /* шрифты */
-  --f-title: "Cormorant SC", "Philosopher", Georgia, serif;
-  --f-text: "Philosopher", Georgia, "Times New Roman", serif;
+  --f-title: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-text: var(--f-title);
   --t-xs: 13px;
-  --t-sm: 14.5px;
-  --t-md: 16.5px;
-  --t-lg: 20px;
-  --t-xl: 26px;
-  --t-xxl: 34px;
+  --t-sm: 13px;
+  --t-md: 15px;
+  --t-lg: 18px;
+  --t-xl: 23px;
+  --t-xxl: 30px;
 
   /* движение */
   --d1: 120ms;
@@ -91,7 +89,7 @@
   --tabs-h: 64px;
   --col: 100vw;
   --edge: 14px;
-  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-t: max(env(safe-area-inset-top, 0px), var(--vk-t, 0px));
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
@@ -116,7 +114,7 @@
 [data-land="99"] { --land: #d9483b; }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--night-0); scrollbar-color: var(--bronze-dim) var(--night-0); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--night-0); scrollbar-color: var(--line) var(--night-0); }
 body {
   margin: 0;
   min-height: 100vh;
@@ -134,28 +132,22 @@ img { display: block; max-width: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; touch-action: manipulation; }
 button:disabled, [aria-disabled="true"] { cursor: default; }
-a { color: var(--gold); text-underline-offset: 3px; }
+a { color: var(--text); text-underline-offset: 3px; }
 [hidden] { display: none !important; }
-::selection { background: var(--cinnabar); color: #fff6e2; }
+::selection { background: var(--acc); color: var(--on); }
 
 :focus { outline: none; }
-:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
-.paper :focus-visible { outline-color: var(--cinnabar-ink); }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 
 /* текст */
-.h-title { font: 700 var(--t-xxl)/1 var(--f-title); color: var(--gold); }
-.h1 { font: 700 var(--t-xl)/1.1 var(--f-title); color: var(--gold); }
+.h-title { letter-spacing: -.02em; font: 800 var(--t-xxl)/1.05 var(--f-title); color: var(--text); }
+.h1 { letter-spacing: -.02em; font: 800 var(--t-xl)/1.1 var(--f-title); color: var(--text); }
 .h2 { font-size: var(--t-lg); }
 .small { font-size: var(--t-sm); }
 .muted { color: var(--text-2); }
 .good { color: var(--text-good); }
 .bad { color: var(--text-bad); }
 .warn { color: var(--text-warn); }
-.paper .h1, .paper .h2 { color: var(--ink); }
-.paper .muted { color: var(--ink-2); }
-.paper .good { color: #1d5a47; }
-.paper .bad { color: var(--cinnabar-ink); }
-.paper a { color: var(--cinnabar-ink); }
 
 /* раскладка */
 .stack { display: grid; gap: var(--s3); grid-template-columns: minmax(0, 1fr); }
