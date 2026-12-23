@@ -1290,6 +1290,10 @@ export class Store {
   async meRings(now: number, limit: number): Promise<number[]> {
     return ((await this.rpc("g_me_rings", { p_now: iso(now), p_limit: limit })) ?? []).map(Number);
   }
+  /** Позвать на вышедшую главу всех читателей; второй раз на ту же главу ничего не делает. */
+  sagaCall(ch: number, at: number): Promise<number> {
+    return this.rpc("g_me_saga_call", { p_ch: ch, p_at: iso(at) });
+  }
   sagaStats(): Promise<{ all: number; fin: number; ch: Record<string, number>; stop: { at: string; n: number }[]; ends: Record<string, number> }> {
     return this.rpc("g_me_saga", {});
   }

@@ -10,7 +10,7 @@ import { GameError } from "./engine.ts";
  * Условие: слова через пробел, все сразу: «key !left r>=2». Перемена: «key» взять, «-key» убрать, «r+1» отношение. */
 export interface Page { t: string; if?: [string, string][]; o?: [string, string, string?, string?][]; go?: [string, string][]; end?: string }
 export interface EpicSave { at: string; f: string[]; v: Record<string, number> }
-export interface EpicState extends EpicSave { seen: string[]; ends: string[]; sv: Record<string, EpicSave> }
+export interface EpicState extends EpicSave { seen: string[]; ends: string[]; sv: Record<string, EpicSave>; q?: 1 }
 
 export const EPIC: Record<string, Page> = { ...EPIC1, ...EPIC2 };
 export const EPIC_NAME = "Сорок три фонаря";
@@ -57,7 +57,7 @@ export function epicOptions(s: EpicSave): [number, string][] {
   return p.o.flatMap((o, i) => (epicTest(s, o[3]) ? [[i, o[0]] as [number, string]] : []));
 }
 export const epicText = (s: EpicSave): string => { const p = EPIC[s.at]; return [p.t, ...(p.if ?? []).filter((x) => epicTest(s, x[0])).map((x) => x[1])].join("\n\n"); };
-export const epicNew = (old?: EpicState): EpicState => ({ at: EPIC_START, f: [], v: {}, seen: old?.seen.length ? old.seen : [EPIC_START], ends: old?.ends ?? [], sv: old?.sv ?? {} });
+export const epicNew = (old?: EpicState): EpicState => ({ at: EPIC_START, f: [], v: {}, seen: old?.seen.length ? old.seen : [EPIC_START], ends: old?.ends ?? [], sv: old?.sv ?? {}, ...(old?.q ? { q: 1 } : {}) });
 
 /** Ответ со страницы from: старая кнопка сюжет не перепрыгнет. Первая находка концовки - fresh. */
 export function epicGo(s: EpicState, from: string, i: number, now: number): { notes: string[]; end?: string; fresh?: boolean } {

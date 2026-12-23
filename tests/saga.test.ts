@@ -129,3 +129,24 @@ Deno.test("в боте: без героя, до закрытой главы, з�
   assertNotMatch(last(t).message, /Начали: 2/);
   await t.db.close();
 });
+
+Deno.test("новая глава: зовём всех, кто начал, один раз; отказ и выключенные напоминания уважаем", async () => {
+  const t = await makeBot({ start: Date.UTC(2026, 11, 26, 9) }), C = 964, D = 965;
+  const rang = (u: number, ch: number) => said(t).filter((x) => String(x.peer_id ?? x.user_id) === String(u) && x.message.includes(`Глава ${ch}.`) && /Дорога открыта/.test(x.message)).length;
+  await t.press(C, { a: "cls", c: "mage" });
+  await t.press(C, { a: "nmK" });
+  await t.db.exec(`update eltar.players set data = data || '{"noN": true}' where id = ${C}`);
+  for (const u of [A, B, C]) await t.press(u, { a: "zx", x: "sgP" });
+  await t.press(D, { a: "zx", x: "se" });
+  const at = async (ch: number) => { t.advance(EPIC_OPEN[ch - 1] - t.now() + 60_000); for (let i = 0; i < 3; i++) { await t.bot.tick(); t.advance(60_000); } };
+  await at(3);
+  assertEquals([A, B, C, D].map((u) => rang(u, 3)), [1, 1, 0, 0]);
+  await t.press(B, { a: "zx", x: "sgQ" });
+  assertMatch(last(t).message, /Больше не зову/);
+  await at(4);
+  assertEquals([rang(A, 4), rang(B, 4)], [1, 0]);
+  await t.press(B, { a: "zx", x: "sgR", i: 5 });
+  await at(5);
+  assertEquals([rang(A, 5), rang(B, 5)], [1, 1]);
+  await t.db.close();
+});

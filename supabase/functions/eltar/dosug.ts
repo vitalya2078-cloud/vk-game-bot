@@ -173,6 +173,7 @@ export class Dosug {
       case "sgC": return this.sagaChapters(u);
       case "sgB": return this.sagaBack(u, p, i, n === 1);
       case "sgR": return this.sagaRing(u, i);
+      case "sgQ": await this.edit(u, (m) => { if (m.sg) m.sg.q = 1; }); return { text: "🔕 Больше не зову. Сага ждёт по слову «сага», закладка на месте.", kb: inline([[this.b("🏮 Сага", "sg", "primary")]]) };
       case "sgI": return this.sagaPhoto(u, p, peer, i);
       case "vl": return this.village(u);
       case "vlG": return this.gather(u);
@@ -503,6 +504,7 @@ export class Dosug {
   private async sagaRing(u: number, ch: number): Promise<View> {
     if (!(ch > 2 && ch <= EPIC_CH.length)) throw new GameError("Кнопка устарела.");
     if (ch <= epicOpen(this.c.now())) return this.sagaPage(u, null);
+    await this.edit(u, (m) => { delete m.sg?.q; });
     await this.c.store.meRing(u, EPIC_OPEN[ch - 1]);
     return { text: `🔔 Договорились. Позову ${this.sagaDate(ch)}, как только глава откроется.`, kb: inline([[this.b("🗺 Пути", "sgM", "primary"), this.b("📑 Главы", "sgC", "primary")], [this.hub()]]) };
   }
@@ -671,8 +673,10 @@ export class Dosug {
     for (const x of l) await this.c.sendView(x.user_id, { text: `⏳ Письмо от вас самих, ${x.at.slice(8, 10)}.${x.at.slice(5, 7)}.${x.at.slice(0, 4)}:\n\n${x.body}`, plain: true, kb: inline([[this.b("⏳ Ответить себе", "ls", "primary")]]) }).catch((e) => console.error("self letter", x.user_id, e));
     if (l.length) log.push(`письма себе: ${l.length}`);
     if (now >= EPIC_OPEN[2] && now < EPIC_OPEN.at(-1)! + 3 * DAY) {
-      const r = await this.c.store.meRings(now, 60), ch = epicOpen(now);
-      for (const u of r) await this.c.sendView(u, { text: `🏮 Глава ${ch}. ${EPIC_CH[ch - 1]}\n\nДорога открыта. Фонарь пока горит.`, kb: inline([[this.b("📖 Читать дальше", "sgP", "positive")]]) }).catch((e) => console.error("saga ring", u, e));
+      const ch = epicOpen(now);
+      if (now < EPIC_OPEN[ch - 1] + DAY) await this.c.store.sagaCall(ch, now); // новую главу объявляем всем, кто начал сагу
+      const r = await this.c.store.meRings(now, 60);
+      for (const u of r) await this.c.sendView(u, { text: `🏮 Глава ${ch}. ${EPIC_CH[ch - 1]}\n\nДорога открыта. Фонарь пока горит.`, kb: inline([[this.b("📖 Читать дальше", "sgP", "positive")], [this.b("🔕 Больше не звать", "sgQ")]]) }).catch((e) => console.error("saga ring", u, e));
       if (r.length) log.push(`сага: позвали ${r.length}`);
     }
     if (h === 21 || h === 22) {
