@@ -2176,7 +2176,7 @@ export class Bot {
           ...(don?.gems ? [`💳 Пропуск Эльтара: +${don.gems} 💎 из сундука уже у героя!`] : []),
           ...shareLine, this.startText(name, cls as ClassId),
         ].join("\n"),
-        kb: inline([[btn.cb("⚔ Бой", { a: "map", o: u }, "primary"), btn.cb("👤 Герой", { a: "hero", o: u })]]),
+        kb: inline([[btn.cb("🗺 Земли", { a: "map", o: u }, "primary"), btn.cb("👤 Герой", { a: "hero", o: u })]]),
         fresh: true,
         snack: "Герой создан!",
       };
@@ -2631,7 +2631,7 @@ export class Bot {
     const shown = open.slice(first, end);
     const k = mobScale(p);
     const text = [
-      "⚔ Бой: земли Эльтара",
+      "🗺 Земли Эльтара",
       ...(pages > 1 ? [`📄 Земли ${first + 1}-${end} из ${open.length}`] : []),
       `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`,
       `🎒 Вылазка стоит: ${BALANCE.fightEnergy} ⚡`,
@@ -2711,7 +2711,7 @@ export class Bot {
     ];
     const rows: Button[][] = [];
     if (left > 0) rows.push([btn.cb(`${TRIAL.emoji} Войти (${TRIAL.energy} ⚡)`, this.pl({ a: "trS" }, o), "positive")]);
-    rows.push([btn.cb("🏆 Топ башни", this.pl({ a: "top", t: "trial" }, o)), btn.cb("⚔ Бой", this.pl({ a: "map" }, o))]);
+    rows.push([btn.cb("🏆 Топ башни", this.pl({ a: "top", t: "trial" }, o)), btn.cb("🗺 Земли", this.pl({ a: "map" }, o))]);
     rows.push([btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]);
     return { text: lines.join("\n"), kb: inline(rows), photo: this.attachment(`loc_${TRIAL.id}`) };
   }
@@ -2908,7 +2908,7 @@ export class Bot {
     if (hunt) { /* дальше - по следу */ } else if (r.end !== "lose" && !weak) list.push(btn.cb("⚔ Ещё бой", this.pl({ a: "go", l: loc }, o), "primary"), ...(bossB ? [bossB] : []));
     else if (bossB) list.push(bossB);
     if (drinkR) list.push(drinkR);
-    list.push(isShore(loc) ? btn.cb("🏖 Берег", this.pl({ a: "nbr" }, o)) : btn.cb("⚔ Бой", this.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o)), btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o)));
+    list.push(isShore(loc) ? btn.cb("🏖 Берег", this.pl({ a: "nbr" }, o)) : btn.cb("🗺 Земли", this.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o)), btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o)));
     const rows: Button[][] = [];
     while (list.length) rows.push(list.splice(0, list.length === 3 ? 3 : 2));
     if (r.end === "lose") rows.push([...(bestGear(p).length ? [btn.cb("⚡ Надеть лучшее", this.pl({ a: "eqB" }, o), "positive")] : []), btn.cb("🏪 Лавка", this.pl({ a: "shop" }, o))]);
@@ -2940,7 +2940,7 @@ export class Bot {
     lines.push(...achLines(ach));
     const s = stats(p);
     lines.push("", `❤ Здоровье: ${fmt(p.data.hp)}/${fmt(s.maxHp)}`, `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`, `🪙 Золото: ${fmt(p.gold)}`);
-    const rows: Button[][] = [[btn.cb(`${TRIAL.emoji} К башне`, this.pl({ a: "tri" }, o), "primary"), btn.cb("⚔ Бой", this.pl({ a: "map" }, o))]];
+    const rows: Button[][] = [[btn.cb(`${TRIAL.emoji} К башне`, this.pl({ a: "tri" }, o), "primary"), btn.cb("🗺 Земли", this.pl({ a: "map" }, o))]];
     const drink = this.drinkButton(p, "map", o);
     rows.push([btn.cb("👤 Герой", this.pl({ a: "hero" }, o)), ...(drink ? [drink] : [])]);
     return { text: lines.join("\n"), turn: r.lines, kb: inline(rows), snack: t.died ? "Испытание окончено" : `Пройдено волн: ${t.waves}` };
@@ -2972,7 +2972,7 @@ export class Bot {
     rows.push(nav);
     // в сумке есть вещи сильнее надетых - кнопка надеть всё лучшее разом
     if (!p.data.battle && bestGear(p).length) rows.push([btn.cb("⚡ Надеть лучшее", this.pl({ a: "eqB" }, o), "positive")]);
-    if (!inv.length) rows.push([btn.cb("⚔ Бой", this.pl({ a: "map" }, o), "primary")]);
+    if (!inv.length) rows.push([btn.cb("🗺 Земли", this.pl({ a: "map" }, o), "primary")]);
     return { text, kb: inline(rows) };
   }
 
@@ -3166,7 +3166,7 @@ export class Bot {
     if (!r.changed.length) {
       const wait = p.data.inv.filter((x) => itemRequiredLevel(x) > p.level).sort((a, b) => itemRequiredLevel(a) - itemRequiredLevel(b))[0];
       if (Object.keys(p.data.eq).length) return { ...bag, snack: "Лучшее уже надето 👍" };
-      return { text: wait ? `🎒 ${wait.name}: надеть можно с ${itemRequiredLevel(wait)} уровня.\n\nЕщё немного боёв, и вещь ваша!` : "🎒 Надевать пока нечего: вещи падают с врагов.", kb: inline([[btn.cb("⚔ Бой", this.pl({ a: "map" }, o), "primary")]]), snack: "Пока нечего надеть" };
+      return { text: wait ? `🎒 ${wait.name}: надеть можно с ${itemRequiredLevel(wait)} уровня.\n\nЕщё немного боёв, и вещь ваша!` : "🎒 Надевать пока нечего: вещи падают с врагов.", kb: inline([[btn.cb("🗺 Земли", this.pl({ a: "map" }, o), "primary")]]), snack: "Пока нечего надеть" };
     }
     const lines = [
       `⚡ Надето лучшее: сила ${fmt(r.before)} → ${fmt(r.after)} (+${fmt(r.after - r.before)})`,
@@ -3535,7 +3535,7 @@ export class Bot {
         `🪙 Золото: ${fmt(p.gold)}`,
         `💎 Кристаллы: ${fmt(p.gems)}`,
       ].join("\n"),
-      kb: inline([[btn.cb("⚔ Бой", this.pl({ a: "map" }, o), "primary"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]]),
+      kb: inline([[btn.cb("🗺 Земли", this.pl({ a: "map" }, o), "primary"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))]]),
       snack: `+${r.gold} 🪙`,
     };
   }
@@ -4147,7 +4147,7 @@ export class Bot {
       kb: inline([
         tabs.slice(0, 3).map(([k, l]) => tb(k, l)),
         tabs.slice(3).map(([k, l]) => tb(k, l)),
-        [btn.cb("⚔ Бой", this.pl({ a: "map" }, o), "positive"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))],
+        [btn.cb("🗺 Земли", this.pl({ a: "map" }, o), "positive"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))],
       ]),
     };
   }

@@ -72,7 +72,7 @@ export function guideDm(tab: string): View {
     text: cur[2].join("\n"),
     kb: inline([
       GUIDE.map(([k, l]) => btn.cb(l, { a: "hlp", t: k }, k === cur[0] ? "primary" : "secondary")),
-      [btn.cb("📜 Все команды", { a: "help" }), btn.cb("⚔ Бой", { a: "map" }, "positive")],
+      [btn.cb("📜 Все команды", { a: "help" }), btn.cb("🗺 Земли", { a: "map" }, "positive")],
     ]),
   };
 }

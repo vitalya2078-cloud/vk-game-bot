@@ -158,7 +158,7 @@ export class AutoModule {
     if (pg > 0) nav.push(btn.cb("⬇ Слабее", this.c.pl({ a: "ab", pg: pg - 1 }, o)));
     if (pg < pages - 1) nav.push(btn.cb("⬆ Сильнее", this.c.pl({ a: "ab", pg: pg + 1 }, o)));
     if (nav.length) rows.push(nav);
-    rows.push([btn.cb("⚔ Бой", this.c.pl({ a: "map" }, o))]);
+    rows.push([btn.cb("🗺 Земли", this.c.pl({ a: "map" }, o))]);
     return {
       text: [
         "🤖 Автобой", "",
@@ -477,7 +477,7 @@ export class AutoModule {
       ? { t: Math.round((new Date(r.ends_at).getTime() - new Date(r.started_at).getTime()) / 60_000) } : null;
     return inline([
       ...(r && again ? [[btn.cb("🔁 Ещё раз", this.c.pl({ a: "abgo", l: Number(r.loc_id), ...again }, o), "positive")]] : []),
-      [btn.cb("⚔ Бой", this.c.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o))],
+      [btn.cb("🗺 Земли", this.c.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o))],
     ]);
   }
 

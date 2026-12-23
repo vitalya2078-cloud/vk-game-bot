@@ -456,7 +456,7 @@ export class Life {
       if (!x.d && x.n >= x.need) claim.push(btn.cb(`🎁 № ${i + 1}`, this.c.pl({ a: "ctC", i }, o), "positive"));
     });
     lines.push("", c.l.every((x) => x.d) ? "🏆 Все выполнены! Новые в понедельник." : `💎 За все три: +${CONTRACT.bonusGems} кристалла`);
-    return { text: lines.join("\n"), kb: inline([claim, [btn.cb("⚔ Бой", this.c.pl({ a: "map" }, o), "primary")], [this.back(o)]]) };
+    return { text: lines.join("\n"), kb: inline([claim, [btn.cb("🗺 Земли", this.c.pl({ a: "map" }, o), "primary")], [this.back(o)]]) };
   }
 
   async contractGet(u: number, i: number, o?: number): Promise<View> {

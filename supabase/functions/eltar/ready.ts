@@ -82,6 +82,6 @@ export function readyDone(p: Player, r: { lines: string[]; gold: number }, ach: 
   const open = p.data.q?.list.some((x) => !x.done);
   return {
     text: [...r.lines, ...achLines(ach)].join("\n"), snack: `+${fmt(r.gold)} 🪙`,
-    kb: inline([[btn.cb("⚔ Бой", pl({ a: "map" }), "primary"), ...(open ? [btn.cb("🧭 Сегодня", pl({ a: "q" }), "primary")] : [])]]),
+    kb: inline([[btn.cb("🗺 Земли", pl({ a: "map" }), "primary"), ...(open ? [btn.cb("🧭 Сегодня", pl({ a: "q" }), "primary")] : [])]]),
   };
 }

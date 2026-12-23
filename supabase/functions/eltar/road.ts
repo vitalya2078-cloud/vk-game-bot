@@ -193,7 +193,7 @@ export class Road {
 
   view(p: Player, o?: number): View {
     const r = p.data.rd, sc = r?.cur && sceneOf(r.cur.id);
-    if (!r?.cur || !sc) return { text: "🛤 На дороге пусто.\n\nПобеждайте врагов сами, без автобоя, и кто-нибудь выйдет навстречу.", kb: inline([[btn.cb("⚔ Бой", this.c.pl({ a: "map" }, o), "primary")]]) };
+    if (!r?.cur || !sc) return { text: "🛤 На дороге пусто.\n\nПобеждайте врагов сами, без автобоя, и кто-нибудь выйдет навстречу.", kb: inline([[btn.cb("🗺 Земли", this.c.pl({ a: "map" }, o), "primary")]]) };
     const land = locationById(r.cur.l), ch = chapterOf(sc.id), e = echo(p, ch);
     const b = (l: string, x: number, c?: "primary" | "positive") => btn.cb(l, this.c.pl({ a: "rdX", k: r.k, x }, o), c);
     const risks = sc.risks.map((q, i) => ({ q, i, n: roadChance(p, sc, q.w), own: WAY[q.w].cls.includes(p.cls) }));

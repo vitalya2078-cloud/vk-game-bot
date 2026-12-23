@@ -331,7 +331,7 @@ export class Saga {
     const now = this.c.now();
     waySync(p, now);
     const w = p.data.way, sid = seasonId(now), T = wayTheme(sid);
-    if (!w) return { text: `📆 ${T.n}\n\nПуть открывается с ${WAY.level} уровня.`, kb: inline([[this.b("⚔ Бой", { a: "map" }, o, "primary")]]) };
+    if (!w) return { text: `📆 ${T.n}\n\nПуть открывается с ${WAY.level} уровня.`, kb: inline([[this.b("🗺 Земли", { a: "map" }, o, "primary")]]) };
     const pts = wayPoints(p, now), s = wayStep(p, now), last = new Date(Date.UTC(Math.floor(sid / 12), sid % 12 + 1, 1) - 3 * 3_600_000).getTime(), d = Math.max(1, Math.ceil((last - now) / 86_400_000));
     const soon = Array.from({ length: WAY.steps - s }, (_, i) => s + 1 + i).filter((i) => i <= s + 3 || i === WAY.steps);
     return {
@@ -342,7 +342,7 @@ export class Saga {
         `📜 Поручения месяца, по ${WAY.task} очков:`, ...w.t.map((t) => `${t.d ? "✅" : "▫"} ${WAY_TASKS.find((x) => x.k === t.k)!.t}: ${t.d ? t.n : Math.min(t.n, counter(p, t.k) - t.b)} из ${t.n}`), "",
         "Очки идут и за обычные дела: бои, задания, арену, боссов.",
       ].join("\n"),
-      kb: inline([...(wayReady(p, now) ? [[this.b(`🎁 Забрать: ${s - w.g}`, { a: "wayC" }, o, "positive")]] : []), [this.b("📜 Задания", { a: "q" }, o, "primary"), this.b("⚔ Бой", { a: "map" }, o, "primary")]]),
+      kb: inline([...(wayReady(p, now) ? [[this.b(`🎁 Забрать: ${s - w.g}`, { a: "wayC" }, o, "positive")]] : []), [this.b("📜 Задания", { a: "q" }, o, "primary"), this.b("🗺 Земли", { a: "map" }, o, "primary")]]),
     };
   }
 

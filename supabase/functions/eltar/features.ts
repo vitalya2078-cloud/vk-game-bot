@@ -49,7 +49,7 @@ const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", 
 
 /** Куда идти за заданием. */
 const QUEST_GO: Record<string, [string, { a: string } & Record<string, string | number>]> = {
-  kills: ["⚔ Бой", { a: "map" }], bosses: ["👑 К боссу", { a: "map" }], forge: ["⚒ Кузница", { a: "forge" }], gather: ["⛏ Промысел", { a: "gather" }],
+  kills: ["🗺 Земли", { a: "map" }], bosses: ["👑 К боссу", { a: "map" }], forge: ["⚒ Кузница", { a: "forge" }], gather: ["⛏ Промысел", { a: "gather" }],
   craft: ["⚗ Варка", { a: "alch" }], dice: ["🎲 Таверна", { a: "gm" }], fish: ["🎣 Рыбалка", { a: "fsh" }], combo: ["🔥 Умения", { a: "sk" }], trial: ["🗼 Башня", { a: "tri" }], arena: ["🏟 Арена", { a: "arena" }],
 };
 
@@ -63,7 +63,7 @@ export class Features {
   constructor(private c: Ctx) {}
 
   private back(o?: number): Button[] {
-    return [btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o)), btn.cb("⚔ Бой", this.c.pl({ a: "map" }, o), "primary")];
+    return [btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o)), btn.cb("🗺 Земли", this.c.pl({ a: "map" }, o), "primary")];
   }
 
   // ================= задания дня =================
