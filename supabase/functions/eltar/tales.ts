@@ -3,9 +3,11 @@
 import { bump, GameError, Player } from "./engine.ts";
 import { calmXp, CALM } from "./calm.ts";
 import { questReward } from "./progress.ts";
+import { SERIAL, SERIAL_FROM } from "./serial.ts";
 
-/** o - ответы: подпись и куда ведёт; end - название концовки. */
-export interface Node { t: string; o?: [string, string][]; end?: string }
+/** o - ответы: подпись и куда ведёт; end - название концовки.
+ * if - строка, если прошлая глава кончилась так: [глава, страница, текст]. */
+export interface Node { t: string; o?: [string, string][]; end?: string; if?: [string, string, string][] }
 export interface Tale { id: string; e: string; n: string; about: string; at: Record<string, Node> }
 
 export const TALES: Tale[] = [
@@ -74,12 +76,24 @@ export const TALES: Tale[] = [
     },
   },
 ];
-export const taleOf = (id: string): Tale | undefined => TALES.find((x) => x.id === id);
+export const taleOf = (id: string): Tale | undefined => TALES.find((t) => t.id === id) ?? SERIAL.find((t) => t.id === id);
+/** Сколько глав сериала уже вышло: по одной в понедельник. */
+export const chapters = (now: number): number => Math.max(1, Math.min(SERIAL.length, Math.floor((Math.floor((now + 3 * 3_600_000) / 86_400_000) - SERIAL_FROM) / 7) + 1));
+/** Глава, которую пора читать: первая недочитанная из вышедших; null - всё прочитано. */
+export const nextChapter = (p: Player, now: number): Tale | null => SERIAL.slice(0, chapters(now)).find((t) => !p.data.tls?.e[t.id]?.length) ?? null;
+/** Текст страницы с памятью о прошлых главах. */
+export function pageText(p: Player, t: Tale, k: string): string {
+  const x = t.at[k];
+  return [x.t, ...(x.if ?? []).filter(([c, e]) => p.data.tls?.l?.[c] === e).map((y) => y[2])].join("\n\n");
+}
 export const endsOf = (t: Tale): string[] => Object.values(t.at).flatMap((x) => x.end ?? []);
 export type TaleState = NonNullable<Player["data"]["tls"]>;
 
-export function taleOpen(p: Player, id: string, again: boolean): void {
+export function taleOpen(p: Player, id: string, again: boolean, now: number): void {
   if (!taleOf(id)) throw new GameError("Такой истории нет.");
+  const n = SERIAL.findIndex((t) => t.id === id);
+  if (n >= chapters(now)) throw new GameError("Эта глава ещё не вышла.");
+  if (n > 0 && !p.data.tls?.e[SERIAL[n - 1].id]?.length) throw new GameError("Сначала дочитайте прошлую главу.");
   const s: TaleState = p.data.tls ??= { at: {}, e: {} };
   if (again || !s.at[id]) s.at[id] = "s";
 }
@@ -92,6 +106,7 @@ export function taleGo(p: Player, id: string, from: string, i: number, now: numb
   s.at[id] = o[1];
   const end = t.at[o[1]].end;
   if (!end) return null;
+  (s.l ??= {})[id] = o[1];
   bump(p, "tale");
   const seen = s.e[id] ??= [];
   if (seen.includes(o[1])) return { gold: 0, xp: 0, fresh: false };

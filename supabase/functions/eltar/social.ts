@@ -106,6 +106,7 @@ export class Social {
     await this.c.mutate(u, (p) => {
       p.data.pmTo = { id: to, t: this.c.now() };
       delete p.data.ghW;
+      delete p.data.btW;
     });
     return {
       text: `✏ Напишите письмо для ${who(friend)} одним сообщением.\nОтменить: кнопка ниже или слово «отмена».`,

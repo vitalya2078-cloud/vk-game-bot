@@ -229,8 +229,14 @@ export interface PlayerData {
   clm?: { on?: 1; d?: string; x?: number };
   /** загадка дня: номер дня, подсказки, промахи; r - итог, st - звёзды; s - дней подряд, l - день последней разгадки, n - всего */
   rdl?: { d: number; h: number; w: number[]; r?: 0 | 1; st?: number; s: number; l: number; n: number };
-  /** истории: закладки и найденные концовки */
-  tls?: { at: Record<string, string>; e: Record<string, string[]> };
+  /** истории: закладки, найденные концовки и чем кончилось в последний раз (сериал помнит) */
+  tls?: { at: Record<string, string>; e: Record<string, string[]>; l?: Record<string, string> };
+  /** сад: грядки, срезанные цветы, какие виды уже растил */
+  grd?: { b: { k: string; t: number }[]; f: Record<string, number>; s: Record<string, 1> };
+  /** находки: открытки и сколько наград страницы забрано */
+  fnd?: { c: Record<string, 1>; r: Record<string, number> };
+  /** ждём текст для бутылки: 0 - новое письмо, иначе номер письма, на которое отвечает */
+  btW?: { id: number; t: number };
   /** харчевня: гости у стойки и когда считали, накормлено, угадано, убранство зала */
   inn?: { c: number; t: number; n: number; h?: number; l: number };
   /** игорный дом и мини-игры (casino.ts) */

@@ -75,7 +75,7 @@ export const WORDS: Record<string, [string, string, string, string][]> = {
 };
 const FLAT = Object.entries(WORDS).flatMap(([g, l]) => l.map((x) => ({ g, w: x[0], h: x.slice(1) })));
 
-export interface Puzzle { kind: "word" | "case"; title: string; text: string[]; hints: string[]; opts: string[]; ans: number }
+export interface Puzzle { kind: "word" | "case"; title: string; text: string[]; hints: string[]; opts: string[]; ans: number; said?: string[] }
 
 /** Случайность от числа: загадка дня у всех одинаковая. */
 export function seedRng(seed: number): () => number {
@@ -142,10 +142,10 @@ export function casePuzzle(day: number): Puzzle {
       const [a, b] = s.k === "two" && rng() < 0.5 ? [s.b, s.a] : [s.a, s.b];
       return s.k === "not" ? `«${nm(a)} тут ни при чём»` : s.k === "honest" ? `«${nm(a)} говорит правду»` : `«Виноват кто-то из двоих: ${nm(a)} или ${nm(b)}»`;
     };
-    const clean = shuffle(who.map((_, i) => i).filter((i) => i !== t), rng);
+    const clean = shuffle(who.map((_, i) => i).filter((i) => i !== t), rng), words = said.map(line);
     return {
       kind: "case", title: "Дело",
-      text: [`Пропажа на заставе: ${thing}.`, "Врёт только вор, остальные говорят правду.", "", ...who.flatMap(([a, j], i) => [`👤 ${a}, ${j}`, `      ${line(said[i])}`])],
+      text: [`Пропажа на заставе: ${thing}.`, "Врёт только вор, остальные говорят правду.", "", ...who.flatMap(([a, j], i) => [`👤 ${a}, ${j}`, `      ${words[i]}`])], said: words,
       hints: [`${nm(clean[0])} точно говорит правду.`, `${nm(clean[1])} тоже говорит правду.`], opts: who.map((x) => x[0]), ans: t,
     };
   }

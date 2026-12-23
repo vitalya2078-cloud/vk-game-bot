@@ -7,13 +7,18 @@ import { DECOR, decorate, Dish, dishGold, DISH_KEYS, DISHES, guestOf, INN, innNo
 import { span } from "./life.ts";
 import { mskDay } from "./progress.ts";
 import { puzzleOf, RD, riddleAnswer, riddleHint, riddleNo, riddleNow, riddleOpen, Solved, starsNow } from "./riddles.ts";
-import { endsOf, TALES, taleGo, taleOf, taleOpen } from "./tales.ts";
+import { postcard } from "./finds.ts";
+import { ripe } from "./garden.ts";
+import { SERIAL } from "./serial.ts";
+import { chapters, endsOf, nextChapter, pageText, TALES, taleGo, taleOf, taleOpen } from "./tales.ts";
 import { btn, Button, fmt, inline } from "./vk.ts";
 import type { View } from "./bot.ts";
 
 export const UYUT_WORDS: Record<string, string> = {
   "уют": "cat:uy", "загадка": "rdl", "загадка дня": "rdl", "загадки": "rdl", "история": "tl", "истории": "tl", "рассказы": "tl", "рассказ": "tl",
   "харчевня": "inn", "гости": "inn", "мирный": "uyM", "мирная": "uyM", "мирная жизнь": "uyM", "мирно": "uyM",
+  "сад": "fw", "цветы": "fw", "цветок": "fw", "обмен": "fwE", "обмен цветами": "fwE", "находки": "fd", "открытки": "fd", "открытка": "fd",
+  "бутылка": "bt", "письмо в бутылке": "bt", "незнакомец": "bt", "незнакомка": "bt", "сериал": "sr", "продолжение": "sr", "соль и звёзды": "sr", "соль и звезды": "sr", "глава": "sr",
 };
 const star = (n: number) => "⭐".repeat(n) + "▫".repeat(Math.max(0, RD.stars - n));
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -26,18 +31,20 @@ export class Uyut {
   }
 
   menu(p: Player): View {
-    const now = this.c.now(), r = riddleNow(p, now), g = innNow(p, now).c, e = Object.values(p.data.tls?.e ?? {}).flat().length, all = TALES.flatMap(endsOf).length;
+    const now = this.c.now(), r = riddleNow(p, now), g = innNow(p, now).c, k = ripe(p, now), ch = nextChapter(p, now);
     return {
       text: [
         "🌾 Уют", "Здесь не дерутся. Садитесь ближе к огню.", "",
         "🧩 Загадка дня", `      ${r.r === undefined ? "ждёт ответа" : r.r ? `разгадана ${star(r.st ?? 0)}` : "сегодня не далась, завтра новая"}`,
-        "📚 Истории", `      найдено концовок: ${e} из ${all}`,
+        "📚 Истории", `      ${ch ? `ждёт глава «${ch.n}»` : "решают ваши ответы"}`,
         "🍲 Харчевня", `      ${g ? `гостей в зале: ${g}` : "пока тихо, гости в пути"}`,
+        "🌻 Сад", `      ${k ? `распустилось: ${k}` : p.data.grd?.b.length ? "растёт потихоньку" : "вырастить редкие цветы"}`,
+        "🖼 Находки", "      рыбы, цветы, открытки, концовки", "🍾 Бутылка", "      письмо незнакомцу",
         "🌾 Мирная жизнь", `      ${isCalm(p) ? "включена" : "играть без боёв"}`,
       ].join("\n"),
       kb: inline([
         [this.b("🧩 Загадка", { a: "rdl" }, riddleOpen(p, now) ? "positive" : "primary"), this.b("📚 Истории", { a: "tl" }, "primary")],
-        [this.b("🍲 Харчевня", { a: "inn" }, g ? "positive" : "primary"), this.b("🌾 Мирно", { a: "uyM" })],
+        [this.b("🍲 Харчевня", { a: "inn" }, g ? "positive" : "primary"), this.b("🌻 Сад", { a: "fw" }, k ? "positive" : "primary")],
       ]),
     };
   }
@@ -100,35 +107,51 @@ export class Uyut {
     return this.riddle((await this.c.mutate(u, (p) => riddleHint(p, this.c.now()))).p);
   }
   async answer(u: number, d: number, i: number): Promise<View> {
-    const { p, r, ach } = await this.c.mutate(u, (p) => riddleAnswer(p, d, i, this.c.now()));
+    const { p, r, ach } = await this.c.mutate(u, (p) => {
+      const r = riddleAnswer(p, d, i, this.c.now());
+      return { ...r, pc: r.ok ? postcard(p, 0.2, this.c.rng) : null };
+    });
     const say = (r: Solved) => r.ok ? [`🎉 Разгадано! +${fmt(r.gold)} 🪙${r.xp ? `, +${fmt(r.xp)} ✨` : ""}${r.gems ? `, +${r.gems} 💎` : ""}`] : r.over ? ["🌫 Не угадали. Бывает и с мудрецами."] : ["✖ Нет, не то. Подумайте ещё."];
-    return { ...(await this.riddle(p, [...say(r), ...achLines(ach), ""])), snack: r.ok ? "Верно!" : r.over ? "Не угадали" : "Нет, не то" };
+    return { ...(await this.riddle(p, [...say(r), ...(r.pc ? [`🖼 В придачу открытка: «${r.pc}»`] : []), ...achLines(ach), ""])), snack: r.ok ? "Верно!" : r.over ? "Не угадали" : "Нет, не то" };
   }
 
   // ---------------- истории ----------------
 
+  /** Сериал: главы по порядку, новая каждый понедельник. */
+  serial(p: Player): View {
+    const now = this.c.now(), n = chapters(now), next = nextChapter(p, now), e = p.data.tls?.e ?? {}, l = p.data.tls?.l ?? {};
+    const read = SERIAL.filter((t) => e[t.id]?.length);
+    return {
+      text: [
+        "📖 Соль и звёзды", "Паромщик, девушка с фонарём и звезда, которой не хватает на небе.", "",
+        ...SERIAL.slice(0, n).map((t, i) => `${e[t.id]?.length ? "✅" : t === next ? "👉" : "▫"} ${i + 1}. ${t.n}${l[t.id] ? `\n      «${t.at[l[t.id]].end}»` : ""}`), "",
+        ...(n < SERIAL.length ? ["Новая глава каждый понедельник."] : ["Все главы вышли."]), "Прошлые решения вспомнят в следующих главах.",
+      ].join("\n"),
+      kb: inline([...(next ? [[this.b(`📖 Читать главу ${SERIAL.indexOf(next) + 1}`, { a: "tlO", t: next.id }, "positive")]] : read.length ? [[this.b(`🔄 Перечитать главу ${read.length}`, { a: "tlO", t: read.at(-1)!.id, r: 1 })]] : []), [this.b("📚 Истории", { a: "tl" })]]),
+    };
+  }
   tales(p: Player): View {
     const s = p.data.tls, line = (id: string) => {
       const t = taleOf(id)!, got = s?.e[id]?.length ?? 0, k = s?.at[id];
       return `      ${t.about}, концовок ${got} из ${endsOf(t).length}${k && k !== "s" && !t.at[k].end ? ", закладка внутри" : ""}`;
     };
     return {
-      text: ["📚 Истории", "Без боёв и цифр: решают только ваши ответы.", "", ...TALES.flatMap((t) => [`${t.e} ${t.n}`, line(t.id)]), "", "За каждую новую концовку: золото и опыт."].join("\n"),
-      kb: inline(TALES.map((t) => [this.b(`${t.e} ${t.n}`, { a: "tlO", t: t.id }, "primary")])),
+      text: ["📚 Истории", "Без боёв и цифр: решают только ваши ответы.", "", "📖 Соль и звёзды", `      история с продолжением, глав вышло: ${chapters(this.c.now())}`, ...TALES.flatMap((t) => [`${t.e} ${t.n}`, line(t.id)]), "", "За каждую новую концовку: золото и опыт."].join("\n"),
+      kb: inline([[this.b("📖 Соль и звёзды", { a: "sr" }, nextChapter(p, this.c.now()) ? "positive" : "primary")], ...TALES.map((t) => [this.b(`${t.e} ${t.n}`, { a: "tlO", t: t.id }, "primary")])]),
     };
   }
   private page(p: Player, id: string, pre: string[] = []): View {
-    const t = taleOf(id)!, k = p.data.tls!.at[id], x = t.at[k], got = p.data.tls!.e[id] ?? [];
+    const t = taleOf(id)!, k = p.data.tls!.at[id], x = t.at[k], got = p.data.tls!.e[id] ?? [], part = SERIAL.includes(t);
     if (x.end) {
       return {
-        text: [`${t.e} ${t.n}`, "", x.t, "", `🏁 Концовка «${x.end}»`, ...pre, "", `Найдено ${got.length} из ${endsOf(t).length}. Другие ответы приведут к другой.`].join("\n"),
-        kb: inline([[this.b("🔄 Сначала", { a: "tlO", t: id, r: 1 }, "primary"), this.b("📚 Истории", { a: "tl" })]]),
+        text: [`${t.e} ${t.n}`, "", pageText(p, t, k), "", `🏁 Концовка «${x.end}»`, ...pre, "", `Найдено ${got.length} из ${endsOf(t).length}. ${part ? "Этот конец вспомнят дальше." : "Другие ответы приведут к другой."}`].join("\n"),
+        kb: inline([[this.b("🔄 Сначала", { a: "tlO", t: id, r: 1 }, "primary"), part ? this.b("📖 Главы", { a: "sr" }, "positive") : this.b("📚 Истории", { a: "tl" })]]),
       };
     }
-    return { text: [`${t.e} ${t.n}`, "", x.t].join("\n"), kb: inline(x.o!.map(([l], i) => [this.b(l, { a: "tlG", t: id, k, i }, "primary")])) };
+    return { text: [`${t.e} ${t.n}`, "", pageText(p, t, k)].join("\n"), kb: inline(x.o!.map(([l], i) => [this.b(l, { a: "tlG", t: id, k, i }, "primary")])) };
   }
   async open(u: number, id: string, again: boolean): Promise<View> {
-    return this.page((await this.c.mutate(u, (p) => taleOpen(p, id, again))).p, id);
+    return this.page((await this.c.mutate(u, (p) => taleOpen(p, id, again, this.c.now()))).p, id);
   }
   async turn(u: number, id: string, k: string, i: number): Promise<View> {
     const { p, r, ach } = await this.c.mutate(u, (p) => taleGo(p, id, k, i, this.c.now()));
@@ -159,11 +182,14 @@ export class Uyut {
   }
   async serve(u: number, d: string, n: number): Promise<View> {
     if (!Object.hasOwn(DISHES, d)) throw new GameError("Кнопка устарела.");
-    const { p, r, ach } = await this.c.mutate(u, (p) => serveGuest(p, d as Dish, n, this.c.now()));
+    const { p, r, ach } = await this.c.mutate(u, (p) => {
+      const r = serveGuest(p, d as Dish, n, this.c.now());
+      return { ...r, pc: r.ok ? postcard(p, 0.12, this.c.rng) : null };
+    });
     const name = r.who.replace(/^[^\p{L}]+/u, "");
     const pay = `      +${fmt(r.gold)} 🪙${r.xp ? `, +${fmt(r.xp)} ✨` : ""}`;
     return {
-      ...this.inn(p, [...(r.ok ? [`😊 ${name} уходит с улыбкой!`, pay] : [`😐 ${name} вежливо жуёт. Хотелось другого: ${DISHES[r.want].n.toLowerCase()}.`, pay]), ...achLines(ach), ""]),
+      ...this.inn(p, [...(r.ok ? [`😊 ${name} уходит с улыбкой!`, pay] : [`😐 ${name} вежливо жуёт. Хотелось другого: ${DISHES[r.want].n.toLowerCase()}.`, pay]), ...(r.pc ? [`🖼 На столе осталась открытка: «${r.pc}»`] : []), ...achLines(ach), ""]),
       snack: r.ok ? "Угадали!" : "Гость ждал другого",
     };
   }

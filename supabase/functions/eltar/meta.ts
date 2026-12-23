@@ -8,7 +8,7 @@ export type CounterKey =
   | "kills" | "autoKills" | "bosses" | "forge" | "forgeOk" | "gather" | "craft" | "dice" | "diceWin"
   | "arena" | "arenaWin" | "wb" | "wbWin" | "wbKill" | "quests" | "gearCraft" | "legend" | "market"
   | "toys" | "dungeon" | "dungeonWin" | "tour" | "tourWin" | "gboss" | "gbossWin" | "trial" | "fish" | "combo"
-  | "riddle" | "guest" | "tale";
+  | "riddle" | "guest" | "tale" | "flower";
 
 // ---------------- задания дня ----------------
 
@@ -35,6 +35,7 @@ export const QUESTS: QuestDef[] = [
   { id: "trial", counter: "trial", need: () => 1, text: () => "Подняться в башню испытаний", minLevel: 5 },
   { id: "riddle", counter: "riddle", need: () => 1, text: () => "Ответить на загадку дня", minLevel: 3 },
   { id: "guest", counter: "guest", need: () => 2, text: (n) => `Накормить гостей в харчевне: ${n}`, minLevel: 5 },
+  { id: "flower", counter: "flower", need: () => 2, text: (n) => `Собрать цветы в саду: ${n}`, minLevel: 6 },
 ];
 
 export const QUEST_COUNT = 5;

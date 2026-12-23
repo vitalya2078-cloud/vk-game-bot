@@ -185,6 +185,7 @@ export class Hall {
     await this.lead(p);
     await this.c.mutate(u, (q) => {
       q.data.ghW = { id: t, t: this.c.now() };
+      delete q.data.btW;
       delete q.data.pmTo;
     });
     return { text: `✏ Напишите причину одним сообщением, до ${HALL.why} знаков.\nПередумали: кнопка ниже или слово «отмена».`, kb: inline([[btn.cb("✖ Отмена", { a: "ghN", t })]]), fresh: true };

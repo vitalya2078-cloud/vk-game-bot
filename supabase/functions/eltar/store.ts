@@ -750,6 +750,48 @@ export class Store {
   async guildExpire(limit: number, now: number): Promise<{ player: number; name: string }[]> {
     return ((await this.rpc("g_guild_expire", { p_limit: limit, p_now: iso(now) })) ?? []).map((x: any) => ({ player: Number(x.player), name: x.name }));
   }
+  // ---------- письма в бутылке и обмен цветами ----------
+  async bottleInfo(player: number, now: number): Promise<{ sea: number; mine: number; id: number | null }> {
+    const r = await this.rpc("g_bt_info", { p_player: player, p_now: iso(now) });
+    return { sea: Number(r.sea), mine: Number(r.mine), id: r.id ? Number(r.id) : null };
+  }
+  bottleSend(player: number, body: string, max: number, now: number): Promise<unknown> {
+    return this.rpc("g_bt_send", { p_player: player, p_body: body, p_max: max, p_now: iso(now) });
+  }
+  async bottleTake(player: number, max: number, now: number): Promise<{ id: number; body: string } | null> {
+    const r = await this.rpc("g_bt_take", { p_player: player, p_max: max, p_now: iso(now) });
+    return r ? { id: Number(r.id), body: r.body } : null;
+  }
+  bottlePass(player: number, id: number): Promise<unknown> {
+    return this.rpc("g_bt_pass", { p_player: player, p_id: id });
+  }
+  /** Возвращает автора письма: ему нести ответ. */
+  async bottleAnswer(player: number, id: number, body: string, now: number): Promise<number> {
+    return Number(await this.rpc("g_bt_answer", { p_player: player, p_id: id, p_body: body, p_now: iso(now) }));
+  }
+  async bottleBad(player: number, id: number, now: number): Promise<boolean> {
+    return !!(await this.rpc("g_bt_bad", { p_player: player, p_id: id, p_now: iso(now) }));
+  }
+  async bottleCourt(limit: number): Promise<{ n: number; list: { id: number; body: string; num: number; name: string; total: number }[] }> {
+    const r = await this.rpc("g_bt_court", { p_limit: limit });
+    return { n: Number(r.n), list: r.list.map((x: any) => ({ ...x, id: Number(x.id), num: Number(x.num), total: Number(x.total) })) };
+  }
+  async bottleJudge(id: number, until: number | null): Promise<boolean> {
+    return !!(await this.rpc("g_bt_judge", { p_id: id, p_until: until ? iso(until) : null }));
+  }
+  async swapList(player: number, limit: number, from: number): Promise<{ mine: { give: string; want: string } | null; list: { player_id: number; give: string; want: string; name: string; can: boolean }[] }> {
+    const r = await this.rpc("g_sw_list", { p_player: player, p_limit: limit, p_from: iso(from) });
+    return { mine: r.mine ?? null, list: r.list.map((x: any) => ({ ...x, player_id: Number(x.player_id) })) };
+  }
+  swapPut(player: number, give: string, want: string, now: number): Promise<unknown> {
+    return this.rpc("g_sw_put", { p_player: player, p_give: give, p_want: want, p_now: iso(now) });
+  }
+  swapTake(player: number, owner: number, give: string, want: string): Promise<unknown> {
+    return this.rpc("g_sw_take", { p_player: player, p_owner: owner, p_give: give, p_want: want });
+  }
+  swapBack(player: number): Promise<string> {
+    return this.rpc("g_sw_back", { p_player: player });
+  }
   guildLeave(player: number): Promise<{ disbanded: boolean; name: string; new_leader?: number }> {
     return this.rpc("g_guild_leave", { p_player: player });
   }

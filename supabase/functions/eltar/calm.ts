@@ -21,8 +21,8 @@ export function calmXp(p: Player, k: number, now: number): number {
 }
 
 /** Мирному герою открыто с первого дня. */
-export const CALM_OPEN = new Set(["shop", "life", "find", "more", "soc", "gm", "uy", "fsh", "hs", "pets", "ex", "rdl", "tl", "inn"]);
+export const CALM_OPEN = new Set(["shop", "life", "find", "more", "soc", "gm", "uy", "fsh", "hs", "pets", "ex", "rdl", "tl", "inn", "fw", "fd"]);
 /** Про это мирному герою не напоминаем: ни советов, ни вестей. Найти можно на карте. */
 export const WARLIKE = new Set("map go act sk tri trS arena dlF duo ab hn wb wbL sq hd cu sg lw ct aw nbr wr fc ra rl ep rk drink shP forge eqB".split(" "));
 /** Дела дня для мирного героя. */
-export const CALM_DEALS = new Set(["gather", "craft", "dice", "fish", "riddle", "guest"]);
+export const CALM_DEALS = new Set(["gather", "craft", "dice", "fish", "riddle", "guest", "flower"]);

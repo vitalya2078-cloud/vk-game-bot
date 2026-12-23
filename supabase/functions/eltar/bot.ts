@@ -37,6 +37,8 @@ import { BOND_WORDS, Bonds, weekRoll } from "./bonds.ts";
 import { ChatLife } from "./chatlife.ts";
 import { CALM_CLASS, isCalm } from "./calm.ts";
 import { Uyut, UYUT_WORDS } from "./uyut.ts";
+import { Bottle } from "./bottle.ts";
+import { Sad } from "./sad.ts";
 import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
@@ -218,6 +220,14 @@ function fmt2(x: number): string {
 
 const ERRORS: Record<string, string> = {
   NO_GOLD: "Не хватает золота.",
+  BT_STOP: "Море сегодня не берёт ваши письма: на них пожаловались.",
+  BT_DAY: "Сегодня бутылка уже уплыла. Новую можно пустить завтра.",
+  BT_READ: "На сегодня чужих писем хватит. Завтра прибьёт новые.",
+  BT_GONE: "Эту бутылку уже унесло волной.",
+  FL_NONE: "Такого цветка у вас уже нет.",
+  SW_HAVE: "Одно предложение уже на доске. Сначала заберите его.",
+  SW_GONE: "Поздно: это предложение уже забрали.",
+  SW_SELF: "Это ваше же предложение 🙂",
   IN_GUILD: "Вы уже состоите в гильдии.",
   LOW_LEVEL: `Гильдию можно основать с ${BALANCE.guildMinLevel} уровня.`,
   NAME_TAKEN: "Это имя гильдии уже занято.",
@@ -333,6 +343,8 @@ export class Bot {
   readonly uevents: UnionEvents;
   readonly chatlife: ChatLife;
   private uyut: Uyut;
+  private sad: Sad;
+  private bottle: Bottle;
   readonly bonds: Bonds;
   private hall!: Hall;
   readonly skillbook: SkillBook;
@@ -456,6 +468,8 @@ export class Bot {
     };
     this.social = new Social(pals);
     this.bonds = new Bonds(pals);
+    this.sad = new Sad(pals);
+    this.bottle = new Bottle({ ...pals, owner: () => this.ownerIdFn() });
     this.hall = new Hall({ ...pals, news: (peer, text, skip) => this.guildNews(peer, text, skip) });
     this.skillbook = new SkillBook({ mutate: (id, fn) => this.mutate(id, fn), pl: (p, o) => this.pl(p, o) });
     this.eco = new Economy(pals);
@@ -1378,6 +1392,8 @@ export class Bot {
       const me = await this.store.getPlayer(u);
       const why = me && !me.banned ? this.hall.waiting(me) : null;
       if (why) return this.hall.reason(u, why, text);
+      const bt = me && !me.banned ? this.bottle.waiting(me) : null;
+      if (bt !== null) return this.bottle.text(u, bt, text);
       const to = me && !me.banned ? this.social.replyTarget(me) : null;
       if (to) {
         if (/^(отмена|отменить|стоп)$/i.test(text.trim())) return this.social.cancelReply(u);
@@ -1891,6 +1907,29 @@ export class Bot {
         return this.menuCat((await this.store.getPlayer(u))!, "more", u, o, v.text);
       }
       case "more": return this.menuCat(player, "more", u, o);
+      case "sr": return this.uyut.serial(player);
+      case "fw": return this.sad.garden(player);
+      case "fwP": return this.sad.plant(u, String(p.f));
+      case "fwH": return this.sad.gather(u);
+      case "fwS": return this.sad.sell(u);
+      case "fwC": return this.sad.cross(u, player, String(p.x ?? ""), String(p.y ?? ""), Number(p.o ?? 0));
+      case "fwE": return this.sad.swaps(player);
+      case "fwG": return this.sad.offer(u, player, String(p.g ?? ""), String(p.w ?? ""), Number(p.o ?? 0));
+      case "fwT": return this.sad.take(u, Number(p.t), String(p.g), String(p.w));
+      case "fwB": return this.sad.back(u);
+      case "fd": return this.sad.finds(player);
+      case "fdV": return this.sad.page(player, String(p.k));
+      case "fdR": return this.sad.reward(u, String(p.k));
+      case "bt": return this.bottle.menu(player);
+      case "btW": return this.bottle.ask(u, 0);
+      case "btX": return this.bottle.cancel(u);
+      case "btO": return this.bottle.open(player);
+      case "btA": return this.bottle.ask(u, Number(p.i));
+      case "btN": return this.bottle.pass(u, Number(p.i));
+      case "btB": return this.bottle.complain(u, Number(p.i));
+      case "btJ":
+        if (!(await this.isAdminUser(u))) throw new GameError("Это кнопка хозяина игры.");
+        return this.bottle.verdict(Number(p.i), Number(p.y) === 1);
       case "uyM": return this.uyut.mode(player);
       case "uyS": return this.uyut.switch(u, Number(p.v) === 1);
       case "rdl": return this.uyut.riddle(player);
@@ -4188,6 +4227,7 @@ export class Bot {
         "• adm-источники - сколько людей пришло с каждой метки",
         "• adm-find имя - найти героя",
         "• adm-errors - последние ошибки бота",
+        "• adm-letters - жалобы на письма в бутылках",
         "",
         "👤 Игроки",
         "• adm-give ID золото [кристаллы] - выдать (можно с минусом)",
@@ -4452,6 +4492,7 @@ export class Bot {
       if (!rows.length) return { text: "Никого не нашёл." };
       return { text: ["🔎 Найдено:", ...rows.map((r) => `#${r.num} ${CLASSES[r.cls]?.emoji ?? ""} ${mention(r.id, r.name)}${r.banned ? " ⛔" : ""}\n      ${r.level} ур.   id${r.id}`)].join("\n") };
     }
+    if (op === "adm-letters") return this.bottle.judge();
     if (op === "adm-errors") {
       const rows = await this.store.errors(10);
       if (!rows.length) return { text: "Ошибок нет 🙂" };
