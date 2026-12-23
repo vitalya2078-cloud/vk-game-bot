@@ -773,13 +773,13 @@ export class ChatModule {
 
   /** Нижние кнопки беседы: их видят все участники, поэтому здесь только игры. */
   /** Версия нижней клавиатуры беседы: по старой кнопке бот один раз пришлёт новую. */
-  static readonly KB_VER = 2;
+  static readonly KB_VER = 3;
 
   static bottomKeyboard() {
     // callback-кнопки: нажатие не пишет в беседу «@сообщество подпись», ответ приходит от бота
     const k = (label: string, key: string, color: "secondary" | "positive" | "primary" | "negative" = "secondary") => btn.cb(label, { a: "ck", k: key, v: ChatModule.KB_VER }, color);
     return persistent([
-      [k("👹 Набег", "raid", "negative"), k("🏹 Охота", "hunt", "positive")],
+      [k("👹 Набег", "raid", "negative"), k("🏹 Охота", "hunt", "positive"), k("🏇 Забег", "race", "primary")],
       [k("🗺 Клад", "dig", "primary"), k("🕳 Подземелье", "dun", "primary")],
       [k("🎭 Тень", "shadow"), k("🔤 Слова", "words"), k("⚔ Земли", "war")],
       [k("👤 Герой", "hero"), k("🏰 Застава", "fort"), k("📋 Ещё", "menu")],
@@ -807,6 +807,7 @@ export class ChatModule {
         "• 👹 набег: общий враг, вместе ищите слабое место",
         "• 🏹 охота: крупнейшая добыча дня берёт приз",
         "• 🗺 клад: карта с подсказками, найти может любой",
+        "• 🏇 забег: скачите сами или ставьте на друзей",
         "• 🕳 подземелье: группой 2-4 героя",
         "• 🏅 «/турнир 100»: сетка дуэлей на 4-8 героев",
         "• «/дуэль 100» ответом на сообщение",
@@ -844,7 +845,7 @@ export class ChatModule {
     const body: Record<string, Button[][]> = {
       act: [[k("rep", "⭐ Топ реп"), k("msgs", "💬 Актив")], [k("week", "📅 За неделю"), k("chats", "🏆 Беседы")], [k("me", "📇 Моя стата")]],
       mar: [[k("pairs", "💍 Пары"), k("pd", "💞 Пара дня", "positive")]],
-      fun: [[k("quiz", "❓ Викторина", "positive"), k("rr", "🔫 Рулетка", "negative")], [k("hd", "🌟 Герой дня"), k("chart", "📊 График")]],
+      fun: [[k("quiz", "❓ Викторина", "positive"), k("rr", "🔫 Рулетка", "negative")], [k("hd", "🌟 Герой дня"), k("chart", "📊 График")], [k("race", "🏇 Забег", "positive")]],
       game: [[k("raid", "👹 Набег", "negative"), k("hunt", "🏹 Охота", "positive")], [k("dig", "🗺 Клад", "primary"), k("dun", "🕳 Подземелье", "primary")], [k("tour", "🏅 Турнир")]],
       more: [[dmLink], [k("hero", "👤 Мой герой"), k("union", "🌐 Союз бесед")], [k("online", "🟢 Онлайн"), k("rules", "📜 Правила")]],
     };

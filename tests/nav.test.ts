@@ -54,7 +54,7 @@ Deno.test("первые шаги: каждый шаг кнопкой с одно
   await t.press(A, { a: "nmK" });
   const menu = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
   assertMatch(menu.message, /«Главная»/);
-  assertEquals(kbPayloads(menu).slice(0, 2).map((p) => p.a), ["home", "map"], "главные кнопки первые");
+  assertEquals(kbPayloads(menu).slice(0, 3).map((p) => p.a), ["home", "cat", "map"], "главные кнопки первые");
   await t.press(A, { a: "tut", i: 0 });
   assertEquals((await t.store.getPlayer(A))!.data.tut!.n, 0, "без дела подарка нет");
   for (let i = 0; i < STEPS.length; i++) {

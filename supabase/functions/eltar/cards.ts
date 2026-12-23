@@ -19,6 +19,7 @@ export function slotOf(p: P | undefined): string | null {
     case "rh": return `raid:${p.i}`;
     case "uh": return `uev:${p.i}`;
     case "sh": return `shadow:${p.i}`;
+    case "rcx": return `race:${p.i}`;
     case "dg": return `dig:${p.i}`;
     case "pj": case "pq": case "ps": return `party:${p.i}`;
     case "tA": case "tM": case "tQ": return `ttt:${p.i}`;
@@ -100,7 +101,7 @@ export class Cards {
   }
 
   private stick(slot: string, v: View): boolean {
-    return !v.note && /^(raid|uev|dig|party|ttt|word|shadow|u):/.test(slot);
+    return !v.note && /^(raid|uev|dig|party|ttt|word|shadow|race|u):/.test(slot);
   }
 
   /** Новая карточка внизу чата, прежняя исчезает. */

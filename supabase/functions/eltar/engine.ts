@@ -39,6 +39,8 @@ export interface Item {
   up: number; // заточка +N
   /** именной комплект (NAMED_SETS) */
   st?: string;
+  /** легендарное оружие класса: не продаётся, растёт с героем */
+  lw?: 1;
 }
 
 export interface Affix { k: StatKey; v: number }
@@ -135,7 +137,7 @@ export interface PlayerData {
   /** расходники боя: метательные ножи, свитки молнии */
   cons?: Partial<Record<ConsKind, number>>;
   /** игры беседы: награды за день (МСК) - набеги, охоты, раскопки, нашествия союза; ht - время последней охоты */
-  cg?: { d: string; w?: number; m?: number; r?: number; h?: number; g?: number; u?: number; ht?: number };
+  cg?: { d: string; w?: number; m?: number; r?: number; h?: number; g?: number; u?: number; ht?: number; c?: number };
   /** переломы земель: победы и пал ли страж */
   rf?: Record<number, { n: number; g?: 1 }>;
   /** последняя тактика на арене */
@@ -187,6 +189,23 @@ export interface PlayerData {
     b: string; n: number; t: number; fd: number; hg?: 1; on?: 1; g?: Partial<Record<Tack, number>>;
     rc?: { d: string; n: number; best?: number; m?: number; run?: { i: number; b: number; t: number; log: string[] } };
   };
+  /** караваны за день: n - свой, r - налёты, g - охрана */
+  cv?: { d: string; n: number; r: number; g: number };
+  /** осада: удары за день, t - день последней дани */
+  sge?: { d: string; n: number; t?: string };
+  /** лиги: неделя, лига скачек, очки скачек, боёв на арене; r - награда за прошлую неделю (-1 - не заслужена) */
+  lg?: { w: number; l: number; p: number; a: number; r?: { race: number; arena: number; was: number } };
+  /** ремесло: вид, мастерство, работы за день; товары на полке, когда пользовались, камень для заточки наготове */
+  pf?: { k: "wh" | "br" | "ot"; x: number; d: string; n: number };
+  gd?: Partial<Record<"wh" | "br" | "ot", number>>;
+  gdU?: Partial<Record<"wh" | "br" | "ot", string>>;
+  whet?: 1;
+  /** альбом: виды вещей, части именных комплектов, забранные страницы */
+  col?: { k: Kind[]; s: Record<string, Slot[]>; g: string[] };
+  /** легенда класса: глава, счётчик на её начало */
+  lw?: { s: number; b: number; done?: 1 };
+  /** путь месяца: сезон, забранные шаги, поручения */
+  way?: { s: number; g: number; t: { k: CounterKey; n: number; b: number; d?: 1 }[] };
   daily?: { last: number; streak: number };
   wins: number;
   kills: number;
@@ -833,6 +852,7 @@ export function sellItem(p: Player, itemId: number): { item: Item; price: number
   const idx = p.data.inv.findIndex((i) => i.id === itemId);
   if (idx < 0) throw new GameError("Такого предмета нет в сумке.");
   const it = p.data.inv[idx];
+  if (it.lw) throw new GameError("Легендарное оружие не продать: оно признаёт только вас.");
   const price = sellPrice(it);
   p.data.inv.splice(idx, 1);
   p.gold += price;
@@ -1833,6 +1853,12 @@ export function forge(p: Player, slot: Slot, rng: Rng): { ok: boolean; item: Ite
   const c = forgeCost(it);
   if (p.gold < c.gold) throw new GameError(`Нужно ${c.gold} 🪙 кузнецу.`);
   p.gold -= c.gold;
+  // точильный камень мастера: один удар с лучшим шансом и без отката
+  if (p.data.whet) {
+    delete p.data.whet;
+    c.chance = Math.min(1, c.chance * 1.25);
+    c.drop = 0;
+  }
   const ok = rng() < c.chance;
   let lost = 0;
   if (ok) it.up++;
@@ -1880,12 +1906,13 @@ export const MOVE_UP = { loss: 2, ore: 10, stone: 1 };
 export function canMoveUp(p: Player, it: Item): number {
   const worn = p.data.eq[it.slot];
   const up = Math.min(BALANCE.forgeMax, (worn?.up ?? 0) - MOVE_UP.loss);
-  return worn && worn.id !== it.id && up > it.up && p.level >= itemRequiredLevel(it) ? up : 0;
+  return worn && !worn.lw && worn.id !== it.id && up > it.up && p.level >= itemRequiredLevel(it) ? up : 0;
 }
 export function moveUp(p: Player, id: number): { item: Item; old: Item } {
   if (p.data.battle) throw new GameError("Сначала закончите бой.");
   const i = p.data.inv.findIndex((x) => x.id === id), it = p.data.inv[i];
   if (!it) throw new GameError("Предмета уже нет в сумке.");
+  if (p.data.eq[it.slot]?.lw) throw new GameError("Легендарное оружие не рассыплется ради другого.");
   const up = canMoveUp(p, it);
   if (!up) throw new GameError("Переносить нечего: надетая вещь заточена слишком слабо.");
   if (p.data.mats.ore < MOVE_UP.ore || (p.data.mats.stone ?? 0) < MOVE_UP.stone) throw new GameError(`Нужно ${MOVE_UP.ore} ⛏ и ${MOVE_UP.stone} 🔮.`);

@@ -1,6 +1,8 @@
 // Экраны мета-игры: задания дня, достижения и титулы, таланты, питомцы, летопись, арена,
 // мировой босс, рынок, приглашения. Правила - в progress.ts / world.ts, хранение - store.ts.
 
+import { arenaLeague, LEAGUES, lgAdd } from "./trakt.ts";
+import { lwKeep } from "./saga.ts";
 import { fateOpen, friendLines } from "./road.ts";
 import { bragBtn } from "./brag.ts";
 import { byName, plural, RIFT, RIFTS } from "./foes.ts";
@@ -243,7 +245,10 @@ export class Features {
     }
     const rating = arenaRating(p);
     const left = arenaLeft(p, now);
-    const pool = await this.c.store.arenaPick(p.id, rating, ARENA.minLevel, 12);
+    const all = await this.c.store.arenaPick(p.id, rating, ARENA.minLevel, 30);
+    // сначала ровня: своя лига и близкий уровень; мало таких - берём ближайших по рейтингу
+    const even = all.filter((f) => arenaLeague(arenaRating(f)) === arenaLeague(rating) && f.level >= p.level / 1.4 - 3 && f.level <= p.level * 1.4 + 3);
+    const pool = even.length >= 3 ? even.slice(0, 12) : [...even, ...all.filter((f) => !even.includes(f))].slice(0, 3);
     const foes: Player[] = [];
     const copy = [...pool];
     while (foes.length < 3 && copy.length) foes.push(copy.splice(Math.floor(this.c.rng() * copy.length), 1)[0]);
@@ -253,6 +258,7 @@ export class Features {
       "Трибуны гудят. Против вас выйдет отражение чужого героя, ждать соперника не нужно.",
       "",
       `⭐ Ваш рейтинг: ${rating}`,
+      `${LEAGUES[arenaLeague(rating)].e} ${LEAGUES[arenaLeague(rating)].n} лига`,
       `🎟 Попыток сегодня: ${left}/${ARENA.perDay}`,
       `Победа: +${arenaReward(p.level)} 🪙 и рейтинг.`,
       "",
@@ -292,6 +298,7 @@ export class Features {
     const { p, r, ach } = await this.c.mutate(u, (p) => {
       if (p.data.battle) throw new GameError("Сначала закончите бой в походе.");
       arenaUse(p, this.c.now());
+      lgAdd(p, this.c.now(), "a", 1);
       const myR = arenaRating(p);
       const his = stancePick(foe, this.c.rng), edge = stanceEdge(k, his) * STANCE.edge;
       p.data.at = k;
@@ -598,6 +605,7 @@ export class Features {
   sellMenu(p: Player, itemId: number, o?: number): View {
     const it = p.data.inv.find((x) => x.id === itemId);
     if (!it) throw new GameError("Этой вещи уже нет в сумке.");
+    lwKeep(it);
     const base = sellPrice(it);
     const mults = [2, 4, 8, 15, 30];
     const text = [
@@ -617,6 +625,7 @@ export class Features {
     const it = p0?.data.inv.find((x) => x.id === itemId);
     if (!p0 || !it) throw new GameError("Этой вещи уже нет в сумке.");
     if (p0.data.battle) throw new GameError("Сначала закончите бой.");
+    lwKeep(it);
     const price = Math.min(MARKET.maxPrice, Math.max(MARKET.minPrice, sellPrice(it) * mult));
     await this.c.store.marketList(u, itemId, price, free((await this.c.store.getPlayer(u))!) ? 1000 : MARKET.maxLots);
     const p = (await this.c.store.getPlayer(u))!;

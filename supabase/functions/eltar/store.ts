@@ -1,6 +1,7 @@
 // Доступ к базе: все операции - SQL-функции g_* (см. supabase/migrations).
 // В бою используется supabase.rpc, в тестах - PGlite с той же схемой.
 
+import { Caravan, CV, GoodsState, PF, SiegeState } from "./trakt.ts";
 import type { GoldReport } from "./goldstat.ts";
 import { AUC } from "./auction.ts";
 import type { AucLot } from "./auction.ts";
@@ -502,6 +503,69 @@ export class Store {
   async raceTop(day: string, id: number, limit = 10): Promise<{ top: { id: number; name: string; t: number; b: string }[]; rank: number; total: number }> {
     const r = await this.rpc("g_race_top", { p_day: day, p_id: id, p_limit: limit });
     return { top: (r?.top ?? []).map((x: any) => ({ ...x, id: Number(x.id), t: Number(x.t) })), rank: Number(r?.rank ?? 0), total: Number(r?.total ?? 0) };
+  }
+
+  async raceLeague(day: string, id: number, l: number, limit: number): Promise<{ top: { id: number; name: string; t: number; b: string }[]; rank: number; total: number }> {
+    const r = await this.rpc("g_race_league", { p_day: day, p_id: id, p_l: l, p_limit: limit });
+    return { top: (r?.top ?? []).map((x: any) => ({ ...x, id: Number(x.id), t: Number(x.t) })), rank: Number(r?.rank ?? 0), total: Number(r?.total ?? 0) };
+  }
+
+  // ---------- тракт: караваны, осада, лавка мастеров ----------
+
+  private cv(r: any): Caravan {
+    return { ...r, id: Number(r.id), owner: Number(r.owner), value: Number(r.value), pay: Number(r.pay), guards: r.guards.map(Number), foes: r.foes.map(Number), ...(r.loot === undefined ? {} : { loot: Number(r.loot) }), ...(r.lost === undefined ? {} : { lost: Number(r.lost) }) };
+  }
+  async cvSend(x: { user: number; route: number; cost: number; value: number; pay: number; risk: number; fate: number; ends: number }): Promise<Caravan> {
+    return this.cv(await this.rpc("g_cv_send", { p_user: x.user, p_route: x.route, p_cost: x.cost, p_value: x.value, p_pay: x.pay, p_risk: x.risk, p_fate: x.fate, p_ends: new Date(x.ends).toISOString() }));
+  }
+  async cvGet(id: number): Promise<Caravan | null> {
+    const r = await this.rpc("g_cv_get", { p_id: id });
+    return r && r.status === "open" ? this.cv(r) : null;
+  }
+  async cvMine(user: number): Promise<Caravan | null> {
+    const r = await this.rpc("g_cv_mine", { p_user: user });
+    return r ? this.cv(r) : null;
+  }
+  async cvList(user: number, lo: number, hi: number, now: number): Promise<Caravan[]> {
+    return ((await this.rpc("g_cv_list", { p_user: user, p_lo: lo, p_hi: hi, p_guards: CV.guards, p_robs: CV.robs, p_now: new Date(now).toISOString(), p_limit: CV.list })) ?? []).map((r: any) => this.cv(r));
+  }
+  async cvGuard(user: number, id: number, now: number): Promise<Caravan> {
+    return this.cv(await this.rpc("g_cv_guard", { p_user: user, p_id: id, p_max: CV.guards, p_now: new Date(now).toISOString() }));
+  }
+  async cvHit(user: number, id: number, win: boolean, cap: number, now: number): Promise<Caravan> {
+    return this.cv(await this.rpc("g_cv_hit", { p_user: user, p_id: id, p_win: win, p_part: CV.part, p_cap: cap, p_max: CV.robs, p_now: new Date(now).toISOString() }));
+  }
+  async cvDue(now: number): Promise<Caravan[]> {
+    return ((await this.rpc("g_cv_due", { p_loss: CV.loss, p_now: new Date(now).toISOString() })) ?? []).map((r: any) => this.cv(r));
+  }
+  async sgView(wk: number, guild: number): Promise<SiegeState> {
+    const r = await this.rpc("g_sg_view", { p_wk: wk, p_guild: guild, p_limit: 5 });
+    return { owner: r.owner ? { ...r.owner, id: Number(r.owner.id) } : null, top: r.top.map((x: any) => ({ ...x, id: Number(x.id), pts: Number(x.pts) })), my: Number(r.my) };
+  }
+  sgHit(guild: number, wk: number, pts: number): Promise<{ pts: number }> {
+    return this.rpc("g_sg_hit", { p_guild: guild, p_wk: wk, p_pts: pts });
+  }
+  /** Итог осады; null - уже подведён. */
+  async sgClose(wk: number, gold: number): Promise<{ id?: number; pts?: number; held?: boolean; name?: string; members?: number[] } | null> {
+    const r = await this.rpc("g_sg_close", { p_wk: wk, p_gold: gold });
+    return r ? { ...r, ...(r.id ? { id: Number(r.id), pts: Number(r.pts), members: r.members.map(Number) } : {}) } : null;
+  }
+  async gdList(user: number): Promise<GoodsState> {
+    const r = await this.rpc("g_gd_list", { p_user: user });
+    return {
+      best: Object.fromEntries(Object.entries(r.best).map(([k, v]: [string, any]) => [k, { price: Number(v.price), n: Number(v.n) }])),
+      mine: r.mine.map((x: any) => ({ id: Number(x.id), kind: x.kind, qty: Number(x.qty), price: Number(x.price) })),
+    };
+  }
+  gdPut(user: number, kind: string, qty: number, price: number, max: number): Promise<{ ok: boolean }> {
+    return this.rpc("g_gd_put", { p_user: user, p_kind: kind, p_qty: qty, p_price: price, p_max: max });
+  }
+  async gdBuy(user: number, kind: string, price: number): Promise<{ price: number; seller: number; pay: number; left: number }> {
+    const r = await this.rpc("g_gd_buy", { p_user: user, p_kind: kind, p_price: price, p_fee: PF.fee });
+    return { price: Number(r.price), seller: Number(r.seller), pay: Number(r.pay), left: Number(r.left) };
+  }
+  gdBack(user: number, id: number): Promise<{ kind: string; qty: number }> {
+    return this.rpc("g_gd_back", { p_user: user, p_id: id });
   }
 
   async rank(id: number): Promise<number> {

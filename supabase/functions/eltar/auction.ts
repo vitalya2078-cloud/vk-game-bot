@@ -3,6 +3,7 @@
 import { RARITIES, SLOT_INFO } from "./content.ts";
 import { free, GameError, invMax, Item, itemRequiredLevel, Player, sellPrice } from "./engine.ts";
 import { span } from "./life.ts";
+import { lwKeep } from "./saga.ts";
 import type { SocialCtx } from "./social.ts";
 import { btn, Button, fmt, inline } from "./vk.ts";
 import type { View } from "./bot.ts";
@@ -117,6 +118,7 @@ export class Auction {
   private sell(p: Player, id: number): View {
     const it = p.data.inv.find((x) => x.id === id);
     if (!it) throw new GameError("Этой вещи уже нет в сумке.");
+    lwKeep(it);
     const c = this.prices(it);
     return {
       text: ["🔨 На аукцион", "", this.c.itemLine(it), "", `💰 Начальная цена: ${fmt(c.start)} 🪙`, `⚡ Купить сразу: ${fmt(c.buyout)} 🪙`, `⏳ Торги: ${AUC.hours} часов`, `📉 Комиссия: ${AUC.fee * 100}%`, "",
@@ -129,6 +131,7 @@ export class Auction {
     const p = await this.c.store.getPlayer(u), it = p?.data.inv.find((x) => x.id === id);
     if (!p || !it) throw new GameError("Этой вещи уже нет в сумке.");
     if (p.data.battle) throw new GameError("Сначала закончите бой.");
+    lwKeep(it);
     const c = this.prices(it);
     await this.c.store.aucNew(u, id, c.start, c.buyout, free(p) ? 1000 : AUC.max, this.c.now() + AUC.hours * 3_600_000);
     return { ...(await this.mine((await this.c.store.getPlayer(u))!, ["🔨 Торги начались!"])), snack: "Вещь на торгах" };

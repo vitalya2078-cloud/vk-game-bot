@@ -42,7 +42,7 @@ const ALLOWED = new Set([
   "hero heroF tal tp tr aw awP bst ach ttl ts story ch rb rbY pets ptc pp pf pE pS pSk pSr ex exG exC exR",
   "map go act lock rd rdX fate fateX rf hn hnS hnF hnC tri trS trG ab abl abloc abgo abask abset abp abstop",
   "wb wbH wbC wbL wbD arena arF dlF dlS dlI dlC",
-  "bag it rr rrG rrV eq eqB drink sell junk mvU forge fg fgV fgT cgV cg alch cr set setL setW setV hr hrS hrB hrF hrG hrT hrR hrN hrM hrL",
+  "bag it rr rrG rrV eq eqB drink sell junk mvU forge fg fgV fgT cgV cg alch cr set setL setW setV hr hrS hrB hrF hrG hrT hrR hrN hrM hrL cv cvS cvL cvV cvG cvR sg sgH sgT lg lgC rm rmP rmW rmU rmS rmB rmL rmX col colC lw lwS lwN lwU way wayC",
   "shop shP bp bg bgV stk bs bc elx elB res rsT chs chO lux lxB lxT bnk bkM refill",
   "mkt lot buy sl slp my cnl auc auL auB auM auT auS auY",
   "daily q qc ct ctC wk gather gs gc fsh fsC fsP fsS fsR hs hsR hsU hsT hsP hsG bd bdG bdC bdL ev evB",

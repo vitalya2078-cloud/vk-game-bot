@@ -1,6 +1,7 @@
 // Жизнь беседы: постройки заставы, игра в слова и города, «Тень» (кто среди нас), война за земли, итоги недели.
 // Правила игр с ходами живут здесь, в базе только состояние (chat_tables) с номером версии: ход, который опоздал, повторяется.
 
+import { ChatRace, RaceState } from "./chatrace.ts";
 import type { Cards } from "./cards.ts";
 import { ChatModule } from "./chat.ts";
 import { ChatGames, fortLevel, raidDamage, wait } from "./chatgames.ts";
@@ -188,7 +189,13 @@ export class ChatLife {
   constructor(private d: {
     store: Store; chat: ChatModule; union: UnionModule; games: ChatGames; cards: Cards; rng: Rng; now: () => number;
     mutate<R>(id: number, fn: (p: Player) => R): Promise<{ p: Player; r: R }>;
-  }) {}
+  }) {
+    this.race = new ChatRace({
+      store: d.store, games: d.games, rng: d.rng, now: d.now, mutate: (id, fn) => d.mutate(id, fn),
+      turn: (peer, fn) => this.turn(peer, "race", fn), drop: (peer, slot) => this.dropCard(peer, slot),
+    });
+  }
+  private race: ChatRace;
 
   private b(key: string, color: "secondary" | "positive" | "negative" | "primary" = "secondary"): Button {
     return btn.cb(ChatGames.LABEL[key], { a: "cgm", k: key }, color);
@@ -201,6 +208,7 @@ export class ChatLife {
       case "war": return this.war(u, peer);
       case "words": return this.words(peer);
       case "shadow": return this.shadow(u, peer);
+      case "race": await this.sweepPeer(peer, "race"); return this.race.open(u, peer);
       default: return null;
     }
   }
@@ -208,6 +216,7 @@ export class ChatLife {
   press(u: number, peer: number, a: string, x: Record<string, unknown>): Promise<View> {
     if (a === "bld") return this.build(u, peer, String(x.k) as BuildKey);
     if (a === "lnd") return this.landHit(u, peer, Number(x.l));
+    if (a === "rcx") return this.race.press(u, peer, Number(x.i), String(x.x), Number(x.n ?? -1));
     if (a === "wd") return this.wordPress(u, peer, String(x.x));
     return this.shadowPress(u, peer, Number(x.i), String(x.x), Number(x.t ?? -1));
   }
@@ -579,6 +588,11 @@ export class ChatLife {
   private async finish(t: TableRow<unknown>): Promise<void> {
     if (t.kind === "word") {
       const v = await this.wordEnd(t as TableRow<WordState>);
+      if (v) await this.d.union.post(t.peer_id, v.text, { keyboard: v.kb });
+      return;
+    }
+    if (t.kind === "race") {
+      const v = await this.race.finish(t as TableRow<RaceState>);
       if (v) await this.d.union.post(t.peer_id, v.text, { keyboard: v.kb });
       return;
     }

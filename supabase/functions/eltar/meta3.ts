@@ -2,7 +2,7 @@
 
 import type { PlayerData } from "./engine.ts";
 import type { TalentMod } from "./meta.ts";
-import { NAMED_SETS, SLOTS, TIER_WORDS } from "./content.ts";
+import { NAMED_SETS, SLOT_INFO, SLOTS, TIER_WORDS } from "./content.ts";
 
 const H = 3_600_000;
 
@@ -266,6 +266,17 @@ export function lifeMods(d: PlayerData): TalentMod[] {
     if (l && m && homeRate(d)) out.push(times(m, l * homeRate(d)));
   }
   if (tidyNow(d) && tidyBonus(d)) out.push({ xp: tidyBonus(d), hp: tidyBonus(d) });
+  out.push(...colMods(d));
   if (d.rb) out.push(times(REBIRTH.mod, d.rb));
   return out;
 }
+
+// ================= альбом вещей: страницы и их бонусы =================
+
+/** Страницы: по одной на слот и одна с именными комплектами. mod - бонус навсегда. */
+export interface Page { id: string; e: string; n: string; gems: number; mod: TalentMod }
+export const PAGES: Page[] = [
+  ...SLOTS.map((s): Page => ({ id: s, e: SLOT_INFO[s].emoji, n: SLOT_INFO[s].name, gems: s === "weapon" ? 15 : 5, mod: s === "weapon" ? { atk: 0.02 } : { hp: 0.01 } })),
+  { id: "sets", e: "🎖", n: "Именные комплекты", gems: 15, mod: { def: 0.02 } },
+];
+export const colMods = (d: PlayerData): TalentMod[] => (d.col?.g ?? []).map((id) => PAGES.find((x) => x.id === id)?.mod ?? {});

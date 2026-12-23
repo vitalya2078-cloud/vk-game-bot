@@ -7,6 +7,7 @@ import {
 } from "./stable.ts";
 import { mskDay, questReward } from "./progress.ts";
 import { span } from "./life.ts";
+import { leagueLine, lgAdd } from "./trakt.ts";
 import { btn, Button, fmt, inline, Payload } from "./vk.ts";
 import type { Ctx } from "./features.ts";
 import type { View } from "./bot.ts";
@@ -107,7 +108,10 @@ export function rideLeg(p: Player, i: number, gait: Gait, now: number, rng: Rng)
   const record = rc.best === undefined || t < rc.best;
   p.gold += gold;
   if (record) rc.best = t;
-  if (m > was) rc.m = m;
+  if (m > was) {
+    rc.m = m;
+    lgAdd(p, now, "p", m - was);
+  }
   delete rc.run;
   return { t, spurt: sp, medal: m, record, gold, xp, levelUps: xp ? addXp(p, xp) : 0 };
 }
@@ -222,9 +226,10 @@ export class Stable {
         "Время для вашей лошади:",
         ...([[3, RACE.gold], [2, RACE.silver], [1, RACE.bronze]] as const).map(([m, k]) => `${MEDALS[m]}: ${raceTime(Math.floor(best * k))}, ${fmt(Math.round(q * RACE.pay[m]))} 🪙${(rc.m ?? 0) >= m ? " ✅" : ""}`), "",
         ...(rc.best === undefined ? [] : [`⏱ Ваше лучшее: ${raceTime(rc.best)}`, ...(top?.rank ? [`🏆 Место сегодня: ${top.rank} из ${top.total}`] : [])]),
+        leagueLine(p),
         `🎯 Заездов осталось: ${free(p) ? "без счёта" : left}`,
       ].join("\n"),
-      kb: inline([...(left ? [[this.b("🏁 На старт", { a: "hrN" }, o, "positive")]] : []), [this.b("🏆 Лучшие", { a: "hrL" }, o), this.back(o)]]),
+      kb: inline([...(left ? [[this.b("🏁 На старт", { a: "hrN" }, o, "positive")]] : []), [this.b("🏆 Лучшие", { a: "hrL" }, o), this.b("🥇 Лиги", { a: "lg" }, o)], [this.back(o)]]),
     };
   }
 

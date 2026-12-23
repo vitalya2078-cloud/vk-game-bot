@@ -106,16 +106,16 @@ interface Deps {
   mutate<R>(id: number, fn: (p: Player) => R): Promise<{ p: Player; r: R; ach: AchDef[] }>;
 }
 
-type Limit = "r" | "h" | "g" | "u" | "w" | "m";
+type Limit = "c" | "r" | "h" | "g" | "u" | "w" | "m";
 
 export class ChatGames {
   constructor(private d: Deps) {}
 
   /** Слова команд → игра. */
   static WORDS: Record<string, string> = { "набег": "raid", "охота": "hunt", "клад": "dig", "застава": "fort", "добыча": "prey",
-    "постройки": "build", "земли": "war", "война": "war", "слова": "words", "тень": "shadow", "мафия": "shadow" };
+    "постройки": "build", "земли": "war", "война": "war", "слова": "words", "тень": "shadow", "мафия": "shadow", "забег": "race", "скачки": "race" };
   static LABEL: Record<string, string> = { raid: "👹 Набег", hunt: "🏹 Охота", dig: "🗺 Клад", fort: "🏰 Застава", prey: "🏆 Добыча дня",
-    build: "🔨 Постройки", war: "⚔ Земли", words: "🔤 Слова", shadow: "🎭 Тень" };
+    build: "🔨 Постройки", war: "⚔ Земли", words: "🔤 Слова", shadow: "🎭 Тень", race: "🏇 Забег" };
 
   private b(key: string, color: "secondary" | "positive" | "negative" | "primary" = "secondary"): Button {
     return btn.cb(ChatGames.LABEL[key], { a: "cgm", k: key }, color);
@@ -135,7 +135,7 @@ export class ChatGames {
   /** Норма наград в день на героя. false - на сегодня хватит. */
   take(p: Player, k: Limit, max: number): boolean {
     const day = mskDay(this.d.now());
-    const c = p.data.cg?.d === day ? p.data.cg : { ...p.data.cg, d: day, r: 0, h: 0, g: 0, u: 0, w: 0, m: 0 };
+    const c = p.data.cg?.d === day ? p.data.cg : { ...p.data.cg, d: day, r: 0, h: 0, g: 0, u: 0, w: 0, m: 0, c: 0 };
     if ((c[k] ?? 0) >= max) return false;
     p.data.cg = { ...c, [k]: (c[k] ?? 0) + 1 };
     return true;

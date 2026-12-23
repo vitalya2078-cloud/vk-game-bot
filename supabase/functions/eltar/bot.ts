@@ -49,6 +49,9 @@ import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
 import { petLevel } from "./meta3.ts";
 import { horseGather, mounted } from "./stable.ts";
 import { HORSE_WORDS, Stable } from "./horse.ts";
+import type { Ctx } from "./features.ts";
+import { lgSync, Trakt, TRAKT_WORDS } from "./trakt.ts";
+import { colSync, Saga, SAGA_WORDS, waySync } from "./saga.ts";
 import { Build, BUILD_WORDS } from "./build.ts";
 import { byName, RIFT, riftHint, riftOf, WIND_HINT } from "./foes.ts";
 import { Hunt, HUNT_WORDS, huntDone, huntOf, huntOpen, HUNT, HuntPrize } from "./hunt.ts";
@@ -227,6 +230,14 @@ const ERRORS: Record<string, string> = {
   AUC_MANY: "У вас уже 3 вещи на торгах. Дождитесь конца или заберите непроданное.",
   TOO_MANY: "У вас уже 5 лотов на рынке - снимите какой-нибудь.",
   SOLD: "Лот уже продан или снят.",
+  CV_BUSY: "Ваш караван уже в пути.",
+  CV_GONE: "Этот караван уже ушёл.",
+  CV_TWICE: "С этим караваном вы уже имели дело.",
+  CV_FULL: "Охраны уже хватает.",
+  GD_NONE: "На полке столько нет.",
+  GD_MANY: "Прилавок занят: сначала продайте или снимите прежнее.",
+  GD_GONE: "Этот товар уже разобрали.",
+  GD_PRICE: "Дешёвый уже разобрали. Откройте лавку ещё раз.",
   SELF_LOT: "Свой лот не купить 🙂",
   BAG_FULL: "Сумка полна - освободите место.",
   NO_BOSS: "Мирового босса сейчас нет.",
@@ -270,6 +281,8 @@ export class Bot {
   private build: Build;
   private life: Life;
   private stable: Stable;
+  private trakt: Trakt;
+  private saga: Saga;
   private petsUi: Pets;
   readonly party: PartyModule;
   readonly donut: Donut;
@@ -331,14 +344,17 @@ export class Bot {
       attachment: (k) => this.attachment(k),
       groupId: () => this.groupIdFn(),
     });
-    this.stable = new Stable({
+    const own: Ctx = {
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
       mutate: (id, fn) => this.mutate(id, fn),
       pl: (p, o) => this.pl(p, o),
       itemLine: (it) => this.itemLine(it),
       attachment: (k) => this.attachment(k),
       groupId: () => this.groupIdFn(),
-    });
+    };
+    this.stable = new Stable(own);
+    this.trakt = new Trakt(own);
+    this.saga = new Saga(own);
     const ctx = {
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
       mutate: <R>(id: number, fn: (p: Player) => R) => this.mutate(id, fn),
@@ -519,6 +535,7 @@ export class Bot {
     const auc = await this.auction.sweep().catch((e) => (console.error("auction", e), 0));
     const life = await this.chatlife.tick().catch((e) => (console.error("chatlife", e), [] as string[]));
     const quiet = await this.chat.news.sweep().catch((e) => (console.error("quiet", e), 0));
+    const trk = await this.trakt.sweep().catch((e) => (console.error("trakt", e), [] as string[]));
     const ev = await this.uevents.sweep().catch((e) => (console.error("uevents", e), 0));
     const out = await runTick({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
@@ -531,7 +548,7 @@ export class Bot {
         return "сводка: отправлена владельцу";
       },
     });
-    return [out, ...(quiet ? [`тихие новички: исключено ${quiet}`] : []), ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...(auc ? [`аукцион: завершено ${auc}`] : []), ...life].join("\n");
+    return [out, ...(quiet ? [`тихие новички: исключено ${quiet}`] : []), ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...(auc ? [`аукцион: завершено ${auc}`] : []), ...trk, ...life].join("\n");
   }
 
   /** Отметить заход: один раз в день на человека. Учёт не должен мешать игре. */
@@ -898,7 +915,7 @@ export class Bot {
   /** Итог боя: снизу добавляем переход к следующему делу. */
   private static NEXT = new Set(["go", "act", "trS", "abstop", "cr", "bg", "bp"]);
   /** На этих экранах «Бой» - само дело, а не переход. */
-  private static TO_MAP = new Set(["ct", "bag", "hlp"]);
+  private static TO_MAP = new Set(["ct", "bag", "hlp", "lw", "lwS", "lwN", "way", "wayC"]);
 
   /** Чьи кнопки у игрока внизу. Со старой клавиатурой - неизвестно: новую ещё не получил. */
   private under(p: Player): string | undefined {
@@ -1001,7 +1018,7 @@ export class Bot {
     if (shown.kb && !(shown.kb as Keyboard).inline) return; // только что и показали
     await this.send(u, {
       text: [
-        "🧭 Нижние кнопки теперь ведут по игре.", "", "Откройте раздел, и внизу появятся его кнопки.", "Под сообщением остались только действия.", "",
+        "🧭 Нижние кнопки теперь ведут по игре.", "", "🛤 Тракт", "      новый раздел: караваны, осада, лиги, ремесло", "", "Откройте раздел, и внизу появятся его кнопки.", "Под сообщением остались только действия.", "",
         "🏠 Главная", "      вернёт все разделы вниз", "🗺 Карта", "      покажет, что в каком разделе лежит",
       ].join("\n"),
       kb: this.mainKeyboard(),
@@ -1041,7 +1058,7 @@ export class Bot {
         ...(first ? [[btn.cb(first.b, first.a, first.c ?? "positive")]] : []),
         ...(more ? [[btn.cb(`🧭 Другие дела: ${more}`, { a: "nx" })]] : []),
         [door("map"), door("hero"), door("gear")], [door("shop"), door("life"), door("gm")],
-        [door("soc"), btn.cb("🗺 Карта", { a: "find" })],
+        [door("soc"), door("trk"), ...(first && more ? [] : [btn.cb("🗺 Карта", { a: "find" })])],
       ]),
       photo: this.attachment(`cls_${p.cls}`),
     };
@@ -1056,7 +1073,7 @@ export class Bot {
           "🗺 Карта игры", "", "🏠 Главная", ...TREE.flatMap((b, i) => [`${i === TREE.length - 1 ? "┗" : "┣"} ${b.e} ${PLACES[b.k].b}`, `${i === TREE.length - 1 ? "    " : "┃"}      ${b.t}`]), "",
           "Нажмите на раздел, и карта покажет, что внутри.", "", "🔎 Или просто напишите, что ищете: «продать», «заточка», «питомец».",
         ].join("\n"),
-        kb: inline([0, 2, 4, 6].map((i) => TREE.slice(i, i + 2).map((b) => btn.cb(`${b.e} ${PLACES[b.k].b}`, { a: "find", s: b.k }, "primary")))),
+        kb: inline([0, 2, 4, 6, 8].map((i) => TREE.slice(i, i + 2).map((b) => btn.cb(`${b.e} ${PLACES[b.k].b}`, { a: "find", s: b.k }, "primary")))),
       };
     }
     // короткие подписи парами, длинные - на весь ряд
@@ -1221,7 +1238,7 @@ export class Bot {
     };
     const clean = word?.replace(/^[^\p{L}\p{N}]+/u, "") ?? "";
     for (const [k, v] of Object.entries(FEATURE_WORDS)) if (!(k in map)) map[k] = v;
-    for (const [k, v] of Object.entries({ ...EXTRA_WORDS, ...HORSE_WORDS, ...LIFE_WORDS, ...HUNT_WORDS, ...BUILD_WORDS, ...BOND_WORDS, ...ECO_WORDS, ...GAME_WORDS })) if (!(k in map)) map[k] = v;
+    for (const [k, v] of Object.entries({ ...EXTRA_WORDS, ...HORSE_WORDS, ...TRAKT_WORDS, ...SAGA_WORDS, ...LIFE_WORDS, ...HUNT_WORDS, ...BUILD_WORDS, ...BOND_WORDS, ...ECO_WORDS, ...GAME_WORDS })) if (!(k in map)) map[k] = v;
 
     // Чужой профиль: ответом/пересылкой, «профиль 12» (игровой ID), «профиль @ник».
     const hasRef = !!(m.reply_message?.from_id || m.fwd_messages?.length);
@@ -1395,7 +1412,7 @@ export class Bot {
       const k = String(p.k ?? "");
       if (Number(p.v ?? 1) < ChatModule.KB_VER && !ChatPanel.isKey(k) && ((await this.chat.extra.ext(peer)).kb ?? 1) < ChatModule.KB_VER) {
         await this.chat.extra.setExt(peer, { kb: ChatModule.KB_VER });
-        await this.send(peer, { text: "🆕 Внизу новые кнопки:\n\n🎭 Тень: найдите предателя среди своих\n🔤 Слова: слова и города\n⚔ Земли: война бесед за земли", kb: ChatModule.bottomKeyboard() })
+        await this.send(peer, { text: "🆕 Внизу новая кнопка:\n\n🏇 Забег: скачите сами или ставьте на друзей", kb: ChatModule.bottomKeyboard() })
           .catch((e) => console.error("chat keyboard", e));
       }
       if (k === "menu") return { ...(await this.chatMenu(peer, "game")), fresh: true };
@@ -1418,7 +1435,7 @@ export class Bot {
       if (a === "cgm") return this.chatGame(u, peer, String(p.k));
       return a === "rh" ? this.games.raidHit(u, peer, Number(p.i), Number(p.w)) : this.games.digOpen(u, peer, Number(p.i), Number(p.c));
     }
-    if (a === "bld" || a === "lnd" || a === "wd" || a === "sh") {
+    if (a === "bld" || a === "lnd" || a === "wd" || a === "sh" || a === "rcx") {
       if (!inChat) throw new GameError("Это игры для бесед.");
       return this.chatlife.press(u, peer, a, p);
     }
@@ -1692,7 +1709,7 @@ export class Bot {
       case "bdL": return this.build.list(Number(p.pg ?? 0), o);
       default:
         if (PET_ROUTES.has(a)) return this.petsUi.route(u, player, a, p, o);
-        return (await this.life.route(u, player, a, p, o)) ?? (await this.stable.route(u, player, a, p, o)) ?? (await this.bonds.route(u, player, a, p)) ?? (await this.auction.route(u, player, a, p)) ?? (await this.eco.route(u, player, a, p, o)) ?? (await this.casino.route(u, player, a, p, o)) ?? { text: "", snack: "Кнопка устарела." };
+        return (await this.life.route(u, player, a, p, o)) ?? (await this.stable.route(u, player, a, p, o)) ?? (await this.trakt.route(u, player, a, p, o)) ?? (await this.saga.route(u, player, a, p, o)) ?? (await this.bonds.route(u, player, a, p)) ?? (await this.auction.route(u, player, a, p)) ?? (await this.eco.route(u, player, a, p, o)) ?? (await this.casino.route(u, player, a, p, o)) ?? { text: "", snack: "Кнопка устарела." };
     }
   }
 
@@ -1718,10 +1735,14 @@ export class Bot {
       passTick(p, now);
       contracts(p, now);
       weekRoll(p, now);
+      lgSync(p, now);
+      waySync(p, now);
       const before = snapshot(p);
       const r = fn(p);
       const noWrite = p.data.nb;
       const post = afterAction(p, before, now);
+      colSync(p);
+      waySync(p, now);
       if (bg && noWrite !== undefined) p.data.nb = noWrite;
       stepSync(p);
       const saved = await this.store.savePlayer(p);
@@ -2122,15 +2143,15 @@ export class Bot {
   }
 
   /**
-   * Нижние кнопки: ряды 2-3-3-2 (в праздник пятый - ярмарка). Главная, 8 разделов дерева (TREE в nav.ts) и карта.
+   * Нижние кнопки: ряды 2-3-3-3 (в праздник пятый - ярмарка). Главная, 9 разделов дерева (TREE в nav.ts) и карта.
    * Подписи короткие, чтобы не обрезались. Остальное - внутри разделов, сообщение правится на месте.
    */
   mainKeyboard(): Keyboard {
     return persistent([
-      [btn.text("🏠 Главная", { a: "home" }, "positive"), btn.text("⚔ Бой", { a: "map" }, "negative")],
-      [btn.text("👤 Герой", { a: "hero" }, "primary"), btn.text("🎒 Вещи", { a: "cat", c: "gear" }, "primary"), btn.text("🏪 Лавка", { a: "shop" }, "primary")],
-      [btn.text("📜 Дела", { a: "cat", c: "life" }, "primary"), btn.text("🎲 Игры", { a: "gm" }, "primary"), btn.text("🗺 Карта", { a: "find" }, "primary")],
-      [btn.text("👥 Друзья", { a: "cat", c: "soc" }), btn.text("⚙ Настройки", { a: "cat", c: "more" })],
+      [btn.text("🏠 Главная", { a: "home" }, "positive"), btn.text("👥 Друзья", { a: "cat", c: "soc" })],
+      [btn.text("⚔ Бой", { a: "map" }, "negative"), btn.text("👤 Герой", { a: "hero" }, "primary"), btn.text("🎒 Вещи", { a: "cat", c: "gear" }, "primary")],
+      [btn.text("🏪 Лавка", { a: "shop" }, "primary"), btn.text("📜 Дела", { a: "cat", c: "life" }, "primary"), btn.text("🎲 Игры", { a: "gm" }, "primary")],
+      [btn.text("🛤 Тракт", { a: "cat", c: "trk" }, "primary"), btn.text("🗺 Карта", { a: "find" }), btn.text("⚙ Опции", { a: "cat", c: "more" })],
       ...(eventActive(this.now()) ? [[btn.text(`${EVENT.emoji} Ярмарка`, { a: "ev" }, "positive")]] : []),
     ]);
   }
@@ -2185,6 +2206,7 @@ export class Bot {
       };
     }
     if (c === "life") return this.life.menu(p, o);
+    if (c === "trk") return this.trakt.menu(p, o);
     if (c === "dev") {
       const talOpen = openTalentTier(p) !== null, awOpen = awakenOpen(p);
       return {
@@ -3872,6 +3894,14 @@ export class Bot {
         "• конюшня - лошадь, корм и сбруя",
         "• скачки - трасса дня и медали",
         "• комплекты - бонусы за набор вещей",
+        "• тракт - караваны, осада, лиги, ремесло",
+        "• караван - отправить товар или напасть",
+        "• осада - битва гильдий за замок",
+        "• лиги - скачки и арена с равными",
+        "• ремесло - делать товар и продавать",
+        "• легенда - оружие класса с историей",
+        "• альбом - все виды вещей и награды",
+        "• путь - награды месяца",
         "• достижения - награды за подвиги",
         "• титулы - звание рядом с именем («титул 3»)",
         `• пробуждение - путь класса с ${AWAKEN_LEVEL} уровня`,
