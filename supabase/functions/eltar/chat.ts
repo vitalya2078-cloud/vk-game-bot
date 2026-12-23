@@ -736,7 +736,7 @@ export class ChatModule {
     if (!days.some((d) => d.msgs > 0)) return { text: "📊 За две недели в беседе пока тихо." };
     const total = days.reduce((a, d) => a + d.msgs, 0);
     const best = [...days].sort((a, b) => b.msgs - a.msgs)[0];
-    const photo = await this.upload(peer, await renderChart(days, "Активность беседы за 14 дней"));
+    const photo = await this.upload(peer, await renderChart(days, "Активность беседы за 14 дней")).catch((e) => (console.error("chart", e), undefined));
     return {
       text: `📊 Сообщений за 14 дней: ${fmt(total)}\n📈 В среднем: ${fmt(Math.round(total / days.length))} в день\n🔥 Самый шумный день: ${best.day.split("-").reverse().join(".")} (${fmt(best.msgs)})`,
       photo,

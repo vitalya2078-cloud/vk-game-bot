@@ -125,10 +125,9 @@ Deno.test("кости: золото не уходит в минус, ставк�
 });
 
 Deno.test("клавиатуры соблюдают лимиты ВК", () => {
+  const six = inline([Array.from({ length: 6 }, (_, i) => btn.cb(`${i}`, { a: "x" }))]);
+  assertEquals(six.buttons.map((r) => r.length), [3, 3], "больше 5 в ряд нельзя: ряд переносится");
   let threw = false;
-  try { inline([Array.from({ length: 6 }, (_, i) => btn.cb(`${i}`, { a: "x" }))]); } catch { threw = true; }
-  assert(threw, "6 кнопок в ряд нельзя");
-  threw = false;
   try { inline(Array.from({ length: 11 }, (_, i) => [btn.cb(`${i}`, { a: "x" })])); } catch { threw = true; }
   assert(threw, "11 кнопок нельзя");
   assertEquals(String(btn.cb("x".repeat(60), { a: "x" }).action.label).length, 40);

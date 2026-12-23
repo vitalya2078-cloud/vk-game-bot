@@ -144,7 +144,8 @@ export class Extra {
       ach: (p.data.ach ?? []).length, awaken: aw ? aw.name : null,
       frame: passFrame(p, this.c.now()), pass: passOf(p, this.c.now()) ? `Пропуск «${passOf(p, this.c.now())!.name}»` : null,
     }, p.num);
-    const photo = await this.c.upload(peer, jpg);
+    const photo = await this.c.upload(peer, jpg).catch((e) => (console.error("card", e), undefined));
+    if (!photo) return { text: "🖼 Художник опрокинул краски. Загляните за карточкой через пару минут.", kb: inline([[this.hero(o)]]), snack: "Карточка не дорисована" };
     return {
       text: `🖼 ${p.name}: карточка героя. Перешлите друзьям или в беседу!\nПрофиль по ID: «профиль ${p.num ?? ""}»`,
       photo, fresh: true, kb: inline([[this.hero(o)]]), snack: "Карточка готова",

@@ -167,11 +167,13 @@ export function vkUploader(vk: VkApi): PhotoUploader {
   return async (peer, jpg) => {
     // сервер картинок ВК иногда отвечает страницей ошибки: берём новый адрес и пробуем ещё раз
     let up: any = null;
-    for (let i = 0; i < 2 && !up; i++) {
+    for (let i = 0; i < 3; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 400 * i));
       const server = await vk.call<{ upload_url: string }>("photos.getMessagesUploadServer", { peer_id: peer });
       const form = new FormData();
       form.append("photo", new Blob([jpg as BlobPart], { type: "image/jpeg" }), "image.jpg");
-      up = await fetch(server.upload_url, { method: "POST", body: form }).then((r) => r.json()).catch(() => null);
+      up = await fetch(server.upload_url, { method: "POST", body: form, signal: AbortSignal.timeout(15_000) }).then((r) => r.json()).catch(() => null);
+      if (up?.photo && up.photo !== "[]") break;
     }
     if (!up?.photo || up.photo === "[]") throw new Error("ВК не принял картинку");
     const saved = await vk.call<{ id: number; owner_id: number; access_key?: string }[]>("photos.saveMessagesPhoto", {

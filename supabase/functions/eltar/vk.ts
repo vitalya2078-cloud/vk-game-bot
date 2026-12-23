@@ -116,13 +116,13 @@ export function labelWidth(label: string): number {
 const btnLabel = (b: Button) => String((b.action as { label?: string }).label ?? "");
 /** Ряд помещается без обрезки подписей. */
 export function rowFits(row: Button[]): boolean {
-  return row.every((b) => labelWidth(btnLabel(b)) <= (FIT[row.length] ?? 3));
+  return row.length <= 5 && row.every((b) => labelWidth(btnLabel(b)) <= (FIT[row.length] ?? 3));
 }
 
 /** Разбить ряд на ряды поуже, чтобы подписи были видны целиком. */
 function splitRow(row: Button[]): Button[][] {
   const w = Math.max(...row.map((b) => labelWidth(btnLabel(b))));
-  let k = row.length;
+  let k = Math.min(5, row.length); // больше пяти в ряд ВК не принимает
   while (k > 1 && w > FIT[k]) k--;
   const parts = Math.ceil(row.length / k);
   const size = Math.ceil(row.length / parts); // ровнее: 4 → 2+2, а не 3+1
