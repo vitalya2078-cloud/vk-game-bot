@@ -25,7 +25,7 @@ import { UnionModule } from "./union.ts";
 import { boonOf } from "./boons.ts";
 import { CLASS_LINE, LAND_TEXT } from "./talk.ts";
 import { chapterLines, chapterNow, fateOpen, Road, roadWin } from "./road.ts";
-import { answer, AUTO_FROM, closest, crumb, EARLY, find, fixLayout, gradual, hubOf, KB_VER, lockOf, nextTips, panel, parentOf, picOf, PLACES, restText, rootOf, shortOf, TREE, SECT, secOpen, shutAt, similar, step, stepClaim, stepReward, STEPS, stepSync, tipCtx, tips } from "./nav.ts";
+import { answer, AUTO_FROM, closest, crumb, EARLY, find, fixLayout, gradual, hubOf, KB_VER, lockOf, Look, nextTips, panel, parentOf, picOf, PLACES, restText, rootOf, shortOf, TREE, SECT, secOpen, shutAt, similar, step, stepClaim, stepReward, STEPS, stepSync, tipCtx, tips } from "./nav.ts";
 import { growNews, lessonsView, lessonView, shutView, stage } from "./grow.ts";
 import { needSnack, signed } from "./snack.ts";
 import { rich } from "./rich.ts";
@@ -35,6 +35,8 @@ import { ChatBank } from "./bank.ts";
 import { Auction } from "./auction.ts";
 import { BOND_WORDS, Bonds, weekRoll } from "./bonds.ts";
 import { ChatLife } from "./chatlife.ts";
+import { CALM_CLASS, isCalm } from "./calm.ts";
+import { Uyut, UYUT_WORDS } from "./uyut.ts";
 import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
@@ -330,6 +332,7 @@ export class Bot {
   readonly promo: Promo;
   readonly uevents: UnionEvents;
   readonly chatlife: ChatLife;
+  private uyut: Uyut;
   readonly bonds: Bonds;
   private hall!: Hall;
   readonly skillbook: SkillBook;
@@ -403,6 +406,7 @@ export class Bot {
       attachment: (k: string) => this.attachment(k),
       groupId: () => this.groupIdFn(),
     };
+    this.uyut = new Uyut(ctx);
     this.road = new Road(ctx, (p, b, o) => this.battleView(p, b, [], o), (p, pre) => this.nextView(p, pre));
     this.hunt = new Hunt(ctx, (p, b, o) => this.battleView(p, b, [], o));
     this.build = new Build(ctx);
@@ -701,6 +705,8 @@ export class Bot {
     let text = read.text;
 
     if (inChat && !payload && !addressed) {
+      const g = await this.chatlife.company.onText(m.from_id, m.peer_id, raw).catch((e) => (console.error("guess", e), null));
+      if (g) return this.publish(m.peer_id, g);
       // идёт игра в слова: ход - это обычное сообщение из одного слова
       const w = await this.chatlife.onWord(m, raw).catch((e) => (console.error("word", e), null));
       if (w) {
@@ -1074,7 +1080,7 @@ export class Bot {
       ...(place && !top && !(mine && root) ? [btn.cb(`◀ ${PLACES[place].b}`, PLACES[place].a)] : []),
       ...(gift ? [gift] : low === undefined ? [home] : []),
     ];
-    const below = mine && hub ? (hub === "home" ? [...TREE.map((b) => b.k), "find" as const].filter((k) => secOpen(p, k)).map((k) => PLACES[k].a as Payload) : panel(p, hub).map((l) => l.a as Payload)).map((x) => JSON.stringify(x)) : [];
+    const below = mine && hub ? (hub === "home" ? [...TREE.map((b) => b.k), ...(secOpen(p, "rk") ? [] : ["find" as const])].filter((k) => secOpen(p, k)).map((k) => PLACES[k].a as Payload) : panel(p, hub).map((l) => l.a as Payload)).map((x) => JSON.stringify(x)) : [];
     const link = (b: Button) => {
       const { o: _, ...x } = read(b), key = JSON.stringify(x);
       if (x.a === undefined) return false;
@@ -1143,7 +1149,7 @@ export class Bot {
     if (shown.kb && !(shown.kb as Keyboard).inline) return; // только что и показали
     await this.send(u, {
       text: [
-        "🧭 Внизу новая кнопка.", "", "🌋 Раскол", "      новый берег, война трёх сторон, рейды и реликвии", "", "🗺 Карта", "      покажет, что в каком разделе лежит",
+        "🧭 Внизу новая кнопка.", "", "🌾 Уют", "      загадка дня, истории с выбором и ваша харчевня", "", ...(secOpen(p, "rk") ? ["🗺 Карта переехала на Главную."] : []),
         ...(eventActive(this.now()) ? ["", "⚙ Настройки до конца праздника ждут на карте."] : []),
       ].join("\n"),
       kb: this.mainKeyboard(p),
@@ -1192,14 +1198,14 @@ export class Bot {
     };
     const doors = (...ks: string[]) => ks.filter((k) => secOpen(p, k)).map(door);
     const talk = !st && !d.battle && !lockOf(p, { a: "mo" }) && secOpen(p, "mir") ? topRumor(await this.rumors(), p) : undefined;
-    const goal = st ? null : chapterNow(p), back = d.wel ? welcomeLines(p, this.now(), await this.mir.news().catch(() => [])) : [];
+    const calm = isCalm(p), goal = st || calm ? null : chapterNow(p), back = d.wel ? welcomeLines(p, this.now(), await this.mir.news().catch(() => [])) : [];
     return {
       text: [
         "🏠 Главная", "", ...back,
         `${CLASSES[p.cls].emoji} ${p.name}, ${p.level} уровень`,
-        `❤ Здоровье: ${fmt(d.hp)}/${fmt(s.maxHp)}`, `⚡ Энергия: ${d.energy}/${BALANCE.energyMax}`, `🪙 Золото: ${fmt(p.gold)}`, `💎 Кристаллы: ${fmt(p.gems)}`, "",
+        ...(calm ? [`✨ Опыт: ${fmt(p.xp)}/${fmt(xpToNext(p.level))}`] : [`❤ Здоровье: ${fmt(d.hp)}/${fmt(s.maxHp)}`, `⚡ Энергия: ${d.energy}/${BALANCE.energyMax}`]), `🪙 Золото: ${fmt(p.gold)}`, `💎 Кристаллы: ${fmt(p.gems)}`, "",
         ...(d.battle ? [] : st ? [`🚀 Первые шаги: ${st.i + 1} из ${STEPS.length}`, ""] : goal ? [...chapterLines(p, bossProgress(p, goal)), ""] : []),
-        ...(first ? ["👉 Сейчас важнее всего:", first.b, `      ${first.why}`] : [restText(p, this.now(), true)]),
+        ...(first ? ["👉 Сейчас важнее всего:", first.b, `      ${first.why}`] : [calm ? "☕ Все дела сделаны. Можно посидеть у огня." : restText(p, this.now(), true)]),
         ...(hot.size ? ["", "❗ Есть что забрать:", ...TREE.filter((b) => hot.has(b.k)).map((b) => `      ${b.e} ${PLACES[b.k].b}`)] : []),
         ...(talk ? ["", "📯 Молва:", talk.s] : []),
         ...(eventActive(this.now()) && secOpen(p, "more") ? ["", `${EVENT.emoji} Идёт праздник: кнопка внизу`] : []),
@@ -1207,8 +1213,9 @@ export class Bot {
       kb: inline([
         ...(first ? [[btn.cb(first.b, first.a, first.c ?? "positive")]] : []),
         ...(secOpen(p, "life") ? [[btn.cb(todayLabel(p), { a: "q" }, readyKeys(p).some((k) => k[0] === "q") ? "positive" : "primary")]] : []),
-        [door("map"), door("hero"), door("gear")], doors("shop", "life", p.level >= WAR.level ? "rk" : "gm"),
-        doors(...(first ? [] : ["soc"]), "trk", "mir"),
+        [door(calm ? "uy" : "map"), door("hero"), door("gear")], doors("shop", "life", !calm && secOpen(p, "rk") ? "rk" : "gm"),
+        // у взрослого героя место карты внизу занял Раскол: карта живёт здесь
+        [...doors(...(first ? [] : ["soc"]), "trk"), ...(secOpen(p, "rk") ? [btn.cb("🗺 Карта", PLACES.find.a)] : doors("mir"))],
       ]),
       photo: this.attachment(`cls_${p.cls}`),
     };
@@ -1223,8 +1230,8 @@ export class Bot {
           "🗺 Карта игры", "", "🏠 Главная", ...TREE.flatMap((b, i) => [`${i === TREE.length - 1 ? "┗" : "┣"} ${secOpen(p, b.k) ? b.e : "🔒"} ${PLACES[b.k].b}`, `${i === TREE.length - 1 ? "    " : "┃"}      ${secOpen(p, b.k) ? b.t : `откроется на ${SECT[b.k]} уровне`}`]), "",
           "Нажмите на раздел, и карта покажет, что внутри.", "", "🔎 Или просто напишите, что ищете: «продать», «заточка», «питомец».",
         ].join("\n"),
-        // десять кнопок на сообщение: «Бой» всегда есть внизу
-        kb: inline([0, 2, 4, 6, 8].map((i) => TREE.filter((b) => b.k !== "map" && secOpen(p, b.k)).slice(i, i + 2).map((b) => btn.cb(`${b.e} ${PLACES[b.k].b}`, { a: "find", s: b.k }, "primary")))),
+        // десять кнопок на сообщение: чего здесь нет, то всегда есть внизу
+        kb: inline([0, 2, 4, 6, 8].map((i) => TREE.filter((b) => b.k !== "hero" && b.k !== (isCalm(p) ? "uy" : "map") && secOpen(p, b.k)).slice(i, i + 2).map((b) => btn.cb(`${b.e} ${PLACES[b.k].b}`, { a: "find", s: b.k }, "primary")))),
       };
     }
     // короткие подписи парами, длинные - на весь ряд
@@ -1254,7 +1261,7 @@ export class Bot {
         st.ready ? `✅ ${st.s.t}` : `👉 ${st.s.t}`, st.ready ? "Готово, забирайте подарок!" : st.s.hint, `🎁 ${stepReward(st.s)}`, "");
       rows.push([st.ready ? btn.cb("🎁 Забрать подарок", { a: "tut", i: st.i }, "positive") : btn.cb(st.s.b, st.s.a, "positive")]);
     }
-    const goal = chapterNow(p);
+    const goal = isCalm(p) ? null : chapterNow(p);
     if (!st && goal && !p.data.battle) lines.push(...chapterLines(p, bossProgress(p, goal)), "");
     if (list.length) {
       lines.push(st ? "А ещё можно:" : "🧭 Что дальше", ...(st ? [] : [""]), ...list.map((t) => `${t.b}\n      ${t.why}`));
@@ -1272,7 +1279,7 @@ export class Bot {
       delete q.data.askName;
       return comebackClaim(q, this.now());
     });
-    const lead = unnamed ? { lead: [{ text: this.startText(p.name, p.cls), kb: this.mainKeyboard(p) }] } : {};
+    const lead = unnamed ? { lead: [{ text: this.startText(p.name, p.cls, isCalm(p)), kb: this.mainKeyboard(p) }] } : {};
     if (!r) return { ...(await this.nextView(p)), ...lead, snack: "Гостинец уже забран или срок вышел" };
     return { ...(await this.nextView(p, ["🎁 С возвращением! Получено:", ...r])), ...lead, snack: "С возвращением!" };
   }
@@ -1402,7 +1409,7 @@ export class Bot {
     };
     const clean = word?.replace(/^[^\p{L}\p{N}]+/u, "") ?? "";
     for (const [k, v] of Object.entries(FEATURE_WORDS)) if (!(k in map)) map[k] = v;
-    for (const [k, v] of Object.entries({ ...EXTRA_WORDS, ...HORSE_WORDS, ...TRAKT_WORDS, ...MIR_WORDS, ...RASKOL_WORDS, ...SAGA_WORDS, ...LIFE_WORDS, ...HUNT_WORDS, ...BUILD_WORDS, ...BOND_WORDS, ...ECO_WORDS, ...GAME_WORDS })) if (!(k in map)) map[k] = v;
+    for (const [k, v] of Object.entries({ ...EXTRA_WORDS, ...HORSE_WORDS, ...TRAKT_WORDS, ...MIR_WORDS, ...UYUT_WORDS, ...RASKOL_WORDS, ...SAGA_WORDS, ...LIFE_WORDS, ...HUNT_WORDS, ...BUILD_WORDS, ...BOND_WORDS, ...ECO_WORDS, ...GAME_WORDS })) if (!(k in map)) map[k] = v;
 
     // Чужой профиль: ответом/пересылкой, «профиль 12» (игровой ID), «профиль @ник».
     const hasRef = !!(m.reply_message?.from_id || m.fwd_messages?.length);
@@ -1614,7 +1621,7 @@ export class Bot {
       if (a === "cgm") return this.chatGame(u, peer, String(p.k));
       return a === "rh" ? this.games.raidHit(u, peer, Number(p.i), Number(p.w)) : this.games.digOpen(u, peer, Number(p.i), Number(p.c));
     }
-    if (a === "bld" || a === "lnd" || a === "wd" || a === "sh" || a === "rcx" || a === "cpx") {
+    if (a === "bld" || a === "lnd" || a === "wd" || a === "sh" || a === "rcx" || a === "cpx" || a === "cf") {
       if (!inChat) throw new GameError("Это игры для бесед.");
       return this.chatlife.press(u, peer, a, p);
     }
@@ -1630,7 +1637,7 @@ export class Bot {
       if (inChat) return this.toDm("🌐 Ссылку на сайт даю только в сообщениях сообщества: она личная.");
       return a === "web" ? this.webLink(u) : this.webOut(u);
     }
-    if (a === "cls") return this.createHero(u, String(p.c), inChat);
+    if (a === "cls") return this.createHero(u, String(p.c), inChat, Number(p.pc) === 1);
     if (a === "clsV") return p.c === undefined ? this.classList(o) : this.classCard(String(p.c), o, Number(p.f) === 1);
     if (a === "about") {
       // у кого герой уже есть - назад в настройки, у новичка - к выбору класса
@@ -1673,7 +1680,7 @@ export class Bot {
         delete p.data.askName;
       });
       // приветствие героя с главным меню - новым сообщением, а вопрос о нике закрываем
-      return { text: `✅ Имя героя: ${me.name}.`, kb: NO_KB, fresh: false, lead: [{ text: this.startText(me.name, me.cls), kb: this.mainKeyboard(me) }, this.gates(me)] };
+      return { text: `✅ Имя героя: ${me.name}.`, kb: NO_KB, fresh: false, lead: [{ text: this.startText(me.name, me.cls, isCalm(me)), kb: this.mainKeyboard(me) }, this.gates(me)] };
     }
     if (a === "ggY") {
       // одноразовая метка: двойное нажатие или старая кнопка не подарят второй раз
@@ -1884,6 +1891,18 @@ export class Bot {
         return this.menuCat((await this.store.getPlayer(u))!, "more", u, o, v.text);
       }
       case "more": return this.menuCat(player, "more", u, o);
+      case "uyM": return this.uyut.mode(player);
+      case "uyS": return this.uyut.switch(u, Number(p.v) === 1);
+      case "rdl": return this.uyut.riddle(player);
+      case "rdlH": return this.uyut.hint(u);
+      case "rdlA": return this.uyut.answer(u, Number(p.d), Number(p.i));
+      case "tl": return this.uyut.tales(player);
+      case "tlO": return this.uyut.open(u, String(p.t), Number(p.r) === 1);
+      case "tlG": return this.uyut.turn(u, String(p.t), String(p.k), Number(p.i));
+      case "inn": return this.uyut.inn(player);
+      case "innS": return this.uyut.serve(u, String(p.d), Number(p.n));
+      case "innU": return this.uyut.upgrade(player);
+      case "innY": return this.uyut.decorate(u, Number(p.l));
       case "mo": return rumorsView(player, await this.rumors());
       case "npN": return { text: `💬 «${refusal(Number(p.t), this.rng)}»`, kb: NO_KB };
       case "npY": { // в поход со странником: сперва знакомство, потом дорога
@@ -2150,8 +2169,8 @@ export class Bot {
     const list = Object.values(CLASSES), rows: Button[][] = [];
     for (let i = 0; i < list.length; i += 2) rows.push(list.slice(i, i + 2).map((c) => btn.cb(`${c.emoji} ${c.name}`, this.pl({ a: "clsV", c: c.id }, o), "primary")));
     return {
-      text: ["Кем вы войдёте в Эльтар?", "", ...list.map((c) => `${c.emoji} ${c.name}: ${CLASS_LINE[c.id]}`), "", "Нажмите на класс, чтобы узнать о нём больше. Новичку легче всего воином или паладином."].join("\n"),
-      kb: inline([...rows, [btn.cb("📜 Что это за игра?", this.pl({ a: "about" }, o))]]),
+      text: ["Кем вы войдёте в Эльтар?", "", "🌾 Не любите драться? Живите мирно: рыбалка, дом, загадки, истории и своя харчевня.", "", ...list.map((c) => `${c.emoji} ${c.name}: ${CLASS_LINE[c.id]}`), "", "Нажмите на класс, чтобы узнать о нём больше. Новичку легче всего воином или паладином."].join("\n"),
+      kb: inline([...rows, [btn.cb("🌾 Жить мирно, без боёв", this.pl({ a: "cls", c: CALM_CLASS, pc: 1 }, o), "positive")], [btn.cb("📜 Что это за игра?", this.pl({ a: "about" }, o))]]),
       fresh: false,
     };
   }
@@ -2260,7 +2279,7 @@ export class Bot {
     ].join("\n");
   }
 
-  private async createHero(u: number, cls: string, inChat: boolean): Promise<View> {
+  private async createHero(u: number, cls: string, inChat: boolean, calm = false): Promise<View> {
     if (!Object.hasOwn(CLASSES, cls)) throw new GameError("Неизвестный класс.");
     const existing = await this.store.getPlayer(u);
     if (existing) return { ...(await this.hero(existing)), snack: "Герой уже создан!" };
@@ -2272,6 +2291,7 @@ export class Bot {
     } catch { /* имя по умолчанию */ }
     const data = newPlayerData(this.now());
     data.tut = { n: 0 };
+    if (calm) data.clm = { on: 1 };
     if (!inChat) data.kbv = KB_VER; // клавиатура придёт вместе с приветствием
     if (!inChat) data.askName = this.now(); // в личке следующим сообщением спросим ник
     try {
@@ -2310,10 +2330,10 @@ export class Bot {
     return {
       lead: [this.namePrompt(name)],
       text: [
-        `${c.emoji} Выбран путь: ${c.name}.`, ...shareLine,
+        ...(calm ? ["🌾 Выбрана мирная жизнь.", "Тихая заводь, свой дом и гости у очага. Меч пусть висит на гвозде."] : [`${c.emoji} Выбран путь: ${c.name}.`]), ...shareLine,
         ...(don?.gems ? [`💳 Пропуск Эльтара: +${don.gems} 💎 из сундука уже у героя!`] : []),
       ].join("\n"),
-      photo: this.attachment(`cls_${c.id}`),
+      photo: this.attachment(calm ? "fishing" : `cls_${c.id}`),
       kb: NO_KB,
       fresh: false,
       snack: "Путь выбран!",
@@ -2321,8 +2341,9 @@ export class Bot {
   }
 
   /** Первое приветствие героя: после выбора класса в беседе и после ника в личке. */
-  private startText(name: string, cls: ClassId): string {
+  private startText(name: string, cls: ClassId, calm = false): string {
     const c = CLASSES[cls];
+    if (calm) return ["🎉 Летописец открывает новую страницу.", `🌾 ${name} селится у Тихой заводи!`, "", `На обзаведение: ${BALANCE.startGold} 🪙.`, "", "🏠 Собьётесь с пути - нажмите «Главная».", "⚔ Захочется приключений - бои ждут на «Карте»."].join("\n");
     return [
       `🎉 Летописец открывает новую страницу.`,
       `${c.emoji} ${name}, ${c.name.toLowerCase()} из рода смелых, вступает в Эльтар!`,
@@ -2353,12 +2374,19 @@ export class Bot {
       p.name = name;
       delete p.data.askName;
     });
-    return { ...this.gates(p), fresh: true, lead: [{ text: this.startText(p.name, p.cls), kb: this.mainKeyboard(p) }] };
+    return { ...this.gates(p), fresh: true, lead: [{ text: this.startText(p.name, p.cls, isCalm(p)), kb: this.mainKeyboard(p) }] };
   }
 
   /** Первая сцена: сразу к бою, без меню. */
   private gates(p: Player): View {
     const s = step(p);
+    if (isCalm(p)) {
+      return {
+        text: ["🌾 Утро у Тихой заводи. Туман над водой, поплавок ещё сухой, а в печи уже потрескивает.", "", "Драться сегодня никто не просит.", "", ...(s ? [`🎁 За первую рыбу: ${stepReward(s.s)}`] : [])].join("\n"),
+        kb: inline([[btn.cb("🎣 К заводи", { a: "fsh" }, "positive")], [btn.cb("🌾 Уют", { a: "cat", c: "uy" }, "primary")]]),
+        photo: this.attachment("fishing"),
+      };
+    }
     return {
       text: [
         "🌲 Ворота заставы скрипят и закрываются за спиной. Впереди Шепчущий лес, и он уже знает ваше имя.", "",
@@ -2371,22 +2399,24 @@ export class Bot {
   }
 
   /**
-   * Нижние кнопки: ряды 2-3-3-3-2: Главная, 11 разделов дерева (TREE в nav.ts) и карта.
+   * Нижние кнопки: ряды 2-3-3-3-2: Главная и 12 разделов дерева (TREE в nav.ts); карта - до Раскола внизу, потом на Главной.
    * В праздник место Настроек занимает ярмарка: Настройки остаются на карте.
    * Разделы появляются по мере роста героя (SECT в nav.ts); без героя - все.
    * Подписи короткие, чтобы не обрезались. Остальное - внутри разделов, сообщение правится на месте.
    */
-  mainKeyboard(p?: { level: number; data: { rb?: number } }): Keyboard {
+  mainKeyboard(p?: Look): Keyboard {
     const on = (k: string, ...b: Button[]) => secOpen(p, k) ? b : [];
     const trk = btn.text("🛤 Тракт", { a: "cat", c: "trk" }, "primary"), mir = btn.text("🌍 Мир", { a: "cat", c: "mir" }, "primary");
     const soc = btn.text("👥 Друзья", { a: "cat", c: "soc" }), opt = btn.text("⚙ Настройки", { a: "cat", c: "more" });
-    const map = btn.text("🗺 Карта", { a: "find" }), rk = secOpen(p, "rk");
+    const map = btn.text("🗺 Карта", { a: "find" }), rk = secOpen(p, "rk"), calm = !!p && isCalm(p);
+    // мирному герою вместо боя сразу «Уют», а бой уходит на его место
+    const uy = btn.text("🌾 Уют", { a: "cat", c: "uy" }, "primary"), war = btn.text("⚔ Бой", { a: "map" }, "negative");
     return persistent([
       // место Раскола до поры занимает карта, а у новичка - помощь
       [btn.text("🏠 Главная", { a: "home" }, "positive"), rk ? btn.text("🌋 Раскол", { a: "rk" }, "negative") : secOpen(p, "find") ? map : btn.text("❓ Помощь", { a: "hlp" })],
-      [btn.text("⚔ Бой", { a: "map" }, "negative"), btn.text("👤 Герой", { a: "hero" }, "primary"), btn.text("🎒 Вещи", { a: "cat", c: "gear" }, "primary")],
+      [calm ? uy : war, btn.text("👤 Герой", { a: "hero" }, "primary"), btn.text("🎒 Вещи", { a: "cat", c: "gear" }, "primary")],
       [...on("shop", btn.text("🏪 Лавка", { a: "shop" }, "primary")), ...on("life", btn.text("📜 Дела", { a: "cat", c: "life" }, "primary")), ...on("gm", btn.text("🎲 Игры", { a: "gm" }, "primary"))],
-      [...on("trk", trk), ...on("mir", mir), ...(rk ? [map] : [])],
+      [...on("trk", trk), ...on("mir", mir), ...(calm ? on("mir", war) : on("uy", uy))],
       [...on("soc", soc), ...on("more", eventActive(this.now()) ? btn.text(`${EVENT.emoji} Ярмарка`, { a: "ev" }, "positive") : opt)],
     ].filter((r) => r.length));
   }
@@ -2443,6 +2473,7 @@ export class Bot {
     if (c === "life") return this.life.menu(p, o);
     if (c === "trk") return this.trakt.menu(p, o);
     if (c === "mir") return this.mir.menu(p, o);
+    if (c === "uy") return this.uyut.menu(p);
     if (c === "dev") {
       const talOpen = openTalentTier(p) !== null, awOpen = awakenOpen(p);
       return {

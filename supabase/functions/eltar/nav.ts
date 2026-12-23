@@ -1,5 +1,8 @@
 // Чтобы не искать кнопки: «Что дальше» (готовые дела героя), первые шаги новичка с подарками, поиск раздела по слову.
 
+import { CALM_OPEN, isCalm, WARLIKE } from "./calm.ts";
+import { INN, innNow } from "./inn.ts";
+import { riddleOpen } from "./riddles.ts";
 import { petPoints } from "./meta3.ts";
 import { idlePets, stageLack, tripsReady } from "./pets.ts";
 import { BALANCE, LOCATIONS, TRIAL } from "./content.ts";
@@ -34,7 +37,7 @@ type Color = "primary" | "positive" | "negative" | "secondary";
 export interface Tip { b: string; a: P; why: string; c?: Color }
 
 /** Версия нижней клавиатуры: подняли - каждый игрок один раз получит новую при следующем нажатии. */
-export const KB_VER = 9;
+export const KB_VER = 10;
 
 // ---------------- где что лежит ----------------
 
@@ -49,7 +52,7 @@ export const PLACES = {
   gear: { b: "Вещи", a: { a: "cat", c: "gear" } }, shop: { b: "Лавка", a: { a: "shop" } },
   life: { b: "Дела", a: { a: "cat", c: "life" } }, gm: { b: "Игры", a: { a: "gm" } },
   trk: { b: "Тракт", a: { a: "cat", c: "trk" } }, cv: { b: "Караваны", a: { a: "cv" } }, lg: { b: "Лиги", a: { a: "lg" } }, rm: { b: "Ремесло", a: { a: "rm" } }, col: { b: "Альбом", a: { a: "col" } },
-  mir: { b: "Мир", a: { a: "cat", c: "mir" } },
+  mir: { b: "Мир", a: { a: "cat", c: "mir" } }, uy: { b: "Уют", a: { a: "cat", c: "uy" } }, tl: { b: "Истории", a: { a: "tl" } }, inn: { b: "Харчевня", a: { a: "inn" } },
   rk: { b: "Раскол", a: { a: "rk" } }, nbr: { b: "Берег", a: { a: "nbr" } }, fc: { b: "Сторона", a: { a: "fc" } }, wr: { b: "Война", a: { a: "wr" } },
   soc: { b: "Друзья", a: { a: "cat", c: "soc" } }, more: { b: "Настройки", a: { a: "cat", c: "more" } },
   hs: { b: "Дом", a: { a: "hs" } }, hr: { b: "Конюшня", a: { a: "hr" } }, set: { b: "Комплекты", a: { a: "set" } },
@@ -73,6 +76,7 @@ const INSIDE: Partial<Record<Place, string>> = {
   mir: "mz mzS mzM wv wvV sq sqH hd hdG ml mlA mlG cu cuF cuG vz vzS vzH ga mo npN",
   rk: "nbr rl rlO rlU fc fcJ fcT fcD wr ra raR raG ep epG", nbr: "nbC", fc: "fcS fcB fcL", wr: "wrL wrS wrB",
   soc: "fr inv mn fam faC guild", guild: "gb gbH gw ghL ghA", ghL: "ghV", ghA: "ghC ghN", wb: "wbL", wbL: "wbD", ach: "ttl ts",
+  uy: "uyM uyS rdl rdlH rdlA tl inn", tl: "tlO tlG", inn: "innS innU innY",
   more: "pass hlp help about pio fund brg",
 };
 const PARENT: Record<string, Place> = {};
@@ -136,6 +140,10 @@ export const TREE: Branch[] = [
     leaf("🎯 Головы", "hd", "охота за наградой"), leaf("📨 Вести", "ml", "письма и поручения"), leaf("🚩 Битва групп", "cu", "ваша группа ВК против других"),
     leaf("🐉 Вызов", "vz", "пять ударов и ссылка другу"), leaf("📣 Группа", "ga", "золото за комментарии"), leaf("📯 Молва", "mo", "чем заняты странники"),
   ] },
+  { k: "uy", e: "🌾", t: "загадка, истории, харчевня", in: [
+    leaf("🧩 Загадка", "rdl", "одна на всех, каждый день"), leaf("📚 Истории", "tl", "решают ваши ответы"), leaf("🍲 Харчевня", "inn", "накормить гостей"),
+    leaf("🌾 Мирно", "uyM", "играть без боёв"),
+  ] },
   { k: "rk", e: "🌋", t: "новый берег, война сторон, рейды", in: [
     leaf("🏖 Берег", "nbr", "пять земель и боссы в три фазы"), leaf("⚔ Война", "wr", "чьи земли и битва каждый вечер"), leaf("⚑ Моя сторона", "fc", "звание, поручение, лавка"),
     leaf("🐲 Рейд", "ra", "отрядом на врага недели"), leaf("💠 Реликвии", "rl", "вещи, меняющие бой"), leaf("📆 Эпоха", "ep", "кто удержит берег"),
@@ -176,9 +184,11 @@ export function crumb(x: P): string {
 /** Раздел, в котором лежит экран: для ❗ на главной. */
 export const rootOf = (x: P): Place => pathOf(x)[0] ?? (TREE.find((b) => JSON.stringify(PLACES[b.k].a) === JSON.stringify({ a: x.a, ...(x.c ? { c: x.c } : {}) }))?.k ?? "home");
 /** С какого уровня раздел появляется внизу, на главной и на карте. Новичку сначала хватает боя, героя и вещей. */
-export const SECT: Partial<Record<Place, number>> = { shop: 2, life: 2, find: 3, more: 3, soc: 3, gm: 4, mir: 5, trk: 8, rk: WAR.level };
+export const SECT: Partial<Record<Place, number>> = { shop: 2, life: 2, find: 3, more: 3, soc: 3, uy: 3, gm: 4, mir: 5, trk: 8, rk: WAR.level };
+/** Что нужно знать о герое, чтобы нарисовать ему меню. */
+export type Look = { level: number; data: { rb?: number; clm?: { on?: 1 } } };
 /** Открыт ли раздел герою. Без героя - всё меню целиком. */
-export const secOpen = (p: { level: number; data: { rb?: number } } | undefined, k: string): boolean => !p || !!p.data.rb || p.level >= (SECT[k as Place] ?? 1);
+export const secOpen = (p: Look | undefined, k: string): boolean => !p || !!p.data.rb || (isCalm(p) && CALM_OPEN.has(k)) || p.level >= (SECT[k as Place] ?? 1);
 /** С какого уровня откроется строка карты; 0 - уже открыта. */
 export const lockOf = (p: Player, x: P): number => tooEarly(p, x.a) ? EARLY[String(x.a)].l : 0;
 
@@ -189,6 +199,7 @@ export const AUTO_FROM = 4;
 
 /** С какого уровня кнопка появляется в меню. Команды и поиск работают и раньше: прячем лишнее, а не запрещаем. */
 export const EARLY: Record<string, { l: number; t: string }> = {
+  rdl: { l: 3, t: "🧩 Загадка дня" }, tl: { l: 3, t: "📚 Истории" }, inn: { l: INN.level, t: "🍲 Харчевня" },
   sk: { l: 4, t: "🔥 Второе умение" }, forge: { l: 2, t: "⚒ Кузница" }, fsh: { l: 2, t: "🎣 Рыбалка" }, story: { l: 3, t: "📖 Летопись" },
   ct: { l: 6, t: "🎯 Контракты" }, wk: { l: 7, t: "📅 Неделя" }, bd: { l: 7, t: "🏗 Стройка" }, pets: { l: 3, t: "🐾 Питомцы" }, ex: { l: 6, t: "🐾 Походы питомцев" }, wbL: { l: 3, t: "" }, card: { l: 7, t: "🖼 Карточка" }, ttl: { l: 7, t: "🎖 Титулы" },
   hs: { l: 5, t: "🏡 Дом" }, hr: { l: 7, t: "🐎 Конюшня" }, hrR: { l: 7, t: "🏇 Скачки" }, mkt: { l: 6, t: "⚖ Рынок" }, tri: { l: 5, t: "🗼 Башня" }, duo: { l: 7, t: "👬 Поход вдвоём" }, arena: { l: 5, t: "🏟 Арена" }, dlF: { l: 7, t: "🤺 Дуэли" }, guild: { l: 6, t: "🏰 Гильдия" }, bst: { l: 6, t: "📚 Бестиарий" }, mn: { l: 8, t: "🎓 Наставник" },
@@ -199,7 +210,7 @@ export const EARLY: Record<string, { l: number; t: string }> = {
   ab: { l: AUTO_FROM, t: "🤖 Автобой" }, hn: { l: HUNT.level, t: "🐾 Охота дня" },
   aw: { l: AWAKEN_LEVEL, t: "✨ Пробуждение" }, rb: { l: 80, t: "♻ Новый путь" },
 };
-const tooEarly = (p: Player, a: unknown) => !(a === "ab" && p.data.ab) && !p.data.rb && p.level < (EARLY[String(a)]?.l ?? 0);
+const tooEarly = (p: Player, a: unknown) => !(a === "ab" && p.data.ab) && !(isCalm(p) && CALM_OPEN.has(String(a))) && !p.data.rb && p.level < (EARLY[String(a)]?.l ?? 0);
 
 /** Это нужно новичку с первых минут или ничего не открывает: никогда не запираем. */
 const ALWAYS = new Set(["daily", "gather", "q", "inv", "how", "map", "hero", "home"]);
@@ -218,10 +229,12 @@ const owned = (p: Player, a: string): boolean => {
 /** Закрыто ли место: уровень, на котором откроется, или 0. Кнопки внутри уже открытых экранов и ответы другим игрокам не трогаем. */
 export function shutAt(p: Player, x: P): number {
   const a = String(x.a);
-  if (p.data.rb || ALWAYS.has(a) || owned(p, a)) return 0;
+  // мирной жизнью можно заняться на любом уровне: так просят те, кому не по душе бои
+  if (p.data.rb || a === "uyM" || ALWAYS.has(a) || owned(p, a)) return 0;
   const k = a === "dice" ? "gm" : TREE.find((b) => JSON.stringify(PLACES[b.k].a) === JSON.stringify({ a, ...(x.c ? { c: x.c } : {}) }) || b.in.some((l) => l.a.a === a && a !== "cat"))?.k;
   // настройки, пропуск и помощь нужны всем и всегда
-  const need = Math.max(EARLY[a]?.l ?? 0, k && k !== "more" ? SECT[k] ?? 0 : 0);
+  const calm = isCalm(p), own = (x: string) => calm && CALM_OPEN.has(x);
+  const need = Math.max(own(a) ? 0 : EARLY[a]?.l ?? 0, k && k !== "more" && !own(k) ? SECT[k] ?? 0 : 0);
   return p.level < need ? need : 0;
 }
 
@@ -246,10 +259,10 @@ export function gradual<V extends { text: string; kb?: unknown }>(p: Player, v: 
 }
 
 /** Что открылось с новыми уровнями: разделы и функции (ключи для уроков). */
-export function openedAt(from: number, to: number): { sect: Place[]; fn: string[] } {
-  const now = (l: number) => l > from && l <= to;
-  const sect = (Object.keys(SECT) as Place[]).filter((k) => now(SECT[k]!));
-  return { sect, fn: Object.keys(EARLY).filter((k) => EARLY[k].t && now(EARLY[k].l) && !(k in SECT)) };
+export function openedAt(from: number, to: number, calm = false): { sect: Place[]; fn: string[] } {
+  const now = (l: number) => l > from && l <= to, tell = (k: string) => !calm || !(CALM_OPEN.has(k) || WARLIKE.has(k));
+  const sect = (Object.keys(SECT) as Place[]).filter((k) => now(SECT[k]!) && tell(k));
+  return { sect, fn: Object.keys(EARLY).filter((k) => tell(k) && EARLY[k].t && now(EARLY[k].l) && !(k in SECT)) };
 }
 
 // ---------------- первые шаги ----------------
@@ -265,11 +278,23 @@ export const STEPS: Step[] = [
   { t: "Дорастите до 5 уровня", hint: "Откроются новые земли и первый талант.", b: "🗺 Земли", a: { a: "map" }, done: (p) => p.level >= 5, gold: 200, gems: 5 },
 ];
 
+/** Первые шаги мирного героя: столько же, но без единого боя. */
+export const CALM_STEPS: Step[] = [
+  { t: "Поймайте первую рыбу", hint: "Забросьте удочку и следите за поплавком.", b: "🎣 К заводи", a: { a: "fsh" }, done: (p) => (p.data.c?.fish ?? 0) > 0, gold: 50, xp: 20 },
+  { t: "Накормите гостя", hint: "Послушайте, что он говорит, и угадайте блюдо.", b: "🍲 Харчевня", a: { a: "inn" }, done: (p) => (p.data.c?.guest ?? 0) > 0, gold: 80, xp: 20 },
+  { t: "Ответьте на загадку дня", hint: "Она одна на весь Эльтар и меняется каждую ночь.", b: "🧩 Загадка", a: { a: "rdl" }, done: (p) => (p.data.c?.riddle ?? 0) > 0, gold: 80 },
+  { t: "Заберите дар дня", hint: "Он ждёт каждый день, на седьмой дают кристаллы.", b: "🎁 Забрать дар", a: { a: "daily" }, done: (p) => !!p.data.daily, gold: 50, xp: 20 },
+  { t: "Дочитайте историю", hint: "Пять минут, без боёв, а чем кончится, решаете вы.", b: "📚 Истории", a: { a: "tl" }, done: (p) => (p.data.c?.tale ?? 0) > 0, gold: 100 },
+  { t: "Дорастите до 5 уровня", hint: "Рыба, гости и загадки дают опыт каждый день.", b: "🌾 Уют", a: { a: "cat", c: "uy" }, done: (p) => p.level >= 5, gold: 200, gems: 5 },
+];
+export const stepsOf = (p: Player): Step[] => (isCalm(p) ? CALM_STEPS : STEPS);
+
 /** Текущий шаг новичка или null (шаги пройдены или герой создан раньше). */
 export function step(p: Player): { i: number; s: Step; ready: boolean } | null {
   const t = p.data.tut;
-  if (!t || t.n >= STEPS.length) return null;
-  return { i: t.n, s: STEPS[t.n], ready: !!t.ok || STEPS[t.n].done(p) };
+  const l = stepsOf(p);
+  if (!t || t.n >= l.length) return null;
+  return { i: t.n, s: l[t.n], ready: !!t.ok || l[t.n].done(p) };
 }
 
 /** Запомнить, что шаг сделан: награду можно забрать и позже. */
@@ -317,9 +342,10 @@ export function nextTips(p: Player, all: Tip[]): Tip[] {
 
 /** Дела героя по важности: сначала то, что можно просто забрать. */
 export function tips(p: Player, x: TipCtx): Tip[] {
-  const d = p.data, out: Tip[] = [], s = stats(p);
+  const d = p.data, out: Tip[] = [], s = stats(p), calm = isCalm(p);
   const add = (cond: unknown, b: string, a: P, why: string, c?: Color) => {
-    if (cond) out.push({ b, a, why, c });
+    // мирного героя в бой не зовём; своё готовое и начатый бой видны всегда
+    if (cond && !(calm && !d.battle && c !== "positive" && WARLIKE.has(String(a.a)))) out.push({ b, a, why, c });
   };
   add(d.battle, "⚔ Продолжить бой", { a: "map" }, "враг ждёт вашего хода", "negative");
   add(d.gather && x.now >= d.gather.end, "⛏ Забрать добычу", { a: "gc" }, "промысел закончен", "positive");
@@ -369,6 +395,8 @@ export function tips(p: Player, x: TipCtx): Tip[] {
     add(d.energy >= TRIAL.energy && p.level >= 5 && trialLeft(p, x.now) > 0, "🗼 Башня Испытаний", { a: "tri" }, `попыток: ${free(p) ? "без счёта" : trialLeft(p, x.now)}`);
   }
   add(!d.bnk?.g && p.gold > questReward(p.level).gold * 15, "🏦 Спрятать золото", { a: "bnk" }, "в банке оно в безопасности и растёт");
+  add((calm || p.level >= EARLY.rdl.l) && riddleOpen(p, x.now), "🧩 Загадка дня", { a: "rdl" }, "одна на весь Эльтар");
+  add((calm || p.level >= INN.level) && innNow(p, x.now).c >= 2, "🍲 Гости в харчевне", { a: "inn" }, `ждут ужина: ${innNow(p, x.now).c}`);
   add(!d.gather, "⛏ Начать промысел", { a: "gather" }, "ресурсы, пока вас нет");
   const grow = (d.pets ?? []).find((id) => stageLack(p, id)?.length === 0), wise = (d.pets ?? []).find((id) => petPoints(d, id) > 0);
   add(grow, "✨ Вырастить питомца", { a: "ptc", t: grow ?? "" }, "готов к новой стадии", "positive");
@@ -393,7 +421,7 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   add(d.hr?.hg && d.mats.herb >= feedCost(p.level), "🌿 Накормить лошадь", { a: "hr" }, "голодная она не возит");
   add(d.hr && !d.hr.hg && raceLeft(p, x.now) > 0 && raceMedal(p, x.now) < 3, "🏇 Скачки", { a: "hrR" }, `трасса дня, заездов: ${free(p) ? "без счёта" : raceLeft(p, x.now)}`);
   add(!d.hr && p.level >= STABLE.level && p.gold >= BREEDS[0].price, "🐎 Купить лошадь", { a: "hr" }, "бои без энергии, быстрый промысел и скачки");
-  add(p.level >= HOME.level && canBuild(p), d.home ? "🏡 Улучшить дом" : "🏡 Построить дом", { a: "hs" }, d.home ? "мастера свободны, ресурсов хватает" : "бонусы и свой урожай");
+  add((calm || p.level >= HOME.level) && canBuild(p), d.home ? "🏡 Улучшить дом" : "🏡 Построить дом", { a: "hs" }, d.home ? "мастера свободны, ресурсов хватает" : "бонусы и свой урожай");
   add(taxOpen(p) && !tidyNow(d) && !d.home?.st && p.gold >= homeTax(p) * 2, "🕯 Налог на дом", { a: "hsT" }, "неделя бонусов к опыту и здоровью");
   add(p.level >= ARENA.minLevel && arenaLeft(p, x.now) > 0, "🏟 Арена", { a: "arena" }, "бои за рейтинг, без энергии");
   add(p.level >= 5 && !p.guild_id, "🏰 Вступить в гильдию", { a: "guild" }, "прибавка к золоту и опыту");
@@ -480,6 +508,10 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["вызов", "ссылк"], b: "🐉 Вызов", a: { a: "vz" }, t: "пять ударов и ссылка другу" },
   { w: ["коммент", "опрос"], b: "📣 Группа", a: { a: "ga" }, t: "золото за активность" },
   { w: ["молв", "слух", "сплетн", "странник", "новост"], b: "📯 Молва", a: { a: "mo" }, t: "чем заняты странники" },
+  { w: ["загад", "ребус", "головолом", "детектив"], b: "🧩 Загадка", a: { a: "rdl" }, t: "одна на всех, каждый день" },
+  { w: ["рассказ", "сказк", "новелл", "почита"], b: "📚 Истории", a: { a: "tl" }, t: "решают ваши ответы" },
+  { w: ["харчев", "гост", "готов", "кухн", "повар"], b: "🍲 Харчевня", a: { a: "inn" }, t: "накормить гостей" },
+  { w: ["мирн", "спокой", "уют"], b: "🌾 Уют", a: { a: "cat", c: "uy" }, t: "загадка, истории, харчевня" },
   { w: ["мир"], b: "🌍 Мир", a: { a: "cat", c: "mir" }, t: "лабиринт, отряд, судьба мира" },
   { w: ["тракт"], b: "🛤 Тракт", a: { a: "cat", c: "trk" }, t: "караваны, осада, ремесло" },
   { w: ["караван", "обоз", "граб", "разбой", "охран"], b: "🐫 Караваны", a: { a: "cv" }, t: "везти товар, грабить, охранять" },

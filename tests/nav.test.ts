@@ -220,7 +220,8 @@ Deno.test("главная: герой, важное дело, все разде�
     assertMatch(lastAny(t).message, /^🏠 Главная[\s\S]*Энергия[\s\S]*Сейчас важнее всего/, w);
   }
   // под главной - дела, двери в разделы внизу
-  assert(!acts(t).includes("hero") && !acts(t).includes("find"), "разделы внизу, а не под сообщением");
+  assert(!acts(t).includes("hero") && !acts(t).includes("trk"), "разделы внизу, а не под сообщением");
+  assert(acts(t).includes("find"), "карту внизу сменил Раскол: она на Главной");
   const doors = t.bot.mainKeyboard().buttons.flat().map((b: any) => JSON.parse(b.action.payload)).map((p: any) => (p.a === "cat" ? p.c : p.a));
   for (const b of TREE) assert(doors.includes(b.k), b.k);
   for (const b of TREE) {

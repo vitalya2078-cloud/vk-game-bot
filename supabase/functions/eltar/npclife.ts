@@ -201,7 +201,7 @@ const HEAD = { duel: "🤺 Вызов на дуэль", again: "🤺 Прось�
 
 export async function npcCall(store: Pick<Store, "npcNear" | "getPlayer">, p: Player, seen: number, now: number, rng: Rng): Promise<{ text: string; kb: Keyboard } | null> {
   const d = p.data, h = mskHour(now), c = d.nc;
-  if (d.nq || d.noN || d.nb || p.banned || d.battle || d.ab?.run || p.level < 3 || h < CALL.from || h >= CALL.to) return null;
+  if (d.nq || d.clm?.on || d.noN || d.nb || p.banned || d.battle || d.ab?.run || p.level < 3 || h < CALL.from || h >= CALL.to) return null;
   if (now - seen > CALL.seen || now - seen < CALL.rest) return null;
   const mute = c ? (seen > c.t ? 0 : c.n) : 0; // сколько приглашений подряд остались без ответа
   if (c && (mute >= CALL.stop || now - c.t < CALL.slow[Math.min(mute, CALL.slow.length - 1)])) return null;

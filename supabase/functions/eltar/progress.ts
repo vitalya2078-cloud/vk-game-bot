@@ -1,6 +1,7 @@
 // Правила мета-игры (чистые функции над игроком): задания дня, достижения, титулы,
 // таланты, питомцы, сезонные очки, арена, напоминания.
 
+import { CALM_DEALS, isCalm } from "./calm.ts";
 import { debtOf, HOME_TAX, taxNeeded, tripsOf } from "./meta3.ts";
 import { BALANCE, TRIAL } from "./content.ts";
 import { addXp, Battle, bump, counter, GameError, landsStudied, Player, Rng, stats, trialBegin } from "./engine.ts";
@@ -41,7 +42,8 @@ function hash(s: string): number {
 export function ensureQuests(p: Player, now: number): NonNullable<Player["data"]["q"]> {
   const day = mskDay(now);
   if (p.data.q?.day === day) return p.data.q;
-  const pool = QUESTS.filter((q) => p.level >= (q.minLevel ?? 1));
+  const calm = isCalm(p); // мирному герою - только мирные дела, и открыты они раньше
+  const pool = QUESTS.filter((q) => (calm ? CALM_DEALS.has(q.counter) && (q.id !== "craft" || p.level >= 3) : p.level >= (q.minLevel ?? 1)));
   const picked: typeof pool = [];
   let seed = hash(`${day}:${p.id}`);
   const used = new Set<string>();

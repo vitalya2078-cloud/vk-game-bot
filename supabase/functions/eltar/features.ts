@@ -51,6 +51,7 @@ const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", 
 const QUEST_GO: Record<string, [string, { a: string } & Record<string, string | number>]> = {
   kills: ["🗺 Земли", { a: "map" }], bosses: ["👑 К боссу", { a: "map" }], forge: ["⚒ Кузница", { a: "forge" }], gather: ["⛏ Промысел", { a: "gather" }],
   craft: ["⚗ Варка", { a: "alch" }], dice: ["🎲 Таверна", { a: "gm" }], fish: ["🎣 Рыбалка", { a: "fsh" }], combo: ["🔥 Умения", { a: "sk" }], trial: ["🗼 Башня", { a: "tri" }], arena: ["🏟 Арена", { a: "arena" }],
+  riddle: ["🧩 Загадка", { a: "rdl" }], guest: ["🍲 Харчевня", { a: "inn" }],
 };
 
 /** Кнопка главной: сколько дел дня сделано. */

@@ -8,6 +8,7 @@ import {
   bestSet, CONTRACT, FISH, FISHING, FishDef, HOME, HOME_TAX, homeStock, roomSum, taxLeft, taxNeeded, taxSync, tidyBonus, tidyNow, homeSync, kg, modText, PET, petLevel, petMod, petNeed, Pull, PULL_KEYS, PULLS, REBIRTH, tripsOf,
   Room, ROOM_KEYS, roomCost, roomLevel, ROOMS, bestNamed, landSet, namedSet, setName, SetStep, TRIP,
 } from "./meta3.ts";
+import { CALM, calmXp, isCalm } from "./calm.ts";
 import { givePet, mskDay, questProgress, questReward } from "./progress.ts";
 import { btn, Button, fmt, inline } from "./vk.ts";
 import type { View } from "./bot.ts";
@@ -54,7 +55,7 @@ export function castRod(p: Player, rng: Rng, now: number): void {
   f.q = { x, s: randInt(rng, 0, PULLS[x].signs.length - 1) };
 }
 
-export interface Catch { free?: boolean; right: Pull; ok: boolean; fish?: FishDef; g?: number; record?: boolean; first?: boolean; gold?: number; chest?: { gold: number; ore: number }; stone?: boolean; cat?: boolean }
+export interface Catch { free?: boolean; right: Pull; ok: boolean; fish?: FishDef; g?: number; record?: boolean; first?: boolean; gold?: number; xp?: number; chest?: { gold: number; ore: number }; stone?: boolean; cat?: boolean }
 
 export function pullRod(p: Player, x: Pull, rng: Rng, now: number): Catch {
   const f = fishSync(p, now);
@@ -81,6 +82,7 @@ export function pullRod(p: Player, x: Pull, rng: Rng, now: number): Catch {
   if (!paid) return out;
   f.n++;
   f.v += gold;
+  out.xp = calmXp(p, CALM.fish, now);
   if (rng() < FISHING.chest) {
     out.chest = { gold: Math.round((6 + p.level * 4.5) * 5), ore: 3 };
     p.gold += out.chest.gold;
@@ -122,8 +124,8 @@ export function buildRoom(p: Player, r: Room, now: number): number {
   return next;
 }
 
-/** Переродившийся уже доказал свой уровень: стройка для него открыта. */
-const heroFor = (p: Player) => (p.data.rb ? Math.max(p.level, REBIRTH.level) : p.level);
+/** Переродившийся уже доказал свой уровень: стройка для него открыта. Мирному герою первые комнаты доступны сразу. */
+const heroFor = (p: Player) => (p.data.rb ? Math.max(p.level, REBIRTH.level) : isCalm(p) ? Math.max(p.level, HOME.level) : p.level);
 
 /** Можно ли сейчас что-то построить. */
 export function canBuild(p: Player): boolean {
@@ -133,13 +135,13 @@ export function canBuild(p: Player): boolean {
   });
 }
 
-export function collectHome(p: Player, now: number): { herb: number; ore: number } {
+export function collectHome(p: Player, now: number): { herb: number; ore: number; xp: number } {
   const s = homeStock(p.data, now);
   if (s.herb + s.ore <= 0) throw new GameError(p.data.home?.st === 2 ? "Дом опечатан, урожай не растёт. Заплатите налог." : "Урожай ещё не созрел. Загляните позже.");
   p.data.mats.herb += s.herb;
   p.data.mats.ore += s.ore;
   p.data.home!.t = now;
-  return s;
+  return { ...s, xp: calmXp(p, Math.min(CALM.cropMax, (s.herb + s.ore) * CALM.crop), now) };
 }
 
 /** Налог за неделю: уровень героя и комнаты. */
@@ -313,7 +315,7 @@ export class Life {
     const f = r.fish!;
     return {
       ...this.fishing(p, o, [
-        `${f.e} ${f.name}!`, `⚖ Вес: ${kg(r.g!)}${r.first ? " (новый вид!)" : r.record ? " (рекорд!)" : ""}`, r.free ? "🎭 Дневная норма позади: рыбу отпустили" : `🪙 Цена: ${fmt(r.gold!)}`,
+        `${f.e} ${f.name}!`, `⚖ Вес: ${kg(r.g!)}${r.first ? " (новый вид!)" : r.record ? " (рекорд!)" : ""}`, r.free ? "🎭 Дневная норма позади: рыбу отпустили" : `🪙 Цена: ${fmt(r.gold!)}`, ...(r.xp ? [`✨ Опыт: +${fmt(r.xp)}`] : []),
         ...(r.chest ? ["", "🧰 На крючке ещё и сундучок:", `+${fmt(r.chest.gold)} 🪙`, `+${r.chest.ore} ⛏ руды`] : []),
         ...(r.stone ? ["🔮 В рыбе блеснул камень перемен!"] : []),
         ...(r.cat ? ["", "🐈 На запах рыбы пришёл Рыжий кот и остался с вами!"] : []),
@@ -441,7 +443,7 @@ export class Life {
 
   async homeGet(u: number, o?: number): Promise<View> {
     const { p, r } = await this.c.mutate(u, (p) => collectHome(p, this.c.now()));
-    return { ...this.home(p, o, ["🧺 Урожай собран:", ...(r.herb ? [`+${r.herb} 🌿 трав`] : []), ...(r.ore ? [`+${r.ore} ⛏ руды`] : [])]), snack: "Собрано!" };
+    return { ...this.home(p, o, ["🧺 Урожай собран:", ...(r.herb ? [`+${r.herb} 🌿 трав`] : []), ...(r.ore ? [`+${r.ore} ⛏ руды`] : []), ...(r.xp ? [`+${fmt(r.xp)} ✨`] : [])]), snack: "Собрано!" };
   }
 
   // ---------- контракты ----------

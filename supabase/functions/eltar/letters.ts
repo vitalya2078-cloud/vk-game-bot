@@ -1,6 +1,7 @@
 // Письма от героев игры: Бран, Морра и Лиса пишут герою, помнят его поступки и просят о деле.
 
 import { addXp, counter, GameError, Player } from "./engine.ts";
+import { isCalm } from "./calm.ts";
 import type { CounterKey } from "./meta.ts";
 import { questReward } from "./progress.ts";
 
@@ -114,10 +115,12 @@ export function mailSync(p: Player, now: number): void {
   if (p.level < ML.level || letterOf(p)) return;
   const m = p.data.ml ??= { t: now, got: [] };
   if (now < m.t) return;
-  let next = LETTERS.find((l) => !m.got.includes(l.id) && (!l.need || l.need(p)));
-  if (!next && m.got.length >= 8) {
+  // мирному герою о битвах не пишут
+  const calm = isCalm(p), fit = (l: Letter) => (!l.need || l.need(p)) && !(calm && ["kills", "bosses", "arena"].includes(l.c));
+  let next = LETTERS.find((l) => !m.got.includes(l.id) && fit(l));
+  if (!next && m.got.length >= (calm ? 5 : 8)) {
     m.got = [];
-    next = LETTERS.find((l) => !l.need || l.need(p));
+    next = LETTERS.find(fit);
   }
   if (!next) return;
   m.id = next.id;

@@ -2,6 +2,7 @@
 // Правила игр с ходами живут здесь, в базе только состояние (chat_tables) с номером версии: ход, который опоздал, повторяется.
 
 import { ChatRace, RaceState } from "./chatrace.ts";
+import { Company, FUN, FunState } from "./company.ts";
 import { ChatPet, petNew } from "./chatpet.ts";
 import { chronicle, sagaIds } from "./chronicle.ts";
 import type { Cards } from "./cards.ts";
@@ -197,7 +198,12 @@ export class ChatLife {
       turn: (peer, fn) => this.turn(peer, "race", fn), drop: (peer, slot) => this.dropCard(peer, slot),
     });
     this.pet = new ChatPet({ store: d.store, games: d.games, rng: d.rng, now: d.now, mutate: (id, fn) => d.mutate(id, fn), title: (peer) => this.title(peer) });
+    this.company = new Company({
+      store: d.store, chat: d.chat, rng: d.rng, now: d.now, names: (ids) => this.names(ids),
+      turn: (peer, fn) => this.turn(peer, "fun", fn), drop: (peer, slot) => this.dropCard(peer, slot), pay: (u) => this.pay(u, "w", FUN.daily, FUN.prize),
+    });
   }
+  readonly company: Company;
   private race: ChatRace;
   readonly pet: ChatPet;
 
@@ -215,6 +221,8 @@ export class ChatLife {
       case "shadow": return this.shadow(u, peer);
       case "race": await this.sweepPeer(peer, "race"); return this.race.open(u, peer);
       case "pet": return this.pet.view(peer);
+      case "fun": await this.sweepPeer(peer, "fun"); return this.company.menu(peer);
+      case "fun:who": case "fun:tf": case "fun:gs": return this.company.press(u, peer, key.slice(4), 0, 0);
       default: return null;
     }
   }
@@ -224,6 +232,7 @@ export class ChatLife {
     if (a === "lnd") return this.landHit(u, peer, Number(x.l));
     if (a === "rcx") return this.race.press(u, peer, Number(x.i), String(x.x), Number(x.n ?? -1));
     if (a === "cpx") return this.pet.press(u, peer, String(x.x), Number(x.k), Number(x.m));
+    if (a === "cf") return this.company.press(u, peer, String(x.x), Number(x.i), Number(x.k ?? -1));
     if (a === "wd") return this.wordPress(u, peer, String(x.x));
     return this.shadowPress(u, peer, Number(x.i), String(x.x), Number(x.t ?? -1));
   }
@@ -614,6 +623,11 @@ export class ChatLife {
   private async finish(t: TableRow<unknown>): Promise<void> {
     if (t.kind === "word") {
       const v = await this.wordEnd(t as TableRow<WordState>);
+      if (v) await this.d.union.post(t.peer_id, v.text, { keyboard: v.kb });
+      return;
+    }
+    if (t.kind === "fun") {
+      const v = await this.company.end(t as TableRow<FunState>);
       if (v) await this.d.union.post(t.peer_id, v.text, { keyboard: v.kb });
       return;
     }

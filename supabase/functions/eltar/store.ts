@@ -139,8 +139,8 @@ export interface ChatExt {
   rnames?: Record<string, string>; linked?: number[]; letters?: boolean; lblock?: number[]; lts?: number;
   /** пульт ждёт текст от участника u (приветствие, правила, слово…) */
   inp?: { u: number; k: string; at: number };
-  /** идёт игра в слова; слать ли итоги недели; версия нижней клавиатуры */
-  wg?: number; weekly?: boolean; kb?: number;
+  /** идёт игра в слова, идёт «Угадай слово»; слать ли итоги недели; версия нижней клавиатуры */
+  wg?: number; fg?: number; weekly?: boolean; kb?: number;
   /** срок тихим новичкам: дней и когда включили; карточка при входе */
   nk?: { d: number; at: string }; card?: boolean;
 }

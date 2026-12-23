@@ -225,6 +225,14 @@ export interface PlayerData {
   bf?: { xp?: number; atk?: number; hp?: number };
   bagX?: number;
   bnk?: { g: number; t: number; s?: number };
+  /** мирная жизнь (calm.ts): включена ли; x - сколько мирного опыта взято за день, в заданиях дня */
+  clm?: { on?: 1; d?: string; x?: number };
+  /** загадка дня: номер дня, подсказки, промахи; r - итог, st - звёзды; s - дней подряд, l - день последней разгадки, n - всего */
+  rdl?: { d: number; h: number; w: number[]; r?: 0 | 1; st?: number; s: number; l: number; n: number };
+  /** истории: закладки и найденные концовки */
+  tls?: { at: Record<string, string>; e: Record<string, string[]> };
+  /** харчевня: гости у стойки и когда считали, накормлено, угадано, убранство зала */
+  inn?: { c: number; t: number; n: number; h?: number; l: number };
   /** игорный дом и мини-игры (casino.ts) */
   gm?: GameState;
   /** руда, травы, камни перемен */

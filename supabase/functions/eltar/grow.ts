@@ -1,7 +1,8 @@
 // Игра открывается по мере роста героя: весть о новом и короткие уроки.
+import { CALM_OPEN, isCalm } from "./calm.ts";
 import type { Player } from "./engine.ts";
 import { LESSONS } from "./lessons.ts";
-import { EARLY, openedAt, Place, PLACES, SECT, secOpen, shutAt, TREE } from "./nav.ts";
+import { EARLY, Look, openedAt, Place, PLACES, SECT, secOpen, shutAt, TREE } from "./nav.ts";
 import { btn, Button, inline, Keyboard, rowFits } from "./vk.ts";
 
 type P = Record<string, string | number>;
@@ -18,7 +19,7 @@ export function lessonName(k: string): string {
 }
 const about = (k: string) => isPlace(k) ? sect(k).t : leafOf(k)?.l.t ?? "";
 const levelOf = (k: string) => isPlace(k) ? SECT[k]! : EARLY[k]?.l ?? 1;
-const known = (p: Player, k: string) => !!LESSONS[k] && (!!p.data.rb || p.level >= levelOf(k));
+const known = (p: Player, k: string) => !!LESSONS[k] && (!!p.data.rb || (isCalm(p) && CALM_OPEN.has(k)) || p.level >= levelOf(k));
 
 /** Короткие подписи парами, длинные - на весь ряд. */
 function pairs(list: Button[]): Button[][] {
@@ -31,7 +32,7 @@ const open = (k: string) => btn.cb(lessonName(k), { a: "ls", k }, "primary");
 /** Весть о новом уровне: какие разделы и дела открылись. null - рассказать нечего. */
 export function growNews(p: Player, from: number, fair = false): { sect: Place[]; low?: string; news: Screen } | null {
   if (p.data.rb) return null;
-  const x = openedAt(from, p.level), list = [...x.sect, ...x.fn].filter((k) => LESSONS[k]);
+  const x = openedAt(from, p.level, isCalm(p)), list = [...x.sect, ...x.fn].filter((k) => LESSONS[k]);
   if (!list.length) return null;
   const line = (k: string) => {
     const b = isPlace(k) ? null : leafOf(k)?.b;
@@ -71,8 +72,8 @@ export function lessonView(p: Player, k: string): Screen {
 /** Все уроки: сначала разделы, внутри - по одному на каждое дело. */
 export function lessonsView(p: Player, s?: string): Screen {
   const GROUPS: { k: string; b: string; in: string[] }[] = [
-    { k: "menu", b: "🧭 Разделы", in: Object.keys(SECT) },
-    ...TREE.map((b) => ({ k: b.k as string, b: `${b.e} ${PLACES[b.k].b}`, in: b.in.map((l) => String(l.a.a)).filter((a, i, l) => l.indexOf(a) === i && !(a in SECT)) })),
+    { k: "menu", b: "🧭 Разделы", in: Object.keys(SECT).filter((k) => k !== "uy") },
+    ...TREE.map((b) => ({ k: b.k as string, b: `${b.e} ${PLACES[b.k].b}`, in: [...(b.k === "uy" ? ["uy"] : []), ...b.in.map((l) => String(l.a.a))].filter((a, i, l) => l.indexOf(a) === i && (a === "uy" || !(a in SECT))) })),
   ].map((g) => ({ ...g, in: g.in.filter((k) => known(p, k)) })).filter((g) => g.in.length);
   const g = GROUPS.find((x) => x.k === s);
   if (g) return { text: [`🎓 Уроки: ${g.b}`, "", ...g.in.flatMap((k) => [lessonName(k), `      ${about(k)}`])].join("\n"), kb: inline([...pairs(g.in.map(open)), [btn.cb("◀ Уроки", { a: "ls" })]]) };
@@ -84,9 +85,9 @@ export function lessonsView(p: Player, s?: string): Screen {
   };
 }
 /** Какие разделы видит герой: по ним узнаём, что нижние кнопки пора обновить. */
-export const stage = (p: { level: number; data: { rb?: number } }): string => {
-  const n = Object.keys(SECT).filter((k) => secOpen(p, k)).length;
-  return n === Object.keys(SECT).length ? "home" : `home:${n}`;
+export const stage = (p: Look): string => {
+  const n = Object.keys(SECT).filter((k) => secOpen(p, k)).length, calm = isCalm(p) ? "c" : "";
+  return n === Object.keys(SECT).length ? `home${calm}` : `home${calm}:${n}`;
 };
 
 /** Место ещё закрыто: когда откроется и что делать сейчас. null - открыто. */
@@ -97,8 +98,8 @@ export function shutView(p: Player, x: P): Screen | null {
   return {
     text: [
       `🔒 ${name === k ? "Эта страница" : name}`, "", `Откроется на ${l} уровне. Сейчас у вас ${p.level}, осталось: ${left}.`, "",
-      "Быстрее всего уровень растёт в боях. Летописец сам позовёт, когда придёт время.",
+      isCalm(p) ? "Опыт дают рыбалка, гости и загадки. Летописец сам позовёт, когда придёт время." : "Быстрее всего уровень растёт в боях. Летописец сам позовёт, когда придёт время.",
     ].join("\n"),
-    kb: inline([[btn.cb("⚔ В бой", { a: "map" }, "positive"), btn.cb("🏠 Главная", { a: "home" }, "primary")]]),
+    kb: inline([[isCalm(p) ? btn.cb("🌾 Уют", { a: "cat", c: "uy" }, "positive") : btn.cb("⚔ В бой", { a: "map" }, "positive"), btn.cb("🏠 Главная", { a: "home" }, "primary")]]),
   };
 }

@@ -170,7 +170,7 @@ Deno.test("главное меню: ряды 2-3-3-3-2, разделы прав�
   assertEquals(rows, [2, 3, 3, 3, 2]);
   assert(menu.buttons.every((r: any) => rowFits(r)), "подписи не обрезаются");
   const cats = menu.buttons.flat().map((b: any) => JSON.parse(b.action.payload)).filter((p: any) => p.a === "cat").map((p: any) => p.c);
-  assertEquals(cats, xmas ? ["gear", "life", "trk", "mir", "soc"] : ["gear", "life", "trk", "mir", "soc", "more"]);
+  assertEquals(cats, xmas ? ["gear", "life", "trk", "mir", "uy", "soc"] : ["gear", "life", "trk", "mir", "uy", "soc", "more"]);
   // кнопка нижнего меню - новое сообщение с категорией
   await t.msg(A, "👥 Друзья", { payload: JSON.stringify({ a: "cat", c: "soc" }) });
   const soc = lastTo(t, A);

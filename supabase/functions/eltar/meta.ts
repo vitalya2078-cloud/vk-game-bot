@@ -7,7 +7,8 @@
 export type CounterKey =
   | "kills" | "autoKills" | "bosses" | "forge" | "forgeOk" | "gather" | "craft" | "dice" | "diceWin"
   | "arena" | "arenaWin" | "wb" | "wbWin" | "wbKill" | "quests" | "gearCraft" | "legend" | "market"
-  | "toys" | "dungeon" | "dungeonWin" | "tour" | "tourWin" | "gboss" | "gbossWin" | "trial" | "fish" | "combo";
+  | "toys" | "dungeon" | "dungeonWin" | "tour" | "tourWin" | "gboss" | "gbossWin" | "trial" | "fish" | "combo"
+  | "riddle" | "guest" | "tale";
 
 // ---------------- задания дня ----------------
 
@@ -32,6 +33,8 @@ export const QUESTS: QuestDef[] = [
   { id: "arena", counter: "arena", need: () => 2, text: (n) => `Сразиться на арене: ${n} раза`, minLevel: 5 },
   { id: "combo", counter: "combo", need: () => 3, text: (n) => `Собрать связку умений в бою: ${n} раза`, minLevel: 5 },
   { id: "trial", counter: "trial", need: () => 1, text: () => "Подняться в башню испытаний", minLevel: 5 },
+  { id: "riddle", counter: "riddle", need: () => 1, text: () => "Ответить на загадку дня", minLevel: 3 },
+  { id: "guest", counter: "guest", need: () => 2, text: (n) => `Накормить гостей в харчевне: ${n}`, minLevel: 5 },
 ];
 
 export const QUEST_COUNT = 5;
