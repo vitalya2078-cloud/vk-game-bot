@@ -90,7 +90,9 @@ export class FakeVk implements VkApi {
   /** execute: выполняем программу по шагам, каждый вызов внутри пишем в calls */
   private async run(code: string): Promise<unknown> {
     const errors: { method: string; error_code: number; error_msg: string }[] = [];
-    const body = code.replace(/API\.(\w+)\.(\w+)\(/g, 'await API("$1.$2",');
+    // как в ВК: в условии только сравнение, а поле у пустого значения - пустое
+    for (const [, c] of code.matchAll(/if\(([^()"]*)\)\{/g)) if (/&&|\|\||!(?!=)/.test(c) || !/[<>]|==/.test(c)) throw new Error("VK 13: Boolean value needed in a condition");
+    const body = code.replace(/c\.items\[0\]\./g, "c?.items?.[0]?.").replace(/r\[0\]\./g, "r?.[0]?.").replace(/API\.(\w+)\.(\w+)\(/g, 'await API("$1.$2",');
     const api = async (m: string, p: Record<string, unknown>) => {
       this.requests--;
       // внутри программы всё - строки; возвращаем к виду обычного вызова

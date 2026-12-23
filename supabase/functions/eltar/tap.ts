@@ -26,17 +26,21 @@ export function script(m: string, p: Params): string {
   return `API.${m}(${JSON.stringify(s)})`;
 }
 
+/**
+ * Условия в VKScript - только сравнения: `a && b` и `!a` от не-булевых значений обрывают программу.
+ * Всё, что может оборваться, стоит до первого действия или срабатывает, только когда отправка не удалась: повтор не задвоит экран.
+ */
 export function tapCode(t: Tap): string {
   const send = [
     `r=${script("messages.send", t.send)};`,
-    ...(t.drop ? [`if(r&&!r[0].error){${script("messages.delete", { peer_id: t.peer, cmids: t.drop, delete_for_all: 1 })};}`] : []),
+    ...(t.drop ? [`if(r[0].conversation_message_id>0){${script("messages.delete", { peer_id: t.peer, cmids: t.drop, delete_for_all: 1 })};}`] : []),
   ].join("");
   const leads = t.leads.map((x) => `${script("messages.send", x)};`).join("");
   const answer = `${script("messages.sendMessageEventAnswer", t.answer)};`;
   if (!t.edit) return `var r=0;${answer}${leads}${send}return ["send",r];`;
   return `var r=0;var l=0;var c=${script("messages.getConversationsById", { peer_ids: t.peer })};` +
-    `if(c&&c.items&&c.items.length>0){l=c.items[0].last_conversation_message_id;}` +
-    `${answer}${leads}if(l>${Math.floor(t.cmid)}){${send}return ["send",r];}` +
+    `l=c.items[0].last_conversation_message_id;var low=false;if(l>${Math.floor(t.cmid)}){low=true;}` +
+    `${answer}${leads}if(low==true){${send}return ["send",r];}` +
     `r=${script("messages.edit", t.edit)};return ["edit",r];`;
 }
 
