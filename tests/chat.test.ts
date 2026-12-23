@@ -167,10 +167,10 @@ Deno.test("приветствие, правила, антиссылки, бот 
 Deno.test("ролевые действия с падежами, развлечения, статистика активности", async () => {
   const t = await makeBot();
   await say(t, A, "обнять", reply(B));
-  assertMatch(lastText(t), /🤗 \[id601\|Игрок601\] обнимает \[id602\|Игрок602\]/);
+  assertMatch(lastText(t), /🤗 \[id601\|Игрок601\] .*\[id602\|Игрок602\]/);
   assertEquals(t.vk.calls.filter((c) => c.method === "users.get").some((c) => c.params.name_case === "acc"), true);
   await say(t, A, "погладить", reply(B));
-  assertMatch(lastText(t), /гладит \[id602\|Игрок602\] по голове/);
+  assertMatch(lastText(t), /гладит .*\[id602\|Игрок602\]/);
   await say(t, B, "шанс что завтра будет дождь");
   assertMatch(lastText(t), /Шанс того, что что завтра будет дождь, - \d+%|Шанс того, что завтра будет дождь, - \d+%/);
   await say(t, B, "выбери чай или кофе");

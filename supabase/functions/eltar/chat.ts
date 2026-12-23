@@ -17,6 +17,7 @@ import { ACCESS, ChatTools, norm, RANK_EMOJI, rankName } from "./chat2.ts";
 import { ChatExtra, wordHit } from "./chat3.ts";
 import { Newcomers } from "./newcomer.ts";
 import { ChatPanel } from "./chat4.ts";
+import { RolePlay } from "./rp.ts";
 
 export const CHAT_PEER = 2_000_000_000;
 const REP_COOLDOWN_MIN = 60;
@@ -43,21 +44,7 @@ export function normAnswer(s: string): string {
   return s.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N} +]/gu, " ").replace(/\s+/g, " ").trim();
 }
 
-type NameCase = "nom" | "gen" | "dat" | "acc" | "ins" | "abl";
-
-// Ролевые действия: глагол + падеж имени цели
-const RP: Record<string, { emoji: string; verb: string; case: NameCase }> = {
-  "обнять": { emoji: "🤗", verb: "обнимает", case: "acc" },
-  "поцеловать": { emoji: "😘", verb: "целует", case: "acc" },
-  "погладить": { emoji: "🫳", verb: "гладит по голове", case: "acc" },
-  "ударить": { emoji: "👊", verb: "бьёт", case: "acc" },
-  "укусить": { emoji: "😬", verb: "кусает", case: "acc" },
-  "пнуть": { emoji: "🦶", verb: "пинает", case: "acc" },
-  "похвалить": { emoji: "👏", verb: "хвалит", case: "acc" },
-  "пожать": { emoji: "🤝", verb: "жмёт руку", case: "dat" },
-  "угостить": { emoji: "🍺", verb: "угощает элем", case: "acc" },
-  "вызвать": { emoji: "🧙", verb: "вызывает на магическую дуэль взглядом", case: "acc" },
-};
+export type NameCase = "nom" | "gen" | "dat" | "acc" | "ins" | "abl";
 
 const REP_PLUS = new Set(["+", "++", "+реп", "+rep", "спасибо", "спс", "благодарю", "👍", "респект", "+1"]);
 const REP_MINUS = new Set(["-", "--", "-реп", "-rep", "👎", "-1"]);
@@ -91,6 +78,7 @@ export class ChatModule {
   readonly extra: ChatExtra;
   readonly panel: ChatPanel;
   readonly news: Newcomers;
+  readonly rp: RolePlay;
 
   constructor(
     private store: Store,
@@ -103,6 +91,7 @@ export class ChatModule {
     this.extra = new ChatExtra(this, store, vk, rng);
     this.panel = new ChatPanel(this, store);
     this.news = new Newcomers(this, store);
+    this.rp = new RolePlay(this, rng, groupId);
   }
 
   log(peer: number, actor: number, target: number, action: string, detail = ""): void {
@@ -370,7 +359,9 @@ export class ChatModule {
     if (w01 === "рейтинг бесед" || w01 === "топ бесед" || w01 === "рейтинг беседы") {
       return { text: (await this.ratingLines(inChat ? m.peer_id : null)).join("\n") };
     }
-    const isChatCmd = REP_PLUS.has(lower) || REP_MINUS.has(lower) || CHAT_WORDS.has(w0) || CHAT_WORDS.has(w01) || Object.hasOwn(RP, w0);
+    const rp = await this.rp.command(m, text, inChat);
+    if (rp) return rp;
+    const isChatCmd = REP_PLUS.has(lower) || REP_MINUS.has(lower) || CHAT_WORDS.has(w0) || CHAT_WORDS.has(w01);
     if (!isChatCmd || (!inChat && lower === "настройки")) return null; // в личке это настройки игры
     if (!inChat) {
       return { text: "Эта команда работает в беседах. Добавьте меня в беседу с друзьями - там и репутация, и браки, и модерация 🙂" };
@@ -431,12 +422,7 @@ export class ChatModule {
       };
     }
 
-    // --- ролевые действия и развлечения ---
-    if (Object.hasOwn(RP, w0)) {
-      if (!target) throw new GameError(`Кого? Ответьте на сообщение: «${w0}».`);
-      const r = RP[w0];
-      return { text: `${r.emoji} ${await this.link(u)} ${r.verb.split(" ")[0]} ${await this.link(target, r.case)}${r.verb.includes(" ") ? " " + r.verb.split(" ").slice(1).join(" ") : ""}` };
-    }
+    // --- развлечения ---
     if (w0 === "кто") {
       const q = argRaw(1).replace(/\?+$/, "");
       if (!q) return null;
@@ -800,7 +786,7 @@ export class ChatModule {
         "• 📜 летопись: шуточная хроника недели", "",
         "• «брак» ответом на сообщение - предложение",
         "• «развод» - расстаться",
-        "• «обнять», «поцеловать», «угостить» - ответом"];
+        "• 🎭 РП: «рп обнять», «рп торт» и ещё много действий - ответом"];
       case "fun": return [head, "", "🎲 Досуг",
         "• викторина: первый верный ответ +1 к репутации",
         "• «кто …», «шанс …», «выбери A или B», «ролл 100»",
@@ -848,7 +834,7 @@ export class ChatModule {
     ];
     const body: Record<string, Button[][]> = {
       act: [[k("rep", "⭐ Топ реп"), k("msgs", "💬 Актив")], [k("week", "📅 За неделю"), k("chats", "🏆 Беседы")], [k("me", "📇 Моя стата")]],
-      mar: [[k("pet", "🐾 Питомец", "positive"), k("saga", "📜 Летопись", "primary")], [k("pairs", "💍 Пары"), k("pd", "💞 Пара дня")], [k("hd", "🌟 Герой дня")]],
+      mar: [[k("pet", "🐾 Питомец", "positive"), k("saga", "📜 Летопись", "primary")], [k("pairs", "💍 Пары"), k("pd", "💞 Пара дня")], [k("hd", "🌟 Герой дня"), btn.cb("🎭 РП", { a: "rpl", t: "warm" })]],
       fun: [[k("quiz", "❓ Викторина", "positive"), k("rr", "🔫 Рулетка", "negative")], [k("fun", "🎉 Компания", "positive"), k("race", "🏇 Забег", "positive")], [k("chart", "📊 График")]],
       game: [[k("raid", "👹 Набег", "negative"), k("hunt", "🏹 Охота", "positive")], [k("dig", "🗺 Клад", "primary"), k("dun", "🕳 Подземелье", "primary")], [k("tour", "🏅 Турнир")]],
       more: [[dmLink], [k("hero", "👤 Мой герой"), k("union", "🌐 Союз бесед")], [k("online", "🟢 Онлайн"), k("rules", "📜 Правила")]],
@@ -1058,7 +1044,7 @@ export class ChatModule {
 }
 
 export const CHAT_WORDS = new Set([
-  "реп", "репутация", "топ реп", "топ репутации", "топ актив", "актив", "топ активности", "стата", "статистика", "кто я",
+  "рп", "реп", "репутация", "топ реп", "топ репутации", "топ актив", "актив", "топ активности", "стата", "статистика", "кто я",
   "брак", "пожениться", "сделать предложение", "развод", "развестись", "браки",
   "кто", "шанс", "вероятность", "выбери", "ролл", "roll",
   "викторина", "пара дня", "герой дня", "рулетка",

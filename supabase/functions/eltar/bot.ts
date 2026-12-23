@@ -48,6 +48,7 @@ import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
 import { ChatSetup } from "./setup.ts";
 import { parseRef, sourceLines, sourceLink } from "./sources.ts";
 import { Cards, personalPress, personalText, slotOf, viewSlot } from "./cards.ts";
+import { rpView } from "./rp.ts";
 import { achLines, FEATURE_WORDS, Features, todayLabel } from "./features.ts";
 import { maybeSpawn } from "./world.ts";
 import { runTick } from "./notify.ts";
@@ -1624,6 +1625,7 @@ export class Bot {
     }
     if (a === "hlp") return inChat ? guideChat(await this.dmLink()) : guideDm(String(p.t ?? "start"));
     if (a === "cc" || (inChat && a === "help")) return chatCommands(String(p.t ?? "game"));
+    if (a === "rpl") return rpView(String(p.t ?? "warm"));
     if (a === "cm") return this.chatMenu(peer, String(p.t ?? "game"));
     if (a === "cw") return this.setup.press(u, peer, String(p.k ?? "start"));
     if (a === "cmA") return this.chatMenuAction(u, peer, String(p.t ?? "act"), String(p.k ?? ""));

@@ -117,7 +117,7 @@ Deno.test("ссылку выдаём только в личке; закрыты�
 // ---------------- белый список ----------------
 
 /** Кнопки, которых на сайте быть не должно: беседы, админы, казна владельца, загрузка картинок в ВК, сам вход. */
-const DENIED = "ghO pt web webX card btJ cf brg fund trW bcY bcN cc cm cmA cw ck cgm cpx rcx rh dg bld lnd wd sh ue uh duelA duelD mA mD cap anq cs pv pc mk mkN tA tM tQ pj pq ps pr af abstart".split(" ");
+const DENIED = "rpl ghO pt web webX card btJ cf brg fund trW bcY bcN cc cm cmA cw ck cgm cpx rcx rh dg bld lnd wd sh ue uh duelA duelD mA mD cap anq cs pv pc mk mkN tA tM tQ pj pq ps pr af abstart".split(" ");
 /** таблица фильтра рынка и пары наёмников, не кнопки */
 const NOT_BUTTONS = ["bot.ts:shut", "features.ts:armor", "features.ts:g", "squad.ts:tank", "squad.ts:bow", "squad.ts:thief", "squad.ts:heal"];
 
