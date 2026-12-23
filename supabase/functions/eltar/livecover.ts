@@ -1,6 +1,7 @@
 // Живая обложка: на основу (assets/cover.jpg) накладываются топ-3 героев и сводка дня.
 // Перезаливается в ВК, только если текст изменился. Вызывается GET ?cover=live (раз в 15 минут из pg_cron).
 
+import { isNpc } from "./npc.ts";
 import { decode, Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 import type { Store } from "./store.ts";
 import type { VkApi } from "./vk.ts";
@@ -102,7 +103,7 @@ async function sha(text: string): Promise<string> {
 }
 
 export async function refreshLiveCover(vk: VkApi, store: Store, gid: number, force = false): Promise<string> {
-  const [top, stats, wb] = await Promise.all([store.top("level", 3), store.stats(), store.wbState(0).catch(() => null)]);
+  const [top, stats, wb] = await Promise.all([store.top("level", 60).then((l) => l.filter((x) => !isNpc(x.id)).slice(0, 3)), store.stats(), store.wbState(0).catch(() => null)]);
   const time = new Date(Date.now() + 3 * 3600_000).toISOString().slice(11, 16);
   const data: CoverData = {
     top: top.map((t) => ({ name: t.name, level: t.level })),

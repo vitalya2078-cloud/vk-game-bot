@@ -133,14 +133,14 @@ export function seeded(seed = 42): () => number {
   };
 }
 
-export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?: () => Promise<VkApi | null>; rateLimit?: number; start?: number; owner?: number } = {}) {
+export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?: () => Promise<VkApi | null>; rateLimit?: number; start?: number; owner?: number; npc?: boolean } = {}) {
   const { db, store } = await makeDb();
   const vk = new FakeVk();
   let clock = opts.start ?? Date.UTC(2026, 11, 18, 12, 0, 0);
   const uploads: number[] = [];
   const bot = new Bot({
     store, vk, rng: seeded(opts.seed ?? 42), now: () => clock, adminIds: opts.admins ?? [], ownerId: opts.owner,
-    groupId: () => Promise.resolve(vk.groupId), userVk: opts.userVk, rateLimit: opts.rateLimit,
+    groupId: () => Promise.resolve(vk.groupId), userVk: opts.userVk, rateLimit: opts.rateLimit, npc: opts.npc,
     upload: (peer) => { uploads.push(peer); return Promise.resolve(`photo-777_${uploads.length}`); },
   });
   return {

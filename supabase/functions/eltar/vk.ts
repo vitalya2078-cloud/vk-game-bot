@@ -189,6 +189,7 @@ export function carousel(elements: CarouselElement[]) {
 }
 
 export function mention(id: number, name: string): string {
+  if (id >= 1_999_000_000) return name; // у героев-ботов страницы нет (npc.ts)
   return `[id${id}|${name.replace(/[\[\]|]/g, "")}]`;
 }
 

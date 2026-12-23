@@ -51,6 +51,7 @@ import { horseGather, mounted } from "./stable.ts";
 import { HORSE_WORDS, Stable } from "./horse.ts";
 import type { Ctx } from "./features.ts";
 import { Mir, MIR_WORDS } from "./mir.ts";
+import { humanOnly, isNpc, npcSafe, npcSweep } from "./npc.ts";
 import { mailSync } from "./letters.ts";
 import { readyClaim, readyDone, readyKeys, readyNote } from "./ready.ts";
 import { lgSync, Trakt, TRAKT_WORDS } from "./trakt.ts";
@@ -134,6 +135,8 @@ export interface BotDeps {
   webUrl?: string;
   /** номер мини-приложения ВК; 0 - нет */
   miniApp?: number;
+  /** селить героев-ботов (npc.ts) */
+  npc?: boolean;
 }
 
 export interface IncomingMessage {
@@ -312,10 +315,11 @@ export class Bot {
   private setup: ChatSetup;
   private webUrl: string;
   private miniApp: number;
+  private npc: boolean;
 
   constructor(deps: BotDeps) {
     this.store = deps.store;
-    this.vk = deps.vk;
+    this.vk = npcSafe(deps.vk);
     this.rng = deps.rng ?? Math.random;
     this.ownerId = deps.ownerId ?? 0;
     this.now = deps.now ?? Date.now;
@@ -323,6 +327,7 @@ export class Bot {
     this.upload = deps.upload ?? vkUploader(this.vk);
     this.webUrl = deps.webUrl ?? WEB.url;
     this.miniApp = deps.miniApp ?? 0;
+    this.npc = !!deps.npc;
     this.chat = new ChatModule(this.store, this.vk, this.rng, deps.groupId ?? (() => Promise.resolve(0)), this.upload);
     this.userVk = deps.userVk ?? (() => Promise.resolve(null));
     this.groupIdFn = deps.groupId ?? (() => Promise.resolve(0));
@@ -547,6 +552,7 @@ export class Bot {
     const trk = await this.trakt.sweep().catch((e) => (console.error("trakt", e), [] as string[]));
     const hd = await this.mir.sweep().catch((e) => (console.error("mir", e), [] as string[]));
     const ev = await this.uevents.sweep().catch((e) => (console.error("uevents", e), 0));
+    const npc = !this.npc ? "" : await npcSweep({ store: this.store, rng: this.rng, now: this.now }).catch((e) => (console.error("npc", e), "боты: ошибка"));
     const out = await runTick({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
       news: () => this.mir.news(),
@@ -559,7 +565,7 @@ export class Bot {
         return "сводка: отправлена владельцу";
       },
     });
-    return [out, ...(quiet ? [`тихие новички: исключено ${quiet}`] : []), ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...(auc ? [`аукцион: завершено ${auc}`] : []), ...trk, ...hd, ...life].join("\n");
+    return [out, ...(npc ? [npc] : []), ...(quiet ? [`тихие новички: исключено ${quiet}`] : []), ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...(auc ? [`аукцион: завершено ${auc}`] : []), ...trk, ...hd, ...life].join("\n");
   }
 
   /** Отметить заход: один раз в день на человека. Учёт не должен мешать игре. */
@@ -1846,6 +1852,7 @@ export class Bot {
     if (p && p.level >= REFERRAL.level) throw new GameError(`Указать пригласившего можно только до ${REFERRAL.level} уровня.`);
     const inviter = await this.resolveTarget({ from_id: u, peer_id: u }, arg.trim());
     if (!inviter || inviter === u) throw new GameError("Не нашёл такого игрока. Напишите его игровой ID: «меня пригласил 12».");
+    humanOnly(inviter);
     if (!(await this.store.getPlayer(inviter))) throw new GameError("У этого игрока нет героя.");
     const prev = await this.store.refGet(u);
     if (prev) throw new GameError("Пригласивший уже записан.");
@@ -3066,6 +3073,7 @@ export class Bot {
   /** Подарок кристаллов другу: сначала подтверждение. */
   private async gemGiftPrompt(u: number, to: number, n: number, o?: number): Promise<View> {
     if (to === u) throw new GameError("Себе дарить не нужно 🙂");
+    humanOnly(to);
     const me = await this.store.getPlayer(u);
     if (!me) throw new GameError("Сначала создайте героя - напишите «начать».");
     const friend = await this.store.getPlayer(to);
@@ -3825,7 +3833,7 @@ export class Bot {
     if (target === me.id) throw new GameError("Сразиться с собой - это к философам.");
     const foe = await this.store.getPlayer(target);
     if (!foe) throw new GameError("У этого игрока ещё нет героя.");
-    const stakes = DUEL_DM.stakes.filter((x) => x <= me.gold && x <= foe.gold);
+    const stakes = isNpc(target) ? [0] : DUEL_DM.stakes.filter((x) => x <= me.gold && x <= foe.gold);
     const bt = (x: number) => btn.cb(x ? `${fmt(x)} 🪙` : "Без ставки", { a: "dlI", t: target, s: x }, x ? "secondary" : "primary");
     const rows: Button[][] = [];
     for (let i = 0; i < stakes.length; i += 3) rows.push(stakes.slice(i, i + 3).map(bt));
@@ -3850,6 +3858,7 @@ export class Bot {
     if (!Number.isInteger(stake) || stake < 0 || (stake > BALANCE.duelMaxStake && !(meNow && free(meNow)))) throw new GameError(`Ставка - до ${fmt(BALANCE.duelMaxStake)} 🪙.`);
     if (!foe) throw new GameError("У этого игрока ещё нет героя.");
     if (foe.banned) throw new GameError("Этот герой заблокирован.");
+    if (stake && isNpc(target)) throw new GameError(`${foe.name} сражается только за честь: вызовите без ставки.`);
     if (foe.data.blk?.includes(u)) throw new GameError("Этот игрок не принимает от вас вызовы.");
     if (foe.gold < stake) throw new GameError(`У соперника нет ${fmt(stake)} 🪙 для такой ставки.`);
     if (meNow) await this.duelLimit([meNow, foe], stake);
@@ -3861,6 +3870,10 @@ export class Bot {
       p.data.dl = { d: day, n: dl.n + 1 };
     });
     const d = await this.store.duelCreate(target, u, target, stake);
+    if (isNpc(target)) { // бот выходит на бой сразу, итог вызвавшему придёт сообщением
+      await this.duelAnswer(target, d.id, true);
+      return { text: `🤺 ${who(foe)} принимает вызов не раздумывая!`, snack: "Вызов принят!" };
+    }
     try {
       await this.send(target, {
         text: [
@@ -4124,6 +4137,7 @@ export class Bot {
     const lines = [
       `${c.emoji} ${mention(p.id, p.name)}`,
       `${c.name}, ${p.level} уровень`,
+      ...(isNpc(p.id) ? ["🎭 Странник: этим героем управляет сама игра"] : []),
       ...(title ? [`🎖 Титул: «${title}»`] : []),
       ...(d.rb ? [`♻ Перерождение: ${"⭐".repeat(d.rb)}`] : []),
       `🆔 ID: ${p.num ?? "?"}`,

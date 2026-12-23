@@ -5,6 +5,7 @@
 // по каждой выдано (gr[].c), поэтому повторная синхронизация ничего не удваивает, а запись героя защищена версией.
 // Каждый день - подарок покровителя (кнопкой, не копится) и бесплатные восполнения энергии.
 
+import { humanOnly } from "./npc.ts";
 import { BALANCE } from "./content.ts";
 import { GameError, Player } from "./engine.ts";
 import { givePet, mskDay } from "./progress.ts";
@@ -308,6 +309,7 @@ export class Donut {
   /** Подарок другу: подарок дня (gems не задано) или кристаллы со своего счёта. */
   async giftFriend(u: number, to: number, gems?: number): Promise<View> {
     if (to === u) throw new GameError("Себе подарок забирается кнопкой «🎀 Подарок» или командой «подарок».");
+    humanOnly(to);
     const friend = await this.c.store.getPlayer(to);
     if (!friend) throw new GameError("У этого игрока ещё нет героя.");
     if (friend.banned) throw new GameError("Этот герой заблокирован.");

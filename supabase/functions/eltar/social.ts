@@ -2,6 +2,7 @@
 // Всё хранится в jsonb героя: fr (друзья), frIn (заявки), blk (чёрный список), pm (лимит), pmTo (режим ответа).
 // Письма идут только в личку с ботом; ВК-страница отправителя не раскрывается, только имя героя и ID.
 
+import { isNpc, npcReply } from "./npc.ts";
 import { CLASSES } from "./content.ts";
 import { GameError, Player } from "./engine.ts";
 import { mskDay } from "./progress.ts";
@@ -88,7 +89,7 @@ export class Social {
     }
     const left = SOCIAL.perDay - (me.data.pm?.n ?? 0);
     return {
-      text: `✅ Письмо доставлено: ${who(friend)}.${left <= 5 ? `\nСегодня можно ещё ${left}.` : ""}`,
+      text: `✅ Письмо доставлено: ${who(friend)}.${isNpc(to) ? `\n\n✉ Ответ: «${npcReply(Math.random)}»` : ""}${left <= 5 ? `\nСегодня можно ещё ${left}.` : ""}`,
       kb: inline([[btn.cb("✉ Написать ещё", { a: "pmR", t: to })]]),
     };
   }
@@ -159,6 +160,10 @@ export class Social {
       if ((p.data.frIn ?? []).includes(u)) fresh = false;
       p.data.frIn = add(p.data.frIn, u, SOCIAL.maxIn);
     });
+    if (isNpc(to)) { // боты в дружбе не отказывают
+      await this.c.mutate(u, (p) => { p.data.frIn = add(p.data.frIn, to, SOCIAL.maxIn); });
+      return this.accept(u, to);
+    }
     if (fresh) {
       await this.c.sendView(to, {
         text: `🤝 ${who(me)} зовёт вас в друзья!\nДрузья видят друг друга в списке «друзья» и пишут письма в одно касание.`,

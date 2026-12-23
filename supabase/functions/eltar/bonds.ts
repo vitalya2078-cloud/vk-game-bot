@@ -1,5 +1,6 @@
 // Игра вместе: поход вдвоём, наставник и ученик, семья, личные итоги недели.
 
+import { humanOnly, isNpc } from "./npc.ts";
 import { byName } from "./foes.ts";
 import { addXp, counter, free, GameError, Player, tierForLevel } from "./engine.ts";
 import { dungeonReward, simulateDungeon } from "./party.ts";
@@ -147,6 +148,10 @@ export class Bonds {
       p.data.duoIn = { ...live, [u]: now };
       return true;
     }, true);
+    if (isNpc(to)) { // бот отвечает сразу: идём
+      await this.c.mutate(u, (p) => { p.data.duoIn = { ...p.data.duoIn, [to]: now }; });
+      return this.go(u, to);
+    }
     if (fresh && !(await this.tell(to, `👬 ${who(me)} зовёт вас в поход вдвоём!\n\n⚡ Энергия: ${DUO.energy}\nПриглашение действует ${DUO.hours} часов.`,
       [[btn.cb("⚔ Идём!", { a: "duY", t: u }, "positive"), btn.cb("❌ Не сейчас", { a: "duN", t: u })]]))) {
       await this.c.mutate(to, (p) => { delete p.data.duoIn?.[u]; }, true).catch(() => {});
@@ -235,6 +240,7 @@ export class Bonds {
 
   async ask(u: number, to: number): Promise<View> {
     if (u === to) throw new GameError("Себя учить не выйдет.");
+    humanOnly(to);
     const [me, he] = await Promise.all([this.c.store.getPlayer(u), this.c.store.getPlayer(to)]);
     if (!me) throw new GameError("Сначала создайте героя - напишите «начать».");
     if (!he || he.banned) throw new GameError("У этого игрока нет героя.");

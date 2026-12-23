@@ -1,6 +1,7 @@
 // Перевод золота другу (с подтверждением, порогами, лимитом и комиссией) и фонд владельца бота:
 // комиссия копится в eltar.treasury, видит и тратит её только владелец (ELTAR_OWNER_ID).
 
+import { humanOnly } from "./npc.ts";
 import { GameError, Player } from "./engine.ts";
 import { GOLD_SEND, goldFee } from "./meta2.ts";
 import { passOf } from "./donut.ts";
@@ -50,6 +51,7 @@ export class Treasury {
 
   /** Шаг 1: показать перевод и попросить подтверждения кнопкой. */
   async prompt(u: number, to: number, amount: number, o?: number): Promise<View> {
+    humanOnly(to);
     const { friend, fee, left } = await this.check(u, to, amount);
     return {
       text: [
@@ -138,6 +140,7 @@ export class Treasury {
 
   /** Выдать из фонда игроку. */
   async give(u: number, to: number, amount: number): Promise<View> {
+    humanOnly(to);
     await this.own(u);
     if (!Number.isInteger(amount) || amount <= 0) throw new GameError("Сколько выдать? Пример: «фонд выдать 12 500».");
     const p = await this.c.store.getPlayer(to);

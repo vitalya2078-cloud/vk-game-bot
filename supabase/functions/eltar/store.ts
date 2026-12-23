@@ -225,6 +225,22 @@ export class Store {
     return toPlayer(await this.rpc("g_player_create", { p_id: id, p_name: name, p_cls: cls, p_gold: gold, p_data: data }))!;
   }
 
+  // ---------------- герои-боты (npc.ts) ----------------
+
+  async npcCount(): Promise<{ n: number; cv: number; lots: number }> {
+    const r = await this.rpc("g_npc_count", {});
+    return { n: Number(r.n), cv: Number(r.cv), lots: Number(r.lots) };
+  }
+  npcPut(p: Player, guild: string | null): Promise<unknown> {
+    return this.rpc("g_npc_put", { p_id: p.id, p_num: p.num, p_name: p.name, p_cls: p.cls, p_level: p.level, p_gold: p.gold, p_pvp: p.pvp, p_data: p.data, p_guild: guild });
+  }
+  async npcNext(limit: number): Promise<Player[]> {
+    return ((await this.rpc("g_npc_next", { p_limit: limit })) ?? []).map(toPlayer);
+  }
+  npcLots(days: number): Promise<unknown> {
+    return this.rpc("g_npc_lots", { p_days: days });
+  }
+
   /** null - запись уже изменилась (version), нужно перечитать и повторить. */
   async savePlayer(p: Player): Promise<Player | null> {
     return toPlayer(await this.rpc("g_player_save", {
