@@ -2,9 +2,9 @@
 
 import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot, seeded, offers } from "./harness.ts";
-import { BALANCE, LOCATIONS, SLOTS, TRIAL } from "../supabase/functions/eltar/content.ts";
+import { BALANCE, LOCATIONS, SCALE, SLOTS, TRIAL } from "../supabase/functions/eltar/content.ts";
 import { takeBoon,
-  addXp, battleTurn, GameError, kindsFor, makeItem, mobScale, newPlayerData, Player, power, refPower, scaleReward, startBattle,
+  addXp, battleTurn, GameError, kindsFor, makeItem, mobScale, newPlayerData, Player, power, refPower, scaleReward, startBattle, stats,
   tierForLevel, trialBegin, xpToNext,
 } from "../supabase/functions/eltar/engine.ts";
 import { checkAchievements, trialLeft, trialStart } from "../supabase/functions/eltar/progress.ts";
@@ -63,7 +63,11 @@ Deno.test("сложность: обычное снаряжение - обычн�
   const a = startBattle(plain, 6, seeded(5)).mob, b = startBattle(strong, 6, seeded(5)).mob;
   assertEquals(a.pw, undefined);
   assertEquals(b.pw, k);
-  assert(Math.abs(b.maxHp - a.maxHp * k) <= 2);
+  assert(Math.abs(b.maxHp - a.maxHp * Math.pow(k, SCALE.hp)) <= 2);
+  // прокачка окупается: свой удар и здоровье растут быстрее врага
+  const hit = (p: Player) => Math.max(stats(p).atk, stats(p).matk), foe = (m: typeof a) => Math.max(m.atk, m.matk ?? 0);
+  assert(hit(strong) / hit(plain) > b.maxHp / a.maxHp * 1.3, "враг падает заметно быстрее");
+  assert(stats(strong).maxHp / stats(plain).maxHp > foe(b) / foe(a), "враг бьёт слабее относительно здоровья");
   for (const p of [plain, strong]) p.data.battle!.mob.hp = 1;
   const ra = battleTurn(plain, "hit", seeded(9)).rewards!, rb = battleTurn(strong, "hit", seeded(9)).rewards!;
   assert(rb.xp > ra.xp * 1.3, `${rb.xp} против ${ra.xp}`);

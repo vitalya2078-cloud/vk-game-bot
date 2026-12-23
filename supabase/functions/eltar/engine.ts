@@ -1032,14 +1032,18 @@ export function mobScale(p: Player): number {
   return Math.round(Math.max(1, Math.min(SCALE.max, k)) * 100) / 100;
 }
 
-/** Усиливает врага: здоровье, атака и защита растут в k раз. */
-export function scaleMob(mob: Mob, k: number): Mob {
+/**
+ * Усиливает врага. В походе - только отчасти (SCALE.hp, atk, def): хорошие вещи должны давать преимущество,
+ * а награда растёт от полного k. full - башня: все показатели в k раз.
+ */
+export function scaleMob(mob: Mob, k: number, full = false): Mob {
   if (k <= 1) return mob;
-  mob.hp = mob.maxHp = Math.round(mob.maxHp * k);
-  mob.atk = Math.round(mob.atk * k);
-  mob.def = Math.round(mob.def * k);
-  if (mob.matk) mob.matk = Math.round(mob.matk * k);
-  if (mob.mdef !== undefined) mob.mdef = Math.round(mob.mdef * k);
+  const by = (e: number) => full ? k : Math.pow(k, e), a = by(SCALE.atk), d = by(SCALE.def);
+  mob.hp = mob.maxHp = Math.round(mob.maxHp * by(SCALE.hp));
+  mob.atk = Math.round(mob.atk * a);
+  mob.def = Math.round(mob.def * d);
+  if (mob.matk) mob.matk = Math.round(mob.matk * a);
+  if (mob.mdef !== undefined) mob.mdef = Math.round(mob.mdef * d);
   mob.pw = k;
   return mob;
 }
@@ -1123,7 +1127,7 @@ export function startBattle(p: Player, locId: number, rng: Rng, boss = false, pl
 
 /** Ручной бой опытного героя: враг живёт дольше, чтобы было на что отвечать. До 10 уровня как раньше, полностью с 30. */
 export function toughen(mob: Mob, level: number): void {
-  mob.hp = mob.maxHp = Math.round(mob.maxHp * (1 + 0.7 * grown(level)));
+  mob.hp = mob.maxHp = Math.round(mob.maxHp * (1 + SCALE.tough * grown(level)));
 }
 /** Боссы нового материка дерутся в три фазы: разведка, панцирь, ярость. */
 export const PHASE = { from: 11, second: 0.67, third: 0.34, plain: 0.55, rage: 1.2 };
@@ -1869,7 +1873,7 @@ export function trialMob(p: Player, w: number, rng: Rng): Mob {
     key: def.key, name: def.name, emoji: def.emoji, lvl, boss, hp, maxHp: hp,
     ...mobPower(def.key, (6 + lvl * 3.3) * (boss ? TRIAL.bossAtk : 1) * BALANCE.mob.atk, (2 + lvl * 1.5) * (boss ? 1.1 : 1)),
   };
-  return scaleMob(mob, Math.round(mobScale(p) * (1 + TRIAL.growth * (w - 1)) * 100) / 100);
+  return scaleMob(mob, Math.round(Math.pow(mobScale(p), SCALE.trial) * (1 + TRIAL.growth * (w - 1)) * 100) / 100, true);
 }
 
 /** Награда за волну (идёт в копилку). */
