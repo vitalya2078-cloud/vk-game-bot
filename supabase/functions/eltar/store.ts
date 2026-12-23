@@ -1,6 +1,7 @@
 // Доступ к базе: все операции - SQL-функции g_* (см. supabase/migrations).
 // В бою используется supabase.rpc, в тестах - PGlite с той же схемой.
 
+import type { WarState } from "./war.ts";
 import type { PetRow, PetState } from "./chatpet.ts";
 import type { RaceState } from "./chatrace.ts";
 import { Caravan, CV, GoodsState, PF, SiegeState } from "./trakt.ts";
@@ -91,7 +92,7 @@ export interface WbRow {
 }
 export interface WbDetail extends Omit<WbHist, "my_rank"> { dmg: number; rows: WbRow[]; me: WbRow | null }
 export interface WbReward { gold: number; xp: number; gems: number; item?: boolean; pet?: boolean; rank: number; share: number; killer?: boolean; killed: boolean; toys?: number }
-export interface Party { id: number; peer_id: number; kind: "dungeon" | "tour"; leader: number; members: number[]; fee: number; status: string }
+export interface Party { id: number; peer_id: number; kind: "dungeon" | "tour" | "raid"; leader: number; members: number[]; fee: number; status: string }
 export interface DonorRow {
   vk_id: number; amount: number; tier: number; active: boolean; cancelled: boolean;
   until: string | null; chest_total: number; payments: number; total: number;
@@ -239,6 +240,37 @@ export class Store {
   }
   npcLots(days: number): Promise<unknown> {
     return this.rpc("g_npc_lots", { p_days: days });
+  }
+
+  // ---------------- Раскол ----------------
+  async warState(day: string, epoch: number): Promise<WarState & { closed: boolean }> {
+    const r = await this.rpc("g_war_state", { p_day: day, p_epoch: epoch }), pts = r.owner.map(() => [0, 0, 0]), score = [0, 0, 0];
+    for (const [l, s, n] of r.pts) pts[l][s] = Number(n);
+    for (const [s, n] of r.score) score[s] = Number(n);
+    return { owner: r.owner, pts, score, closed: !!r.closed };
+  }
+  warAdd(day: string, land: number, side: number, pts: number): Promise<unknown> {
+    return this.rpc("g_war_add", { p_day: day, p_land: land, p_side: side, p_pts: Math.round(pts) });
+  }
+  async warClose(day: string, epoch: number, owner: number[]): Promise<boolean> {
+    return !!(await this.rpc("g_war_close", { p_day: day, p_epoch: epoch, p_owner: owner })).ok;
+  }
+  async warFoes(id: number, level: number, side: number, limit: number): Promise<Player[]> {
+    return ((await this.rpc("g_war_foes", { p_id: id, p_level: level, p_side: side, p_limit: limit })) ?? []).map(toPlayer);
+  }
+  async warTop(epoch: number, side: number, limit: number): Promise<{ name: string; p: number }[]> {
+    return ((await this.rpc("g_war_top", { p_epoch: epoch, p_side: side, p_limit: limit })) ?? []).map((x: { name: string; p: number }) => ({ name: x.name, p: Number(x.p) }));
+  }
+  async npcNear(level: number, limit: number): Promise<Player[]> {
+    return ((await this.rpc("g_npc_near", { p_level: level, p_limit: limit })) ?? []).map(toPlayer);
+  }
+  epochVote(epoch: number, land: number, opt: number): Promise<unknown> {
+    return this.rpc("g_epoch_vote", { p_epoch: epoch, p_land: land, p_opt: opt });
+  }
+  async epochView(epoch: number): Promise<{ votes: [number, number]; score: number[] }> {
+    const r = await this.rpc("g_epoch_view", { p_epoch: epoch }), score = [0, 0, 0];
+    for (const [s, n] of r.score) score[s] = Number(n);
+    return { votes: [Number(r.votes[0]), Number(r.votes[1])], score };
   }
 
   /** null - запись уже изменилась (version), нужно перечитать и повторить. */

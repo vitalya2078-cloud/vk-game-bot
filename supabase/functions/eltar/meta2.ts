@@ -68,6 +68,9 @@ export const EVENT_PRIZES: EventPrize[] = [
 
 export const EXTRA_TITLES: Record<string, string> = {
   winter: "Хранитель зимы",
+  rs0: "Щит Рассвета",
+  rs1: "Капитан Семи Ветров",
+  rs2: "Голос Корней",
   pio: "Первопроходец",
   champ: "Чемпион турнира",
   delver: "Покоритель подземелий",

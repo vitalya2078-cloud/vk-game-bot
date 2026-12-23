@@ -54,7 +54,7 @@ Deno.test("первые шаги: каждый шаг кнопкой с одно
   await t.press(A, { a: "nmK" });
   const menu = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
   assertMatch(menu.message, /«Главная»/);
-  assertEquals(kbPayloads(menu).slice(0, 3).map((p) => p.a), ["home", "find", "map"], "главные кнопки первые");
+  assertEquals(kbPayloads(menu).slice(0, 3).map((p) => p.a), ["home", "rk", "map"], "главные кнопки первые");
   await t.press(A, { a: "tut", i: 0 });
   assertEquals((await t.store.getPlayer(A))!.data.tut!.n, 0, "без дела подарка нет");
   for (let i = 0; i < STEPS.length; i++) {
@@ -92,7 +92,7 @@ Deno.test("готовые дела сверху; старый герой: нов
   d.gather = { kind: "ore", start: 0, end: 1 } as typeof d.gather;
   await t.store.createPlayer(B, "Ветеран", "mage", 100, d);
   await t.press(B, { a: "nx" });
-  const sent = t.vk.calls.filter((c) => c.method === "messages.send" && /Нижние кнопки теперь/.test(c.params.message));
+  const sent = t.vk.calls.filter((c) => c.method === "messages.send" && /Внизу новая кнопка/.test(c.params.message));
   assertEquals(sent.length, 1);
   assertEquals(kbPayloads(sent[0].params)[0].a, "home");
   assertEquals(kbPayloads(t.vk.last("messages.edit")).slice(0, 2).map((p) => p.a), ["gc", "daily"]);
@@ -100,7 +100,7 @@ Deno.test("готовые дела сверху; старый герой: нов
   await t.press(B, { a: "gc" });
   assert(t.vk.calls.flatMap((c) => kbPayloads(c.params)).some((p) => p.a === "cat"), "под итогом - дорога в «Дела»");
   assertEquals(kbPayloads(t.vk.last("messages.send")), [{ a: "rw" }], "промысел закрыл задание дня: весть с наградой");
-  assert(!t.vk.sent().some((x) => /Нижние кнопки теперь/.test(x)));
+  assert(!t.vk.sent().some((x) => /Внизу новая кнопка/.test(x)));
   await t.db.query("update eltar.players set data = jsonb_set(data, '{energy}', '0') where id = $1", [B]);
   await t.db.close();
 });

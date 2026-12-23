@@ -15,6 +15,8 @@ import { horseCharge, horseGather, horseSync, mounted, Tack } from "./stable.ts"
 import { BOSS_PET, CounterKey, GEAR_CRAFT, PET_DROP_CHANCE, PETS, TALENT_TIERS, TalentMod } from "./meta.ts";
 import { AWAKEN, BESTIARY, passTier } from "./meta2.ts";
 import { Combo, comboOf, El, elOf, ELS, loadout, SKILL, SKILLS, weakOf } from "./skills.ts";
+import { giveRelic, isShore, RelicId, relicPow, SH, SHORE, SHORE_DT, SHORE_TEXT, shoreOpen } from "./shore.ts";
+import type { Service } from "./war.ts";
 import { squadAct, squadMod, squadShield } from "./squad.ts";
 import type { Squad } from "./squad.ts";
 import { worldFx } from "./worldvote.ts";
@@ -120,6 +122,9 @@ export interface Battle {
   /** фаза босса нового материка; панцирь: пока цел, простой удар слабее */
   ph?: number;
   ar?: 1;
+  /** реликвии: сработали часы; заряжен плащ */
+  rg?: 1;
+  rc?: 1;
   /** бой начат верхом */
   hs?: 1;
 }
@@ -155,6 +160,15 @@ export interface PlayerData {
   cg?: { d: string; p?: number; w?: number; m?: number; r?: number; h?: number; g?: number; u?: number; ht?: number; c?: number };
   /** переломы земель: победы и пал ли страж */
   rf?: Record<number, { n: number; g?: 1 }>;
+  /** сторона в войне за берег (war.ts) */
+  fc?: Service;
+  /** роль в рейде, если герой выбрал не классовую; день, когда взята добыча рейда */
+  rr?: "t" | "h" | "d";
+  rdD?: string;
+  /** Новый берег: осколки и решения глав */
+  sh?: { n: number; c?: Record<number, 1 | 2> };
+  /** реликвии: какая с собой и уровни */
+  rl?: { on?: RelicId; l: Partial<Record<RelicId, number>> };
   /** выбранные умения (номера), первое - главное */
   sk?: number[];
   /** последняя тактика на арене */
@@ -498,6 +512,7 @@ export function mods(p: Player): Required<TalentMod> {
   for (const x of lifeMods(p.data)) add(x);
   add(worldFx(p.data.wv).mod ?? {});
   add(squadMod(p.data.sq));
+  if (p.data.fc?.b) add({ xp: p.data.fc.b * 0.01, gold: p.data.fc.b * 0.01 });
   if (p.data.wel) add(WELCOME.mod);
   // ученик учится быстрее (bonds.ts)
   if (p.data.men && p.data.men.g < 3 && p.level < 30) add({ xp: 0.1 });
@@ -932,7 +947,7 @@ export const TRIAL_LOC: LocationDef = {
 
 export function locationById(id: number): LocationDef {
   if (id === TRIAL.id) return TRIAL_LOC;
-  const l = LOCATIONS.find((x) => x.id === id);
+  const l = LOCATIONS.find((x) => x.id === id) ?? SHORE.find((x) => x.id === id);
   if (!l) throw new GameError("Такой земли нет на карте.");
   return l;
 }
@@ -962,7 +977,7 @@ export function spawnMob(loc: LocationDef, playerLevel: number, rng: Rng, boss =
 
 /** Тип урона врага. */
 export function mobDt(key: string): DmgType {
-  return MOB_DT[key] ?? "p";
+  return MOB_DT[key] ?? SHORE_DT[key] ?? "p";
 }
 
 /** Атака и защита врага по его типу урона: физические крепче против оружия, магические - против чар. */
@@ -1039,6 +1054,8 @@ export function scaleReward(k: number | undefined): number {
   return k && k > 1 ? 1 + (k - 1) * SCALE.reward : 1;
 }
 
+export const landText = (id: number) => LAND_TEXT[id] ?? SHORE_TEXT[id];
+
 /** boss - вызов босса земли (по кнопке, когда герой готов); plain - только обычный враг (охота). */
 export function startBattle(p: Player, locId: number, rng: Rng, boss = false, plain = false, auto = false): Battle {
   const d = p.data;
@@ -1046,6 +1063,7 @@ export function startBattle(p: Player, locId: number, rng: Rng, boss = false, pl
   if (locId === TRIAL.id) throw new GameError("В башню входят через «Испытание».");
   const loc = locationById(locId);
   if (p.level < loc.minLevel) throw new GameError(`Эта земля открывается с ${loc.minLevel} уровня.`);
+  if (isShore(locId) && !shoreOpen(p, locId)) throw new GameError("Дальше пока не пройти: сначала одолейте босса прошлой земли.");
   if (boss && !bossReady(p, loc)) {
     throw new GameError(`${loc.boss.emoji} ${loc.boss.name} примет вызов после ${BALANCE.bossAfter} побед в этой земле: пока ${bossProgress(p, loc)}/${BALANCE.bossAfter}.`);
   }
@@ -1061,6 +1079,7 @@ export function startBattle(p: Player, locId: number, rng: Rng, boss = false, pl
     rift && !plain && riftGuardNext(p, locId) ? riftGuard(p, loc, rift) : spawnMob(loc, p.level, rng, boss, !plain && landKills(p, loc) >= BALANCE.elite.after, auto ? undefined : d.lm),
     boss ? mobScale(p) : landScale(p, loc),
   );
+  if (isShore(locId)) mob.hp = mob.maxHp = Math.round(mob.maxHp * SH.hp);
   const sky = worldFx(d.wv).foe;
   if (sky) {
     mob.hp = mob.maxHp = Math.round(mob.maxHp * sky.hp);
@@ -1080,9 +1099,9 @@ export function startBattle(p: Player, locId: number, rng: Rng, boss = false, pl
     ...(!auto && mob.boss && locId >= PHASE.from ? { ph: 1 } : {}),
     log: [
       mob.boss
-        ? `‼ Вы бросаете вызов: БОСС ${mob.emoji} ${mob.name}!${LAND_TEXT[locId] ? `\n\n${LAND_TEXT[locId].before}` : ""}`
+        ? `‼ Вы бросаете вызов: БОСС ${mob.emoji} ${mob.name}!${landText(locId) ? `\n\n${landText(locId)!.before}` : ""}`
         : mob.rg ? `${rift!.emoji} Сам страж перелома: ${mob.name}!`
-        : mob.elite ? `💢 Дорогу преграждает мини-босс - ${mob.emoji} ${mob.name}!` : say(LAND_TEXT[locId]?.meet ?? ["На пути {враг}."], mob.maxHp + d.wins, { mob }),
+        : mob.elite ? `💢 Дорогу преграждает мини-босс - ${mob.emoji} ${mob.name}!` : say(landText(locId)?.meet ?? ["На пути {враг}."], mob.maxHp + d.wins, { mob }),
     ],
     ...(rift ? { rf: rift.land } : {}),
   };
@@ -1163,6 +1182,9 @@ export interface Rewards {
   stones?: number;
   /** первая за день победа над боссом земли: автобой до полуночи даёт больше */
   autoBonus?: boolean;
+  /** Новый берег: осколки и найденная реликвия */
+  shards?: number;
+  relic?: string;
   /** пал страж перелома этой земли */
   rift?: number;
   /** находки автобоя */
@@ -1302,7 +1324,14 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     return 1 + WIND.counter + Math.min(WIND.chain.max, WIND.chain.step * Math.max(0, (b.ch ?? 1) - 1)) + mods(p).ctr + (tr === "riposte" ? TRICKS.riposte.k : 0) + (b.rf === 8 ? RIFT.storm.counter : 0);
   };
 
-  const finish = () => (fx("f3a") && mob.hp < mob.maxHp / 3 ? 1.25 : 1) * (first ? 1.6 : 1);
+  // реликвия работает, только когда герой дерётся сам
+  const rid = auto ? undefined : d.rl?.on, rk = (id: RelicId) => rid === id ? relicPow(id, d.rl!.l[id] ?? 1) : 0;
+  const cloak = b.rc && (action === "hit" || action.startsWith("skill")) ? rk("cloak") : 0;
+  if (cloak) {
+    delete b.rc;
+    lines.push("🧥 Удар из сумерек!");
+  }
+  const finish = () => (fx("f3a") && mob.hp < mob.maxHp / 3 ? 1.25 : 1) * (first ? 1.6 : 1) * (1 + cloak) * (d.hp < s.maxHp / 2 ? 1 + rk("crown") : 1);
   const slot = action === "skill" ? 0 : action === "skill2" ? 1 : action === "skill3" ? 2 : -1;
   const first = fx("f1b") && !b.fb && (action === "hit" || slot >= 0);
   if (first) {
@@ -1366,14 +1395,14 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     broke = true;
     // стихия: след на враге, связка и слабость (в автобое их нет)
     const el = skillEl(p, slot), mix: Combo | undefined = auto ? undefined : comboOf(b.mk?.e, el), soft = !auto && b.wk === el;
-    const x = answer() * tide(b, true) * finish() * (mix?.x ?? 1) * (soft ? SKILL.weak : 1);
+    const x = answer() * tide(b, true) * finish() * (mix ? mix.x * (1 + rk("seal")) : 1) * (soft ? SKILL.weak : 1) * (b.rg ? 1 : 1 + rk("glass"));
     if (fx("f2a")) b.ec = true;
     b.sk = true;
     const k = castSkill(p, slot, s, mob, d.hp, rng, x, mob.hp / mob.maxHp);
     if (mix) {
       delete b.mk;
       bump(p, "combo");
-      if (mix.heal) k.heal += Math.round(s.maxHp * mix.heal);
+      if (mix.heal || rk("bowl")) k.heal += Math.round(s.maxHp * ((mix.heal ?? 0) + rk("bowl")));
       if (mix.stun) k.stun = true;
       if (mix.weak) k.weak = true;
       lines.push(`🔗 Связка «${mix.n}»! ${mix.e}`);
@@ -1383,6 +1412,17 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
       }
     } else if (!auto) b.mk = { e: el, t: SKILL.mark };
     if (soft) lines.push("🎯 В слабое место!");
+    if (rk("glass") && !b.rg) {
+      b.rg = 1;
+      if (slot) b.cx![slot - 1] = 0;
+      else b.cd = 0;
+      lines.push("⏳ Часы отмотали миг: умение снова готово.");
+    }
+    if (soft && rng() < rk("bell")) {
+      b.cd = Math.max(0, b.cd - 1);
+      if (b.cx) b.cx = b.cx.map((n) => Math.max(0, n - 1)) as [number, number];
+      lines.push("🔔 Колокол отозвался: умения ближе на ход.");
+    }
     mob.hp -= k.dmg;
     if (k.heal) d.hp = Math.min(s.maxHp, d.hp + k.heal);
     if (k.stun) b.stun = true;
@@ -1400,8 +1440,12 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     const up = (tr === "first" && b.tk === 1) || (tr === "rhythm" && b.tk % 3 === 0) || (tr === "spark" && b.sk);
     b.sk = false;
     const soft = tr === "pierce" ? { def: mob.def * (1 - TRICKS.pierce.k), mdef: (mob.mdef ?? mob.def) * (1 - TRICKS.pierce.k) } : mob;
-    const dmg = mixDamage(s, soft, rng, (crit ? critK(s) : 1) * (b.ar ? PHASE.plain : 1) * answer() * tide(b, false) * echo * finish() * (up ? 1 + TRICKS[tr!].k : 1));
+    const dmg = mixDamage(s, soft, rng, (crit ? critK(s) : 1) * (b.ar ? PHASE.plain : 1) * answer() * tide(b, false) * echo * finish() * (up ? 1 + TRICKS[tr!].k : 1) * (rk("dice") ? 1 - rk("dice") * 0.6 + rng() * (0.2 + rk("dice") * 1.6) : 1));
     mob.hp -= dmg;
+    if (rng() < rk("heart")) {
+      b.mk = { e: "fire", t: SKILL.mark };
+      lines.push("❤‍🔥 На враге занялся огонь.");
+    }
     if (up) lines.push(`${TRICKS[tr!].e} ${TRICKS[tr!].n}!`);
     lines.push(say(crit ? FIGHT_TEXT.crit : FIGHT_TEXT.hit, n, { mob: foe, dmg }));
     if (tr === "bleed" && crit) b.bl = Math.round(dmg * TRICKS.bleed.k);
@@ -1426,6 +1470,11 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     lines.push(say(FIGHT_TEXT.second, n, { dmg: crit ? `${dmg}‼` : dmg }));
   }
 
+  if (rk("horn") && b.turn % 4 === 0 && mob.hp > 0) {
+    const dmg = mixDamage(s, mob, rng, rk("horn"));
+    mob.hp -= dmg;
+    lines.push(`🐺 Волк кусает врага: −${dmg}`);
+  }
   if (wound && mob.hp > 0) {
     mob.hp -= wound;
     lines.push(`🩸 Рана: −${wound}`);
@@ -1474,7 +1523,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
   if (mob.hp <= 0) {
     mob.hp = 0;
     const rewards = winRewards(p, rng, bonus, auto);
-    const land = LAND_TEXT[b.loc];
+    const land = landText(b.loc);
     lines.push(mob.boss || !land || b.hn ? say(FIGHT_TEXT.kill, n, { mob: foeE }) : `🏆 ${say(land.win, n, { mob: foeE })}`);
     if (mob.boss && land && !auto) lines.push("", land.after);
     d.battle = null;
@@ -1501,6 +1550,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     lines.push(say(FIGHT_TEXT.waited, n, { mob: foe }));
   } else if (rng() * 100 < s.dodge) {
     lines.push(say(FIGHT_TEXT.dodge, n, { mob: foe }));
+    if (rk("cloak")) b.rc = 1;
   } else {
     const crit = rng() < (mob.boss ? 0.15 : 0.08);
     const weak = (b.weak ? 0.5 : 1) * (tr === "ward" && d.hp < s.maxHp / 3 ? 1 - TRICKS.ward.k : 1) * (1 - BOON.shell * has(b, "shell")) * squadShield(team);
@@ -1510,6 +1560,11 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     const shield = action !== "guard" ? 1 : wind ? WIND.guard : WIND.guardPlain;
     const dmg = Math.max(1, Math.round(mixDamage({ atk: mob.atk * weak, matk: (mob.matk ?? 0) * weak }, s, rng, big || (crit ? 1.6 : 1)) * shield));
     d.hp -= dmg;
+    if (action === "guard" && rk("mirror") && mob.hp > 1) {
+      const back = Math.min(mob.hp - 1, mixDamage(s, mob, rng, rk("mirror")));
+      mob.hp -= back;
+      lines.push(`🪞 Зеркало возвращает удар: −${back}`);
+    }
     if (big && action === "guard") {
       b.ct = true;
       lines.push(say(FIGHT_TEXT.guardBig, n, { mob: foe, dmg }));
@@ -1545,7 +1600,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     p.gold -= lost;
     if (!auto) d.deaths++; // достижение за поражения - тоже только руками
     d.battle = null;
-    lines.push(`☠ Вы пали в бою.${lost ? ` Мародёры унесли ${lost} 🪙` : b.hs ? " Конь вынес вас с поля, золото цело." : ""}`, ...(LAND_TEXT[b.loc] ? [LAND_TEXT[b.loc].lose] : []));
+    lines.push(`☠ Вы пали в бою.${lost ? ` Мародёры унесли ${lost} 🪙` : b.hs ? " Конь вынес вас с поля, золото цело." : ""}`, ...(landText(b.loc) ? [landText(b.loc)!.lose] : []));
     return { lines, end: "lose", goldLost: lost };
   }
 
@@ -1774,9 +1829,15 @@ function winRewards(p: Player, rng: Rng, bonus: number, auto = 0): Rewards {
       r.pet = pet;
     }
   }
+  if (isShore(b.loc) && !auto) {
+    r.shards = mob.boss ? (again ? SH.again : SH.boss) : mob.elite ? SH.elite : SH.win;
+    if (!paid) r.shards = 0;
+    (p.data.sh ??= { n: 0 }).n += r.shards;
+    if (mob.boss && !again) r.relic = giveRelic(p, (Object.entries({ glass: 11, bell: 12, bowl: 13, mirror: 14, seal: 15 }) as [RelicId, number][]).find(([, l]) => l === b.loc)![0]);
+  }
   if (!auto && paid && ((mob.boss && !again) || mob.elite || rng() < (again ? 0.6 : BALANCE.lootChance))) {
     const slot = SLOTS[randInt(rng, 0, SLOTS.length - 1)];
-    const item = makeItem(p, rng, slot, mob.lvl, loc.tier, again ? Math.max(2, rollRarity(rng, 1, p.level)) : rollRarity(rng, mob.boss ? 2 : mob.elite ? 1 : 0, p.level));
+    const item = makeItem(p, rng, slot, mob.lvl, loc.tier || tierForLevel(mob.lvl), again ? Math.max(2, rollRarity(rng, 1, p.level)) : rollRarity(rng, mob.boss ? 2 : mob.elite ? 1 : 0, p.level));
     if (addToInventory(p, item)) r.item = item;
     else {
       r.item = item;

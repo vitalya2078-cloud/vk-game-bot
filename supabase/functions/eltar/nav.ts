@@ -15,6 +15,9 @@ import { raceLeft, raceMedal } from "./horse.ts";
 import { FROM, letterOf, mailNew, mailReady, ML } from "./letters.ts";
 import { mazeNow, MZ } from "./maze.ts";
 import { SQ } from "./squad.ts";
+import { RAID } from "./raid.ts";
+import { battleOn, taskOf, WAR, warDay } from "./war.ts";
+import { SHORE, SHORE_CHAPTERS } from "./shore.ts";
 import { HD } from "./heads.ts";
 import { CV, cvLeft, PF, pfCost, pfLeft, CRAFTS, SG, sgLeft, sgOpen } from "./trakt.ts";
 import { LW, lwCanWake, lwReady, pageReady, wayReady } from "./saga.ts";
@@ -31,7 +34,7 @@ type Color = "primary" | "positive" | "negative" | "secondary";
 export interface Tip { b: string; a: P; why: string; c?: Color }
 
 /** Версия нижней клавиатуры: подняли - каждый игрок один раз получит новую при следующем нажатии. */
-export const KB_VER = 8;
+export const KB_VER = 9;
 
 // ---------------- где что лежит ----------------
 
@@ -47,6 +50,7 @@ export const PLACES = {
   life: { b: "Дела", a: { a: "cat", c: "life" } }, gm: { b: "Игры", a: { a: "gm" } },
   trk: { b: "Тракт", a: { a: "cat", c: "trk" } }, cv: { b: "Караваны", a: { a: "cv" } }, lg: { b: "Лиги", a: { a: "lg" } }, rm: { b: "Ремесло", a: { a: "rm" } }, col: { b: "Альбом", a: { a: "col" } },
   mir: { b: "Мир", a: { a: "cat", c: "mir" } },
+  rk: { b: "Раскол", a: { a: "rk" } }, nbr: { b: "Берег", a: { a: "nbr" } }, fc: { b: "Сторона", a: { a: "fc" } }, wr: { b: "Война", a: { a: "wr" } },
   soc: { b: "Друзья", a: { a: "cat", c: "soc" } }, more: { b: "Настройки", a: { a: "cat", c: "more" } },
   hs: { b: "Дом", a: { a: "hs" } }, hr: { b: "Конюшня", a: { a: "hr" } }, set: { b: "Комплекты", a: { a: "set" } },
   pets: { b: "Питомцы", a: { a: "pets" } }, bag: { b: "Сумка", a: { a: "bag" } }, forge: { b: "Кузница", a: { a: "forge" } }, mkt: { b: "Рынок", a: { a: "mkt" } }, auc: { b: "Аукцион", a: { a: "auc" } },
@@ -56,7 +60,7 @@ export type Place = keyof typeof PLACES;
 
 /** Экраны каждого места. */
 const INSIDE: Partial<Record<Place, string>> = {
-  home: "map hero shop gm nx find ev evB",
+  home: "rk map hero shop gm nx find ev evB",
   map: "rd rdX ab abl abloc hn hnS hnC rf wb wbH wbC tri arena arF top dlF duo",
   hero: "sk skS skC tal tp tr pets ach heroF aw awP bst story ch rb card", pets: "ptc pp pf pE pS pSk pSr",
   hs: "hsR hsT hsP",
@@ -67,6 +71,7 @@ const INSIDE: Partial<Record<Place, string>> = {
   gm: "tavern gmS sl0 slG bj bjG bjH bjS rc rcG dr drG drP drT lk lkG lkP lkX mi miG miP miT mg mgG mgP",
   trk: "cv sg sgH sgT lg rm lw lwS lwN lwU col way wayC", cv: "cvS cvL cvV cvG cvR", lg: "lgC", rm: "rmP rmW rmU rmS rmB rmL rmX", col: "colC",
   mir: "mz mzS mzM wv wvV sq sqH hd hdG ml mlA mlG cu cuF cuG vz vzS vzH ga",
+  rk: "nbr rl rlO rlU fc fcJ fcT fcD wr ra raR raG ep epG", nbr: "nbC", fc: "fcS fcB fcL", wr: "wrL wrS wrB",
   soc: "fr inv mn fam faC guild", guild: "gb gbH gw", wb: "wbL", wbL: "wbD", ach: "ttl ts",
   more: "pass hlp help about pio fund brg",
 };
@@ -131,6 +136,10 @@ export const TREE: Branch[] = [
     leaf("🎯 Головы", "hd", "охота за наградой"), leaf("📨 Вести", "ml", "письма и поручения"), leaf("🚩 Битва групп", "cu", "ваша группа ВК против других"),
     leaf("🐉 Вызов", "vz", "пять ударов и ссылка другу"), leaf("📣 Группа", "ga", "золото за комментарии"),
   ] },
+  { k: "rk", e: "🌋", t: "новый берег, война сторон, рейды", in: [
+    leaf("🏖 Новый берег", "nbr", "пять земель и боссы в три фазы"), leaf("🗺 Карта войны", "wr", "чьи земли и битва каждый вечер"), leaf("⚑ Моя сторона", "fc", "звание, поручение, лавка"),
+    leaf("🐲 Рейд", "ra", "отрядом на врага недели"), leaf("💠 Реликвии", "rl", "вещи, меняющие бой"), leaf("📆 Эпоха", "ep", "кто удержит берег"),
+  ] },
   { k: "soc", e: "👥", t: "гильдия, семья, письма", in: [
     leaf("👥 Мои друзья", "fr", "список и заявки"), leaf("🤝 Пригласить", "inv", "награды за друзей"), leaf("🏰 Гильдия", "guild", "союз героев"),
     leaf("🎓 Наставник", "mn", "награды обоим"), leaf("💞 Семья", "fam", "общий очаг"), leaf("✉ Письмо", { a: "how", k: "pm" }, "написать игроку"),
@@ -145,7 +154,7 @@ export const TREE: Branch[] = [
 const same = (x: P, y: P) => x.a === y.a && (x.a !== "how" || x.k === y.k) && x.a !== "cat";
 const words = (s: string) => s.replace(/^[^\p{L}]+/u, "");
 /** Короткие подписи для нижних кнопок: по две в ряд, до 13 знаков. */
-const SHORT: Record<string, string> = { way: "📆 Путь",  heroF: "👤 Герой", aw: "✨ Пробудить", wb: "🐲 Босс", eqB: "⚡ Лучшее", bj: "🃏 21", wv: "⚖ Судьба", cu: "🚩 Битва" };
+const SHORT: Record<string, string> = { way: "📆 Путь",  heroF: "👤 Герой", aw: "✨ Пробудить", wb: "🐲 Босс", eqB: "⚡ Лучшее", bj: "🃏 21", wv: "⚖ Судьба", cu: "🚩 Битва", nbr: "🏖 Берег", wr: "🗺 Война", fc: "⚑ Сторона" };
 /** Нижние кнопки раздела: всё, что в нём открыто. */
 export function panel(p: Player, k: Place): { b: string; a: P }[] {
   return (TREE.find((x) => x.k === k)?.in ?? []).filter((l) => !lockOf(p, l.a) && l.a.a !== "cat")
@@ -154,7 +163,7 @@ export function panel(p: Player, k: Place): { b: string; a: P }[] {
 /** Раздел, если экран - его первая страница (на ней и меняются нижние кнопки). */
 export function hubOf(x: P): Place | undefined {
   const a = String(x.a);
-  return a === "home" ? "home" : a === "more" ? "more" : ["map", "hero", "shop", "gm", "cat"].includes(a) ? rootOf(x) : undefined;
+  return a === "home" ? "home" : a === "more" ? "more" : ["map", "hero", "shop", "gm", "rk", "cat"].includes(a) ? rootOf(x) : undefined;
 }
 /** Строка над экраном: «📍 Вещи › Кузница». Пусто, если экран открыт прямо с главной. */
 export function crumb(x: P): string {
@@ -181,6 +190,7 @@ export const EARLY: Record<string, { l: number; t: string }> = {
   wv: { l: 2, t: "⚖ Судьба мира" }, mz: { l: MZ.level, t: "🌀 Лабиринт" }, ml: { l: ML.level, t: "📨 Вести" }, cu: { l: 5, t: "🚩 Битва групп" }, sq: { l: SQ.level, t: "⚔ Отряд" }, hd: { l: HD.level, t: "🎯 Головы" },
   way: { l: 3, t: "📆 Путь месяца" }, col: { l: 3, t: "📔 Альбом" }, lg: { l: 5, t: "🏆 Лиги" }, cv: { l: CV.level, t: "🐫 Караваны" }, sg: { l: SG.level, t: "🏰 Осада" }, rm: { l: PF.level, t: "⚒ Ремесло" }, rmS: { l: PF.level, t: "" }, lw: { l: LW.level, t: "🗡 Легенда" },
   auc: { l: 8, t: "🔨 Аукцион" }, set: { l: 8, t: "🧩 Комплекты" }, fam: { l: 8, t: "" },
+  ...Object.fromEntries(["nbr", "wr", "fc", "ra", "rl", "ep"].map((k) => [k, { l: k === "ra" ? RAID.level : WAR.level, t: k === "ra" ? "🐲 Рейды" : "" }])), rk: { l: WAR.level, t: "🌋 Раскол" },
   aw: { l: AWAKEN_LEVEL, t: "✨ Пробуждение" }, rb: { l: 80, t: "♻ Новый путь" },
 };
 const tooEarly = (p: Player, a: unknown) => !p.data.rb && p.level < (EARLY[String(a)]?.l ?? 0);
@@ -282,6 +292,15 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   add(comebackReady(p, x.now), "🎁 Забрать гостинец", { a: "rtG" }, "за возвращение в Эльтар", "positive");
   add(d.rd?.cur, "❗ Встреча на дороге", { a: "rd" }, "кто-то ждёт вашего решения", "positive");
   add(fateOpen(p), "⚖ Принять решение", { a: "fate", c: fateOpen(p) ?? 0 }, "босс пал, но глава не закончена", "positive");
+  const verdict = SHORE_CHAPTERS.find((c) => d.bk?.[SHORE[c.land - 11].boss.key] && !d.sh?.c?.[c.land]), fc = d.fc;
+  add(verdict, "⚖ Решить судьбу берега", { a: "nbC", l: verdict?.land ?? 11 }, "босс берега пал, слово за вами", "positive");
+  add(p.level >= WAR.level && !fc, "⚑ Выбрать сторону", { a: "fc" }, "три силы спорят за новый берег", "positive");
+  add(fc?.r, "🏆 Награда эпохи", { a: "epG" }, "за службу своей стороне", "positive");
+  if (fc?.d === warDay(x.now)) {
+    const t = taskOf(p);
+    add(!t.ok && t.done >= t.n, "🎁 Сдать поручение", { a: "fcT" }, "ваша сторона довольна", "positive");
+  }
+  add(fc && battleOn(x.now) && (fc.d !== warDay(x.now) || (fc.h ?? 0) < WAR.hits), "🔥 Битва за берег", { a: "wr" }, "идёт до 21:00, вас ждут", "negative");
   add(x.boss?.prize, "🎁 Награда за босса", { a: "wbC" }, "мировой босс побеждён", "positive");
   add(x.now - (d.daily?.last ?? 0) >= 20 * 3_600_000, "🎁 Забрать дар", { a: "daily" }, "подарок дня готов", "positive");
   add(x.build?.prize, "🎁 Награда строителю", { a: "bdC" }, "общая стройка закончена", "positive");

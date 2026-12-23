@@ -9,6 +9,8 @@ import {
   critK, skillOut, stats, tick, tierForLevel,
   paidToday,
 } from "./engine.ts";
+import { RAID, raidBoss, Role, roleOf, ROLES, teamAdvice } from "./raid.ts";
+import { weekId } from "./event.ts";
 import { DUNGEON, DUNGEONS, EVENT, TOURNAMENT } from "./meta2.ts";
 import { addToys, eventActive } from "./event.ts";
 import type { AchDef } from "./meta.ts";
@@ -171,13 +173,15 @@ export function runBracket(players: Player[], rng: Rng): Bracket {
 // ---------------- лобби ----------------
 
 export interface PartyDeps {
+  raid(ids: number[]): Promise<View>;
+  photo(key: string): string | undefined;
   store: Store;
   rng: Rng;
   now: () => number;
   mutate<R>(id: number, fn: (p: Player) => R): Promise<{ p: Player; r: R; ach: AchDef[] }>;
 }
 
-const KIND_NAME: Record<string, string> = { dungeon: "подземелье", tour: "турнир" };
+const KIND_IN: Record<string, string> = { dungeon: "подземелье", tour: "турнире", raid: "рейде" };
 
 export class PartyModule {
   constructor(private d: PartyDeps) {}
@@ -187,7 +191,34 @@ export class PartyModule {
     return list.filter((p): p is Player => !!p);
   }
 
+  /** Сбор рейда: роли, враг недели и чего не хватает отряду. */
+  private async raidLobby(party: Party): Promise<View> {
+    const ps = await this.members(party.members), boss = raidBoss(weekId(this.d.now()));
+    return {
+      text: [
+        `🐲 Рейд: ${boss.e} ${boss.n}`, "", boss.about, "", `Героев: до ${RAID.max}. Вход: ${RAID.energy} ⚡ с каждого.`, "", "Отряд:",
+        ...ps.map((p, i) => `${i + 1}. ${ROLES[roleOf(p)].e} ${mention(p.id, p.name)}, ${p.level} ур.${p.id === party.leader ? " 👑" : ""}`), "", teamAdvice(ps),
+        ...(ps.length < RAID.min ? [`🎭 Свободные места до ${RAID.min} займут странники`] : []), "", `Начинает создатель. Сбор длится ${RAID.lobbyMin} минут.`,
+      ].join("\n"),
+      kb: inline([
+        [btn.cb("➕ Вступить", { a: "pj", i: party.id }, "positive"), btn.cb("▶ Начать", { a: "ps", i: party.id }, "primary")],
+        (Object.keys(ROLES) as Role[]).map((r) => btn.cb(`${ROLES[r].e} ${ROLES[r].n}`, { a: "pr", i: party.id, r })),
+        [btn.cb("🚪 Выйти", { a: "pq", i: party.id }, "negative")],
+      ]),
+      photo: this.d.photo(boss.key),
+    };
+  }
+  /** Сменить роль прямо в сборе. */
+  async role(u: number, id: number, r: Role): Promise<View> {
+    const cur = await this.d.store.partyGet(id);
+    if (!ROLES[r] || cur?.kind !== "raid" || cur.status !== "open") throw new GameError("Этот сбор уже закрыт.");
+    if (!cur.members.map(Number).includes(u)) throw new GameError("Сначала вступите в рейд.");
+    await this.d.mutate(u, (p) => { p.data.rr = r; });
+    return { ...(await this.raidLobby(cur)), snack: `Ваша роль: ${ROLES[r].n}` };
+  }
+
   async lobbyView(party: Party, note = ""): Promise<View> {
+    if (party.kind === "raid") return this.raidLobby(party);
     const ps = await this.members(party.members);
     const dun = party.kind === "dungeon";
     const max = dun ? DUNGEON.max : TOURNAMENT.max;
@@ -214,10 +245,14 @@ export class PartyModule {
     };
   }
 
-  async open(u: number, peer: number, kind: "dungeon" | "tour", feeArg?: string): Promise<View> {
+  async open(u: number, peer: number, kind: "dungeon" | "tour" | "raid", feeArg?: string): Promise<View> {
     const p = await this.d.store.getPlayer(u);
     if (!p) throw new GameError("Сюда пускают только героев. Создать своего - минута: личка сообщества.");
     let fee = 0;
+    if (kind === "raid") {
+      this.raidOk(p);
+      return { ...(await this.raidLobby(await this.d.store.partyOpen(peer, kind, u, 0, RAID.lobbyMin))), fresh: true };
+    }
     if (kind === "tour") {
       fee = feeArg ? parseInt(feeArg, 10) : TOURNAMENT.defaultFee;
       if (!(fee >= 0 && fee <= TOURNAMENT.maxFee)) throw new GameError(`Взнос: от 0 до ${fmt(TOURNAMENT.maxFee)} 🪙. Например: «/турнир 100».`);
@@ -230,6 +265,12 @@ export class PartyModule {
     return { ...(await this.lobbyView(party)), fresh: true };
   }
 
+  private raidOk(p: Player): void {
+    if (p.level < RAID.level) throw new GameError(`В рейд берут с ${RAID.level} уровня.`);
+    tick(p, this.d.now());
+    if (p.data.energy < RAID.energy && !p.data.nl) throw new GameError(`Для рейда нужно ${RAID.energy} ⚡.`);
+  }
+
   async join(u: number, id: number): Promise<View> {
     const cur = await this.d.store.partyGet(id);
     if (!cur) throw new GameError("Лобби не найдено.");
@@ -240,10 +281,11 @@ export class PartyModule {
       tick(p, this.d.now());
       if (p.data.energy < DUNGEON.energy) throw new GameError(`Нужно ${DUNGEON.energy} ⚡.`);
     }
-    const max = cur.kind === "dungeon" ? DUNGEON.max : TOURNAMENT.max;
-    const age = cur.kind === "dungeon" ? DUNGEON.lobbyMin : TOURNAMENT.lobbyMin;
+    if (cur.kind === "raid") this.raidOk(p);
+    const max = { dungeon: DUNGEON.max, tour: TOURNAMENT.max, raid: RAID.max }[cur.kind];
+    const age = { dungeon: DUNGEON.lobbyMin, tour: TOURNAMENT.lobbyMin, raid: RAID.lobbyMin }[cur.kind];
     const party = await this.d.store.partyJoin(id, u, max, age);
-    return { ...(await this.lobbyView(party)), snack: `Вы в ${KIND_NAME[party.kind] === "турнир" ? "турнире" : "подземелье"}!` };
+    return { ...(await this.lobbyView(party)), snack: `Вы в ${KIND_IN[party.kind]}!` };
   }
 
   async leave(u: number, id: number): Promise<View> {
@@ -255,8 +297,9 @@ export class PartyModule {
   async start(u: number, id: number): Promise<View> {
     const cur = await this.d.store.partyGet(id);
     if (!cur) throw new GameError("Лобби не найдено.");
-    const min = cur.kind === "dungeon" ? DUNGEON.min : TOURNAMENT.min;
+    const min = { dungeon: DUNGEON.min, tour: TOURNAMENT.min, raid: 1 }[cur.kind];
     const party = await this.d.store.partyStart(id, u, min);
+    if (party.kind === "raid") return this.d.raid(party.members.map(Number));
     return party.kind === "dungeon" ? this.runDungeon(party) : this.runTour(party);
   }
 

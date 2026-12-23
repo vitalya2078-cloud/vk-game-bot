@@ -51,6 +51,10 @@ import { horseGather, mounted } from "./stable.ts";
 import { HORSE_WORDS, Stable } from "./horse.ts";
 import type { Ctx } from "./features.ts";
 import { Mir, MIR_WORDS } from "./mir.ts";
+import { Raskol, RASKOL_WORDS } from "./raskol.ts";
+import { isShore, SHORE } from "./shore.ts";
+import { fcSync, serve, WAR, warDay } from "./war.ts";
+import type { Role } from "./raid.ts";
 import { comboOf, ELS, loadout } from "./skills.ts";
 import { SkillBook } from "./skillbook.ts";
 import { humanOnly, isNpc, npcSafe, npcSweep } from "./npc.ts";
@@ -295,6 +299,7 @@ export class Bot {
   private stable: Stable;
   private trakt: Trakt;
   readonly mir: Mir;
+  private raskol: Raskol;
   private saga: Saga;
   private petsUi: Pets;
   readonly party: PartyModule;
@@ -372,6 +377,7 @@ export class Bot {
     this.trakt = new Trakt(own);
     this.mir = new Mir({ ...own, mutate: (id, fn, bg) => this.mutate(id, fn, bg) });
     this.saga = new Saga(own);
+    this.raskol = new Raskol(own);
     const ctx = {
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
       mutate: <R>(id: number, fn: (p: Player) => R) => this.mutate(id, fn),
@@ -391,7 +397,7 @@ export class Bot {
       attachment: (k) => this.attachment(k),
       groupId: () => this.groupIdFn(),
     });
-    this.party = new PartyModule({ store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn) });
+    this.party = new PartyModule({ store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn), raid: (ids) => this.raskol.raidRun(ids, false), photo: (k) => this.attachment(k) });
     this.donut = new Donut({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
       mutate: (id, fn) => this.mutate(id, fn),
@@ -555,6 +561,7 @@ export class Bot {
     const quiet = await this.chat.news.sweep().catch((e) => (console.error("quiet", e), 0));
     const trk = await this.trakt.sweep().catch((e) => (console.error("trakt", e), [] as string[]));
     const hd = await this.mir.sweep().catch((e) => (console.error("mir", e), [] as string[]));
+    const wr = await this.raskol.sweep(!!this.npc).catch((e) => (console.error("raskol", e), [] as string[]));
     const ev = await this.uevents.sweep().catch((e) => (console.error("uevents", e), 0));
     const npc = !this.npc ? "" : await npcSweep({ store: this.store, rng: this.rng, now: this.now }).catch((e) => (console.error("npc", e), "боты: ошибка"));
     const out = await runTick({
@@ -569,7 +576,7 @@ export class Bot {
         return "сводка: отправлена владельцу";
       },
     });
-    return [out, ...(npc ? [npc] : []), ...(quiet ? [`тихие новички: исключено ${quiet}`] : []), ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...(auc ? [`аукцион: завершено ${auc}`] : []), ...trk, ...hd, ...life].join("\n");
+    return [out, ...wr, ...(npc ? [npc] : []), ...(quiet ? [`тихие новички: исключено ${quiet}`] : []), ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...(auc ? [`аукцион: завершено ${auc}`] : []), ...trk, ...hd, ...life].join("\n");
   }
 
   /** Отметить заход: один раз в день на человека. Учёт не должен мешать игре. */
@@ -1069,8 +1076,8 @@ export class Bot {
     if (shown.kb && !(shown.kb as Keyboard).inline) return; // только что и показали
     await this.send(u, {
       text: [
-        "🧭 Нижние кнопки теперь ведут по игре.", "", "🌍 Мир", "      новый раздел: лабиринт, судьба мира, отряд, письма", "", "Откройте раздел, и внизу появятся его кнопки.", "Под сообщением остались только действия.", "",
-        "🏠 Главная", "      вернёт все разделы вниз", "🗺 Карта", "      покажет, что в каком разделе лежит",
+        "🧭 Внизу новая кнопка.", "", "🌋 Раскол", "      новый берег, война трёх сторон, рейды и реликвии", "", "🗺 Карта", "      покажет, что в каком разделе лежит",
+        ...(eventActive(this.now()) ? ["", "⚙ Опции до конца праздника ждут на карте."] : []),
       ].join("\n"),
       kb: this.mainKeyboard(),
     });
@@ -1107,7 +1114,7 @@ export class Bot {
       kb: inline([
         ...(first ? [[btn.cb(first.b, first.a, first.c ?? "positive")]] : []),
         [btn.cb(todayLabel(p), { a: "q" }, readyKeys(p).some((k) => k[0] === "q") ? "positive" : "primary")],
-        [door("map"), door("hero"), door("gear")], [door("shop"), door("life"), door("gm")],
+        [door("map"), door("hero"), door("gear")], [door("shop"), door("life"), door(p.level >= WAR.level ? "rk" : "gm")],
         [...(first ? [] : [door("soc")]), door("trk"), door("mir")],
       ]),
       photo: this.attachment(`cls_${p.cls}`),
@@ -1123,7 +1130,8 @@ export class Bot {
           "🗺 Карта игры", "", "🏠 Главная", ...TREE.flatMap((b, i) => [`${i === TREE.length - 1 ? "┗" : "┣"} ${b.e} ${PLACES[b.k].b}`, `${i === TREE.length - 1 ? "    " : "┃"}      ${b.t}`]), "",
           "Нажмите на раздел, и карта покажет, что внутри.", "", "🔎 Или просто напишите, что ищете: «продать», «заточка», «питомец».",
         ].join("\n"),
-        kb: inline([0, 2, 4, 6, 8].map((i) => TREE.slice(i, i + 2).map((b) => btn.cb(`${b.e} ${PLACES[b.k].b}`, { a: "find", s: b.k }, "primary")))),
+        // десять кнопок на сообщение: «Бой» всегда есть внизу
+        kb: inline([0, 2, 4, 6, 8].map((i) => TREE.filter((b) => b.k !== "map").slice(i, i + 2).map((b) => btn.cb(`${b.e} ${PLACES[b.k].b}`, { a: "find", s: b.k }, "primary")))),
       };
     }
     // короткие подписи парами, длинные - на весь ряд
@@ -1288,7 +1296,7 @@ export class Bot {
     };
     const clean = word?.replace(/^[^\p{L}\p{N}]+/u, "") ?? "";
     for (const [k, v] of Object.entries(FEATURE_WORDS)) if (!(k in map)) map[k] = v;
-    for (const [k, v] of Object.entries({ ...EXTRA_WORDS, ...HORSE_WORDS, ...TRAKT_WORDS, ...MIR_WORDS, ...SAGA_WORDS, ...LIFE_WORDS, ...HUNT_WORDS, ...BUILD_WORDS, ...BOND_WORDS, ...ECO_WORDS, ...GAME_WORDS })) if (!(k in map)) map[k] = v;
+    for (const [k, v] of Object.entries({ ...EXTRA_WORDS, ...HORSE_WORDS, ...TRAKT_WORDS, ...MIR_WORDS, ...RASKOL_WORDS, ...SAGA_WORDS, ...LIFE_WORDS, ...HUNT_WORDS, ...BUILD_WORDS, ...BOND_WORDS, ...ECO_WORDS, ...GAME_WORDS })) if (!(k in map)) map[k] = v;
 
     // Чужой профиль: ответом/пересылкой, «профиль 12» (игровой ID), «профиль @ник».
     const hasRef = !!(m.reply_message?.from_id || m.fwd_messages?.length);
@@ -1424,9 +1432,9 @@ export class Bot {
     if (clean === "уведомления" || clean === "напоминания") return this.setNotify(u, rest[0] ?? "", inChat ? u : undefined);
     if (clean === "титул" && /^\d+$/.test(rest[0] ?? "")) return this.features.titleByNumber(u, Number(rest[0]), inChat ? u : undefined);
     if (lower.startsWith("меня пригласил")) return this.refByCommand(u, text.split(/\s+/).slice(2).join(" "));
-    if (PARTY_WORDS.has(clean)) {
+    if (PARTY_WORDS.has(clean) && (inChat || clean !== "рейд")) {
       if (!inChat) throw new GameError("Подземелья и турниры проходят в беседах: добавьте меня в беседу с друзьями и напишите «/подземелье» или «/турнир 100».");
-      return this.party.open(u, peer, clean === "турнир" ? "tour" : "dungeon", rest[0]);
+      return this.party.open(u, peer, clean === "турнир" ? "tour" : clean === "рейд" ? "raid" : "dungeon", rest[0]);
     }
 
     if (!inChat && !rest.length && ["бежать", "сбежать", "убежать"].includes(clean)) return go("act", { x: "flee" });
@@ -1471,7 +1479,7 @@ export class Bot {
       const k = String(p.k ?? "");
       if (Number(p.v ?? 1) < ChatModule.KB_VER && !ChatPanel.isKey(k) && ((await this.chat.extra.ext(peer)).kb ?? 1) < ChatModule.KB_VER) {
         await this.chat.extra.setExt(peer, { kb: ChatModule.KB_VER });
-        await this.send(peer, { text: "🆕 Внизу новая кнопка:\n\n🐾 Питомец: растите его всей беседой и выпускайте в бой", kb: ChatModule.bottomKeyboard() })
+        await this.send(peer, { text: "🆕 Внизу новая кнопка:\n\n🐲 Рейд: соберите отряд до десяти героев на врага недели", kb: ChatModule.bottomKeyboard() })
           .catch((e) => console.error("chat keyboard", e));
       }
       if (k === "menu") return { ...(await this.chatMenu(peer, "game")), fresh: true };
@@ -1538,6 +1546,7 @@ export class Bot {
     if (a === "tQ") return this.chat.extra.tttAction(u, peer, "quit", Number(p.i));
     if (a === "pj") return this.party.join(u, Number(p.i));
     if (a === "pq") return this.party.leave(u, Number(p.i));
+    if (a === "pr") return this.party.role(u, Number(p.i), String(p.r) as Role);
     if (a === "ps") return this.party.start(u, Number(p.i));
     if (a === "pio") return this.extra.pioneers(o);
     if (a === "pass") return this.donut.view(u, o);
@@ -1671,9 +1680,11 @@ export class Bot {
       case "act": return this.act(u, String(p.x) as BattleAction, o);
       case "ab": return this.auto.open(player, o, p.pg === undefined ? undefined : Number(p.pg));
       case "abl": return this.auto.lands(player, o);
-      case "abloc": return this.auto.setup(player, Number(p.l), o);
-      case "abgo": return p.t ? this.auto.start(u, Number(p.l), "time", Number(p.t), o) : this.auto.start(u, Number(p.l), "count", Number(p.n), o);
-      case "abask": return this.auto.ask(u, Number(p.l), o);
+      case "abloc": case "abgo": case "abask":
+        if (isShore(Number(p.l))) throw new GameError("На новом берегу дерутся только сами: автобою туда хода нет.");
+        if (a === "abask") return this.auto.ask(u, Number(p.l), o);
+        if (a === "abgo") return p.t ? this.auto.start(u, Number(p.l), "time", Number(p.t), o) : this.auto.start(u, Number(p.l), "count", Number(p.n), o);
+        return this.auto.setup(player, Number(p.l), o);
       case "abset": return this.auto.settings(player, p.l ? Number(p.l) : undefined, o);
       case "abp": return this.auto.setThreshold(u, Number(p.v), p.l ? Number(p.l) : undefined, o);
       case "abstop": return this.auto.stop(u, o);
@@ -1778,7 +1789,7 @@ export class Bot {
       case "bdL": return this.build.list(Number(p.pg ?? 0), o);
       default:
         if (PET_ROUTES.has(a)) return this.petsUi.route(u, player, a, p, o);
-        return (await this.life.route(u, player, a, p, o)) ?? (await this.stable.route(u, player, a, p, o)) ?? (await this.trakt.route(u, player, a, p, o)) ?? (await this.mir.route(u, player, a, p, o)) ?? (await this.saga.route(u, player, a, p, o)) ?? (await this.bonds.route(u, player, a, p)) ?? (await this.auction.route(u, player, a, p)) ?? (await this.eco.route(u, player, a, p, o)) ?? (await this.casino.route(u, player, a, p, o)) ?? { text: "", snack: "Кнопка устарела." };
+        return (await this.life.route(u, player, a, p, o)) ?? (await this.stable.route(u, player, a, p, o)) ?? (await this.trakt.route(u, player, a, p, o)) ?? (await this.mir.route(u, player, a, p, o)) ?? (await this.raskol.route(u, player, a, p, o)) ?? (await this.saga.route(u, player, a, p, o)) ?? (await this.bonds.route(u, player, a, p)) ?? (await this.auction.route(u, player, a, p)) ?? (await this.eco.route(u, player, a, p, o)) ?? (await this.casino.route(u, player, a, p, o)) ?? { text: "", snack: "Кнопка устарела." };
     }
   }
 
@@ -1809,12 +1820,13 @@ export class Bot {
       ensureQuests(p, now); // дела засчитываются с первого шага дня, даже если задания не открывали
       weekRoll(p, now);
       lgSync(p, now);
+      fcSync(p, p.data.fc ? await this.raskol.quiet(p) : null, now);
       waySync(p, now);
       if (!bg) mailSync(p, now);
       const before = snapshot(p), had = readyKeys(p);
       const r = fn(p);
       const noWrite = p.data.nb;
-      const post = afterAction(p, before, now);
+      const post = afterAction(p, before, now), war = serve(p, post.pts);
       colSync(p);
       waySync(p, now);
       if (bg && noWrite !== undefined) p.data.nb = noWrite;
@@ -1825,6 +1837,7 @@ export class Bot {
         if (got.length && !(bg && (p.data.noN || p.data.nb !== undefined))) this.ready.set(id, [...(this.ready.get(id) ?? []), ...got]);
         if (post.refTrigger) await this.referralReward(id).catch((e) => console.error("ref", e));
         if (post.pts && saved.guild_id) await this.store.guildPoints(saved.guild_id, post.pts, weekId(now)).catch((e) => console.error("guildPoints", e));
+        if (war) await this.store.warAdd(warDay(now), saved.data.fc!.l, saved.data.fc!.k, war).catch((e) => console.error("warAdd", (e as Error).message));
         if (saved.level >= PIONEER.level && saved.data.pio === undefined) await this.pioneer(id).catch((e) => console.error("pioneer", e));
         return { p: { ...saved, guild_level: p.guild_level } as Player, r, ach: post.ach };
       }
@@ -2229,17 +2242,19 @@ export class Bot {
   }
 
   /**
-   * Нижние кнопки: ряды 2-3-3-2-2 (в праздник есть ещё ярмарка). Главная, 10 разделов дерева (TREE в nav.ts) и карта.
+   * Нижние кнопки: ряды 2-3-3-3-2: Главная, 11 разделов дерева (TREE в nav.ts) и карта.
+   * В праздник место Опций занимает ярмарка: Опции остаются на карте.
    * Подписи короткие, чтобы не обрезались. Остальное - внутри разделов, сообщение правится на месте.
    */
   mainKeyboard(): Keyboard {
     const trk = btn.text("🛤 Тракт", { a: "cat", c: "trk" }, "primary"), mir = btn.text("🌍 Мир", { a: "cat", c: "mir" }, "primary");
     const soc = btn.text("👥 Друзья", { a: "cat", c: "soc" }), opt = btn.text("⚙ Опции", { a: "cat", c: "more" });
     return persistent([
-      [btn.text("🏠 Главная", { a: "home" }, "positive"), btn.text("🗺 Карта", { a: "find" })],
+      [btn.text("🏠 Главная", { a: "home" }, "positive"), btn.text("🌋 Раскол", { a: "rk" }, "negative")],
       [btn.text("⚔ Бой", { a: "map" }, "negative"), btn.text("👤 Герой", { a: "hero" }, "primary"), btn.text("🎒 Вещи", { a: "cat", c: "gear" }, "primary")],
       [btn.text("🏪 Лавка", { a: "shop" }, "primary"), btn.text("📜 Дела", { a: "cat", c: "life" }, "primary"), btn.text("🎲 Игры", { a: "gm" }, "primary")],
-      ...(eventActive(this.now()) ? [[trk, mir, opt], [soc, btn.text(`${EVENT.emoji} Ярмарка`, { a: "ev" }, "positive")]] : [[trk, mir], [soc, opt]]),
+      [trk, mir, btn.text("🗺 Карта", { a: "find" })],
+      [soc, eventActive(this.now()) ? btn.text(`${EVENT.emoji} Ярмарка`, { a: "ev" }, "positive") : opt],
     ]);
   }
 
@@ -2581,7 +2596,7 @@ export class Bot {
     if (k === "union") return this.backToMenu(await this.union.view(peer), tab);
     if (ChatGames.LABEL[k]) return this.chatGame(u, peer, k);
     if (k === "top") return { ...this.backToMenu(await this.top("level", undefined, peer), tab), fresh: true };
-    if (k === "dun" || k === "tour") return { ...(await this.party.open(u, peer, k === "tour" ? "tour" : "dungeon")), fresh: true };
+    if (k === "dun" || k === "tour" || k === "prd") return { ...(await this.party.open(u, peer, k === "tour" ? "tour" : k === "prd" ? "raid" : "dungeon")), fresh: true };
     // команды беседы: списки правятся на месте под меню, события приходят отдельным сообщением
     const cmd = ChatModule.MENU_CMD[k];
     if (!cmd) throw new GameError("Кнопка устарела.");
@@ -2839,7 +2854,12 @@ export class Bot {
         const x = riftOf(w.rift, 1000)!;
         lines.push("", `${x.emoji} Страж перелома побеждён!`, `📖 В летописи новая запись: «${x.title}»`);
       }
-      if (w.firstBoss) {
+      if (w.shards) lines.push(`• +${w.shards} 💠`);
+      if (w.relic) lines.push("", w.relic, "      «реликвии» - взять с собой и усилить");
+      if (w.firstBoss && isShore(loc)) {
+        const next = SHORE[loc - 10];
+        lines.push("", `🏁 ${locationById(loc).emoji} ${locationById(loc).name}: земля пройдена!`, "⚖ Летописец ждёт вашего решения.", ...(next ? [`🗺 Дальше: ${next.emoji} ${next.name}`] : []));
+      } else if (w.firstBoss) {
         const land = locationById(loc);
         const ch = CHAPTERS.find((c) => c.boss === w.firstBoss);
         const next = LOCATIONS.find((l) => l.id === land.id + 1);
@@ -2861,7 +2881,7 @@ export class Bot {
     lines.push(...achLines(ach));
     const s = stats(p);
     lines.push("", `❤ Здоровье: ${fmt(p.data.hp)}/${fmt(s.maxHp)}`, `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`, `🪙 Золото: ${fmt(p.gold)}`);
-    const rows: Button[][] = [];
+    const rows: Button[][] = r.rewards?.firstBoss && isShore(loc) ? [[btn.cb("⚖ Решение", this.pl({ a: "nbC", l: loc }, o), "positive")]] : [];
     const weak = p.data.hp < s.maxHp * 0.15;
     if (weak && !this.drinkButton(p, "map", o)) lines.push(`🌙 Полное здоровье через ${mins(minutesToHp(p))}`);
     const meet = !hunt && r.end === "win" && p.data.rd?.cur;
@@ -2877,7 +2897,7 @@ export class Bot {
     if (hunt) { /* дальше - по следу */ } else if (r.end !== "lose" && !weak) rows.push([btn.cb("⚔ Ещё бой", this.pl({ a: "go", l: loc }, o), "primary"), ...(bossB ? [bossB] : [])]);
     else if (bossB) rows.push([bossB]);
     if (drinkR) rows.push([drinkR]);
-    const row2: Button[] = [btn.cb("⚔ Бой", this.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))];
+    const row2: Button[] = [isShore(loc) ? btn.cb("🏖 Берег", this.pl({ a: "nbr" }, o)) : btn.cb("⚔ Бой", this.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))];
     if (r.rewards?.item && !r.rewards.itemLost) row2.push(btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o)));
     rows.push(row2);
     if (r.end === "lose") rows.push([...(bestGear(p).length ? [btn.cb("⚡ Надеть лучшее", this.pl({ a: "eqB" }, o), "positive")] : []), btn.cb("🏪 Лавка", this.pl({ a: "shop" }, o))]);
@@ -4101,6 +4121,7 @@ export class Bot {
         "👥 В беседах",
         "• /набег, /охота, /клад, /застава - игры всей беседой",
         "• /подземелье - поход группой 2-4 героя",
+        "• /рейд - отряд до 10 героев на врага недели",
         "• /турнир 100 - сетка дуэлей 4-8 героев",
         "• /дуэль 100 - ответом на сообщение игрока",
         "• /меню - кнопки беседы, /герой - карточка героя",
@@ -4446,7 +4467,7 @@ export class Bot {
 }
 
 const PROFILE_WORDS = new Set(["герой", "профиль", "проф", "игрок"]);
-const PARTY_WORDS = new Set(["подземелье", "данж", "турнир"]);
+const PARTY_WORDS = new Set(["подземелье", "данж", "турнир", "рейд"]);
 
 /** Текст титула по коду (без проверки, что он получен - код берётся из data героя). */
 export function titleText(code: string): string | null {

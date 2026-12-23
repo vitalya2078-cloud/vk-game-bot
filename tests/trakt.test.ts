@@ -1,4 +1,5 @@
 // Тракт: караваны, осада, лиги, ремесло. Альбом, легенда, путь месяца. Забег в беседе.
+import { KB_VER } from "../supabase/functions/eltar/nav.ts";
 import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
 import { ClassId, CLASSES, KINDS, NAMED_SETS, SLOTS } from "../supabase/functions/eltar/content.ts";
@@ -17,7 +18,7 @@ const get = async (t: T, u: number) => (await t.store.getPlayer(u))!;
 async function make(t: T, u: number, level = 40, horse = true) {
   const d = newPlayerData(t.now());
   if (horse) d.hr = { b: "war", n: 10, t: t.now(), fd: t.now() + 9 * DAY };
-  d.kbv = 8;
+  d.kbv = KB_VER;
   await t.store.createPlayer(u, `Герой${u}`, "warrior", 100_000, d);
   await t.db.query("update eltar.players set level = $2 where id = $1", [u, level]);
 }
