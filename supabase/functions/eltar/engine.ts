@@ -235,6 +235,9 @@ export interface PlayerData {
   grd?: { b: { k: string; t: number }[]; f: Record<string, number>; s: Record<string, 1> };
   /** находки: открытки и сколько наград страницы забрано */
   fnd?: { c: Record<string, 1>; r: Record<string, number> };
+  /** итоги тестов и день последней печеньки */
+  tst?: Record<string, number>;
+  luk?: string;
   /** ждём текст для бутылки: 0 - новое письмо, иначе номер письма, на которое отвечает */
   btW?: { id: number; t: number };
   /** харчевня: гости у стойки и когда считали, накормлено, угадано, убранство зала */

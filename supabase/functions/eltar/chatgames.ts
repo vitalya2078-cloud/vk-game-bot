@@ -112,10 +112,10 @@ export class ChatGames {
   constructor(private d: Deps) {}
 
   /** Слова команд → игра. */
-  static WORDS: Record<string, string> = { "компания": "fun", "для компании": "fun", "правда или ложь": "fun:tf", "кто из нас": "fun:who", "угадай слово": "fun:gs", "общее дело": "case", "расследование": "case", "набег": "raid", "охота": "hunt", "клад": "dig", "застава": "fort", "добыча": "prey",
+  static WORDS: Record<string, string> = { "компания": "fun", "для компании": "fun", "правда или ложь": "fun:tf", "кто из нас": "fun:who", "угадай слово": "fun:gs", "общее дело": "case", "крокодил": "croc", "расследование": "case", "набег": "raid", "охота": "hunt", "клад": "dig", "застава": "fort", "добыча": "prey",
     "постройки": "build", "земли": "war", "война": "war", "слова": "words", "тень": "shadow", "мафия": "shadow", "забег": "race", "скачки": "race", "питомец": "pet", "зверь": "pet" };
   static LABEL: Record<string, string> = { raid: "👹 Набег", hunt: "🏹 Охота", dig: "🗺 Клад", fort: "🏰 Застава", prey: "🏆 Добыча дня",
-    build: "🔨 Постройки", war: "⚔ Земли", words: "🔤 Слова", shadow: "🎭 Тень", race: "🏇 Забег", pet: "🐾 Питомец", fun: "🎉 Компания", case: "🕵 Общее дело" };
+    build: "🔨 Постройки", war: "⚔ Земли", words: "🔤 Слова", shadow: "🎭 Тень", race: "🏇 Забег", pet: "🐾 Питомец", fun: "🎉 Компания", case: "🕵 Общее дело", croc: "🐊 Крокодил" };
 
   private b(key: string, color: "secondary" | "positive" | "negative" | "primary" = "secondary"): Button {
     return btn.cb(ChatGames.LABEL[key], { a: "cgm", k: key }, color);

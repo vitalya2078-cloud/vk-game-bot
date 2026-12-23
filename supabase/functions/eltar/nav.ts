@@ -55,7 +55,7 @@ export const PLACES = {
   gear: { b: "Вещи", a: { a: "cat", c: "gear" } }, shop: { b: "Лавка", a: { a: "shop" } },
   life: { b: "Дела", a: { a: "cat", c: "life" } }, gm: { b: "Игры", a: { a: "gm" } },
   trk: { b: "Тракт", a: { a: "cat", c: "trk" } }, cv: { b: "Караваны", a: { a: "cv" } }, lg: { b: "Лиги", a: { a: "lg" } }, rm: { b: "Ремесло", a: { a: "rm" } }, col: { b: "Альбом", a: { a: "col" } },
-  mir: { b: "Мир", a: { a: "cat", c: "mir" } }, uy: { b: "Уют", a: { a: "cat", c: "uy" } }, tl: { b: "Истории", a: { a: "tl" } }, inn: { b: "Харчевня", a: { a: "inn" } }, sr: { b: "Соль и звёзды", a: { a: "sr" } }, fw: { b: "Сад", a: { a: "fw" } }, fwE: { b: "Обмен", a: { a: "fwE" } }, fd: { b: "Находки", a: { a: "fd" } }, bt: { b: "Бутылка", a: { a: "bt" } },
+  mir: { b: "Мир", a: { a: "cat", c: "mir" } }, uy: { b: "Уют", a: { a: "cat", c: "uy" } }, tl: { b: "Истории", a: { a: "tl" } }, inn: { b: "Харчевня", a: { a: "inn" } }, sr: { b: "Соль и звёзды", a: { a: "sr" } }, fw: { b: "Сад", a: { a: "fw" } }, fwE: { b: "Обмен", a: { a: "fwE" } }, fd: { b: "Находки", a: { a: "fd" } }, qz: { b: "Тесты", a: { a: "qz" } }, bt: { b: "Бутылка", a: { a: "bt" } },
   rk: { b: "Раскол", a: { a: "rk" } }, nbr: { b: "Берег", a: { a: "nbr" } }, fc: { b: "Сторона", a: { a: "fc" } }, wr: { b: "Война", a: { a: "wr" } },
   soc: { b: "Друзья", a: { a: "cat", c: "soc" } }, more: { b: "Настройки", a: { a: "cat", c: "more" } },
   hs: { b: "Дом", a: { a: "hs" } }, hr: { b: "Конюшня", a: { a: "hr" } }, set: { b: "Комплекты", a: { a: "set" } },
@@ -79,7 +79,7 @@ const INSIDE: Partial<Record<Place, string>> = {
   mir: "mz mzS mzM wv wvV sq sqH hd hdG ml mlA mlG cu cuF cuG vz vzS vzH ga mo npN",
   rk: "nbr rl rlO rlU fc fcJ fcT fcD wr ra raR raG ep epG", nbr: "nbC", fc: "fcS fcB fcL", wr: "wrL wrS wrB",
   soc: "fr inv mn fam faC guild", guild: "gb gbH gw ghL ghA", ghL: "ghV", ghA: "ghC ghN", wb: "wbL", wbL: "wbD", ach: "ttl ts",
-  uy: "uyM uyS rdl rdlH rdlA tl inn fw fd bt", tl: "sr tlO tlG", fw: "fwP fwH fwC fwS fwE", fwE: "fwG fwT fwB", fd: "fdV fdR", bt: "btW btO btA btN btB btX", inn: "innS innU innY",
+  uy: "uyM uyS rdl rdlH rdlA tl inn fw fd bt qz luk", qz: "qzQ mtQ", tl: "sr tlO tlG", fw: "fwP fwH fwC fwS fwE", fwE: "fwG fwT fwB", fd: "fdV fdR", bt: "btW btO btA btN btB btX", inn: "innS innU innY",
   more: "pass hlp help about pio fund brg",
 };
 const PARENT: Record<string, Place> = {};
@@ -146,6 +146,7 @@ export const TREE: Branch[] = [
   { k: "uy", e: "🌾", t: "загадка, истории, харчевня", in: [
     leaf("🧩 Загадка", "rdl", "одна на всех, каждый день"), leaf("📚 Истории", "tl", "решают ваши ответы"), leaf("🍲 Харчевня", "inn", "накормить гостей"),
     leaf("🌻 Сад", "fw", "вывести редкие цветы"), leaf("🖼 Находки", "fd", "рыбы, цветы, открытки"), leaf("🍾 Бутылка", "bt", "письмо незнакомцу"),
+    leaf("🔮 Тесты", "qz", "кто вы и на кого похожи"), leaf("🥠 Печенька", "luk", "предсказание на день"),
     leaf("🌾 Мирно", "uyM", "играть без боёв"),
   ] },
   { k: "rk", e: "🌋", t: "новый берег, война сторон, рейды", in: [
@@ -520,6 +521,8 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["сад", "цвет", "растен"], b: "🌻 Сад", a: { a: "fw" }, t: "вывести редкие цветы" },
   { w: ["находк", "открытк"], b: "🖼 Находки", a: { a: "fd" }, t: "рыбы, цветы, открытки" },
   { w: ["бутыл", "незнаком", "аноним"], b: "🍾 Бутылка", a: { a: "bt" }, t: "письмо незнакомцу" },
+  { w: ["тест", "похож", "совместим"], b: "🔮 Тесты", a: { a: "qz" }, t: "кто вы и на кого похожи" },
+  { w: ["предсказ", "печень", "гороскоп", "гадан"], b: "🥠 Печенька", a: { a: "luk" }, t: "предсказание на день" },
   { w: ["харчев", "гост", "готов", "кухн", "повар"], b: "🍲 Харчевня", a: { a: "inn" }, t: "накормить гостей" },
   { w: ["мирн", "спокой", "уют"], b: "🌾 Уют", a: { a: "cat", c: "uy" }, t: "загадка, истории, харчевня" },
   { w: ["мир"], b: "🌍 Мир", a: { a: "cat", c: "mir" }, t: "лабиринт, отряд, судьба мира" },

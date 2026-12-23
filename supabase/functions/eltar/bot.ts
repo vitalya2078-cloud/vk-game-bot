@@ -39,6 +39,7 @@ import { CALM_CLASS, isCalm } from "./calm.ts";
 import { Uyut, UYUT_WORDS } from "./uyut.ts";
 import { Bottle } from "./bottle.ts";
 import { Sad } from "./sad.ts";
+import { Quizzes } from "./quiz.ts";
 import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
@@ -344,6 +345,7 @@ export class Bot {
   readonly chatlife: ChatLife;
   private uyut: Uyut;
   private sad: Sad;
+  private quizzes: Quizzes;
   private bottle: Bottle;
   readonly bonds: Bonds;
   private hall!: Hall;
@@ -469,6 +471,7 @@ export class Bot {
     this.social = new Social(pals);
     this.bonds = new Bonds(pals);
     this.sad = new Sad(pals);
+    this.quizzes = new Quizzes({ ...pals, name: async (u) => (await this.chat.names([u])).get(u) ?? (await this.store.getPlayer(u))?.name ?? "Друг" });
     this.bottle = new Bottle({ ...pals, owner: () => this.ownerIdFn() });
     this.hall = new Hall({ ...pals, news: (peer, text, skip) => this.guildNews(peer, text, skip) });
     this.skillbook = new SkillBook({ mutate: (id, fn) => this.mutate(id, fn), pl: (p, o) => this.pl(p, o) });
@@ -721,6 +724,8 @@ export class Bot {
     if (inChat && !payload && !addressed) {
       const g = await this.chatlife.company.onText(m.from_id, m.peer_id, raw).catch((e) => (console.error("guess", e), null));
       if (g) return this.publish(m.peer_id, g);
+      const c = await this.chatlife.croc.onText(m.from_id, m.peer_id, raw).catch((e) => (console.error("croc", e), null));
+      if (c) return this.publish(m.peer_id, c);
       // идёт игра в слова: ход - это обычное сообщение из одного слова
       const w = await this.chatlife.onWord(m, raw).catch((e) => (console.error("word", e), null));
       if (w) {
@@ -1735,6 +1740,14 @@ export class Bot {
     if (a === "vzS" && !inChat) return this.mir.dareStart(u, p.n === undefined ? undefined : Number(p.n));
     if (a === "vzH" && !inChat) return this.mir.dareMove(u, Number(p.k), Number(p.i));
     let player = await this.store.getPlayer(u);
+    // тесты и печенька - для всех, герой не нужен
+    if (a === "luk" || a === "qz" || a === "qzQ" || a === "mtQ") {
+      if (player?.banned) throw new GameError("Ваш герой заблокирован.");
+      if (a === "luk") return this.quizzes.luck(u, player, inChat);
+      if (inChat) return this.toDm("🔮 Тесты проходят в сообщениях сообщества: там всё видно только вам. Герой не нужен, напишите «тесты».");
+      if (a === "qz") return this.quizzes.menu(player);
+      return a === "qzQ" ? this.quizzes.quiz(u, player, String(p.t), String(p.s ?? "")) : this.quizzes.match(u, player, String(p.k ?? ""), String(p.s ?? ""), p.z === undefined ? undefined : Number(p.z));
+    }
     if (!player && inChat) return this.toDm("🎮 У вас ещё нет героя. Создайте его в сообщениях сообщества - это минута.");
     if (!player) return this.welcome(u, o);
     // кристаллы пропуска за прошедшие дни - начислить до показа экрана
@@ -2050,6 +2063,7 @@ export class Bot {
   private async arrive(u: number, ref: string): Promise<View | null> {
     const x = parseRef(ref);
     if (x.dare) return this.mir.dareCome(u, x.num!);
+    if (x.quiz || x.match) return this.route(u, u, x.quiz ? { a: "qzQ", t: x.quiz, s: "" } : { a: "mtQ", k: x.match!, s: "" });
     return x.club && (await this.store.getPlayer(u)) ? this.mir.clubCome(u, x.club) : null;
   }
 

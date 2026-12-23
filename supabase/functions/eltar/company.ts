@@ -53,6 +53,7 @@ export const FACTS: [string, boolean, string][] = [
   ["Киты дышат жабрами.", false, "Лёгкими. Поэтому они всплывают за воздухом."],
   ["В России одиннадцать часовых поясов.", true, "Когда в Калининграде утро, на Камчатке уже вечер."],
 ];
+export const CROC_TITLE = "🐊 Крокодил";
 export const CASE_TITLE = "🕵 Общее дело";
 const TITLE: Record<Kind, string> = { who: "🎯 Кто из нас", tf: "🤔 Правда или ложь", gs: "🔎 Угадай слово" };
 const norm = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/[^а-я-]/g, "");
@@ -74,8 +75,8 @@ export class Company {
     const t = await this.d.store.tblGet<FunState>(peer, "fun");
     if (t && Date.parse(t.until) > this.d.now()) return { ...(await this.view(t)), fresh: true };
     return {
-      text: ["🎉 Игры для компании", "Герой не нужен, играют все.", "", TITLE.who, "      голосуем, про кого это", "", TITLE.tf, "      верите или нет", "", TITLE.gs, "      три подсказки, ответ пишите в беседу", "", CASE_TITLE, "      у каждого своя улика, вора ищем вместе"].join("\n"),
-      kb: inline([[this.b(TITLE.who, "who", "primary")], [this.b(TITLE.tf, "tf", "primary")], [this.b(TITLE.gs, "gs", "primary")], [this.b(CASE_TITLE, "case", "primary")]]),
+      text: ["🎉 Игры для компании", "Герой не нужен, играют все.", "", TITLE.who, "      голосуем, про кого это", "", TITLE.tf, "      верите или нет", "", TITLE.gs, "      три подсказки, ответ пишите в беседу", "", CASE_TITLE, "      у каждого своя улика, вора ищем вместе", "", CROC_TITLE, "      один объясняет слово, остальные угадывают"].join("\n"),
+      kb: inline([[this.b(TITLE.who, "who", "primary")], [this.b(TITLE.tf, "tf", "primary")], [this.b(TITLE.gs, "gs", "primary")], [this.b(CASE_TITLE, "case", "primary"), this.b(CROC_TITLE, "croc", "primary")]]),
     };
   }
 
