@@ -1,5 +1,6 @@
 // Тракт: караваны, осада замка, лиги, ремесло и лавка мастеров. Правила - чистые функции, общее золото - в SQL (g_cv_*, g_sg_*, g_gd_*).
 
+import { HD, robHeat } from "./heads.ts";
 import { BALANCE, CLASSES } from "./content.ts";
 import { duelSim, free, GameError, Player, power, Rng } from "./engine.ts";
 import { weekId } from "./event.ts";
@@ -392,6 +393,11 @@ export class Trakt {
     } catch (e) {
       await this.c.mutate(u, (q) => cvReturn(q, "r", now));
       throw e;
+    }
+    // третий удачный налёт подряд злит купцов: они сами назначают награду за голову
+    if (win && p.level >= HD.level && (await this.c.mutate(u, (q) => robHeat(q, now))).r) {
+      const b = await this.c.store.bnAdd(u, questReward(p.level).gold * HD.purse, 1, now).catch((e) => (console.error("rob bounty", (e as Error).message), null));
+      if (b) r.log.push(`🎯 Купцы сложились: за вашу голову дают ${fmt(b.gold)} 🪙`);
     }
     const to = await this.canTell([x.owner]);
     await this.tell(to, win ? `🏴 На ваш караван напали: ${p.name}.\nПотеряно: ${fmt(h.loot ?? 0)} 🪙. Остальное едет дальше.` : `🛡 Налёт на ваш караван отбит!\nНападал: ${p.name}.\nЗащитник: ${foe.name}.`);

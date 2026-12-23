@@ -1,7 +1,7 @@
 // Возвращение ушедших: одно сообщение через день и одно через неделю, с гостинцем. Больше не беспокоим.
 
 import { BALANCE } from "./content.ts";
-import type { Player } from "./engine.ts";
+import { Player, WELCOME } from "./engine.ts";
 import { questReward } from "./progress.ts";
 import { btn, fmt, inline, Keyboard } from "./vk.ts";
 
@@ -41,15 +41,16 @@ const prizeText = (p: Player, k: 1 | 2) => {
   return [`• +${fmt(x.gold)} 🪙`, `• +${x.potions} 🧪`, ...(x.gems ? [`• +${x.gems} 💎`] : []), "• полная энергия ⚡"];
 };
 
-export function comebackView(p: Player, k: 1 | 2): { text: string; kb: Keyboard } {
+export function comebackView(p: Player, k: 1 | 2, news: string[] = []): { text: string; kb: Keyboard } {
   const fresh = p.data.wins < 3;
   return {
     text: [
       k === 1 ? `🌅 ${p.name}, герой отдохнул и готов в путь.` : `🏰 ${p.name}, в Эльтаре вас помнят.`,
       "",
       fresh ? "Первые шаги займут пару минут, за каждый положен подарок." : k === 1 ? "Энергия восстановилась, дар дня ждёт." : "Ваши вещи, уровень и друзья на месте.",
+      ...(k === 2 && news.length ? ["", "📜 Что было без вас:", "", ...news] : []),
       "",
-      "🎁 Гостинец к возвращению:", ...prizeText(p, k),
+      "🎁 Гостинец к возвращению:", ...prizeText(p, k), ...(k === 2 ? [`• ${WELCOME.days} дня усиления`] : []),
       "",
       k === 1 ? "Отключить напоминания: «уведомления выкл»." : "Больше напоминать не будем.",
     ].join("\n"),
@@ -58,6 +59,22 @@ export function comebackView(p: Player, k: 1 | 2): { text: string; kb: Keyboard 
 }
 
 export const comebackReady = (p: Player, now: number): boolean => !!p.data.rt?.g && p.data.rt.g.u > now;
+
+/** Отметить, что герой в игре. Не был неделю - три дня с усилением. */
+export function seenSync(p: Player, now: number): void {
+  const was = p.data.ls ?? 0;
+  if (was && now - was >= COMEBACK.week[0] * HOUR) p.data.wel = now + WELCOME.days * DAY;
+  if (now - was >= HOUR) p.data.ls = now;
+}
+/** Строки усиления на главной; в первый час - ещё и новости. */
+export function welcomeLines(p: Player, now: number, news: string[]): string[] {
+  const left = (p.data.wel ?? 0) - now, m = WELCOME.mod, pc = (x: number) => `+${Math.round(x * 100)}%`;
+  if (left <= 0) return [];
+  return [
+    ...(left > WELCOME.days * DAY - HOUR && news.length ? ["📜 Что было без вас:", "", ...news, ""] : []),
+    `🔥 С возвращением! Ещё ${left >= DAY ? `${Math.ceil(left / DAY)} дн.` : `${Math.ceil(left / HOUR)} ч`}:`, `      опыт ${pc(m.xp)}, золото ${pc(m.gold)}, атака ${pc(m.atk)}`, "",
+  ];
+}
 
 /** Забрать гостинец. null - его нет или срок вышел. */
 export function comebackClaim(p: Player, now: number): string[] | null {

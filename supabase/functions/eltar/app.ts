@@ -4,6 +4,7 @@ import postgres from "npm:postgres@3.4.5";
 import { BatchVk } from "./batch.ts";
 import { Bot } from "./bot.ts";
 import { DONUT_EVENTS } from "./donut.ts";
+import { GROUP_EVENTS } from "./mir.ts";
 import { sqlRpc, Store } from "./store.ts";
 import { VkApi, VkClient } from "./vk.ts";
 import { uploadCover, uploadMedia } from "./media.ts";
@@ -96,6 +97,12 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
       await bot.onEvent(body.object);
     } else if ((DONUT_EVENTS as readonly string[]).includes(body.type)) {
       await bot.onDonut(body.type, body.object);
+    } else if (body.type === "wall_reply_new") {
+      const x = body.object ?? {};
+      await bot.mir.active("c", Number(x.from_id), Number(x.owner_id ?? x.post_owner_id), Number(x.post_id), String(x.text ?? ""));
+    } else if (body.type === "poll_vote_new") {
+      const x = body.object ?? {};
+      await bot.mir.active("p", Number(x.user_id), Number(x.owner_id), Number(x.poll_id));
     }
     if (Math.random() < 0.01) await store.cleanup().catch(() => {});
   }
@@ -134,6 +141,8 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
     const events = {
       group_id: gid, server_id: server.id,
       message_new: 1, message_event: 1, message_reply: 0, message_allow: 0, message_deny: 0,
+      // награды за живое общение в группе
+      ...Object.fromEntries(GROUP_EVENTS.map((e) => [e, 1])),
       // VK Донат: пропуск Эльтара
       ...Object.fromEntries(DONUT_EVENTS.map((e) => [e, 1])),
     };
@@ -145,7 +154,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
       log.push("события: версия API сервера оставлена прежней");
       await vk.call("groups.setCallbackSettings", events);
     }
-    log.push("события: сообщения, кнопки, VK Донат - включены");
+    log.push("события: сообщения, кнопки, VK Донат, комментарии, опросы - включены");
     for (let i = 0; i < 8; i++) {
       const s = ((await vk.call<any>("groups.getCallbackServers", { group_id: gid, server_ids: server.id })).items ?? [])[0];
       if (s?.status === "ok") {

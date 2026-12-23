@@ -16,6 +16,8 @@ export class FakeVk implements VkApi {
   blocked = new Set<number>();
   /** администраторы бесед (для messages.getConversationMembers) */
   chatAdmins: number[] = [];
+  /** чужие сообщества по короткому имени */
+  groups: Record<string, number> = {};
   botIsAdmin = true;
   groupId = 777;
   /** доны сообщества (groups.getMembers filter=donut) */
@@ -35,6 +37,10 @@ export class FakeVk implements VkApi {
     else this.calls.push({ method, params: { ...params, ...(params.peer_ids && !String(params.peer_ids).includes(",") ? { peer_id: Number(params.peer_ids) } : {}) } as Record<string, any> });
     if (method === "users.get") {
       return Promise.resolve(String(params.user_ids).split(",").map((id) => ({ id: Number(id), first_name: `Игрок${id}` })) as T);
+    }
+    if (method === "groups.getById" && params.group_id) {
+      const id = Number(params.group_id) || this.groups[String(params.group_id)];
+      return Promise.resolve({ groups: id ? [{ id, name: `Группа [club${id}|${id}] https://x.y` }] : [] } as T);
     }
     if (method === "groups.getMembers" && params.filter === "donut") {
       return Promise.resolve({ count: this.donuts.length, items: this.donuts } as T);
@@ -96,12 +102,21 @@ export class FakeVk implements VkApi {
   }
 }
 
-export async function makeDb() {
+/** База со всеми миграциями. Накатываем их один раз на процесс, дальше каждый тест получает свою копию. */
+let image: Promise<File | Blob> | null = null;
+async function migrated(): Promise<File | Blob> {
   const db = new PGlite();
   const dir = new URL("../supabase/migrations/", import.meta.url);
   for (const f of [...Deno.readDirSync(dir)].map((e) => e.name).filter((n) => n.endsWith(".sql")).sort()) {
     await db.exec(await Deno.readTextFile(new URL(f, dir)));
   }
+  const x = await db.dumpDataDir("none");
+  await db.close();
+  return x;
+}
+
+export async function makeDb() {
+  const db = new PGlite({ loadDataDir: await (image ??= migrated()) });
   const rpc = sqlRpc(async (q) => (await db.query<{ r: unknown }>(q)).rows);
   return { db, store: new Store(rpc) };
 }

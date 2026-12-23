@@ -127,6 +127,8 @@ export interface TickDeps {
   vk: VkApi;
   rng: Rng;
   now: () => number;
+  /** что было в мире: строки для письма вернувшемуся */
+  news?: () => Promise<string[]>;
   /** админы игры (тревога об ошибках) */
   admins?: number[];
   /** исключить не прошедших капчу (беседы) */

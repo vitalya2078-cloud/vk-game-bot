@@ -773,7 +773,7 @@ export class ChatModule {
 
   /** Нижние кнопки беседы: их видят все участники, поэтому здесь только игры. */
   /** Версия нижней клавиатуры беседы: по старой кнопке бот один раз пришлёт новую. */
-  static readonly KB_VER = 3;
+  static readonly KB_VER = 4;
 
   static bottomKeyboard() {
     // callback-кнопки: нажатие не пишет в беседу «@сообщество подпись», ответ приходит от бота
@@ -782,7 +782,8 @@ export class ChatModule {
       [k("👹 Набег", "raid", "negative"), k("🏹 Охота", "hunt", "positive"), k("🏇 Забег", "race", "primary")],
       [k("🗺 Клад", "dig", "primary"), k("🕳 Подземелье", "dun", "primary")],
       [k("🎭 Тень", "shadow"), k("🔤 Слова", "words"), k("⚔ Земли", "war")],
-      [k("👤 Герой", "hero"), k("🏰 Застава", "fort"), k("📋 Ещё", "menu")],
+      [k("🐾 Питомец", "pet", "positive"), k("🏰 Застава", "fort")],
+      [k("👤 Герой", "hero"), k("📋 Ещё", "menu")],
     ]);
   }
 
@@ -794,7 +795,9 @@ export class ChatModule {
   menuText(tab: string): string[] {
     const head = "🏛 Меню беседы";
     switch (tab) {
-      case "mar": return [head, "", "💍 Браки",
+      case "mar": return [head, "", "💞 Вместе",
+        "• 🐾 питомец беседы: кормите сообща и выпускайте в бой",
+        "• 📜 летопись: шуточная хроника недели", "",
         "• «брак» ответом на сообщение - предложение",
         "• «развод» - расстаться",
         "• «обнять», «поцеловать», «угостить» - ответом"];
@@ -839,12 +842,12 @@ export class ChatModule {
     const k = (key: string, label: string, color: "secondary" | "positive" | "negative" | "primary" = "secondary") =>
       btn.cb(label, { a: "cmA", t: tab, k: key }, color);
     const tabs = [
-      [t("act", "⭐ Актив"), t("mar", "💍 Браки"), t("fun", "🎲 Досуг")],
+      [t("act", "⭐ Актив"), t("mar", "💞 Вместе"), t("fun", "🎲 Досуг")],
       [t("game", "🎮 Игры"), t("more", "🧰 Ещё")],
     ];
     const body: Record<string, Button[][]> = {
       act: [[k("rep", "⭐ Топ реп"), k("msgs", "💬 Актив")], [k("week", "📅 За неделю"), k("chats", "🏆 Беседы")], [k("me", "📇 Моя стата")]],
-      mar: [[k("pairs", "💍 Пары"), k("pd", "💞 Пара дня", "positive")]],
+      mar: [[k("pet", "🐾 Питомец", "positive"), k("saga", "📜 Летопись", "primary")], [k("pairs", "💍 Пары"), k("pd", "💞 Пара дня")]],
       fun: [[k("quiz", "❓ Викторина", "positive"), k("rr", "🔫 Рулетка", "negative")], [k("hd", "🌟 Герой дня"), k("chart", "📊 График")], [k("race", "🏇 Забег", "positive")]],
       game: [[k("raid", "👹 Набег", "negative"), k("hunt", "🏹 Охота", "positive")], [k("dig", "🗺 Клад", "primary"), k("dun", "🕳 Подземелье", "primary")], [k("tour", "🏅 Турнир")]],
       more: [[dmLink], [k("hero", "👤 Мой герой"), k("union", "🌐 Союз бесед")], [k("online", "🟢 Онлайн"), k("rules", "📜 Правила")]],

@@ -1,6 +1,8 @@
 // Доступ к базе: все операции - SQL-функции g_* (см. supabase/migrations).
 // В бою используется supabase.rpc, в тестах - PGlite с той же схемой.
 
+import type { PetRow, PetState } from "./chatpet.ts";
+import type { RaceState } from "./chatrace.ts";
 import { Caravan, CV, GoodsState, PF, SiegeState } from "./trakt.ts";
 import type { GoldReport } from "./goldstat.ts";
 import { AUC } from "./auction.ts";
@@ -58,6 +60,8 @@ export function sqlRpc(exec: (sql: string) => Promise<{ r: unknown }[]>): Rpc {
     return rows[0]?.r ?? null;
   };
 }
+
+export interface ClubRow { club: number; name: string; pts: number; men: number; rank: number }
 
 export class DbError extends Error {
   constructor(public code: string) {
@@ -508,6 +512,87 @@ export class Store {
   async raceLeague(day: string, id: number, l: number, limit: number): Promise<{ top: { id: number; name: string; t: number; b: string }[]; rank: number; total: number }> {
     const r = await this.rpc("g_race_league", { p_day: day, p_id: id, p_l: l, p_limit: limit });
     return { top: (r?.top ?? []).map((x: any) => ({ ...x, id: Number(x.id), t: Number(x.t) })), rank: Number(r?.rank ?? 0), total: Number(r?.total ?? 0) };
+  }
+
+  // ---------- мир: заметки, выбор недели, головы, битва сообществ, лабиринт ----------
+  async noteGet<S extends object>(k: string, id: number, now = Date.now()): Promise<S | null> {
+    const r = await this.rpc("g_note_get", { p_k: k, p_id: id, p_now: new Date(now).toISOString() });
+    return r && Object.keys(r).length ? r as S : null;
+  }
+  noteSet(k: string, id: number, state: object, until: number): Promise<unknown> {
+    return this.rpc("g_note_set", { p_k: k, p_id: id, p_state: state, p_until: new Date(until).toISOString() });
+  }
+  async wvCast(week: number, user: number, opt: number): Promise<boolean> {
+    return !!(await this.rpc("g_wv_cast", { p_week: week, p_user: user, p_opt: opt }))?.ok;
+  }
+  async wvView(week: number, user: number): Promise<{ a: number; b: number; my: number | null }> {
+    const r = await this.rpc("g_wv_view", { p_week: week, p_user: user });
+    return { a: Number(r.a), b: Number(r.b), my: r.my === null ? null : Number(r.my) };
+  }
+  async bnAdd(target: number, gold: number, why: number, now: number): Promise<{ gold: number }> {
+    return { gold: Number((await this.rpc("g_bn_add", { p_target: target, p_gold: gold, p_why: why, p_now: new Date(now).toISOString() })).gold) };
+  }
+  async bnList(user: number, lo: number, hi: number, limit: number): Promise<{ target: number; gold: number; why: number; name: string; level: number; cls: ClassId }[]> {
+    return ((await this.rpc("g_bn_list", { p_user: user, p_lo: lo, p_hi: hi, p_limit: limit })) ?? []).map((x: any) => ({ ...x, target: Number(x.target), gold: Number(x.gold) }));
+  }
+  async bnGet(target: number): Promise<{ gold: number; why: number } | null> {
+    const r = await this.rpc("g_bn_get", { p_target: target });
+    return r ? { gold: Number(r.gold), why: Number(r.why) } : null;
+  }
+  async bnClaim(user: number, target: number, fee: number, now: number, calm: number): Promise<number> {
+    return Number((await this.rpc("g_bn_claim", { p_user: user, p_target: target, p_fee: fee, p_now: new Date(now).toISOString(), p_calm: calm })).gold);
+  }
+  async bnStars(from: number, limit: number, seen: string, now: number): Promise<{ id: number; level: number }[]> {
+    return ((await this.rpc("g_bn_stars", { p_from: from, p_limit: limit, p_seen: seen, p_now: new Date(now).toISOString() })) ?? []).map((x: any) => ({ id: Number(x.id), level: x.level }));
+  }
+  clOpen(id: number, name: string, by: number): Promise<unknown> {
+    return this.rpc("g_cl_open", { p_id: id, p_name: name, p_by: by });
+  }
+  clJoin(week: number, user: number, club: number): Promise<unknown> {
+    return this.rpc("g_cl_join", { p_week: week, p_user: user, p_club: club });
+  }
+  async clMine(week: number, user: number): Promise<{ club: number; name: string; pts: number; n: number } | null> {
+    const r = await this.rpc("g_cl_mine", { p_week: week, p_user: user });
+    return r ? { club: Number(r.club), name: r.name, pts: r.pts, n: r.n } : null;
+  }
+  async clFoe(week: number, club: number, level: number): Promise<{ id: number; club: string } | null> {
+    const r = await this.rpc("g_cl_foe", { p_week: week, p_club: club, p_level: level });
+    return r ? { id: Number(r.id), club: r.club } : null;
+  }
+  async clHit(week: number, user: number, pts: number): Promise<{ pts: number; n: number }> {
+    return await this.rpc("g_cl_hit", { p_week: week, p_user: user, p_pts: pts });
+  }
+  async clTable(week: number, best: number, club: number, limit: number): Promise<{ top: ClubRow[]; my: ClubRow | null; best: { name: string; pts: number }[]; strong: number; total: number }> {
+    const r = await this.rpc("g_cl_table", { p_week: week, p_best: best, p_club: club, p_limit: limit });
+    const row = (x: any): ClubRow => ({ club: Number(x.club), name: x.name, pts: Number(x.pts), men: Number(x.men), rank: Number(x.rank) });
+    return { top: r.top.map(row), my: r.my ? row(r.my) : null, best: r.best, strong: Number(r.strong), total: Number(r.total) };
+  }
+  async mzTop(day: string, id: number, limit: number): Promise<{ top: { id: number; name: string; s: number }[]; rank: number; total: number }> {
+    const r = await this.rpc("g_mz_top", { p_day: day, p_id: id, p_limit: limit });
+    return { top: r.top.map((x: any) => ({ ...x, id: Number(x.id) })), rank: Number(r.rank), total: Number(r.total) };
+  }
+
+  // ---------- питомец и летопись беседы ----------
+  async petGet(peer: number, fresh: PetState): Promise<PetRow> {
+    return this.pet(await this.rpc("c_pet_get", { p_peer: peer, p_state: fresh }));
+  }
+  async petSave(r: PetRow): Promise<boolean> {
+    return !!(await this.rpc("c_pet_save", { p_peer: r.peer_id, p_version: r.version, p_state: r.state, p_lvl: r.lvl, p_xp: r.xp }));
+  }
+  async petFoe(peer: number, lvl: number): Promise<PetRow | null> {
+    const r = await this.rpc("c_pet_foe", { p_peer: peer, p_lvl: lvl });
+    return r ? this.pet(r) : null;
+  }
+  async petTop(peer: number, limit: number): Promise<{ top: { peer: number; lvl: number; n: string; k: string; rank: number }[]; rank: number; total: number }> {
+    const r = await this.rpc("c_pet_top", { p_peer: peer, p_limit: limit });
+    return { top: r.top.map((x: any) => ({ peer: Number(x.peer_id), lvl: x.lvl, n: x.n, k: x.k, rank: Number(x.rank) })), rank: Number(r.rank), total: Number(r.total) };
+  }
+  private pet(r: any): PetRow {
+    return { peer_id: Number(r.peer_id), lvl: r.lvl, xp: r.xp, state: r.state, version: r.version };
+  }
+  async weekSaga(peer: number, from: string, to: string): Promise<{ quiet: number[]; loud: { day: string; n: number } | null; races: RaceState[] }> {
+    const r = await this.rpc("c_week_saga", { p_peer: peer, p_from: from, p_to: to });
+    return { quiet: r.quiet.map(Number), loud: r.loud ? { day: r.loud.day, n: Number(r.loud.n) } : null, races: r.races };
   }
 
   // ---------- тракт: караваны, осада, лавка мастеров ----------

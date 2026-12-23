@@ -20,6 +20,7 @@ export function slotOf(p: P | undefined): string | null {
     case "uh": return `uev:${p.i}`;
     case "sh": return `shadow:${p.i}`;
     case "rcx": return `race:${p.i}`;
+    case "cpx": return "pet";
     case "dg": return `dig:${p.i}`;
     case "pj": case "pq": case "ps": return `party:${p.i}`;
     case "tA": case "tM": case "tQ": return `ttt:${p.i}`;
@@ -44,7 +45,7 @@ export function viewSlot(v: View): string | null {
   return null;
 }
 
-const PERSONAL_KEYS = new Set(["menu", "hero", "top", "fort", "prey", "build", "war", "me", "rep", "msgs", "week", "chats", "bans", "notes", "online", "trig", "staff", "pairs", "log", "mods", "rules", "union"]);
+const PERSONAL_KEYS = new Set(["menu", "hero", "top", "fort", "prey", "build", "war", "me", "rep", "msgs", "week", "chats", "bans", "notes", "online", "trig", "staff", "pairs", "log", "mods", "rules", "union", "saga"]);
 
 /** Личное сообщение держится внизу столько минут после последнего обращения. */
 export const OWN_MIN = 3;
@@ -67,7 +68,7 @@ const PERSONAL_RE = new RegExp(`^(?:${[
   "состав", "администрация", "персонал", "модеры", "ранги", "названия рангов", "почта",
   "герой", "профиль(?: .*)?", "проф(?: .*)?", "прозвище(?: .*)?", "о себе(?: .*)?", "анкета(?: .*)?", "(?:не )?оповещать",
   "мутлист", "банлист", "варны", "журнал", "доступ", "доступы", "алиасы", "запреты", "запретные слова",
-  "игнорлист", "иммунитеты", "вышедшие", "отключенные команды",
+  "игнорлист", "иммунитеты", "вышедшие", "отключенные команды", "летопись", "летопись беседы", "хроника",
 ].join("|")})$`);
 
 export function personalText(text: string): boolean {

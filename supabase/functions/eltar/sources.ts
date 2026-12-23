@@ -5,14 +5,17 @@ import { fmt } from "./vk.ts";
 
 export interface SrcRow { src: string; came: number; hero: number; lvl5: number; d1n: number; d1: number }
 
-/** «r12» - пригласил игрок 12, «indi» - метка поста, «r1-indi» - и то и другое. */
-export function parseRef(ref: string): { num?: number; src?: string } {
+/** «v12» - вызов игрока 12, «g34» - знамя группы 34, «r12» - пригласил игрок 12, «indi» - метка поста, «r1-indi» - и то и другое. */
+export function parseRef(ref: string): { num?: number; src?: string; dare?: true; club?: number } {
+  const v = ref.trim().match(/^v(\d{1,9})$/i), g = ref.trim().match(/^g(\d{1,12})$/i);
+  if (v) return { num: Number(v[1]), src: "vyzov", dare: true };
+  if (g) return { src: "gruppa", club: Number(g[1]) };
   const m = ref.trim().match(/^(?:r(\d{1,9}))?-?([a-z][a-z0-9_]{1,19})?$/i);
   if (!m || (!m[1] && !m[2])) return {};
   return { ...(m[1] ? { num: Number(m[1]) } : {}), src: m[2]?.toLowerCase() ?? "friends" };
 }
 
-const name = (s: string) => (s === "friends" ? "приглашения игроков" : s);
+const name = (s: string) => ({ friends: "приглашения игроков", vyzov: "вызовы друзьям", gruppa: "битва групп" } as Record<string, string>)[s] ?? s;
 const pct = (a: number, b: number) => (b ? ` (${Math.round((a / b) * 100)}%)` : "");
 
 export function sourceLines(rows: SrcRow[]): string[] {
@@ -27,6 +30,6 @@ export function sourceLines(rows: SrcRow[]): string[] {
 
 export function sourceLink(gid: number, num: number | undefined, label: string): string {
   const l = label.trim().toLowerCase();
-  if (!/^[a-z][a-z0-9_]{1,19}$/.test(l) || l === "friends" || /^r\d+$/.test(l)) throw new GameError("Метка - латиницей, 2-20 символов, первая буква. Например: «adm-ссылка indi».");
+  if (!/^[a-z][a-z0-9_]{1,19}$/.test(l) || l === "friends" || /^[rvg]\d+$/.test(l) || l === "vyzov" || l === "gruppa") throw new GameError("Метка - латиницей, 2-20 символов, первая буква. Например: «adm-ссылка indi».");
   return `https://vk.me/club${gid}?ref=${num ? `r${num}-` : ""}${l}`;
 }

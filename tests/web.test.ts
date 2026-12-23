@@ -117,9 +117,9 @@ Deno.test("ссылку выдаём только в личке; закрыты�
 // ---------------- белый список ----------------
 
 /** Кнопки, которых на сайте быть не должно: беседы, админы, казна владельца, загрузка картинок в ВК, сам вход. */
-const DENIED = "web webX card brg fund trW bcY bcN cc cm cmA cw ck cgm rcx rh dg bld lnd wd sh ue uh duelA duelD mA mD cap anq cs pv pc mk mkN tA tM tQ pj pq ps af abstart".split(" ");
-/** таблица фильтра рынка, не кнопки */
-const NOT_BUTTONS = ["features.ts:armor", "features.ts:g"];
+const DENIED = "web webX card brg fund trW bcY bcN cc cm cmA cw ck cgm cpx rcx rh dg bld lnd wd sh ue uh duelA duelD mA mD cap anq cs pv pc mk mkN tA tM tQ pj pq ps af abstart".split(" ");
+/** таблица фильтра рынка и пары наёмников, не кнопки */
+const NOT_BUTTONS = ["features.ts:armor", "features.ts:g", "squad.ts:tank", "squad.ts:bow", "squad.ts:thief", "squad.ts:heal"];
 
 Deno.test("белый список: беседы, админы и казна закрыты; каждая кнопка бота разобрана", async () => {
   for (const a of DENIED) assert(!webAllowed({ a }), a);

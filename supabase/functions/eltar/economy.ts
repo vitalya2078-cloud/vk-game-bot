@@ -132,7 +132,7 @@ export function openChest(p: Player, k: Chest, day: string, rng: Rng, seen?: num
     return { text: `🪙 Золото: ${fmt(g)}` };
   }
   if (what === "pot") {
-    const big = Math.max(1, Math.min(8, Math.round(full * 0.6 / (potionPrice(p.level, "small") + potionPrice(p.level, "big"))))), small = Math.max(1, Math.min(12, big));
+    const big = Math.max(1, Math.min(8, Math.round(full * 0.6 / (potionPrice(p.level, "small", p.data.wv) + potionPrice(p.level, "big", p.data.wv))))), small = Math.max(1, Math.min(12, big));
     p.data.potions.big += big;
     p.data.potions.small += small;
     return { text: `🧪 Зелья: ${small} малых, ${big} больших` };

@@ -2,6 +2,8 @@
 // Правила игр с ходами живут здесь, в базе только состояние (chat_tables) с номером версии: ход, который опоздал, повторяется.
 
 import { ChatRace, RaceState } from "./chatrace.ts";
+import { ChatPet, petNew } from "./chatpet.ts";
+import { chronicle, sagaIds } from "./chronicle.ts";
 import type { Cards } from "./cards.ts";
 import { ChatModule } from "./chat.ts";
 import { ChatGames, fortLevel, raidDamage, wait } from "./chatgames.ts";
@@ -194,8 +196,10 @@ export class ChatLife {
       store: d.store, games: d.games, rng: d.rng, now: d.now, mutate: (id, fn) => d.mutate(id, fn),
       turn: (peer, fn) => this.turn(peer, "race", fn), drop: (peer, slot) => this.dropCard(peer, slot),
     });
+    this.pet = new ChatPet({ store: d.store, games: d.games, rng: d.rng, now: d.now, mutate: (id, fn) => d.mutate(id, fn), title: (peer) => this.title(peer) });
   }
   private race: ChatRace;
+  readonly pet: ChatPet;
 
   private b(key: string, color: "secondary" | "positive" | "negative" | "primary" = "secondary"): Button {
     return btn.cb(ChatGames.LABEL[key], { a: "cgm", k: key }, color);
@@ -207,8 +211,10 @@ export class ChatLife {
       case "build": return this.builds(peer);
       case "war": return this.war(u, peer);
       case "words": return this.words(peer);
+      case "wkN": case "wkP": return this.report(peer, key === "wkN");
       case "shadow": return this.shadow(u, peer);
       case "race": await this.sweepPeer(peer, "race"); return this.race.open(u, peer);
+      case "pet": return this.pet.view(peer);
       default: return null;
     }
   }
@@ -217,6 +223,7 @@ export class ChatLife {
     if (a === "bld") return this.build(u, peer, String(x.k) as BuildKey);
     if (a === "lnd") return this.landHit(u, peer, Number(x.l));
     if (a === "rcx") return this.race.press(u, peer, Number(x.i), String(x.x), Number(x.n ?? -1));
+    if (a === "cpx") return this.pet.press(u, peer, String(x.x), Number(x.k), Number(x.m));
     if (a === "wd") return this.wordPress(u, peer, String(x.x));
     return this.shadowPress(u, peer, Number(x.i), String(x.x), Number(x.t ?? -1));
   }
@@ -225,6 +232,12 @@ export class ChatLife {
     const t = text.toLowerCase().replace(/ё/g, "е").trim();
     if (addressed || t.includes(" ")) {
       if (t === "итоги" || t === "итоги недели") return this.report(m.peer_id, true);
+      if (["летопись", "летопись беседы", "хроника", "хроника беседы"].includes(t)) return this.saga(m.peer_id, true);
+      const nick = text.match(/^(?:назвать|имя) (?:питомца|зверя)\s+(.+)$/i);
+      if (nick) {
+        await this.d.chat.need(m.peer_id, m.from_id, "settings");
+        return this.pet.rename(m.peer_id, nick[1]);
+      }
       if (t === "итоги вкл" || t === "итоги выкл") {
         await this.d.chat.need(m.peer_id, m.from_id, "settings");
         await this.d.chat.extra.setExt(m.peer_id, { weekly: t.endsWith("выкл") ? false : null });
@@ -578,6 +591,19 @@ export class ChatLife {
     };
   }
 
+  /** Шуточная летопись недели. cur - текущая неделя по запросу. */
+  async saga(peer: number, cur: boolean): Promise<View> {
+    const w = this.weekRange(cur ? 0 : 1), [r, s, pet, title] = await Promise.all([
+      this.d.store.weekReport(peer, w.from, w.to), this.d.store.weekSaga(peer, w.from, w.to), this.d.store.petGet(peer, petNew(peer)), this.title(peer),
+    ]);
+    if (!r.msgs && !r.raids && !r.digs) return { text: "📜 Летописец сидит с сухим пером: на этой неделе ещё ничего не случилось.\n\nСобирайте набег, кормите питомца, спорьте. Он всё запишет.", kb: inline([[this.b("raid", "negative"), this.b("pet", "primary")]]) };
+    const data = { ...s, pet: { n: pet.state.n, w: pet.state.w, l: pet.state.l, lvl: pet.lvl } }, n = await this.names(sagaIds(r, data));
+    return {
+      text: chronicle(title, r, data, (u) => n.get(u) ?? "Участник", weekId(this.d.now()) - (cur ? 0 : 1) + peer),
+      kb: inline([[btn.cb("📅 Итоги в числах", { a: "cgm", k: cur ? "wkN" : "wkP" }, "primary")], [this.b("raid", "negative"), this.b("pet", "primary")]]),
+    };
+  }
+
   // ---------------- расписание ----------------
 
   private async sweepPeer(peer: number, kind: string): Promise<void> {
@@ -613,7 +639,7 @@ export class ChatLife {
       let sent = 0;
       for (const peer of await this.d.store.weekDue(w.from, w.to, 30)) {
         if (!(await this.d.store.claimEvent(`week:${peer}:${weekId(now)}`))) continue;
-        const v = await this.report(peer, false);
+        const v = await this.saga(peer, false);
         await this.d.union.post(peer, v.text, { keyboard: v.kb }).catch((e) => console.error("week", peer, e));
         if (++sent >= 25) break; // остальные на следующем круге
       }

@@ -216,7 +216,7 @@ Deno.test("итоги недели: по запросу, по понедельн
       t.advance(H);
       await t.bot.chatlife.tick();
     }
-    return t.vk.calls.filter((c) => c.params.peer_id === X && /Итоги недели/.test(c.params.message ?? "")).length;
+    return t.vk.calls.filter((c) => c.params.peer_id === X && /Летопись беседы/.test(c.params.message ?? "")).length;
   };
   await t.db.query("delete from eltar.chat_activity where day > $1::date", [today()]);
   assertEquals(await send(), 1);

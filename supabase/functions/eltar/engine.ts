@@ -14,6 +14,12 @@ import { addPetXp, homeSync, taxSync, lifeMods, PET, petAway, petCap, petLevel, 
 import { horseCharge, horseGather, horseSync, mounted, Tack } from "./stable.ts";
 import { BOSS_PET, CounterKey, GEAR_CRAFT, PET_DROP_CHANCE, PETS, TALENT_TIERS, TalentMod } from "./meta.ts";
 import { AWAKEN, BESTIARY, passTier } from "./meta2.ts";
+import { squadAct, squadMod, squadShield } from "./squad.ts";
+import type { Squad } from "./squad.ts";
+import { worldFx } from "./worldvote.ts";
+import type { WorldState } from "./worldvote.ts";
+import type { MazeState } from "./maze.ts";
+import type { MailState } from "./letters.ts";
 
 export type Rng = () => number;
 
@@ -137,7 +143,7 @@ export interface PlayerData {
   /** расходники боя: метательные ножи, свитки молнии */
   cons?: Partial<Record<ConsKind, number>>;
   /** игры беседы: награды за день (МСК) - набеги, охоты, раскопки, нашествия союза; ht - время последней охоты */
-  cg?: { d: string; w?: number; m?: number; r?: number; h?: number; g?: number; u?: number; ht?: number; c?: number };
+  cg?: { d: string; p?: number; w?: number; m?: number; r?: number; h?: number; g?: number; u?: number; ht?: number; c?: number };
   /** переломы земель: победы и пал ли страж */
   rf?: Record<number, { n: number; g?: 1 }>;
   /** последняя тактика на арене */
@@ -146,6 +152,26 @@ export interface PlayerData {
   bld?: number[];
   /** дневная охота на след (hunt.ts) */
   hn?: HuntState;
+  /** итог выбора мира, который сейчас действует (worldvote.ts); wvD - неделя, за которую герой отдал голос */
+  wv?: WorldState;
+  wvD?: number;
+  /** отряд наёмников: кто и до какого времени */
+  sq?: Squad;
+  /** лабиринт дня */
+  mz?: MazeState;
+  /** письма от героев игры */
+  ml?: MailState;
+  /** охота за головами: попытки за день, отбитые охотники, обещано золота за день; r - грабежей с прошлой награды купцов */
+  hd?: { d: string; n: number; w: number; s: number; r?: number };
+  /** битва сообществ: бои за день; команда; неделя, награда за которую забрана */
+  cu?: { d?: string; n?: number; c?: number; w?: number };
+  /** активность в группе за день: комментарии, опросы */
+  wa?: { d: string; c: number; p: number };
+  /** вызов по ссылке: неделя, лучший результат, попытки за день, друзей ответило за день */
+  vz?: { w: number; b: number; d: string; n: number; f: number };
+  /** возвращение: до какого времени действует усиление; ls - когда герой последний раз действовал (с точностью до часа) */
+  wel?: number;
+  ls?: number;
   /** прошлый враг ручного боя */
   lm?: string;
   /** Автобой: настройки и состояние (сам запуск - в auto_battle_runs). */
@@ -445,6 +471,9 @@ export function stats(p: Player): Stats {
   };
 }
 
+/** Усиление вернувшемуся герою. */
+export const WELCOME = { days: 3, mod: { xp: 0.25, gold: 0.25, atk: 0.1 } };
+
 /** Сумма бонусов талантов и активного питомца. */
 export function mods(p: Player): Required<TalentMod> {
   const m: Required<TalentMod> = { hp: 0, atk: 0, def: 0, crit: 0, dodge: 0, gold: 0, xp: 0, potion: 0, cd: 0, skill: 0, haste: 0, critp: 0, ctr: 0 };
@@ -456,6 +485,9 @@ export function mods(p: Player): Required<TalentMod> {
   const pet = p.data.pet ? PETS.find((x) => x.id === p.data.pet && p.data.pets?.includes(x.id)) : undefined;
   if (pet && !petAway(p.data, pet.id)) add(petMod(pet.mod, petLevel(p.data, pet.id)));
   for (const x of lifeMods(p.data)) add(x);
+  add(worldFx(p.data.wv).mod ?? {});
+  add(squadMod(p.data.sq));
+  if (p.data.wel) add(WELCOME.mod);
   // ученик учится быстрее (bonds.ts)
   if (p.data.men && p.data.men.g < 3 && p.level < 30) add({ xp: 0.1 });
   // эликсиры: истёкшие убирает tick()
@@ -538,6 +570,8 @@ export function tick(p: Player, now: number): void {
     const day = new Date(now + 180 * MIN).toISOString().slice(0, 10); // по Москве
     if (d.pd?.d !== day) d.pd = { d: day, n: {} };
   }
+  if (d.sq && d.sq.u <= now) delete d.sq;
+  if (d.wel && d.wel <= now) delete d.wel;
   homeSync(d, now);
   horseSync(d, now);
   taxSync(d, p.level, now);
@@ -1016,6 +1050,12 @@ export function startBattle(p: Player, locId: number, rng: Rng, boss = false, pl
     rift && !plain && riftGuardNext(p, locId) ? riftGuard(p, loc, rift) : spawnMob(loc, p.level, rng, boss, !plain && landKills(p, loc) >= BALANCE.elite.after, auto ? undefined : d.lm),
     boss ? mobScale(p) : landScale(p, loc),
   );
+  const sky = worldFx(d.wv).foe;
+  if (sky) {
+    mob.hp = mob.maxHp = Math.round(mob.maxHp * sky.hp);
+    mob.atk = Math.round(mob.atk * sky.atk);
+    if (mob.matk) mob.matk = Math.round(mob.matk * sky.atk);
+  }
   if (!auto) {
     if (!boss) d.lm = mob.key;
     toughen(mob, p.level);
@@ -1334,6 +1374,15 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     mob.hp -= wound;
     lines.push(`🩸 Рана: −${wound}`);
   }
+  // наёмники бьют и лечат вместе с героем; в башне и автобое каждый сам за себя
+  const team = auto || b.tw ? undefined : d.sq;
+  if (team) {
+    const a = squadAct(team, b.turn), dmg = a.hit && mob.hp > 0 ? Math.max(1, mixDamage(s, mob, rng, a.hit)) : 0;
+    mob.hp -= dmg;
+    const heal = a.heal && d.hp > 0 ? Math.min(Math.max(0, s.maxHp - d.hp), Math.round(s.maxHp * a.heal)) : 0;
+    d.hp += heal;
+    if (dmg || heal) lines.push(`⚔ Отряд${a.who.length && dmg ? `, ${a.who.join(" и ")}` : ""}:${dmg ? ` −${dmg}` : ""}${heal ? ` +${heal} ❤` : ""}`);
+  }
   if (has(b, "leech") && mob.hp < foeHp && d.hp < s.maxHp) {
     const heal = Math.min(s.maxHp - d.hp, Math.round(s.maxHp * BOON.leech * has(b, "leech")));
     d.hp += heal;
@@ -1398,7 +1447,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     lines.push(say(FIGHT_TEXT.dodge, n, { mob: foe }));
   } else {
     const crit = rng() < (mob.boss ? 0.15 : 0.08);
-    const weak = (b.weak ? 0.5 : 1) * (tr === "ward" && d.hp < s.maxHp / 3 ? 1 - TRICKS.ward.k : 1) * (1 - BOON.shell * has(b, "shell"));
+    const weak = (b.weak ? 0.5 : 1) * (tr === "ward" && d.hp < s.maxHp / 3 ? 1 - TRICKS.ward.k : 1) * (1 - BOON.shell * has(b, "shell")) * squadShield(team);
     b.weak = false;
     // сильный приём бьёт без крита: его и так видно заранее
     const big = wind ? (wind.k === "hit" ? WIND.strike + (mob.boss && !b.tw ? WIND.bossUp * grown(p.level) : 0) : WIND.spike) : 0;
@@ -1780,9 +1829,9 @@ export function trialFinish(p: Player, died: boolean): TrialResult {
 // ---------- лавка, алхимия, кузница ----------
 
 /** Цены алхимии: до 10 уровня как были, дальше растут вместе с героем. */
-export function potionPrice(level: number, kind: "small" | "big"): number {
+export function potionPrice(level: number, kind: "small" | "big", w?: WorldState): number {
   const x = Math.max(0, level - 10);
-  return kind === "big" ? BALANCE.potionBig.price + 8 * x : BALANCE.potionSmall.price + 3 * x;
+  return Math.round((kind === "big" ? BALANCE.potionBig.price + 8 * x : BALANCE.potionSmall.price + 3 * x) * (worldFx(w).pot ?? 1));
 }
 export function brewPrice(level: number, kind: "small" | "big"): number {
   const x = Math.max(0, level - 10);
@@ -1790,7 +1839,7 @@ export function brewPrice(level: number, kind: "small" | "big"): number {
 }
 
 export function buyPotion(p: Player, kind: "small" | "big", qty: number): number {
-  const price = potionPrice(p.level, kind) * qty;
+  const price = potionPrice(p.level, kind, p.data.wv) * qty;
   if (p.gold < price) throw new GameError(`Не хватает золота: нужно ${price} 🪙`);
   p.gold -= price;
   p.data.potions[kind] += qty;
@@ -2036,7 +2085,7 @@ export function startGather(p: Player, kind: GatherKind, hoursIdx: number, now: 
 }
 
 export function gatherYield(p: Player, kind: GatherKind, hours: number): number {
-  return Math.max(1, Math.round(GATHER[kind].perHour * hours * (1 + p.level * 0.04)));
+  return Math.max(1, Math.round(GATHER[kind].perHour * hours * (1 + p.level * 0.04) * (worldFx(p.data.wv).gather ?? 1)));
 }
 
 export function claimGather(p: Player, now: number): { kind: GatherKind; amount: number; xp: number; levelUps: number } {

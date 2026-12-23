@@ -4,6 +4,7 @@
 
 import { createApp } from "../supabase/functions/eltar/app.ts";
 import { DONUT_EVENTS } from "../supabase/functions/eltar/donut.ts";
+import { GROUP_EVENTS } from "../supabase/functions/eltar/mir.ts";
 import { VkClient } from "../supabase/functions/eltar/vk.ts";
 import { BatchVk } from "../supabase/functions/eltar/batch.ts";
 import { longPoll } from "./longpoll.ts";
@@ -20,7 +21,7 @@ if (!gid) throw new Error("ВК не принял ключ сообщества"
 // события теперь приходят сюда; старый адрес в Supabase убираем, чтобы не отвечать дважды
 await app.vk.call("groups.setLongPollSettings", {
   group_id: gid, enabled: 1, api_version: "5.199", message_new: 1, message_event: 1,
-  ...Object.fromEntries(DONUT_EVENTS.map((e) => [e, 1])),
+  ...Object.fromEntries([...DONUT_EVENTS, ...GROUP_EVENTS].map((e) => [e, 1])),
 });
 const old = await app.vk.call<{ items?: { id: number; url: string }[] }>("groups.getCallbackServers", { group_id: gid });
 for (const s of (old.items ?? []).filter((x) => x.url.endsWith("/functions/v1/eltar"))) {

@@ -19,7 +19,8 @@ export const STYLES = [
   { e: "🏁", n: "Финиш", t: "бережёт силы", k: [1.07, 1, 0.89] },
 ];
 export interface Rider { u: number; n: string; b: string; s: number; k: number }
-export interface RaceState { by: number; r: Rider[]; bets: { u: number; i: number; n: number }[]; day: string }
+/** w - номер победителя, когда забег закончен (для летописи недели) */
+export interface RaceState { by: number; r: Rider[]; bets: { u: number; i: number; n: number }[]; day: string; w?: number }
 
 export const raceBank = (s: RaceState) => s.bets.reduce((a, b) => a + b.n, 0);
 export function raceJoin(s: RaceState, p: Player, k: number): void {
@@ -132,15 +133,20 @@ export class ChatRace {
 
   /** Старт по кнопке или по времени. null - забег уже закончил кто-то другой. */
   async finish(t0: TableRow<RaceState>): Promise<View | null> {
-    const x = await this.d.turn(t0.peer_id, (s, t) => ({ r: null, save: t.id === t0.id, done: t.id === t0.id }));
+    const x = await this.d.turn(t0.peer_id, (s, t) => {
+      if (t.id !== t0.id) return { r: null, save: false };
+      const run = s.r.length >= CR.min ? raceRun(s, this.d.rng) : null;
+      if (run) s.w = [...run].sort((a, b) => a.t[5] - b.t[5])[0].i;
+      return { r: run, done: true };
+    });
     if (!x?.done) return null;
     await this.d.drop(t0.peer_id, `race:${t0.id}`);
     const s = x.t.state, again = inline([[btn.cb("🏇 Новый забег", { a: "cgm", k: "race" }, "positive")]]);
-    if (s.r.length < CR.min) {
+    if (!x.r) {
       for (const b of s.bets) await this.give(b.u, b.n);
       return { text: `🏇 Забег не собрался: нужно хотя бы ${CR.min} ездока.${s.bets.length ? "\nСтавки вернулись." : ""}`, kb: again, fresh: true };
     }
-    const run = raceRun(s, this.d.rng), at = (n: number) => [...run].sort((a, b) => a.t[n] - b.t[n]), tr = track(s.day);
+    const run = x.r, at = (n: number) => [...run].sort((a, b) => a.t[n] - b.t[n]), tr = track(s.day);
     const end = at(5), nm = (i: number) => `${E(s.r[i].b)} ${s.r[i].n}`, a1 = at(1)[0].i, a3 = at(3)[0].i, w = end[0].i;
     const gap = end[1].t[5] - end[0].t[5];
     const lines = [

@@ -64,7 +64,7 @@ export async function runTick(d: TickDeps): Promise<string> {
       if (k) {
         comebackMark(p, k, seen, now);
         if (!(await d.store.playerMark(p))) return;
-        const v = comebackView(p, k);
+        const v = comebackView(p, k, k === 2 ? await (d.news?.() ?? Promise.resolve([])).catch(() => []) : []);
         back += await sendChunk(d.vk, d.store, [p.id], v.text, v.kb);
         return;
       }
