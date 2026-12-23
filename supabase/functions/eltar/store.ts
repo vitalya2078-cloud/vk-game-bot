@@ -136,6 +136,8 @@ export interface MemberExt { no18?: boolean;
   jn?: string; jw?: string; aw?: string;
 }
 /** Доп. настройки беседы: алиасы, отключённые команды, запретные слова, названия рангов, привязки, переписка. */
+export interface RpRow { id: number; word: string; emoji: string; body: string; hot: boolean; off: boolean; author: number }
+export interface RpTop { n: number; acts: { act: string; n: number }[]; who: { id: number; n: number }[]; got: { id: number; n: number }[]; pairs: { a: number; b: number; n: number }[] }
 export interface ChatExt {
   aliases?: Record<string, string>; off?: string[]; words?: { w: string; x?: boolean }[];
   rnames?: Record<string, string>; linked?: number[]; letters?: boolean; lblock?: number[]; lts?: number;
@@ -147,6 +149,8 @@ export interface ChatExt {
   nk?: { d: number; at: string }; card?: boolean;
   /** РП-действия 18+ включены администратором */
   rp18?: boolean;
+  /** свои РП-команды создают все; под действиями нет кнопок */
+  rpall?: boolean; rpnk?: boolean;
 }
 export interface Ttt { id: number; peer_id: number; x: number; o: number; board: string; turn: number; status: string; winner: number | null }
 export interface ChatListRow {
@@ -1106,6 +1110,35 @@ export class Store {
   async newbiesDue(now: string): Promise<{ peer_id: number; user_id: number; d: number; warned: boolean }[]> {
     return ((await this.rpc("c_newbies_due", { p_now: now })) ?? []).map((x: any) => ({ ...x, peer_id: Number(x.peer_id), user_id: Number(x.user_id) }));
   }
+  // РП-действия
+  async rpList(peer: number): Promise<RpRow[]> {
+    return (await this.rpc("c_rp_list", { p_peer: peer })) ?? [];
+  }
+  rpAdd(peer: number, word: string, emoji: string, body: string, hot: boolean, author: number, max: number): Promise<"ok" | "dup" | "full"> {
+    return this.rpc("c_rp_add", { p_peer: peer, p_word: word, p_emoji: emoji, p_body: body, p_hot: hot, p_author: author, p_max: max });
+  }
+  async rpDel(peer: number, word: string): Promise<boolean> {
+    return !!(await this.rpc("c_rp_del", { p_peer: peer, p_word: word }));
+  }
+  rpDelId(id: number): Promise<string | null> {
+    return this.rpc("c_rp_del_id", { p_id: id });
+  }
+  rpBad(peer: number, word: string, user: number): Promise<{ again?: boolean; id: number; word: string; body: string; author: number; n: number; off: boolean } | null> {
+    return this.rpc("c_rp_bad", { p_peer: peer, p_word: word, p_user: user });
+  }
+  async rpHit(peer: number, a: number, b: number[], act: string): Promise<number> {
+    return Number(await this.rpc("c_rp_hit", { p_peer: peer, p_a: a, p_b: b, p_act: act })) || 0;
+  }
+  rpTop(peer: number): Promise<RpTop> {
+    return this.rpc("c_rp_top", { p_peer: peer });
+  }
+  rpMine(peer: number, u: number): Promise<{ did: number; got: number; fav: { act: string; n: number }[]; last: string[] }> {
+    return this.rpc("c_rp_mine", { p_peer: peer, p_u: u });
+  }
+  async rpPair(peer: number, a: number, b: number): Promise<{ a: number; act: string; n: number }[]> {
+    return (await this.rpc("c_rp_pair", { p_peer: peer, p_a: a, p_b: b })) ?? [];
+  }
+
   // беседы, часть 3
   async chatExt(peer: number, patch: Record<string, unknown>): Promise<ChatExt> {
     return (await this.rpc("c_chat_ext", { p_peer: peer, p_patch: patch })) ?? {};

@@ -374,6 +374,10 @@ export class Bot {
     this.miniApp = deps.miniApp ?? 0;
     this.npc = !!deps.npc;
     this.chat = new ChatModule(this.store, this.vk, this.rng, deps.groupId ?? (() => Promise.resolve(0)), this.upload);
+    this.chat.rp.report = async (t) => {
+      const o = await this.ownerIdFn();
+      if (o) await sendTo(this.vk, this.store, [o], t);
+    };
     this.userVk = deps.userVk ?? (() => Promise.resolve(null));
     this.groupIdFn = deps.groupId ?? (() => Promise.resolve(0));
     this.rateLimit = deps.rateLimit ?? 0;
@@ -1625,7 +1629,8 @@ export class Bot {
     }
     if (a === "hlp") return inChat ? guideChat(await this.dmLink()) : guideDm(String(p.t ?? "start"));
     if (a === "cc" || (inChat && a === "help")) return chatCommands(String(p.t ?? "game"));
-    if (a === "rpl") return rpView(String(p.t ?? "warm"), inChat && !!(await this.chat.extra.ext(peer)).rp18);
+    if (a === "rpl") return inChat ? this.chat.rp.view(peer, String(p.t ?? ""), Number(p.n) || 0) : rpView();
+    if (a === "rpb" && inChat) return this.chat.rp.back(u, peer, p);
     if (a === "cm") return this.chatMenu(peer, String(p.t ?? "game"));
     if (a === "cw") return this.setup.press(u, peer, String(p.k ?? "start"));
     if (a === "cmA") return this.chatMenuAction(u, peer, String(p.t ?? "act"), String(p.k ?? ""));
@@ -4553,14 +4558,18 @@ export class Bot {
       const body = raw.slice(raw.split(/\s+/)[0].length).trim();
       if (!body) return { text: `Напишите текст: «${op} ...»` };
       const uvk = await this.userVk();
-      if (!uvk) return { text: "Нет ключа админа сообщества. Откройте ссылку входа: .../eltar?auth=start" };
       const gid = await this.groupIdFn();
       if (op === "adm-status") {
+        if (!uvk) return { text: "Статус ключом сообщества менять нельзя, только вручную." };
         await uvk.call("status.set", { group_id: gid, text: body.slice(0, 140) });
         return { text: "Статус группы обновлён." };
       }
-      const r = await uvk.call<{ post_id: number }>("wall.post", { owner_id: -gid, from_group: 1, message: body });
+      const r = await (uvk ?? this.vk).call<{ post_id: number }>("wall.post", { owner_id: -gid, from_group: 1, message: body });
       return { text: `Пост опубликован: vk.com/wall-${gid}_${r.post_id}` };
+    }
+    if (op === "adm-rpdel") {
+      const w = await this.store.rpDelId(Number(parts[1]) || 0);
+      return { text: w ? `Команда «рп ${w}» удалена.` : "Такой команды уже нет." };
     }
     if (op === "adm-сводка" || op === "adm-report") {
       return { text: await this.dailyReport() };

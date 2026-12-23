@@ -1,8 +1,7 @@
 // РП-действия: полнота списка, тексты, ответ и пересылка, падежи, всех, себя, бота, отключение, вкладки.
-import { assert, assertEquals, assertMatch, assertNotMatch } from "jsr:@std/assert@1";
+import { assert, assertEquals, assertMatch, assertNotMatch, assertThrows } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
-import { RP_BARE, RP_HOT_LIST, RP_LIST, rpFind, rpView } from "../supabase/functions/eltar/rp.ts";
-import { RP_GROUPS } from "../supabase/functions/eltar/rptext.ts";
+import { RP_BARE, RP_HOT_LIST, RP_LIST, RP_TABS, rpFind, rpParse, rpView } from "../supabase/functions/eltar/rp.ts";
 import { SWEAR_RE } from "../supabase/functions/eltar/meta.ts";
 
 const CHAT = 2_000_000_091, A = 601, B = 602, C = 603;
@@ -15,7 +14,7 @@ const sent = (t: T) => t.vk.calls.filter((c) => c.method === "messages.send").le
 Deno.test("рп: весь список со снимков владельца на месте", () => {
   const need = `Обнять|Поцеловать|Пнуть|Кусь|Укусить|Щечки|Погладить|Уебать|Ударить|Отшлепать|Убить|Переебать|Рамен|Покормить|Воскресить|Сварить|Котел|Благословить|Удачи|Сердце|Подножка|Трусики|Лизь|Лизнуть|Ручки|На Ручки|Тьмок|Чмок|Поклон|Дать пять|Пять|Пятюня|Закопать|Похоронить|Связать|Украсть|Похитить|Выкрасть|Торт|Тортик|Ножки|Лечь на Ножки|Пледик|Плед|Накрыть|Уложить|Спать|Чай|Чайку|Кофе|Кофейку|Пиво|Пивко|Свидание|Свиданка|Букет|Букетик|Проклясть|Прижать|Арест|Арестовать|Дурка|Вызвать Дурку|Пожать Руку|Респект|Щелбан|Дать щелбан|Полапать|Облапать|Выбросить|Мусорка|Отравить|Яд|Сесть на коленки|Мороженое|Испугать|Бу|Уточка|Съесть|Заплатить|Дать Денег|Выносить Мозг|Тюрьма|Танец|Сюрприз|Ущипнуть|Обидеться|Зарезать|Сдать на органы|Конфеты|Лекарство|Продать|Кинуть на Кровать|Сигарета|Подвал|Сжечь|Раздеть|Колечко|Ударить Словарем|Вино|Сбежать|Такси|Подарок|Душ|Ванна|Школа|Свеча|Взять за руку|Кот|Прочитать Сказку|Похлопать по Плечу|Кинуть в Сугроб|Кинуть Снежок`.split("|");
   for (const w of [...need, ...RP_BARE]) assertEquals(rpFind(w)?.rest, "", w);
-  assert(RP_LIST.length >= 200, String(RP_LIST.length));
+  assert(RP_LIST.length >= 600, String(RP_LIST.length));
 });
 
 Deno.test("рп: слова не повторяются, тексты чистые, вкладки влезают", () => {
@@ -30,8 +29,8 @@ Deno.test("рп: слова не повторяются, тексты чисты
       assert(!SWEAR_RE.test(t), t);
     }
   }
-  for (const [k] of RP_GROUPS) {
-    const v = rpView(k);
+  for (const [k, p] of [...RP_TABS.map((x) => x[0]), "", "hot", "own"].flatMap((x) => [0, 1, 2, 3, 4, 5].map((i) => [x, i] as const))) {
+    const v = rpView(k, true, p);
     assert(v.text.length < 2000, `${k}: ${v.text.length}`);
     assert(!SWEAR_RE.test(v.text), k);
     const kb = JSON.parse(typeof v.kb === "string" ? v.kb : JSON.stringify(v.kb));
@@ -85,7 +84,7 @@ Deno.test("рп: без цели, опечатка, обычный разгов�
   await say(t, A, "рп");
   assertMatch(last(t), /РП-действия: \d+/);
   await t.press(A, { a: "rpl", t: "snow" }, CHAT, t.vk.cmid);
-  assertMatch(String((t.vk.last("messages.edit") ?? t.vk.last()).message), /Зима/);
+  assertMatch(String((t.vk.last("messages.edit") ?? t.vk.last()).message), /Праздники/);
   assert(kbPayloads(t.vk.last("messages.edit") ?? t.vk.last()).some((p) => p.a === "rpl"));
   t.vk.chatAdmins = [A];
   await say(t, A, "отключить команду рп раздеть");
@@ -130,7 +129,7 @@ Deno.test("рп 18: выключено, включает админ, слова 
   assertMatch(last(t), /Игрок603/);
   await say(t, B, "рп 18");
   assertMatch(last(t), /Только для взрослых/);
-  assert(kbPayloads(t.vk.last()).length === 10);
+  assertEquals(kbPayloads(t.vk.last()).at(-1), { a: "rpl", t: "" });
   await say(t, B, "рп");
   assert(kbPayloads(t.vk.last()).some((p) => p.t === "hot"));
   await say(t, B, "рп засос всех");
@@ -145,5 +144,73 @@ Deno.test("рп 18: выключено, включает админ, слова 
   await say(t, B, "рп 18");
   assertMatch(last(t), /выключен/);
   assert(rpView("hot", true).text.length < 2500);
+  await t.db.close();
+});
+
+Deno.test("рп: свои команды - создание, права, фильтры, удаление, жалобы", async () => {
+  const t = await makeBot({ admins: [900], owner: 900 });
+  t.vk.chatAdmins = [A];
+  await say(t, B, "рп создать подкинуть = (кто) подкидывает (кого) до потолка");
+  assertMatch(last(t), /для администраторов/);
+  await say(t, A, "рп создать 🎈 Подкинуть = (кто) подкидывает (кого) до потолка. У (чей) шапка слетела, рад не рад");
+  assertMatch(last(t), /Готово: «рп подкинуть»/);
+  await say(t, B, "рп подкинуть за победу", reply(C));
+  assertMatch(last(t), /^🎈 \[id602\|Игрок602\] подкидывает \[id603\|Игрок603\] до потолка[^]*💬 «за победу»/);
+  await say(t, B, "рп свои");
+  assertMatch(last(t), /🎈 подкинуть/);
+  await say(t, A, "рп создать подкинуть = (кто) машет рукой");
+  assertMatch(last(t), /уже есть/);
+  for (const bad of ["обнять = (кто) машет", "топ = (кто) машет", "абв = (кто) зовёт на site.ru", "абв = [id1|Павел] привет", "абв = (кто) бля что", "абв без знака", "я = (кто) машет"]) assertThrows(() => rpParse(bad), Error);
+  assertEquals(rpParse("абв = @all машет {кому} и *id5").body, "@ all машет #d и id5");
+  await say(t, A, "рп создавать всем");
+  await say(t, B, "рп создать сплясать = пляшет до утра");
+  assertMatch(last(t), /Игрок602\] пляшет до утра/);
+  await say(t, C, "рп удалить сплясать");
+  assertMatch(last(t), /для администраторов/);
+  await say(t, B, "рп удалить сплясать");
+  assertMatch(last(t), /удалена/);
+  for (const u of [B, B, C]) await say(t, u, "рп жалоба подкинуть");
+  const rep = t.vk.calls.filter((c) => c.method === "messages.send" && /Жалоба на РП/.test(String(c.params.message)));
+  assertEquals(rep.length, 1);
+  await say(t, A, "рп жалоба подкинуть");
+  assertMatch(last(t), /скрыта|Жалоба/);
+  await say(t, B, "рп подкинуть", reply(C));
+  assertMatch(last(t), /скрыли по жалобам/);
+  const id = String(rep[0].params.message).match(/adm-rpdel (\d+)/)![1];
+  await t.msg(900, `adm-rpdel ${id}`);
+  assertMatch(last(t), /удалена/);
+  await t.db.close();
+});
+
+Deno.test("рп: кнопки «в ответ» и «увернуться», счётчики, топ, поиск", async () => {
+  const t = await makeBot();
+  t.vk.chatAdmins = [A];
+  await say(t, A, "рп обнять держись", reply(B));
+  const line1 = last(t), kb = kbPayloads(t.vk.last()), cm = t.vk.cmid;
+  assertEquals(kb.length, 2);
+  assert(kb.every((p) => JSON.stringify(p).length < 255));
+  await t.press(C, kb[0], CHAT, cm);
+  assertMatch(JSON.stringify(t.vk.last("messages.sendMessageEventAnswer")), /не для вас/);
+  await t.press(B, kb[0], CHAT, cm);
+  const ed = String(t.vk.last("messages.edit").message);
+  assert(ed.startsWith(line1), ed);
+  assertMatch(ed, /↩ 🤗 \[id602[^]*\[id601/);
+  assertEquals(kbPayloads(t.vk.last("messages.edit")).length, 0);
+  await say(t, A, "рп щелбан", reply(B));
+  await t.press(B, kbPayloads(t.vk.last())[1], CHAT, t.vk.cmid);
+  assertMatch(String(t.vk.last("messages.edit").message), /\n💨 \[id602/);
+  for (let i = 0; i < 9; i++) await say(t, A, "рп обнять", reply(B));
+  assertMatch(last(t), /Уже 10-й раз/);
+  await say(t, A, "рп счёт", reply(B));
+  assertMatch(last(t), /Игрок601 → Игрок602: 11[^]*обнять: 10[^]*Игрок602 → Игрок601: 1/);
+  await say(t, A, "рп топ");
+  assertMatch(last(t), /РП-неделя беседы: 12[^]*обнять: 11[^]*🥇 Игрок601: 11[^]*Пары недели:\n🥇 Игрок601 и Игрок602: 12/);
+  await say(t, A, "рп мои");
+  assertMatch(last(t), /Сделано: 11[^]*Любимые:\n🤗 обнять: 10/);
+  await say(t, A, "рп найти кот");
+  assertMatch(last(t), /нашлось \d+[^]*кот/);
+  await say(t, A, "рп кнопки выкл");
+  await say(t, A, "рп обнять", reply(B));
+  assertEquals(kbPayloads(t.vk.last()).length, 0);
   await t.db.close();
 });

@@ -240,6 +240,15 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
           return text(`автофарм: ошибка - ${(e as Error).message}`, 500);
         }
       }
+      if (url.searchParams.get("check") === "wall") {
+        // может ли ключ сообщества писать на стену: пост без текста ВК не примет, нам нужен только код ошибки
+        const vk = new VkClient(VK_TOKEN), gid = await myGroupId();
+        const out: string[] = [];
+        for (const [m, p] of [["groups.getTokenPermissions", {}], ["wall.post", { owner_id: -gid, from_group: 1 }], ["photos.getWallUploadServer", { group_id: gid }]] as [string, Record<string, unknown>][]) {
+          out.push(`${m}: ${await vk.call<any>(m, p).then((r) => (m === "groups.getTokenPermissions" ? JSON.stringify(r).slice(0, 600) : "ок"), (e) => `ошибка ${(e as Error).message}`)}`);
+        }
+        return text(out.join("\n"));
+      }
       if (url.searchParams.get("check") === "batch") {
       // проверка пачек на настоящем ВК: два чтения и одна заведомая ошибка в одном execute
       const b = new BatchVk(new VkClient(VK_TOKEN));

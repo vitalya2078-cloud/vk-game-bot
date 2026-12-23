@@ -81,7 +81,7 @@ export class ChatModule {
   readonly rp: RolePlay;
 
   constructor(
-    private store: Store,
+    readonly store: Store,
     private vk: VkApi,
     private rng: Rng,
     private groupId: () => Promise<number>,
@@ -834,7 +834,7 @@ export class ChatModule {
     ];
     const body: Record<string, Button[][]> = {
       act: [[k("rep", "⭐ Топ реп"), k("msgs", "💬 Актив")], [k("week", "📅 За неделю"), k("chats", "🏆 Беседы")], [k("me", "📇 Моя стата")]],
-      mar: [[k("pet", "🐾 Питомец", "positive"), k("saga", "📜 Летопись", "primary")], [k("pairs", "💍 Пары"), k("pd", "💞 Пара дня")], [k("hd", "🌟 Герой дня"), btn.cb("🎭 РП", { a: "rpl", t: "warm" })]],
+      mar: [[k("pet", "🐾 Питомец", "positive"), k("saga", "📜 Летопись", "primary")], [k("pairs", "💍 Пары"), k("pd", "💞 Пара дня")], [k("hd", "🌟 Герой дня"), btn.cb("🎭 РП", { a: "rpl", t: "" })]],
       fun: [[k("quiz", "❓ Викторина", "positive"), k("rr", "🔫 Рулетка", "negative")], [k("fun", "🎉 Компания", "positive"), k("race", "🏇 Забег", "positive")], [k("chart", "📊 График")]],
       game: [[k("raid", "👹 Набег", "negative"), k("hunt", "🏹 Охота", "positive")], [k("dig", "🗺 Клад", "primary"), k("dun", "🕳 Подземелье", "primary")], [k("tour", "🏅 Турнир")]],
       more: [[dmLink], [k("hero", "👤 Мой герой"), k("union", "🌐 Союз бесед")], [k("online", "🟢 Онлайн"), k("rules", "📜 Правила")]],
@@ -1010,6 +1010,9 @@ export class ChatModule {
         "• настройки - всё кнопками, журнал - кто кого наказал",
         "• кнопки - постоянные кнопки внизу экрана, убрать кнопки",
         "• рп 18 вкл / выкл - РП-действия для взрослых",
+        "• рп создать - своя РП-команда беседы",
+        "• рп создавать всем / админам",
+        "• рп кнопки вкл / выкл",
         "• правила <текст>, приветствие <текст с {имя}>",
         "• антиссылки, антимат, антифлуд, капча - вкл/выкл",
         "• антиботы, автокик (вышедших) - вкл/выкл",
