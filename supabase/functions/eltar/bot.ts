@@ -468,12 +468,17 @@ export class Bot {
    * Обновить клавиатуру игроку (по просьбе админа: id ставятся в eltar.kv «kb_reset» только из базы).
    * Есть герой - главное меню; нет - кнопка «Начать» и выбор класса.
    */
-  /** Служебное сообщение игроку от имени бота (очередь ставится только из базы). */
-  async notice(u: number, text: string): Promise<string> {
+  /** Служебное сообщение игроку от имени бота (очередь ставится только из базы). sure - слать, только если переписку удалось сверить. */
+  async notice(u: number, text: string, sure = false): Promise<string> {
     const msg = text.trim().slice(0, 4000);
     if (!msg) return `${u}: пустой текст`;
+    // прошлый вызов мог оборваться сразу после отправки: второй раз то же самое не шлём
+    const norm = (s: unknown) => String(s ?? "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const h = await this.vk.call<{ items?: { out?: number; text?: string }[] } | undefined>("messages.getHistory", { peer_id: u, count: 30 }).catch(() => undefined);
+    if (h?.items?.some((m) => m.out === 1 && norm(m.text) === norm(spaced(msg)))) return `${u}: уже получено`;
+    if (sure && !h?.items) return `${u}: не отправлено, переписка недоступна`;
     await this.send(u, { text: msg });
-    return `${u}: отправлено`;
+    return `${u}: отправлено${h?.items ? "" : " (без сверки)"}`;
   }
 
   async resetKeyboard(u: number): Promise<string> {
@@ -2805,7 +2810,7 @@ export class Bot {
     const own = loadout(p).map((_, i) => {
       const n = wait(i), el = skillEl(p, i);
       const hot = own1 || b.w?.k === "heal" || !!comboOf(b.mk?.e, el) || b.wk === el;
-      return btn.cb(own1 ? (n > 0 ? `⏳${n} ${skillName(p, i)}` : `${ELS[el].e} ${skillName(p, i)}`) : `${icon(i)}${n > 0 ? ` ${n}` : ""}`, this.pl({ a: "act", x: i ? `skill${i + 1}` : "skill" }, o), n > 0 ? "secondary" : hot ? "positive" : "primary");
+      return btn.cb(own1 ? (n > 0 ? `⏳${n} ${skillName(p, i).length > 9 ? "Умение" : skillName(p, i)}` : `${ELS[el].e} ${skillName(p, i)}`) : `${icon(i)}${n > 0 ? ` ${n}` : ""}`, this.pl({ a: "act", x: i ? `skill${i + 1}` : "skill" }, o), n > 0 ? "secondary" : hot ? "positive" : "primary");
     });
     const pots = p.data.potions.small + p.data.potions.big;
     const potLeft = Math.max(0, potionLimit(b) - (b.pu ?? 0));
@@ -2886,25 +2891,26 @@ export class Bot {
     lines.push(...achLines(ach));
     const s = stats(p);
     lines.push("", `❤ Здоровье: ${fmt(p.data.hp)}/${fmt(s.maxHp)}`, `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`, `🪙 Золото: ${fmt(p.gold)}`);
-    const rows: Button[][] = r.rewards?.firstBoss && isShore(loc) ? [[btn.cb("⚖ Решение", this.pl({ a: "nbC", l: loc }, o), "positive")]] : [];
+    // кнопки идут парами: одиночную приложение ВК на время загрузки сжимает вдвое
+    const list: Button[] = r.rewards?.firstBoss && isShore(loc) ? [btn.cb("⚖ Решение", this.pl({ a: "nbC", l: loc }, o), "positive")] : [];
     const weak = p.data.hp < s.maxHp * 0.15;
     if (weak && !this.drinkButton(p, "map", o)) lines.push(`🌙 Полное здоровье через ${mins(minutesToHp(p))}`);
     const meet = !hunt && r.end === "win" && p.data.rd?.cur;
     if (meet) {
       lines.push("", "❗ На дороге вас кто-то ждёт.");
-      rows.push([btn.cb("❗ Встреча", this.pl({ a: "rd" }, o), "positive")]);
+      list.push(btn.cb("❗ Встреча", this.pl({ a: "rd" }, o), "positive"));
     }
     const fate = r.rewards?.firstBoss ? fateOpen(p) : null;
-    if (hunt && !hunt.e) rows.push([btn.cb("🐾 Дальше по следу", this.pl({ a: "hn" }, o), "primary")]);
+    if (hunt && !hunt.e) list.push(btn.cb("🐾 По следу", this.pl({ a: "hn" }, o), "primary"));
     const drinkR = this.drinkButton(p, "map", o);
     const land = loc !== TRIAL.id ? locationById(loc) : null;
     const bossB = land && !hunt && bossReady(p, land) ? btn.cb("👑 Босс", this.pl({ a: "go", l: loc, b: 1 }, o), "negative") : null;
-    if (hunt) { /* дальше - по следу */ } else if (r.end !== "lose" && !weak) rows.push([btn.cb("⚔ Ещё бой", this.pl({ a: "go", l: loc }, o), "primary"), ...(bossB ? [bossB] : [])]);
-    else if (bossB) rows.push([bossB]);
-    if (drinkR) rows.push([drinkR]);
-    const row2: Button[] = [isShore(loc) ? btn.cb("🏖 Берег", this.pl({ a: "nbr" }, o)) : btn.cb("⚔ Бой", this.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))];
-    if (r.rewards?.item && !r.rewards.itemLost) row2.push(btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o)));
-    rows.push(row2);
+    if (hunt) { /* дальше - по следу */ } else if (r.end !== "lose" && !weak) list.push(btn.cb("⚔ Ещё бой", this.pl({ a: "go", l: loc }, o), "primary"), ...(bossB ? [bossB] : []));
+    else if (bossB) list.push(bossB);
+    if (drinkR) list.push(drinkR);
+    list.push(isShore(loc) ? btn.cb("🏖 Берег", this.pl({ a: "nbr" }, o)) : btn.cb("⚔ Бой", this.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o)), btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o)));
+    const rows: Button[][] = [];
+    while (list.length) rows.push(list.splice(0, list.length === 3 ? 3 : 2));
     if (r.end === "lose") rows.push([...(bestGear(p).length ? [btn.cb("⚡ Надеть лучшее", this.pl({ a: "eqB" }, o), "positive")] : []), btn.cb("🏪 Лавка", this.pl({ a: "shop" }, o))]);
     const brag = r.end !== "win" ? null : r.rewards?.firstBoss ? bragBtn("b", r.rewards.firstBoss)
       : r.rewards?.item && !r.rewards.itemLost && r.rewards.item.rarity >= BRAG_RARITY ? bragBtn("i", r.rewards.item.id)
@@ -3144,7 +3150,7 @@ export class Bot {
   private drinkButton(p: Player, back: string, o?: number): Button | null {
     const pots = p.data.potions.small + p.data.potions.big;
     if (p.data.battle || !pots || p.data.hp >= stats(p).maxHp) return null;
-    return btn.cb(`🧪 Выпить (${pots})`, this.pl({ a: "drink", r: back }, o), "positive");
+    return btn.cb(`🧪 Выпить${pots < 1000 ? ` ${pots}` : ""}`, this.pl({ a: "drink", r: back }, o), "positive");
   }
 
   private async doDrink(u: number, kind: "small" | "big" | undefined, back: string, o?: number): Promise<View> {

@@ -268,10 +268,13 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
         try {
           const raw = (await store.kvGet("notice_queue")) ?? "";
           if (!raw.trim()) return text("сообщения: очередь пуста");
-          await store.kvSet("notice_queue", "");
-          const list = (JSON.parse(raw) as { id: number; text: string }[]).filter((x) => Number(x?.id) > 0 && typeof x.text === "string").slice(0, 20);
+          const list = (JSON.parse(raw) as { id: number; text: string; sure?: boolean }[]).filter((x) => Number(x?.id) > 0 && typeof x.text === "string");
           const out: string[] = [];
-          for (const x of list) out.push(await bot.notice(Number(x.id), x.text).catch((e) => `${x.id}: ошибка - ${(e as Error).message}`));
+          // игрок уходит из очереди только после отправки: оборвётся вызов - следующий продолжит с того же места
+          for (let i = 0; i < Math.min(20, list.length); i++) {
+            out.push(await bot.notice(Number(list[i].id), list[i].text, list[i].sure === true).catch((e) => `${list[i].id}: ошибка - ${(e as Error).message}`));
+            await store.kvSet("notice_queue", i + 1 < list.length ? JSON.stringify(list.slice(i + 1)) : "");
+          }
           return text(`сообщения: ${out.join("; ") || "нет подходящих"}`);
         } catch (e) {
           console.error("notice", e);

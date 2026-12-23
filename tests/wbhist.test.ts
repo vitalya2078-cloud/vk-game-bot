@@ -57,5 +57,18 @@ Deno.test("кнопки: длинные подписи переезжают в �
     [btn.cb("Очень длинная подпись", { a: "a" }), btn.cb("Ещё одна длинная", { a: "b" })],
     ...[2, 3, 4, 5, 6].map((i) => [btn.cb(`К${i}`, { a: "c" })]),
   ]);
-  assertEquals(six.buttons.length, 6);
+  assert(six.buttons.length <= 6 && six.buttons.every(rowFits));
+});
+
+Deno.test("кнопки: одиночная встаёт к соседям, порядок прежний, сетки и листание целы", () => {
+  const b = (l: string) => btn.cb(l, { a: "x" }), lay = (rows: string[][], keep = false) => inline(rows.map((r) => r.map(b)), keep).buttons.map((r) => r.map((x) => x.action.label));
+  assertEquals(lay([["⚔ Ещё бой"], ["🧪 Выпить 391"]]), [["⚔ Ещё бой", "🧪 Выпить 391"]]);
+  assertEquals(lay([["⚔ Атака"], ["🎒 Сумка", "🐎 Конюшня"], ["◀ Назад"]]), [["⚔ Атака", "🎒 Сумка"], ["🐎 Конюшня", "◀ Назад"]]);
+  const grid = [["⬜", "⬜", "⬜"], ["⬜", "❌", "⬜"], ["⬜", "⬜", "⬜"], ["🏳 Сдаться"]];
+  assertEquals(lay(grid), grid);
+  const pages = [["⚔ Взять"], ["◀ Земли", "Земли ▶"], ["◀ Война"]];
+  assertEquals(lay(pages), pages);
+  const maze = [["⬆ Вверх"], ["⬅ Влево", "➡ Вправо"], ["⬇ Вниз"]];
+  assertEquals(lay(maze, true), maze);
+  assertEquals(lay([["🏔 Хребет Ледяных Клыков"], ["◀ Бой"]]), [["🏔 Хребет Ледяных Клыков"], ["◀ Бой"]], "длинную подпись не режем");
 });

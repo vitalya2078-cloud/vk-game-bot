@@ -25,7 +25,7 @@ export class VkClient implements VkApi {
     body.set("access_token", this.token);
     body.set("v", this.version);
     for (let attempt = 0; ; attempt++) {
-      const res = await fetch(`${this.base}/${method}`, { method: "POST", body });
+      const res = await fetch(`${this.base}/${method}`, { method: "POST", body, signal: AbortSignal.timeout(25_000) });
       if (!res.ok) throw new VkError(-res.status, `HTTP ${res.status}`);
       const json = await res.json();
       // у execute ошибки отдельных вызовов лежат рядом с ответом
@@ -151,8 +151,36 @@ function reflow(rows: Button[][]): Button[][] {
   return flat;
 }
 
-export function inline(rows: Button[][]): Keyboard {
-  const clean = reflow(rows.filter((r) => r.length > 0));
+/** Листание «◀ ▶» и сетки из значков и цифр (поле игры, пульт): такие ряды не трогаем. */
+const solid = (r: Button[]) => r.length > 1 && (/^◀/.test(btnLabel(r[0])) && r.some((b) => /[▶➡]/u.test(btnLabel(b))) || r.every((b) => !/\p{L}{2}/u.test(btnLabel(b))));
+
+/**
+ * Одиночную кнопку приложение ВК на время загрузки сжимает вдвое, поэтому присоединяем её к соседям,
+ * если подписи видны целиком. Порядок кнопок не меняется; из возможных раскладок берём ту, где одиночных меньше.
+ */
+export function pairUp(rows: Button[][]): Button[][] {
+  if (!rows.some((r) => r.length === 1)) return rows;
+  type Way = { cost: number; rows: Button[][] };
+  const best: Way[] = [{ cost: 0, rows: [] }];
+  for (let i = 1; i <= rows.length; i++) {
+    const last = rows[i - 1];
+    best[i] = { cost: best[i - 1].cost + (last.length === 1 ? 100 : 0), rows: [...best[i - 1].rows, last] };
+    // от двух до трёх соседних рядов, среди которых есть одиночка: в один ряд или 2+2
+    for (const n of [2, 3]) {
+      const part = i >= n ? rows.slice(i - n, i) : [], flat = part.flat();
+      if (!part.some((r) => r.length === 1) || flat.length > 4 || part.some(solid)) continue;
+      const w = flat.length === 4 ? [flat.slice(0, 2), flat.slice(2)] : [flat], cost = best[i - n].cost + n;
+      if (w.every(rowFits) && cost < best[i].cost) best[i] = { cost, rows: [...best[i - n].rows, ...w] };
+    }
+  }
+  return best[rows.length].rows;
+}
+
+/** keep - раскладка важна сама по себе (стрелки лабиринта), одиночные кнопки остаются на местах. */
+export function inline(rows: Button[][], keep = false): Keyboard {
+  const full = rows.filter((r) => r.length > 0);
+  // сначала освобождаем ряды, потом разносим длинные подписи, потом собираем то, что осталось поодиночке
+  const clean = keep ? reflow(full) : pairUp(reflow(pairUp(full)));
   const total = clean.reduce((a, r) => a + r.length, 0);
   if (clean.length > 6 || total > 10 || clean.some((r) => r.length > 5)) {
     throw new Error(`inline keyboard limits: rows=${clean.length} buttons=${total}`);

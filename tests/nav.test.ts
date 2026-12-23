@@ -154,13 +154,13 @@ Deno.test("на каждом экране есть дорога назад: «�
     t.advance(2000);
     await t.press(A, { a: "home" }); // внизу все разделы: из чужого раздела «◀» есть всегда
     await t.press(A, { a });
-    const v = lastAny(t), rows = v.keyboard.buttons, tail = rows.at(-1);
-    assert(tail[0].action.label.startsWith("◀ "), `${a}: нет «назад», ряд ${tail.map((b: any) => b.action.label)}`);
-    assertEquals(tail.length, 1, `${a}: «Главная» внизу, под сообщением её нет`);
+    const v = lastAny(t), rows = v.keyboard.buttons, tail = rows.at(-1), back = tail.at(-1);
+    assert(back.action.label.startsWith("◀ "), `${a}: нет «назад», ряд ${tail.map((b: any) => b.action.label)}`);
+    assert(!tail.some((b: any) => /Главная/.test(b.action.label)), `${a}: «Главная» внизу, под сообщением её нет`);
     assertMatch(v.message, /^📍 .+ › /, `${a}: видно, где вы`);
-    assertEquals(rows.flat().filter((b: any) => b.action.payload === tail[0].action.payload).length, 1, `${a}: «назад» один раз`);
+    assertEquals(rows.flat().filter((b: any) => b.action.payload === back.action.payload).length, 1, `${a}: «назад» один раз`);
     t.vk.reset();
-    await t.press(A, JSON.parse(tail[0].action.payload));
+    await t.press(A, JSON.parse(back.action.payload));
     assert(offers(t).length, `${a}: «назад» открывается`);
   }
   t.advance(6000);

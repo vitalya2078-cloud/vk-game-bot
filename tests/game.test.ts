@@ -631,11 +631,19 @@ Deno.test("админ: цель пересланным сообщением, и�
 
 Deno.test("служебное сообщение игроку: текст уходит как есть, пустой не отправляется", async () => {
   const t = await makeBot();
-  assertEquals(await t.bot.notice(U, "  Ваш номер героя теперь №2.  "), `${U}: отправлено`);
+  assertEquals(await t.bot.notice(U, "  Ваш номер героя теперь №2.  "), `${U}: отправлено (без сверки)`);
   assertEquals(t.vk.last().message, "Ваш номер героя теперь №2.");
   t.vk.reset();
   assertEquals(await t.bot.notice(U, "   "), `${U}: пустой текст`);
-  assertEquals(t.vk.calls.length, 0);
+  // повтор после обрыва: кто уже получил, второй раз не получает; без сверки строгая рассылка молчит
+  assertEquals(await t.bot.notice(U, "Новость", true), `${U}: не отправлено, переписка недоступна`);
+  const call = t.vk.call.bind(t.vk);
+  t.vk.call = ((m: string, p: Record<string, unknown>) => m === "messages.getHistory" ? Promise.resolve({ items: [{ out: 1, text: "⚔ Новость!\n\nПервая" }] }) : call(m, p)) as typeof t.vk.call;
+  const n = t.vk.calls.length;
+  assertEquals(await t.bot.notice(U, "⚔️ Новость!\nПервая", true), `${U}: уже получено`);
+  assertEquals(t.vk.calls.length, n);
+  assertEquals(await t.bot.notice(U, "Новость вторая", true), `${U}: отправлено`);
+  assertEquals(t.vk.calls.length, n + 1);
   await t.db.close();
 });
 
