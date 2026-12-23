@@ -3,13 +3,14 @@
 import { GameError, Player, addXp } from "./engine.ts";
 import { mskDay, questReward } from "./progress.ts";
 
-export const MZ = { level: 3, side: 5, torch: 12, min: 20, trap: 3, beast: 2, chest: 10, kill: 8, vault: 25, exit: 20, lost: 0.5, doors: 4 };
+export const MZ = { level: 3, side: 7, torch: 12, min: 24, trap: 3, beast: 2, chest: 10, kill: 8, vault: 25, exit: 20, lost: 0.5, walls: 17 };
 /** Стороны: вверх, вправо, вниз, влево. */
 const DIR = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 export type Room = "" | "chest" | "trap" | "beast" | "key" | "vault" | "exit";
-export interface Maze { open: number[][]; what: Room[]; start: number; exit: number; torch: number }
-/** r - комната, t - сколько шагов горит факел, n - номер хода, v - где был, o - что уже собрано, k - ключ, s - счёт, e - чем кончилось. */
-export interface MazeState { d: string; r: number; t: number; n: number; v: number[]; o: number[]; k?: 1; s: number; e?: "out" | "dark" }
+/** open - куда можно шагнуть из клетки; wall - клетки-стены. */
+export interface Maze { open: number[][]; wall: boolean[]; what: Room[]; start: number; exit: number; torch: number }
+/** m - вид карты (2: шаг равен клетке), r - клетка, t - сколько шагов горит факел, n - номер хода, v - где был, o - что уже собрано, k - ключ, s - счёт, e - чем кончилось. */
+export interface MazeState { m?: 2; d: string; r: number; t: number; n: number; v: number[]; o: number[]; k?: 1; s: number; e?: "out" | "dark" }
 
 function seeded(text: string): () => number {
   let a = 0x811c9dc5;
@@ -39,57 +40,46 @@ export function steps(open: number[][], from: number): number[] {
 }
 
 const made = new Map<string, Maze>();
-/** Карта дня: из любой комнаты есть путь в любую другую. */
+/** Карта дня: один шаг - одна клетка, до любой свободной клетки есть путь. */
 export function mazeOf(day: string): Maze {
   const old = made.get(day);
   if (old) return old;
-  const rng = seeded(`mz:${day}`), open: number[][] = Array.from({ length: N }, () => []);
-  const cut = (r: number, d: number) => {
-    open[r].push(d);
-    open[step(r, d)].push((d + 2) % 4);
-  };
-  const seen = new Set([N - S]), way = [N - S];
-  while (way.length) {
-    const r = way[way.length - 1], go = [0, 1, 2, 3].filter((d) => step(r, d) >= 0 && !seen.has(step(r, d)));
-    if (!go.length) {
-      way.pop();
-      continue;
+  const rng = seeded(`mz2:${day}`), start = N - S, wall: boolean[] = Array(N).fill(false);
+  const mix = (l: number[]) => {
+    for (let i = l.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [l[i], l[j]] = [l[j], l[i]];
     }
-    const d = go[Math.floor(rng() * go.length)];
-    cut(r, d);
-    seen.add(step(r, d));
-    way.push(step(r, d));
+    return l;
+  };
+  const paths = () => wall.map((w, r) => (w ? [] : [0, 1, 2, 3].filter((d) => step(r, d) >= 0 && !wall[step(r, d)])));
+  let walls = 0;
+  // ставим стену, только если она никого не запирает
+  for (const r of mix(Array.from({ length: N }, (_, i) => i).filter((r) => r !== start))) {
+    if (walls >= MZ.walls) break;
+    wall[r] = true;
+    if (steps(paths(), start).some((d, q) => d < 0 && !wall[q])) wall[r] = false;
+    else walls++;
   }
-  // лишние проходы: путей больше одного, есть что выбирать
-  for (let i = 0, n = 0; i < 60 && n < MZ.doors; i++) {
-    const r = Math.floor(rng() * N), d = Math.floor(rng() * 4);
-    if (step(r, d) < 0 || open[r].includes(d)) continue;
-    cut(r, d);
-    n++;
-  }
-  const start = N - S, far = steps(open, start), exit = far.indexOf(Math.max(...far));
-  const rest = Array.from({ length: N }, (_, i) => i).filter((r) => r !== start && r !== exit);
-  for (let i = rest.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [rest[i], rest[j]] = [rest[j], rest[i]];
-  }
+  const open = paths(), far = steps(open, start), exit = far.indexOf(Math.max(...far));
+  const rest = mix(Array.from({ length: N }, (_, i) => i).filter((r) => r !== start && r !== exit && !wall[r]));
   const what: Room[] = Array(N).fill("");
   what[exit] = "exit";
   (["key", "vault", "chest", "chest", "chest", "chest", "chest", "trap", "trap", "trap", "beast", "beast", "beast"] as Room[]).forEach((w, i) => what[rest[i]] = w);
   // у самого входа ловушек нет
   for (const d of open[start]) if (what[step(start, d)] === "trap") what[step(start, d)] = "";
-  const m = { open, what, start, exit, torch: Math.max(MZ.min, far[exit] + MZ.torch) };
+  const m = { open, wall, what, start, exit, torch: Math.max(MZ.min, far[exit] + MZ.torch) };
   if (made.size > 4) made.clear();
   made.set(day, m);
   return m;
 }
 
-export const mazeNow = (p: Player, now: number): MazeState | undefined => (p.data.mz?.d === mskDay(now) ? p.data.mz : undefined);
+export const mazeNow = (p: Player, now: number): MazeState | undefined => (p.data.mz?.m === 2 && p.data.mz.d === mskDay(now) ? p.data.mz : undefined);
 export function mazeStart(p: Player, now: number): MazeState {
   if (p.level < MZ.level) throw new GameError(`Лабиринт пускает с ${MZ.level} уровня.`);
   if (mazeNow(p, now)) throw new GameError("Сегодня вы уже спускались. Завтра стены сдвинутся.");
   const m = mazeOf(mskDay(now));
-  return (p.data.mz = { d: mskDay(now), r: m.start, t: m.torch, n: 0, v: [m.start], o: [], s: 0 });
+  return (p.data.mz = { m: 2, d: mskDay(now), r: m.start, t: m.torch, n: 0, v: [m.start], o: [], s: 0 });
 }
 export interface MazeEnd { gold: number; xp: number; levelUps: number }
 
@@ -147,30 +137,18 @@ export function mazeGo(p: Player, d: number, n: number, now: number): { say: str
 }
 
 const PIC: Record<Room, string> = { "": "⬜", chest: "🎁", trap: "🕳", beast: "👹", key: "🔑", vault: "🔒", exit: "🚪" };
-/** Карта: видно, где был, и соседние комнаты за открытыми проходами. Ловушки видны только пройденные. */
+/** Карта: видно, где был, и клетки рядом. Ловушки видны только пройденные. */
 export function mazeMap(z: MazeState, all = false): string[] {
-  const m = mazeOf(z.d), see = new Set(all ? Array.from({ length: N }, (_, i) => i) : z.v);
-  const near = new Set(all ? [] : z.v.flatMap((r) => m.open[r].map((d) => step(r, d))).filter((r) => !see.has(r)));
+  const m = mazeOf(z.d), see = new Set(z.v), near = new Set(z.v.flatMap((r) => [0, 1, 2, 3].map((d) => step(r, d))));
   const cell = (r: number) => {
     if (r === z.r && !z.e) return "🧙";
-    if (!see.has(r) && !near.has(r)) return "⬛";
+    if (!all && !see.has(r) && !near.has(r)) return "⬛";
+    if (m.wall[r]) return "🧱";
     const w = m.what[r];
-    if (near.has(r) && w === "trap") return "⬜";
+    if (w === "trap" && !all && !see.has(r)) return "⬜";
     return z.o.includes(r) && w !== "trap" ? "⬜" : PIC[w];
   };
-  const out: string[] = [];
-  for (let y = 0; y < S; y++) {
-    let a = "", b = "";
-    for (let x = 0; x < S; x++) {
-      const r = y * S + x, known = (q: number, d: number) => see.has(q) || (step(q, d) >= 0 && see.has(step(q, d)));
-      a += cell(r);
-      if (x < S - 1) a += known(r, 1) ? (m.open[r].includes(1) ? "⬜" : "🧱") : "⬛";
-      if (y < S - 1) b += (known(r, 2) ? (m.open[r].includes(2) ? "⬜" : "🧱") : "⬛") + (x < S - 1 ? "⬛" : "");
-    }
-    out.push(a);
-    if (y < S - 1) out.push(b);
-  }
-  return out;
+  return Array.from({ length: S }, (_, y) => Array.from({ length: S }, (_, x) => cell(y * S + x)).join(""));
 }
 /** Рядом непройденная ловушка? */
 export const mazeRisk = (z: MazeState): number => {

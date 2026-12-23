@@ -87,7 +87,8 @@ Deno.test("судьба мира: у каждого выбора есть пос
 Deno.test("лабиринт: каждый день проходим, карта у всех одна, выход достижим с запасом", () => {
   for (let i = 0; i < 400; i++) {
     const day = mskDay(T0 + i * DAY), m = mazeOf(day), d = steps(m.open, m.start);
-    assertEquals(d.filter((x) => x < 0).length, 0, `${day}: все комнаты связаны`);
+    assertEquals(d.filter((x, r) => x < 0 && !m.wall[r]).length, 0, `${day}: все клетки связаны`);
+    assert(m.wall.filter(Boolean).length >= 12 && m.wall[m.start] === false && d[m.exit] >= 7, `${day}: ${d[m.exit]}`);
     assert(m.torch - d[m.exit] >= MZ.torch - 9, day);
     assertEquals(m.what.filter((x) => x === "exit").length, 1);
     for (const w of ["key", "vault"]) assertEquals(m.what.filter((x) => x === w).length, 1, `${day} ${w}`);
@@ -129,12 +130,20 @@ Deno.test("лабиринт: один заход, двойное нажатие 
   await t.db.close();
 });
 
-Deno.test("лабиринт: факел гаснет - половина добычи пропала; карта всегда 9 на 9", () => {
+Deno.test("лабиринт: факел гаснет - половина добычи пропала; карта 7 на 7, шаг - одна клетка", () => {
   const p = hero(), z = mazeStart(p, T0), m = mazeOf(z.d);
   const k = m.open[m.start][0];
   for (let i = 0; !p.data.mz!.e; i++) {
     const map = mazeMap(p.data.mz!);
-    assertEquals(map.map((l) => [...l].length), Array(9).fill(9));
+    assertEquals(map.map((l) => [...l].length), Array(7).fill(7));
+    // герой сдвигается ровно на соседнюю клетку
+    const at = (l: string[]) => l.flatMap((q, y) => [...q].flatMap((c, x) => (c === "🧙" ? [[x, y]] : [])))[0], [x0, y0] = at(map);
+    const back = structuredClone(p);
+    mazeGo(back, i % 2 ? (k + 2) % 4 : k, i, T0);
+    if (!back.data.mz!.e) {
+      const [x1, y1] = at(mazeMap(back.data.mz!));
+      assertEquals(Math.abs(x1 - x0) + Math.abs(y1 - y0), 1);
+    }
     mazeGo(p, i % 2 ? (k + 2) % 4 : k, i, T0);
   }
   assertEquals(p.data.mz!.e, "dark");
