@@ -3,6 +3,8 @@
 // обычная - до 40 кнопок, до 10 рядов; подпись - до 40 символов; payload - до 255; снекбар - до 90.
 
 export interface VkApi {
+  /** умеет execute: несколько действий одним запросом (tap.ts) */
+  readonly pack?: boolean;
   call<T = any>(method: string, params: Record<string, unknown>): Promise<T>;
 }
 
@@ -15,6 +17,7 @@ export class VkError extends Error {
 const RETRY = new Set([6, 9, 10]);
 
 export class VkClient implements VkApi {
+  readonly pack = true;
   constructor(private token: string, private version = "5.199", private base = "https://api.vk.com/method") {}
 
   async call<T = any>(method: string, params: Record<string, unknown>): Promise<T> {
@@ -31,9 +34,9 @@ export class VkClient implements VkApi {
       // у execute ошибки отдельных вызовов лежат рядом с ответом
       if (!json.error) return (method === "execute" ? { response: json.response, errors: json.execute_errors ?? [] } : json.response) as T;
       const code = Number(json.error.error_code);
-      // 6 - слишком много запросов в секунду: при наплыве игроков ждём чуть дольше и вразнобой
-      if (RETRY.has(code) && attempt < (code === 6 ? 6 : 2)) {
-        await new Promise((r) => setTimeout(r, 350 * (attempt + 1) * (code === 6 ? 0.6 + Math.random() : 1)));
+      // 6 - слишком много запросов в секунду: место освободится в следующую, поэтому ждём около секунды и вразнобой
+      if (RETRY.has(code) && attempt < (code === 6 ? 10 : 2)) {
+        await new Promise((r) => setTimeout(r, code === 6 ? 250 + Math.random() * 900 : 350 * (attempt + 1)));
         continue;
       }
       throw new VkError(code, String(json.error.error_msg ?? "unknown"));

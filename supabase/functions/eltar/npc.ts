@@ -140,6 +140,7 @@ export const npcReply = (rng: Rng): string => REPLIES[Math.floor(rng() * REPLIES
 /** Страниц ВК у ботов нет: всё, что им адресовано, до ВК не доходит. */
 export function npcSafe(vk: VkApi): VkApi {
   return {
+    pack: vk.pack, // программы execute собираются только для живых игроков (tap.ts)
     call<T>(method: string, params: Record<string, unknown>): Promise<T> {
       if (method.startsWith("messages.") && params.peer_id !== undefined && isNpc(Number(params.peer_id))) return Promise.resolve(0 as T);
       return vk.call<T>(method, params);

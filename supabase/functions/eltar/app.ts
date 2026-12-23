@@ -41,8 +41,20 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
   const VKID_APP = env("ELTAR_VKID_APP") || DEFAULT_APP_ID;
   const AUTH_REDIRECT = `${SELF_URL}/auth`;
 
-  const sql = postgres(o.dbUrl, { prepare: false, max: o.pool, idle_timeout: 20, connect_timeout: 10 });
-  const store = o.store ?? new Store(sqlRpc((q) => sql.unsafe(q) as unknown as Promise<{ r: unknown }[]>));
+  const sql = postgres(o.dbUrl, { prepare: false, max: o.pool, idle_timeout: o.pool > 3 ? 20 : 8, connect_timeout: 10 });
+  /** База не пустила: свободных мест нет. Запрос не выполнялся, поэтому его можно повторить. */
+  const full = (e: unknown) => /53300|remaining connection slots|too many clients|CONNECT_TIMEOUT|ECONNREFUSED/i.test(`${(e as { code?: string })?.code} ${(e as Error)?.message}`);
+  const run = async (q: string): Promise<{ r: unknown }[]> => {
+    for (let i = 0; ; i++) {
+      try {
+        return await sql.unsafe(q) as unknown as { r: unknown }[];
+      } catch (e) {
+        if (i >= 6 || !full(e)) throw e;
+        await new Promise((r) => setTimeout(r, 150 * 2 ** i * (0.6 + Math.random() * 0.8)));
+      }
+    }
+  };
+  const store = o.store ?? new Store(sqlRpc(run));
   const vk = o.vk ?? new VkClient(VK_TOKEN);
 
   /** Бот переехал: старая копия молчит, чтобы игроки не получали сообщения дважды. */
@@ -58,9 +70,15 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
 
   async function myGroupId(): Promise<number> {
     if (!groupId) {
-      const r = await vk.call<any>("groups.getById", {});
-      const g = Array.isArray(r) ? r[0] : r?.groups?.[0];
-      groupId = Number(g?.id ?? 0);
+      // копий бота много и живут они недолго: номер сообщества помним в базе, а не спрашиваем у ВК каждый раз
+      const key = `gid:${(await vkSecret()).slice(0, 8)}`;
+      groupId = Number(await store.kvGet(key).catch(() => 0)) || 0;
+      if (!groupId) {
+        const r = await vk.call<any>("groups.getById", {});
+        const g = Array.isArray(r) ? r[0] : r?.groups?.[0];
+        groupId = Number(g?.id ?? 0);
+        if (groupId) await store.kvSet(key, String(groupId)).catch(() => {});
+      }
     }
     return groupId;
   }

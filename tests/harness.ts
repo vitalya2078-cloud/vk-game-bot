@@ -6,6 +6,8 @@ import { sqlRpc, Store } from "../supabase/functions/eltar/store.ts";
 import type { VkApi } from "../supabase/functions/eltar/vk.ts";
 
 export class FakeVk implements VkApi {
+  /** как настоящий клиент: нажатие в личке - один execute */
+  pack = true;
   /** сколько обращений к ВК было на самом деле */
   requests = 0;
   calls: { method: string; params: Record<string, any> }[] = [];
@@ -31,6 +33,7 @@ export class FakeVk implements VkApi {
 
   call<T = any>(method: string, params: Record<string, unknown>): Promise<T> {
     this.requests++;
+    if (method === "execute") return this.run(String(params.code)) as Promise<T>;
     // одно сообщение многим записываем как отдельное каждому: так его проще проверять
     const to = method === "messages.send" && params.peer_ids ? String(params.peer_ids).split(",").map(Number) : [];
     if (to.length) for (const peer_id of to) this.calls.push({ method, params: { ...params, peer_id } as Record<string, any> });
@@ -82,6 +85,26 @@ export class FakeVk implements VkApi {
         : { peer_id: Number(id), message_id: 1, conversation_message_id: ++this.cmid }) as T);
     }
     return Promise.resolve(1 as T);
+  }
+
+  /** execute: выполняем программу по шагам, каждый вызов внутри пишем в calls */
+  private async run(code: string): Promise<unknown> {
+    const errors: { method: string; error_code: number; error_msg: string }[] = [];
+    const body = code.replace(/API\.(\w+)\.(\w+)\(/g, 'await API("$1.$2",');
+    const api = async (m: string, p: Record<string, unknown>) => {
+      this.requests--;
+      // внутри программы всё - строки; возвращаем к виду обычного вызова
+      const q = Object.fromEntries(Object.entries(p).map(([k, v]) => [k, /^(event_data|keyboard|template)$/.test(k) ? JSON.parse(String(v)) : /^(peer_id|user_id|cmid|conversation_message_id|random_id)$/.test(k) ? Number(v) : v]));
+      try {
+        return await this.call(m, q);
+      } catch (e) {
+        const x = String((e as Error).message).match(/VK (-?\d+): (.*)/);
+        errors.push({ method: m, error_code: Number(x?.[1] ?? 1), error_msg: x?.[2] ?? "" });
+        return false;
+      }
+    };
+    const response = await new Function("API", `return (async()=>{${body}})()`)(api);
+    return { response, errors };
   }
 
   /** номер последнего сообщения, отправленного карточкой */

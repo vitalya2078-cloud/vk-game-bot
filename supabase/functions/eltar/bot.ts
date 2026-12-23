@@ -27,7 +27,8 @@ import { CLASS_LINE, LAND_TEXT } from "./talk.ts";
 import { chapterLines, chapterNow, fateOpen, Road, roadWin } from "./road.ts";
 import { answer, AUTO_FROM, closest, crumb, EARLY, find, fixLayout, gradual, hubOf, KB_VER, lockOf, nextTips, panel, parentOf, picOf, PLACES, restText, rootOf, TREE, SECT, secOpen, shutAt, similar, step, stepClaim, stepReward, STEPS, stepSync, tipCtx, tips } from "./nav.ts";
 import { growNews, lessonsView, lessonView, shutView, stage } from "./grow.ts";
-import { needSnack } from "./snack.ts";
+import { needSnack, signed } from "./snack.ts";
+import { tap } from "./tap.ts";
 import { Promo } from "./promo.ts";
 import { ChatBank } from "./bank.ts";
 import { Auction } from "./auction.ts";
@@ -816,9 +817,9 @@ export class Bot {
     let view: View | null = null;
     let snack: string | undefined, gone = 0;
     // в личке узнаём, не ушло ли сообщение наверх, пока готовим ответ
-    const last = ev.peer_id < CHAT_PEER && ev.conversation_message_id ? this.lastCmid(ev.peer_id) : null;
+    const last = !this.vk.pack && ev.peer_id < CHAT_PEER && ev.conversation_message_id ? this.lastCmid(ev.peer_id) : null;
     if (this.tooFast(ev.user_id)) {
-      snack = "Не так быстро 🙂";
+      snack = "⏳ Не так быстро 🙂";
     } else if (payload.o !== undefined && Number(payload.o) !== ev.user_id) {
       snack = "Это не ваша кнопка - откройте свою игру 🙂";
     } else if (typeof payload.a !== "string") {
@@ -832,15 +833,47 @@ export class Bot {
         // личному с короткой пометкой хватит всплывашки
         if (ev.peer_id >= CHAT_PEER && (view.priv || view.note) && view.snack) view = null;
       } catch (e) {
-        snack = this.errorText(e).slice(0, 90);
+        snack = signed(this.errorText(e)).slice(0, 90);
       }
     }
-    await this.vk.call("messages.sendMessageEventAnswer", {
+    const reply = {
       event_id: ev.event_id, user_id: ev.user_id, peer_id: ev.peer_id,
       ...(snack ? { event_data: { type: "show_snackbar", text: snack.slice(0, 90) } } : {}),
-    }).catch((e) => console.error("eventAnswer", e));
+    };
+    const answer = () => this.vk.call("messages.sendMessageEventAnswer", reply).catch((e) => console.error("eventAnswer", e));
+    // простой экран в личке уходит вместе с ответом на кнопку одним запросом
+    const packed = !!this.vk.pack && !!view?.text && ev.peer_id < CHAT_PEER && [view, ...(view.lead ?? [])].every((v) => !v.tpl && !v.pre && !v.clearKb);
+    if (!packed) await answer();
     if (!view || !view.text) return;
-    if (ev.peer_id < CHAT_PEER) {
+    if (packed) {
+      const at = view.at ?? payload, cmid = ev.conversation_message_id ?? 0;
+      let old = view;
+      try {
+        view = old = this.dress(at, await this.polish(ev.user_id, at, view));
+        view = await this.bottom(ev.user_id, at, view, false);
+      } catch (e) {
+        await answer(); // кнопка не должна крутиться, даже если экран не собрался
+        throw e;
+      }
+      const now = this.moved.get(`${ev.peer_id}:${cmid}`) ?? cmid, moves = view !== old && !view.fresh && !!cmid;
+      const plain = { ...view, fresh: view.fresh || moves || !cmid };
+      const r = await tap(this.vk, {
+        peer: ev.peer_id, answer: reply, leads: (view.lead ?? []).map((v) => this.message(ev.peer_id, v)), send: this.message(ev.peer_id, plain),
+        edit: plain.fresh ? null : this.editing(ev.peer_id, now, plain), cmid: now, drop: moves || !plain.fresh ? now : 0,
+      });
+      if (!r) {
+        await answer();
+        await this.leads(ev.peer_id, view);
+        if (plain.fresh) {
+          await this.send(ev.peer_id, plain);
+          if (moves) await this.cards.remove(ev.peer_id, [now]);
+        } else await this.refresh(ev.peer_id, cmid, await this.lastCmid(ev.peer_id), plain);
+      } else if (!r.ok) {
+        console.error(`tap ${r.how}`, r.error);
+        if (plain.fresh) await this.send(ev.peer_id, plain);
+        else await this.edit(ev.peer_id, now, plain);
+      } else if (r.how === "send" && cmid) this.relocate(ev.peer_id, [cmid, now], r.cmid, plain.fresh && !moves);
+    } else if (ev.peer_id < CHAT_PEER) {
       view = this.dress(view.at ?? payload, await this.polish(ev.user_id, view.at ?? payload, view));
       const old = view, cmid = ev.conversation_message_id;
       view = await this.bottom(ev.user_id, view.at ?? payload, view, false);
@@ -850,7 +883,7 @@ export class Bot {
       }
       await this.leads(ev.peer_id, view);
     }
-    if (ev.peer_id >= CHAT_PEER && !view.photo && !view.tpl && (view.priv || view.note || personalPress(payload))) {
+    if (packed) { /* уже отправлено */ } else if (ev.peer_id >= CHAT_PEER && !view.photo && !view.tpl && (view.priv || view.note || personalPress(payload))) {
       await this.personal(ev.user_id, ev.peer_id, view, ev.conversation_message_id);
     } else if (ev.peer_id >= CHAT_PEER) {
       await this.publish(ev.peer_id, view, { cmid: ev.conversation_message_id, payload });
@@ -1702,7 +1735,8 @@ export class Bot {
       case "sk": return this.skillbook.view(player, o);
       case "skS": return this.skillbook.take(u, Number(p.i), o);
       case "skC": return this.skillbook.combos(player, o);
-      case "ls": return { ...(p.k === undefined ? lessonsView(player, p.s === undefined ? undefined : String(p.s)) : lessonView(player, String(p.k))) };
+      case "ls": if (p.k !== undefined) await this.mutate(u, (q) => { q.data.lsn = (Number(q.data.lsn) || 0) + 1; }); // сводка: кто читал уроки
+        return { ...(p.k === undefined ? lessonsView(player, p.s === undefined ? undefined : String(p.s)) : lessonView(player, String(p.k))) };
       case "nx": return this.nextView(await this.look(player));
       case "rd": return this.road.view(player, o);
       case "rdX": return this.road.choose(u, Number(p.k), Number(p.x), o);
@@ -4492,16 +4526,33 @@ export class Bot {
   /** Куда переехали сообщения: второе быстрое нажатие на старую копию не создаст ещё одну. */
   private moved = new Map<string, number>();
 
+  private relocate(peer: number, from: number[], to: number, stays = false): void {
+    if (stays || !to) return; // прежнее сообщение осталось на месте
+    if (this.moved.size > 500) this.moved.clear();
+    for (const id of from) this.moved.set(`${peer}:${id}`, to);
+  }
+
+  /** Сообщение в личку: peer_ids, чтобы ВК вернул его номер в диалоге. */
+  private message(peer: number, v: View): Record<string, unknown> {
+    return {
+      peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), message: spaced(v.text).slice(0, 4000), disable_mentions: 1, dont_parse_links: 1,
+      ...(v.photo ? { attachment: v.photo } : {}), ...(v.kb ? { keyboard: v.kb } : {}),
+    };
+  }
+  private editing(peer: number, cmid: number, v: View): Record<string, unknown> {
+    return {
+      peer_id: peer, conversation_message_id: cmid, cmid, message: spaced(v.text), keep_forward_messages: 1, disable_mentions: 1, dont_parse_links: 1,
+      ...(v.photo ? { attachment: v.photo } : {}), ...(v.kb ? { keyboard: v.kb } : {}),
+    };
+  }
+
   /** Обновить сообщение в личке. Последнее правим на месте; если под ним уже есть новые - присылаем внизу, а старое убираем. */
   private async refresh(peer: number, cmid: number, last: number, v: View): Promise<void> {
     const now = this.moved.get(`${peer}:${cmid}`) ?? cmid;
     if (last <= now) return this.edit(peer, now, v);
     let fresh = 0;
     try {
-      const r = await this.vk.call<unknown>("messages.send", {
-        peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), message: spaced(v.text), disable_mentions: 1, dont_parse_links: 1,
-        ...(v.photo ? { attachment: v.photo } : {}), ...(v.kb ? { keyboard: v.kb } : {}),
-      });
+      const r = await this.vk.call<unknown>("messages.send", this.message(peer, v));
       const x = Array.isArray(r) ? r[0] : null;
       if (x?.error) throw new Error(JSON.stringify(x.error).slice(0, 200));
       fresh = Number(x?.conversation_message_id ?? 0);
@@ -4509,19 +4560,13 @@ export class Bot {
       console.error("move failed, editing", e);
       return this.edit(peer, now, v);
     }
-    if (this.moved.size > 500) this.moved.clear();
-    if (fresh) for (const id of [cmid, now]) this.moved.set(`${peer}:${id}`, fresh);
+    this.relocate(peer, [cmid, now], fresh);
     await this.cards.remove(peer, [now]);
   }
 
   private async edit(peer: number, cmid: number, v: View): Promise<void> {
     try {
-      await this.vk.call("messages.edit", {
-        peer_id: peer, conversation_message_id: cmid, cmid,
-        message: spaced(v.text), keep_forward_messages: 1, disable_mentions: 1, dont_parse_links: 1,
-        ...(v.photo ? { attachment: v.photo } : {}),
-        ...(v.kb ? { keyboard: v.kb } : {}),
-      });
+      await this.vk.call("messages.edit", this.editing(peer, cmid, v));
     } catch (e) {
       console.error("edit failed, sending new", e);
       await this.send(peer, v);

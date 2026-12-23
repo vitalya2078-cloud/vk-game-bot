@@ -17,7 +17,7 @@ import { createApp } from "./app.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const app = createApp({
-  token: env("ELTAR_VK_TOKEN"), dbUrl: env("SUPABASE_DB_URL"), pool: 3,
+  token: env("ELTAR_VK_TOKEN"), dbUrl: env("SUPABASE_DB_URL"), pool: 1, // копий бота много, а мест в базе 60: одно соединение на копию, запросы в нём идут подряд
   selfUrl: `${env("SUPABASE_URL").replace(/\/$/, "")}/functions/v1/eltar`,
 });
 

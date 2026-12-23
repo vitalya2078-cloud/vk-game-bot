@@ -4,11 +4,12 @@ export interface FakeOpts { port: number; latency: number; rps: number }
 const GID = 777;
 
 export function fakeVk(o: FakeOpts) {
-  const st = { calls: 0, limited: 0, exec: 0, inExec: 0, msgs: 0, callbacks: 1, waits: [] as ((v: unknown) => void)[], events: [] as unknown[], ts: 1, onMsg: (_p: Record<string, string>) => {} };
+  const st = { by: {} as Record<string, number>, calls: 0, limited: 0, exec: 0, inExec: 0, msgs: 0, callbacks: 1, waits: [] as ((v: unknown) => void)[], events: [] as unknown[], ts: 1, onMsg: (_p: Record<string, string>) => {} };
   let win = 0, used = 0;
   const one = (m: string, p: Record<string, string>): unknown => {
     if (m === "groups.getById") return { groups: [{ id: GID }] };
     if (m === "users.get") return String(p.user_ids).split(",").map((id) => ({ id: Number(id), first_name: "Игрок" }));
+    if (m === "messages.getConversationsById") return { items: [{ last_conversation_message_id: 1 }] };
     if (m === "groups.getLongPollServer") return { server: `http://127.0.0.1:${o.port}/lp`, key: "k", ts: String(st.ts) };
     if (m === "groups.getCallbackServers") return { items: st.callbacks ? [{ id: 5, url: "https://x.supabase.co/functions/v1/eltar" }] : [] };
     if (m === "groups.deleteCallbackServer") return st.callbacks = 0, 1;
@@ -30,7 +31,7 @@ export function fakeVk(o: FakeOpts) {
       return Response.json({ ts: String(from + updates.length), updates });
     }
     const p = Object.fromEntries(new URLSearchParams(await req.text())), m = url.pathname.split("/").pop()!;
-    st.calls++;
+    st.calls++; st.by[m] = (st.by[m] ?? 0) + 1;
     const now = Date.now();
     if (now - win >= 1000) [win, used] = [now, 0];
     const over = ++used > o.rps;
