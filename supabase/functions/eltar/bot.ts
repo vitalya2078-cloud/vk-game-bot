@@ -2088,7 +2088,7 @@ export class Bot {
     if (x.dare) return this.mir.dareCome(u, x.num!);
     if (x.quiz || x.match) return this.route(u, u, x.quiz ? { a: "qzQ", t: x.quiz, s: "" } : { a: "mtQ", k: x.match!, s: "" });
     if (x.game) return this.dosug.duels.join(u, await this.store.getPlayer(u), x.game);
-    const say = { slovo: "wd", zvezdy: "hs", itogi: "yr" }[x.src ?? ""];
+    const say = { slovo: "wd", zvezdy: "hs", itogi: "yr", saga: "sg" }[x.src ?? ""];
     if (say) return this.route(u, u, { a: "zx", x: say });
     return x.club && (await this.store.getPlayer(u)) ? this.mir.clubCome(u, x.club) : null;
   }
@@ -4263,6 +4263,7 @@ export class Bot {
         "📊 Сведения",
         "• adm - статистика игры",
         "• adm-сводка - сводка за сутки (сама приходит каждое утро после 9:00)",
+        "• adm-сага - докуда дочитали сагу и где бросают",
         "• adm-ссылка indi - ссылка для рекламы с меткой поста",
         "• adm-источники - сколько людей пришло с каждой метки",
         "• adm-find имя - найти героя",
@@ -4562,6 +4563,7 @@ export class Bot {
     if (op === "adm-сводка" || op === "adm-report") {
       return { text: await this.dailyReport() };
     }
+    if (op === "adm-сага") return { text: await this.dosug.sagaStats() };
     if (op === "adm-источники" || op === "adm-src") {
       const rows = await this.store.srcReport(mskDay(this.now()), 60, 25);
       return { text: rows.length ? ["📣 Откуда пришли за 2 месяца", "", ...sourceLines(rows)].join("\n") : "Пока никто не приходил по ссылкам с меткой. Сделать ссылку для поста: «adm-ссылка indi»." };

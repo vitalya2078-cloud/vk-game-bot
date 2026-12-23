@@ -137,8 +137,8 @@ export class Uyut {
       return `      ${t.about}, концовок ${got} из ${endsOf(t).length}${k && k !== "s" && !t.at[k].end ? ", закладка внутри" : ""}`;
     };
     return {
-      text: ["📚 Истории", "Без боёв и цифр: решают только ваши ответы.", "", "📖 Соль и звёзды", `      история с продолжением, глав вышло: ${chapters(this.c.now())}`, ...TALES.flatMap((t) => [`${t.e} ${t.n}`, line(t.id)]), "", "За каждую новую концовку: золото и опыт."].join("\n"),
-      kb: inline([[this.b("📖 Соль и звёзды", { a: "sr" }, nextChapter(p, this.c.now()) ? "positive" : "primary")], ...TALES.map((t) => [this.b(`${t.e} ${t.n}`, { a: "tlO", t: t.id }, "primary")])]),
+      text: ["📚 Истории", "Без боёв и цифр: решают только ваши ответы.", "", "🏮 Сага", "      большая история, 11 концовок", "📖 Соль и звёзды", `      история с продолжением, глав вышло: ${chapters(this.c.now())}`, ...TALES.flatMap((t) => [`${t.e} ${t.n}`, line(t.id)]), "", "За каждую новую концовку: золото и опыт."].join("\n"),
+      kb: inline([[this.b("🏮 Сага", { a: "zx", x: "sg" }, "positive")], [this.b("📖 Соль и звёзды", { a: "sr" }, nextChapter(p, this.c.now()) ? "positive" : "primary")], ...TALES.map((t) => [this.b(`${t.e} ${t.n}`, { a: "tlO", t: t.id }, "primary")])]),
     };
   }
   private page(p: Player, id: string, pre: string[] = []): View {

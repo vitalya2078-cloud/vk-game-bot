@@ -1,9 +1,10 @@
 // Раздел «Досуг»: слово дня, дело недели, пятнашки, дневник, привычки, письмо себе, сказка, гороскоп, деревушка, малыш.
 // Работает и без героя: личные записи лежат в таблице me.
 
+import { chOf, EPIC, EPIC_CH, EPIC_ENDS, EPIC_NAME, EPIC_OPEN, epicBack, epicGo, epicNew, epicOpen, epicOptions, EpicState, epicText } from "./epic.ts";
 import { BABIES, BIG, HOMES, SIGNS, SKY, TALES_NIGHT, WEAR } from "./dosugtext.ts";
 import { Duels, LinkKind } from "./duels.ts";
-import { GameError, Player, Rng } from "./engine.ts";
+import { bump, GameError, Player, Rng } from "./engine.ts";
 import { weekId } from "./event.ts";
 import type { VictoryCard } from "./images.ts";
 import { FIVE } from "./know.ts";
@@ -18,12 +19,12 @@ import { WORDS } from "./words.ts";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 export const DS = {
-  tries: 6, waitMs: 15 * MIN, wordGold: 0.15, caseGold: 0.5, habits: 5, letters: 5, note: 200, letter: 1500, days: 60,
+  tries: 6, waitMs: 15 * MIN, wordGold: 0.15, sagaGold: 0.8, caseGold: 0.5, habits: 5, letters: 5, note: 200, letter: 1500, days: 60,
   warmMs: 4 * HOUR, warmMax: 3, warm: 3, feedMs: 6 * HOUR, playMs: 3 * HOUR, wearEvery: 8,
 };
 export const DOSUG_WORDS: Record<string, string> = {
   "досуг": "zz", "слово дня": "zx:wd", "угадать слово": "zx:wd", "дело недели": "zx:bc", "пятнашки": "zx:pz", "игры с другом": "zx:gm", "с другом": "zx:gm", "морской бой": "zx:gk:sea", "крестики": "zx:gk:ttt", "дуэль знаний": "zx:gk:quiz",
-  "дневник": "zx:di", "настроение": "zx:di", "привычки": "zx:hb", "письмо себе": "zx:ls", "сказка": "zx:tl", "сказка на ночь": "zx:tl", "гороскоп": "zx:hs", "деревушка": "zx:vl", "деревня": "zx:vl", "малыш": "zx:bb", "итоги года": "zx:yr",
+  "дневник": "zx:di", "настроение": "zx:di", "привычки": "zx:hb", "письмо себе": "zx:ls", "сказка": "zx:tl", "сага": "zx:sg", "саги": "zx:sg", "сорок три фонаря": "zx:sg", "сказка на ночь": "zx:tl", "гороскоп": "zx:hs", "деревушка": "zx:vl", "деревня": "zx:vl", "малыш": "zx:bb", "итоги года": "zx:yr",
 };
 type Wait = "wd" | "di" | "hb" | "ls" | "hs" | "bn";
 /** Личные записи человека. */
@@ -36,6 +37,7 @@ export interface Me {
   bc?: { w: number; a: number; d: number }; bcN?: number;
   pz?: number;
   vl?: { t: number; w: number; h: number[]; l?: number };
+  sg?: EpicState;
   bb?: { k: string; n: string; f: number; p: number; l: number; w: number };
 }
 export interface MeRow { data: Me; version: number; tale: boolean }
@@ -125,12 +127,12 @@ export class Dosug {
     return {
       text: [
         "🎈 Досуг", "Без боёв и без спешки. Герой не нужен.", "", "🔤 Слово дня", `      ${wordOn ? "пять букв, шесть попыток" : wd!.ok ? "сегодня угадано" : "завтра новое"}`, "🕵 Дело недели", `      ${caseOn ? "каждый день новая улика" : "вы дали ответ"}`,
-        "👥 С другом", "      морской бой, крестики, знания", "🔢 Пятнашки", "      соберите ряд от 1 до 8", "🏘 Деревушка", "      строить и знакомиться с жителями", "🐣 Малыш", "      кормить, играть, наряжать", "✨ Для себя", "      дневник, привычки, сказка на ночь",
+        "👥 С другом", "      морской бой, крестики, знания", "🔢 Пятнашки", "      соберите ряд от 1 до 8", "🏘 Деревушка", "      строить и знакомиться с жителями", "🐣 Малыш", "      кормить, играть, наряжать", "✨ Для себя", "      дневник, привычки, сказка на ночь", "🏮 Сага", "      большая история, где всё решаете вы",
         ...(y ? ["🎆 Итоги года", `      ваш ${y} в Эльтаре`] : []),
       ].join("\n"),
       kb: inline([
         [this.b("🔤 Слово дня", "wd", wordOn ? "positive" : "primary"), this.b("🕵 Дело", "bc", caseOn ? "positive" : "primary")], [this.b("👥 С другом", "gm", "primary"), this.b("🔢 Пятнашки", "pz", "primary")],
-        [this.b("🏘 Деревушка", "vl", "primary"), this.b("🐣 Малыш", "bb", "primary")], [this.b("✨ Для себя", "se", "primary"), ...(y ? [this.b("🎆 Итоги", "yr", "positive")] : [])],
+        [this.b("🏘 Деревушка", "vl", "primary"), this.b("🐣 Малыш", "bb", "primary")], [this.b("✨ Для себя", "se", "primary"), ...(y ? [this.b("🎆 Итоги", "yr", "positive")] : [])], [this.b("🏮 Сага", "sg", "positive")],
         ...(p ? [] : [[btn.cb("🎮 Начать игру", { a: "start" }, "positive")]]),
       ]),
     };
@@ -164,6 +166,14 @@ export class Dosug {
       case "tlS": return this.taleSub(u, n === 1);
       case "hs": return this.stars(u, p);
       case "hsN": return this.starsAsk(u);
+      case "sg": return this.saga(u, p);
+      case "sgP": return this.sagaPage(u, p);
+      case "sgG": return this.sagaGo(u, p, String(q.k), i);
+      case "sgM": return this.sagaMap(u);
+      case "sgC": return this.sagaChapters(u);
+      case "sgB": return this.sagaBack(u, p, i, n === 1);
+      case "sgR": return this.sagaRing(u, i);
+      case "sgI": return this.sagaPhoto(u, p, peer, i);
       case "vl": return this.village(u);
       case "vlG": return this.gather(u);
       case "vlB": return this.build(u, i, n);
@@ -434,6 +444,79 @@ export class Dosug {
     return this.stars(u, p);
   }
 
+  // ---------------- сага ----------------
+
+  private sagaDate = (ch: number) => { const d = new Date(EPIC_OPEN[ch - 1] + 3 * HOUR); return `${d.getUTCDate()} ${d.getUTCMonth() === 0 ? "января" : "декабря"}`; };
+  private async saga(u: number, p: Player | null): Promise<View> {
+    const s = (await this.me(u)).sg, now = this.c.now(), open = epicOpen(now), ch = s ? chOf(s.at) : 1, wait = !!s && ch > open, done = !!s && !!EPIC[s.at].end;
+    if (!s) return {
+      text: [`🏮 Сага «${EPIC_NAME}»`, "", "В Вересковом Броде каждый вечер горели сорок три фонаря. Сегодня не горит ни один.", "", "Фонарщика никто не помнит. Его дом стоит, чай на столе ещё тёплый, но имя знаете только вы.", "", "📖 Пять глав, два разных пути, одиннадцать концовок", "🧠 История помнит всё, что вы сделали", "🤝 Герой не нужен, боёв нет"].join("\n"),
+      kb: inline([[this.b("📖 Начать сагу", "sgP", "positive")], [this.hub()]]),
+    };
+    return {
+      text: [`🏮 Сага «${EPIC_NAME}»`, "", ...EPIC_CH.map((n, i) => `${i + 1 > open ? "🔒" : s.sv[i + 1] || !i ? "📖" : "▫"} ${i + 1}. ${i + 1 > open || s.sv[i + 1] || !i ? n : "ещё впереди"}${i + 1 > open ? `, ${this.sagaDate(i + 1)}` : ""}`), "", `🏁 Концовок найдено: ${s.ends.length} из ${EPIC_ENDS.length}`, done ? `Последняя: «${EPIC[s.at].end}»` : wait ? `Глава ${ch} откроется ${this.sagaDate(ch)} в 12:00 мск.` : `Закладка: глава ${ch}`].join("\n"),
+      kb: inline([[done ? this.b("🔄 Пройти иначе", "sgC", "positive") : this.b(wait ? `🔔 Позвать на главу ${ch}` : "📖 Читать дальше", wait ? "sgR" : "sgP", "positive", wait ? { i: ch } : {})], [this.b("🗺 Пути", "sgM", "primary"), ...(done ? [] : [this.b("📑 Главы", "sgC", "primary")])], [p ? btn.cb("📚 Истории", { a: "tl" }) : this.hub()]]),
+    };
+  }
+  private async sagaPage(u: number, p: Player | null, pre: string[] = [], got?: EpicState): Promise<View> {
+    const s = got ?? (await this.edit(u, (m) => { m.sg ??= epicNew(); return m.sg; })).r, now = this.c.now(), ch = chOf(s.at), pg = EPIC[s.at];
+    if (ch > epicOpen(now)) return {
+      text: [...pre, `🏮 Глава ${ch}. ${EPIC_CH[ch - 1]}`, "", `Откроется ${this.sagaDate(ch)} в 12:00 мск. Всё, что вы решили, сохранено.`, "", "А пока можно вернуться и пойти другой дорогой: вторая глава у каждого пути своя."].join("\n"),
+      kb: inline([[this.b(`🔔 Позвать на главу ${ch}`, "sgR", "positive", { i: ch })], [this.b("📑 Главы", "sgC", "primary"), this.b("🗺 Пути", "sgM", "primary")]]),
+    };
+    const first = s.at === s.sv[ch]?.at || s.at === "1s", head = first ? [`🏮 Глава ${ch}. ${EPIC_CH[ch - 1]}`, ""] : [];
+    if (pg.end) {
+      const k = EPIC_ENDS.findIndex((e) => e[0] === pg.end), link = await this.link(p, "saga");
+      return {
+        text: [...pre, epicText(s), "", `🏁 Концовка: «${pg.end}»`, `Найдено: ${s.ends.length} из ${EPIC_ENDS.length}`, "", `Друзьям: у меня сага кончилась так: «${pg.end}». А как будет у тебя? ${link}`].join("\n"),
+        kb: inline([[this.b("🔄 Пройти иначе", "sgC", "positive")], [this.b("🗺 Пути", "sgM", "primary"), this.b("🖼 Картинкой", "sgI", "primary", { i: k })], [this.share(link)]]),
+      };
+    }
+    return { text: [...pre, ...head, epicText(s)].join("\n"), kb: inline(epicOptions(s).map(([i, l]) => [this.b(l, "sgG", "primary", { k: s.at, i })])) };
+  }
+  private async sagaGo(u: number, p: Player | null, from: string, i: number): Promise<View> {
+    const { m, r } = await this.edit(u, (m) => { if (!m.sg) throw new GameError("Сначала откройте сагу."); return epicGo(m.sg, from, i, this.c.now()); });
+    if (p && r.fresh) await this.c.mutate(u, (h) => { bump(h, "tale"); });
+    const pre = [...r.notes, ...(r.fresh ? await this.gold(u, p, DS.sagaGold) : [])];
+    return this.sagaPage(u, p, pre.length ? [...pre, ""] : [], m.sg);
+  }
+  private async sagaMap(u: number): Promise<View> {
+    const s = (await this.me(u)).sg ?? epicNew(), all = Object.keys(EPIC).filter((k) => !EPIC[k].end), way = (n: string, t: (k: string) => boolean) => { const l = all.filter(t), g = l.filter((k) => s.seen.includes(k)).length; return [n, `      ${bar(g, l.length, 8)} ${g} из ${l.length}`]; };
+    return {
+      text: [
+        "🗺 Пройденные пути", "", ...way("1. Город", (k) => k[0] === "1"), ...way("2. По реке", (k) => k.startsWith("2r")), ...way("2. Под башней", (k) => k.startsWith("2a")), ...way("3. Та сторона", (k) => k[0] === "3"), ...way("4. Вверх, к людям", (k) => k.startsWith("4u")), ...way("4. Вниз, к реке", (k) => k.startsWith("4d")), ...way("5. Мост", (k) => k[0] === "5"),
+        "", "🏁 Концовки", ...EPIC_ENDS.map(([n, h]) => (s.ends.includes(n) ? `✅ ${n}` : `▫ ???  ${h}`)),
+      ].join("\n"),
+      kb: inline([[this.b("🏮 Сага", "sg", "primary")]]),
+    };
+  }
+  private async sagaChapters(u: number): Promise<View> {
+    const s = (await this.me(u)).sg ?? epicNew(), l = EPIC_CH.map((n, i) => [i + 1, n] as const).filter(([c]) => c === 1 || s.sv[c]);
+    return { text: ["📑 С какой главы пойти?", "", "Начнёте с теми решениями, что были у вас тогда. Найденные концовки останутся.", "", ...l.map(([c, n]) => `${c}. ${n}`)].join("\n"), kb: inline([l.map(([c]) => this.b(String(c), "sgB", "primary", { i: c })), [this.b("🏮 Сага", "sg")]]) };
+  }
+  private async sagaBack(u: number, p: Player | null, ch: number, sure: boolean): Promise<View> {
+    const s = (await this.me(u)).sg;
+    if (s && !sure && !EPIC[s.at].end) return { text: `📑 Вернуться к началу главы ${ch}? Нынешняя закладка в главе ${chOf(s.at)} пропадёт.`, kb: inline([[this.b("📑 Да, вернуться", "sgB", "positive", { i: ch, n: 1 })], [this.b("📖 Читать дальше", "sgP", "primary")]]) };
+    const { m } = await this.edit(u, (m) => { m.sg ??= epicNew(); epicBack(m.sg, ch); });
+    return this.sagaPage(u, p, [], m.sg);
+  }
+  private async sagaRing(u: number, ch: number): Promise<View> {
+    if (!(ch > 2 && ch <= EPIC_CH.length)) throw new GameError("Кнопка устарела.");
+    if (ch <= epicOpen(this.c.now())) return this.sagaPage(u, null);
+    await this.c.store.meRing(u, EPIC_OPEN[ch - 1]);
+    return { text: `🔔 Договорились. Позову ${this.sagaDate(ch)}, как только глава откроется.`, kb: inline([[this.b("🗺 Пути", "sgM", "primary"), this.b("📑 Главы", "sgC", "primary")], [this.hub()]]) };
+  }
+  private async sagaPhoto(u: number, p: Player | null, peer: number, k: number): Promise<View> {
+    const e = EPIC_ENDS[k];
+    if (!e || !(await this.me(u)).sg?.ends.includes(e[0])) throw new GameError("Кнопка устарела.");
+    return this.photo(peer, { head: e[0], sub: `Сага «${EPIC_NAME}»`, art: "fishing", color: 0xe9c478ff, foot: p?.name ?? await this.c.name(u) }, await this.link(p, "saga"), "А как закончится у тебя?");
+  }
+  /** Владельцу: где читают и где бросают. */
+  async sagaStats(): Promise<string> {
+    const s = await this.c.store.sagaStats(), n = s.all, pct = (k: number) => (n ? ` (${Math.round(k / n * 100)}%)` : "");
+    return ["🏮 Сага: кто докуда дошёл", "", `Начали: ${n}`, ...[2, 3, 4, 5].map((c) => `Дошли до главы ${c}: ${s.ch[c] ?? 0}${pct(s.ch[c] ?? 0)}`), `Нашли хоть одну концовку: ${s.fin}${pct(s.fin)}`, ...(s.stop.length ? ["", "Где стоят дольше двух дней:", ...s.stop.map((x) => `• ${x.at}: ${x.n}, «${EPIC[x.at]?.t.slice(0, 50).replace(/\s+/g, " ")}…»`)] : []), ...(Object.keys(s.ends).length ? ["", "Концовки:", ...Object.entries(s.ends).sort((a, b) => b[1] - a[1]).map(([e, k]) => `• ${e}: ${k}`)] : [])].join("\n");
+  }
+
   // ---------------- деревушка ----------------
 
   /** Что можно строить: новый дом и следующий уровень самого скромного. */
@@ -587,6 +670,11 @@ export class Dosug {
     const l = await this.c.store.selfDue(now, 30);
     for (const x of l) await this.c.sendView(x.user_id, { text: `⏳ Письмо от вас самих, ${x.at.slice(8, 10)}.${x.at.slice(5, 7)}.${x.at.slice(0, 4)}:\n\n${x.body}`, plain: true, kb: inline([[this.b("⏳ Ответить себе", "ls", "primary")]]) }).catch((e) => console.error("self letter", x.user_id, e));
     if (l.length) log.push(`письма себе: ${l.length}`);
+    if (now >= EPIC_OPEN[2] && now < EPIC_OPEN.at(-1)! + 3 * DAY) {
+      const r = await this.c.store.meRings(now, 60), ch = epicOpen(now);
+      for (const u of r) await this.c.sendView(u, { text: `🏮 Глава ${ch}. ${EPIC_CH[ch - 1]}\n\nДорога открыта. Фонарь пока горит.`, kb: inline([[this.b("📖 Читать дальше", "sgP", "positive")]]) }).catch((e) => console.error("saga ring", u, e));
+      if (r.length) log.push(`сага: позвали ${r.length}`);
+    }
     if (h === 21 || h === 22) {
       const t = await this.c.store.talesDue(mskDay(now), 40);
       for (const u of t) await this.c.sendView(u, { text: this.taleText().join("\n"), kb: inline([[this.b("🔕 Не присылать", "tlS", undefined, { n: 0 })]]) }).catch((e) => console.error("tale", u, e));

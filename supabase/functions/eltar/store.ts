@@ -1284,6 +1284,15 @@ export class Store {
   async talesDue(day: string, limit: number): Promise<number[]> {
     return ((await this.rpc("g_me_tales", { p_day: day, p_limit: limit })) ?? []).map(Number);
   }
+  meRing(user: number, at: number): Promise<unknown> {
+    return this.rpc("g_me_ring", { p_user: user, p_at: iso(at) });
+  }
+  async meRings(now: number, limit: number): Promise<number[]> {
+    return ((await this.rpc("g_me_rings", { p_now: iso(now), p_limit: limit })) ?? []).map(Number);
+  }
+  sagaStats(): Promise<{ all: number; fin: number; ch: Record<string, number>; stop: { at: string; n: number }[]; ends: Record<string, number> }> {
+    return this.rpc("g_me_saga", {});
+  }
   selfAdd(user: number, body: string, due: number, max: number): Promise<unknown> {
     return this.rpc("g_ls_add", { p_user: user, p_body: body, p_due: iso(due), p_max: max });
   }
