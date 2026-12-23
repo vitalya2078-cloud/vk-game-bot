@@ -17,7 +17,8 @@ import type { BankRow, Res } from "./bank.ts";
 import type { UEvent } from "./uevents.ts";
 import type { DigRow, HuntRow, RaidRow } from "./chatgames.ts";
 import type { Item, Player, PlayerData } from "./engine.ts";
-import type { ClassId } from "./content.ts";
+import { BALANCE, type ClassId } from "./content.ts";
+import type { HallGuild, HallHero } from "./hall.ts";
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<any>;
 
@@ -61,6 +62,10 @@ export function sqlRpc(exec: (sql: string) => Promise<{ r: unknown }[]>): Rpc {
     return rows[0]?.r ?? null;
   };
 }
+
+const iso = (t: number) => new Date(t).toISOString();
+/** Сколько мест в гильдии: для функций базы. */
+const CAPS = { p_cap: BALANCE.guildBaseCap, p_cap_lvl: BALANCE.guildCapPerLevel };
 
 export interface ClubRow { club: number; name: string; pts: number; men: number; rank: number }
 
@@ -106,7 +111,7 @@ export interface TreasuryState {
   log: { kind: string; amount: number; player: number | null; name: string | null; at: string }[];
 }
 export interface Lot { id: number; seller: number; name: string; item: Item; price: number }
-export interface GuildRow { id: number; name: string; leader: number; treasury: number; level: number; peer_id?: number | null }
+export interface GuildRow { id: number; name: string; leader: number; treasury: number; level: number; peer_id?: number | null; mode?: "open" | "ask" }
 export interface GuildInfo extends GuildRow {
   members_count: number;
   power: number;
@@ -718,8 +723,32 @@ export class Store {
   guildCreate(leader: number, name: string, cost: number, minLevel: number): Promise<GuildRow> {
     return this.rpc("g_guild_create", { p_leader: leader, p_name: name, p_cost: cost, p_min_level: minLevel });
   }
-  guildJoin(player: number, name: string, baseCap: number, perLevel: number): Promise<GuildRow> {
-    return this.rpc("g_guild_join", { p_player: player, p_name: name, p_base_cap: baseCap, p_cap_per_level: perLevel });
+  /** Вступить или попроситься: решают режим гильдии и приглашение. */
+  guildEnter(player: number, id: number | null, name: string | null, max: number, until: number, now: number): Promise<{ joined: boolean; again?: boolean; guild: GuildRow }> {
+    return this.rpc("g_guild_enter", { p_player: player, p_guild: id, p_name: name, ...CAPS, p_max: max, p_until: iso(until), p_now: iso(now) });
+  }
+  guildAnswer(leader: number, player: number, yes: boolean, until: number, now: number): Promise<{ gone: boolean; guild: GuildRow }> {
+    return this.rpc("g_guild_answer", { p_leader: leader, p_player: player, p_yes: yes, ...CAPS, p_until: iso(until), p_now: iso(now) });
+  }
+  guildInvite(leader: number, player: number, max: number, until: number, now: number): Promise<{ ask?: boolean; again?: boolean; guild: GuildRow }> {
+    return this.rpc("g_guild_invite", { p_leader: leader, p_player: player, p_max: max, p_until: iso(until), p_now: iso(now) });
+  }
+  guildDrop(player: number, guild: number, until: number, now: number): Promise<{ kind: "ask" | "inv"; guild: GuildRow }> {
+    return this.rpc("g_guild_drop", { p_player: player, p_guild: guild, p_until: iso(until), p_now: iso(now) });
+  }
+  guildMode(leader: number, mode: "open" | "ask"): Promise<GuildRow> {
+    return this.rpc("g_guild_mode", { p_leader: leader, p_mode: mode });
+  }
+  async guildAsks(guild: number, limit: number, now: number): Promise<{ n: number; list: HallHero[] }> {
+    const r = await this.rpc("g_guild_asks", { p_guild: guild, p_limit: limit, p_now: iso(now) });
+    return { n: Number(r?.n ?? 0), list: (r?.list ?? []).map((x: any) => ({ ...x, id: Number(x.id) })) };
+  }
+  async guildList(player: number, guild: number | null, from: number, limit: number, now: number): Promise<{ total: number; list: HallGuild[] }> {
+    const r = await this.rpc("g_guild_list", { p_player: player, p_guild: guild, ...CAPS, p_from: from, p_limit: limit, p_now: iso(now) });
+    return { total: Number(r?.total ?? 0), list: (r?.list ?? []).map((x: any) => ({ ...x, id: Number(x.id), leader: Number(x.leader), power: Number(x.power) })) };
+  }
+  async guildExpire(limit: number, now: number): Promise<{ player: number; name: string }[]> {
+    return ((await this.rpc("g_guild_expire", { p_limit: limit, p_now: iso(now) })) ?? []).map((x: any) => ({ player: Number(x.player), name: x.name }));
   }
   guildLeave(player: number): Promise<{ disbanded: boolean; name: string; new_leader?: number }> {
     return this.rpc("g_guild_leave", { p_player: player });

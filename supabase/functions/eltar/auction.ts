@@ -5,7 +5,7 @@ import { free, GameError, invMax, Item, itemRequiredLevel, Player, sellPrice } f
 import { span } from "./life.ts";
 import { lwKeep } from "./saga.ts";
 import type { SocialCtx } from "./social.ts";
-import { btn, Button, fmt, inline } from "./vk.ts";
+import { btn, Button, fmt, inline, pager } from "./vk.ts";
 import type { View } from "./bot.ts";
 
 export const AUC = { fee: 0.05, step: 0.1, hours: 12, extendMin: 10, max: 3, page: 5, start: 2, buyout: 30 };
@@ -45,7 +45,7 @@ export class Auction {
       ].join("\n"),
       kb: inline([
         r.lots.map((l, k) => btn.cb(`${k + 1}`, { a: "auL", i: l.id }, "primary")),
-        [...(page ? [btn.cb("◀", { a: "auc", pg: page - 1 })] : []), ...((page + 1) * AUC.page < r.total ? [btn.cb("▶", { a: "auc", pg: page + 1 })] : [])],
+        pager(page, Math.ceil(r.total / AUC.page), (pg) => ({ a: "auc", pg })),
         [btn.cb("📦 Мои торги", { a: "auM" }), btn.cb("⚖ Рынок", { a: "mkt" })],
       ].filter((x) => x.length)),
     };

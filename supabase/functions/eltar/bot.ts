@@ -46,7 +46,7 @@ import { achLines, FEATURE_WORDS, Features, todayLabel } from "./features.ts";
 import { maybeSpawn } from "./world.ts";
 import { runTick } from "./notify.ts";
 import { CHAT_PEER, CHAT_WORDS, ChatModule } from "./chat.ts";
-import { bar, btn, Button, fmt, HIDE_KB, inline, Keyboard, mention, Payload, persistent, rowFits, VkApi, spaced } from "./vk.ts";
+import { bar, btn, Button, fmt, HIDE_KB, inline, pager, Keyboard, mention, Payload, persistent, rowFits, VkApi, spaced } from "./vk.ts";
 import { awakenOpen, addToys, eventActive, eventWinDrop, weekId } from "./event.ts";
 import { AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
@@ -61,6 +61,7 @@ import { fcSync, serve, WAR, warDay } from "./war.ts";
 import type { Role } from "./raid.ts";
 import { comboOf, ELS, loadout } from "./skills.ts";
 import { SkillBook } from "./skillbook.ts";
+import { Hall, HALL, MODES } from "./hall.ts";
 import { metFight, afterFight, readRumors, refusal, Rumor, RUMOR, rumorsView, soulLines, topRumor } from "./npclife.ts";
 import { humanOnly, isNpc, npcSafe, npcSweep } from "./npc.ts";
 import { mailSync } from "./letters.ts";
@@ -177,7 +178,7 @@ export interface IncomingEvent {
 
 const NAME_RE = /^[\p{L}\p{N} _\-]{3,20}$/u;
 const GUILD_RE = /^[\p{L}\p{N} _\-]{3,24}$/u;
-const BAG_PAGE = 6;
+const BAG_PAGE = 5;
 /** дуэли в личке */
 const DUEL_DM = { perDay: 20, ttlMin: 30, stakes: [0, 100, 500, 1000, 5000, 10000] };
 /** Обращение к боту по имени в начале сообщения: «Эль» (от Эльтара) или «Летописец». */
@@ -221,6 +222,14 @@ const ERRORS: Record<string, string> = {
   NO_GUILD: "Гильдия не найдена.",
   GUILD_FULL: "В гильдии нет мест - лидеру стоит её улучшить.",
   NOT_LEADER: "Это может только лидер гильдии.",
+  ASK_LATER: "Недавно вам отказали. Попробуйте через сутки или выберите другую гильдию.",
+  ASK_BLOCKED: "Эта гильдия не принимает от вас заявки.",
+  ASK_MANY: "У вас уже 3 заявки. Дождитесь ответа или заберите одну.",
+  NO_ASK: "Эта заявка уже закрыта.",
+  INV_TAKEN: "Этот игрок уже в гильдии.",
+  INV_BLOCKED: "Этот игрок не принимает от вас приглашения.",
+  INV_LATER: "Игрок недавно отказался. Позвать снова можно через сутки.",
+  INV_MANY: "Уже 10 приглашений без ответа. Дождитесь, пока кто-нибудь ответит.",
   NOT_MEMBER: "Этот игрок не в вашей гильдии.",
   MAX_LEVEL: "Гильдия уже максимального уровня.",
   NO_TREASURY: "В казне не хватает золота.",
@@ -322,6 +331,7 @@ export class Bot {
   readonly uevents: UnionEvents;
   readonly chatlife: ChatLife;
   readonly bonds: Bonds;
+  private hall!: Hall;
   readonly skillbook: SkillBook;
   readonly eco: Economy;
   readonly casino: Casino;
@@ -442,6 +452,7 @@ export class Bot {
     };
     this.social = new Social(pals);
     this.bonds = new Bonds(pals);
+    this.hall = new Hall({ ...pals, news: (peer, text, skip) => this.guildNews(peer, text, skip) });
     this.skillbook = new SkillBook({ mutate: (id, fn) => this.mutate(id, fn), pl: (p, o) => this.pl(p, o) });
     this.eco = new Economy(pals);
     this.casino = new Casino(pals);
@@ -573,6 +584,7 @@ export class Bot {
     const quiet = await this.chat.news.sweep().catch((e) => (console.error("quiet", e), 0));
     const trk = await this.trakt.sweep().catch((e) => (console.error("trakt", e), [] as string[]));
     const hd = await this.mir.sweep().catch((e) => (console.error("mir", e), [] as string[]));
+    const gh = await this.hall.expire().catch((e) => (console.error("hall", e), ""));
     const wr = await this.raskol.sweep(!!this.npc).catch((e) => (console.error("raskol", e), [] as string[]));
     const ev = await this.uevents.sweep().catch((e) => (console.error("uevents", e), 0));
     const npc = !this.npc ? "" : await npcSweep({ store: this.store, rng: this.rng, now: this.now }).catch((e) => (console.error("npc", e), "боты: ошибка"));
@@ -588,7 +600,7 @@ export class Bot {
         return "сводка: отправлена владельцу";
       },
     });
-    return [out, ...wr, ...(npc ? [npc] : []), ...(quiet ? [`тихие новички: исключено ${quiet}`] : []), ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...(auc ? [`аукцион: завершено ${auc}`] : []), ...trk, ...hd, ...life].join("\n");
+    return [out, ...(gh ? [gh] : []), ...wr, ...(npc ? [npc] : []), ...(quiet ? [`тихие новички: исключено ${quiet}`] : []), ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...(auc ? [`аукцион: завершено ${auc}`] : []), ...trk, ...hd, ...life].join("\n");
   }
 
   /** Отметить заход: один раз в день на человека. Учёт не должен мешать игре. */
@@ -1357,6 +1369,8 @@ export class Bot {
     // режим письма (кнопка «Ответить»/«Написать»): следующее сообщение в личке уходит игроку
     if (peer < CHAT_PEER && text) {
       const me = await this.store.getPlayer(u);
+      const why = me && !me.banned ? this.hall.waiting(me) : null;
+      if (why) return this.hall.reason(u, why, text);
       const to = me && !me.banned ? this.social.replyTarget(me) : null;
       if (to) {
         if (/^(отмена|отменить|стоп)$/i.test(text.trim())) return this.social.cancelReply(u);
@@ -1904,7 +1918,7 @@ export class Bot {
       case "bdL": return this.build.list(Number(p.pg ?? 0), o);
       default:
         if (PET_ROUTES.has(a)) return this.petsUi.route(u, player, a, p, o);
-        return (await this.life.route(u, player, a, p, o)) ?? (await this.stable.route(u, player, a, p, o)) ?? (await this.trakt.route(u, player, a, p, o)) ?? (await this.mir.route(u, player, a, p, o)) ?? (await this.raskol.route(u, player, a, p, o)) ?? (await this.saga.route(u, player, a, p, o)) ?? (await this.bonds.route(u, player, a, p)) ?? (await this.auction.route(u, player, a, p)) ?? (await this.eco.route(u, player, a, p, o)) ?? (await this.casino.route(u, player, a, p, o)) ?? { text: "", snack: "Кнопка устарела." };
+        return (await this.hall.route(u, player, a, p)) ?? (await this.life.route(u, player, a, p, o)) ?? (await this.stable.route(u, player, a, p, o)) ?? (await this.trakt.route(u, player, a, p, o)) ?? (await this.mir.route(u, player, a, p, o)) ?? (await this.raskol.route(u, player, a, p, o)) ?? (await this.saga.route(u, player, a, p, o)) ?? (await this.bonds.route(u, player, a, p)) ?? (await this.auction.route(u, player, a, p)) ?? (await this.eco.route(u, player, a, p, o)) ?? (await this.casino.route(u, player, a, p, o)) ?? { text: "", snack: "Кнопка устарела." };
     }
   }
 
@@ -3079,12 +3093,8 @@ export class Bot {
       ...(slice.length ? slice.map((it, i) => `${i + 1}. ${SLOT_INFO[it.slot].emoji} ${this.itemLine(it)}`) : ["Пусто. Добыча падает с врагов в походах."]),
     ].join("\n");
     const nums = slice.map((it, i) => btn.cb(`${i + 1}`, this.pl({ a: "it", i: it.id }, o)));
-    const rows: Button[][] = [nums.slice(0, 3), nums.slice(3, 6)];
-    const nav: Button[] = [];
-    if (page > 0) nav.push(btn.cb("◀", this.pl({ a: "bag", pg: page - 1 }, o)));
-    if (inv.length) nav.push(btn.cb("🧹 Продать хлам", this.pl({ a: "junk" }, o)));
-    if (page < pages - 1) nav.push(btn.cb("▶", this.pl({ a: "bag", pg: page + 1 }, o)));
-    rows.push(nav);
+    const rows: Button[][] = [nums, pager(page, pages, (pg) => this.pl({ a: "bag", pg }, o))];
+    if (inv.length) rows.push([btn.cb("🧹 Продать хлам", this.pl({ a: "junk" }, o))]);
     // в сумке есть вещи сильнее надетых - кнопка надеть всё лучшее разом
     if (!p.data.battle && bestGear(p).length) rows.push([btn.cb("⚡ Надеть лучшее", this.pl({ a: "eqB" }, o), "positive")]);
     if (!inv.length) rows.push([btn.cb("🗺 Земли", this.pl({ a: "map" }, o), "primary")]);
@@ -3764,20 +3774,22 @@ export class Bot {
           "Вместе - сильнее: каждый уровень гильдии даёт всем её членам +3% золота и опыта в походах.",
           "",
           `Основать: «гильдия создать Название» - ${fmt(BALANCE.guildCost)} 🪙, с ${BALANCE.guildMinLevel} уровня.`,
-          "Вступить: «гильдия вступить Название».",
+          "Вступить: выберите гильдию из списка или напишите «гильдия вступить Название».",
         ].join("\n"),
-        kb: inline([[btn.cb("🏆 Топ гильдий", this.pl({ a: "top", t: "guild" }, o), "primary")]]),
+        kb: inline([[btn.cb("🏰 Вступить", this.pl({ a: "ghL" }, o), "positive")], [btn.cb("🏆 Топ гильдий", this.pl({ a: "top", t: "guild" }, o), "primary")]]),
       };
     }
     const g = await this.store.guildInfo(p.guild_id);
     if (!g) return { text: "Гильдия не найдена." };
     const cap = BALANCE.guildBaseCap + BALANCE.guildCapPerLevel * (g.level - 1);
-    const isLeader = g.leader === p.id;
+    const isLeader = g.leader === p.id, m = MODES[g.mode ?? "open"], asks = isLeader ? (await this.store.guildAsks(g.id, 1, this.now())).n : 0;
     const upCost = g.level * BALANCE.guildUpgradePerLevel;
     const lines = [
       `🏰 ${g.name}`,
+      `🔢 Номер: ${g.id}`,
       `⭐ Уровень: ${g.level}`,
       `👥 Участников: ${g.members_count}/${cap}`,
+      `${m.e} Приём: ${m.n}, ${m.t}`,
       `💪 Сила: ${fmt(g.power)}`,
       `💰 Казна: ${fmt(g.treasury)} 🪙`,
       `📈 Бонус: +${Math.round(guildBonus(g.level) * 100)}% золота и опыта`,
@@ -3786,12 +3798,19 @@ export class Bot {
       "Состав:",
       ...g.members.map((m, i) => `${i + 1}. ${CLASSES[m.cls]?.emoji ?? ""} ${mention(m.id, m.name)} - ${m.level} ур.${m.id === g.leader ? " 👑" : ""}`),
     ];
-    if (isLeader) lines.push("", "Лидеру: «гильдия выгнать @ник» или ссылкой.");
+    if (isLeader) lines.push("", "Лидеру:", "«гильдия пригласить 12» - позвать игрока с ID 12", "«гильдия выгнать 12» - исключить");
     const rows: Button[][] = [[btn.cb("💰 +100", this.pl({ a: "gd", s: 100 }, o)), btn.cb("💰 +1000", this.pl({ a: "gd", s: 1000 }, o))]];
     if (isLeader && g.level < BALANCE.guildMaxLevel) rows.push([btn.cb(`⬆ Улучшить · ${fmt(upCost)}`, this.pl({ a: "gu" }, o), "positive")]);
-    rows.push([btn.cb("🐉 Страж", this.pl({ a: "gb" }, o), "primary"), btn.cb("⚔ Война гильдий", this.pl({ a: "gw" }, o))]);
-    rows.push([btn.cb("🏆 Топ гильдий", this.pl({ a: "top", t: "guild" }, o)), btn.cb("🚪 Покинуть", this.pl({ a: "gl" }, o), "negative")]);
+    if (isLeader && o === undefined) rows.push([btn.cb(asks ? `📨 Заявки: ${asks}` : "📨 Приём в гильдию", { a: "ghA" }, asks ? "positive" : "secondary")]);
+    rows.push([btn.cb("🐉 Страж", this.pl({ a: "gb" }, o), "primary"), btn.cb("⚔ Война", this.pl({ a: "gw" }, o))]);
+    rows.push([btn.cb("🏆 Топ", this.pl({ a: "top", t: "guild" }, o)), btn.cb("🚪 Покинуть", this.pl({ a: "gl" }, o), "negative")]);
     return { text: lines.join("\n"), kb: inline(rows) };
+  }
+
+  /** Игрок из команды гильдии: @ник, ссылка или игровой ID. */
+  private async guildTarget(arg: string): Promise<number | null> {
+    const num = arg.trim().match(/^#?(\d{1,9})$/);
+    return parseMention(arg) || (num ? await this.store.playerByNum(Number(num[1])) : null);
   }
 
   private async guildText(u: number, peer: number, sub: string, arg: string): Promise<View> {
@@ -3801,9 +3820,11 @@ export class Bot {
     if (sub === "создать") {
       if (!GUILD_RE.test(arg)) throw new GameError("Название гильдии: 3-24 символа, буквы, цифры, пробел, дефис.");
       const g = await this.store.guildCreate(u, arg, BALANCE.guildCost, BALANCE.guildMinLevel);
-      return { text: `🏰 Гильдия «${g.name}» основана! Вы - её лидер 👑.\nЗовите друзей: «гильдия вступить ${g.name}».` };
+      return { text: `🏰 Гильдия «${g.name}» основана! Вы - её лидер 👑.\n\nПозвать друга: «гильдия пригласить 12», 12 - его ID.\nКто может вступать: «гильдия заявки».` };
     }
     const inChat = peer >= CHAT_PEER;
+    // в беседе отвечаем текстом: кнопки заявок только для личных сообщений
+    const plain = (v: View): View => inChat ? { text: v.text } : v;
     if (sub === "беседа") {
       if (!inChat) throw new GameError("Эту команду пишут в беседе гильдии: «/гильдия беседа».");
       const g = await this.store.guildBind(u, peer);
@@ -3812,10 +3833,23 @@ export class Bot {
     if (sub === "вступить") {
       let name = arg;
       if (!name && inChat) name = (await this.store.guildByPeer(peer))?.name ?? "";
-      if (!name) throw new GameError("Укажите название: «гильдия вступить Название».");
-      const g = await this.store.guildJoin(u, name, BALANCE.guildBaseCap, BALANCE.guildCapPerLevel);
-      await this.guildNews(g.peer_id, `🏰 В гильдию «${g.name}» вступает ${mention(u, p.name)} (${CLASSES[p.cls].emoji} ${p.level} ур.)!`, inChat ? peer : 0);
-      return { text: `🏰 Добро пожаловать в «${g.name}»!` };
+      name = name.replace(/^[«"]|[»"]$/g, "").trim();
+      if (!name) {
+        if (inChat) throw new GameError("Укажите название или номер: «гильдия вступить Название».");
+        return this.hall.list(p);
+      }
+      const num = name.match(/^(?:№|#)?\s*(\d{1,9})$/);
+      return plain(await this.hall.join(u, { name, ...(num ? { id: Number(num[1]) } : {}) }, inChat ? peer : 0));
+    }
+    if (sub === "пригласить" || sub === "позвать") {
+      const t = await this.guildTarget(arg);
+      if (!t) throw new GameError("Кого зовём? «гильдия пригласить 12», 12 - ID игрока.");
+      return plain(await this.hall.invite(u, t));
+    }
+    if (["заявки", "заявка", "прием", "список", "открыть", "открытая", "закрыть", "закрытая"].includes(sub)) {
+      if (inChat) throw new GameError("Это лучше решать в сообщениях сообщества.");
+      if (sub === "список") return this.hall.list(p);
+      return sub.startsWith("откр") ? this.hall.mode(u, "open") : sub.startsWith("закр") ? this.hall.mode(u, "ask") : this.hall.asks(p);
     }
     if (!sub && inChat) {
       const bound = await this.store.guildByPeer(peer);
@@ -3837,8 +3871,8 @@ export class Bot {
       }
     }
     if (sub === "выгнать") {
-      const target = parseMention(arg);
-      if (!target) throw new GameError("Укажите игрока: «гильдия выгнать @ник».");
+      const target = await this.guildTarget(arg);
+      if (!target) throw new GameError("Укажите игрока: «гильдия выгнать 12», 12 - его ID.");
       await this.store.guildKick(u, target);
       return { text: "Игрок исключён из гильдии." };
     }
@@ -4209,7 +4243,10 @@ export class Bot {
         "🏰 Гильдии",
         "• гильдия - ваша гильдия",
         "• гильдия создать Имя",
-        "• гильдия вступить Имя",
+        "• гильдия вступить Имя - или номер вместо имени",
+        "• гильдия список - куда вступить",
+        "• гильдия пригласить 12 - позвать игрока (лидер)",
+        "• гильдия заявки - кто просится и режим приёма (лидер)",
         "• гильдия покинуть",
         "• страж - недельный босс гильдии",
         "• война - недельный рейтинг гильдий",
@@ -4328,10 +4365,13 @@ export class Bot {
       `🤺 Дуэлей выиграно: ${p.pvp}`,
       `🏅 Достижений: ${(d.ach ?? []).length}/${ACHIEVEMENTS.length}`,
     ];
+    // лидер может позвать игрока без гильдии прямо из профиля
+    const call = o === undefined && !!viewer?.guild_id && viewer.id !== p.id && !p.guild_id && !isNpc(p.id) && (p.level >= HALL.level || !!d.rb) && (await this.store.guildInfo(viewer.guild_id).catch(() => null))?.leader === viewer.id;
     return {
       text: lines.join("\n"),
       kb: inline([
         ...(o === undefined && viewer ? [this.social.profileButtons(viewer, p)] : []),
+        ...(call ? [[btn.cb("🏰 В гильдию", { a: "ghI", t: p.id })]] : []),
         [btn.cb("👤 Мой герой", this.pl({ a: "hero" }, o))],
       ].filter((r) => r.length)),
       photo: this.attachment(`cls_${p.cls}`),

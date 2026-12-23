@@ -16,7 +16,7 @@ import {
   openTalentTier, QUEST_BONUS_GEMS, questProgress, dealReward, resetTalents, setTitle, titleOf,
 } from "./progress.ts";
 import type { Store, WbRow, WbState } from "./store.ts";
-import { bar, btn, Button, fmt, inline, Keyboard, mention, Payload, VkApi } from "./vk.ts";
+import { bar, btn, Button, fmt, inline, pager, Keyboard, mention, Payload, VkApi } from "./vk.ts";
 import { applyWbReward, bossDef, finalizeBosses, sendTo, wbDamage } from "./world.ts";
 import { EXTRA_TITLES } from "./meta2.ts";
 import type { View } from "./bot.ts";
@@ -121,11 +121,7 @@ export class Features {
       ...ACHIEVEMENTS.slice(page * per, page * per + per).map((a) =>
         [`${have.has(a.id) ? "✅" : "▫"} ${a.name} - ${a.about}`, ...(a.title || a.gems ? [`      ${[a.title ? `🎖 «${a.title}»` : "", a.gems ? `${a.gems} 💎` : ""].filter(Boolean).join("   ")}`] : [])].join("\n")),
     ];
-    const nav: Button[] = [];
-    if (page > 0) nav.push(btn.cb("◀", this.c.pl({ a: "ach", pg: page - 1 }, o)));
-    nav.push(btn.cb("🎖 Титулы", this.c.pl({ a: "ttl" }, o), "primary"));
-    if (page < pages - 1) nav.push(btn.cb("▶", this.c.pl({ a: "ach", pg: page + 1 }, o)));
-    return { text: lines.join("\n"), kb: inline([nav, this.back(o)]) };
+    return { text: lines.join("\n"), kb: inline([pager(page, pages, (pg) => this.c.pl({ a: "ach", pg }, o)), [btn.cb("🎖 Титулы", this.c.pl({ a: "ttl" }, o), "primary")], this.back(o)]) };
   }
 
   titles(p: Player, o?: number, prefix: string[] = []): View {
@@ -565,11 +561,7 @@ export class Features {
       `У вас: 🪙 ${fmt(p.gold)}`,
     ];
     const rows: Button[][] = [r.lots.map((l, i) => btn.cb(`${i + 1}`, this.c.pl({ a: "lot", i: l.id }, o)))];
-    const nav: Button[] = [];
-    if (page > 0) nav.push(btn.cb("◀", this.c.pl({ a: "mkt", s: slot, pg: page - 1 }, o)));
-    nav.push(btn.cb(`Показать: ${SLOT_LABEL[SLOT_NEXT[slot]]}`, this.c.pl({ a: "mkt", s: SLOT_NEXT[slot] }, o)));
-    if (page < pages - 1) nav.push(btn.cb("▶", this.c.pl({ a: "mkt", s: slot, pg: page + 1 }, o)));
-    rows.push(nav);
+    rows.push(pager(page, pages, (pg) => this.c.pl({ a: "mkt", s: slot, pg }, o)), [btn.cb(`Показать: ${SLOT_LABEL[SLOT_NEXT[slot]]}`, this.c.pl({ a: "mkt", s: SLOT_NEXT[slot] }, o))]);
     rows.push([btn.cb("📦 Мои лоты", this.c.pl({ a: "my" }, o)), btn.cb("🔨 Аукцион", this.c.pl({ a: "auc" }, o))]);
     return { text: lines.join("\n"), kb: inline(rows) };
   }

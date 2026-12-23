@@ -54,7 +54,7 @@ export const PLACES = {
   soc: { b: "Друзья", a: { a: "cat", c: "soc" } }, more: { b: "Настройки", a: { a: "cat", c: "more" } },
   hs: { b: "Дом", a: { a: "hs" } }, hr: { b: "Конюшня", a: { a: "hr" } }, set: { b: "Комплекты", a: { a: "set" } },
   pets: { b: "Питомцы", a: { a: "pets" } }, bag: { b: "Сумка", a: { a: "bag" } }, forge: { b: "Кузница", a: { a: "forge" } }, mkt: { b: "Рынок", a: { a: "mkt" } }, auc: { b: "Аукцион", a: { a: "auc" } },
-  wb: { b: "Босс мира", a: { a: "wb" } }, wbL: { b: "История", a: { a: "wbL" } }, guild: { b: "Гильдия", a: { a: "guild" } }, ach: { b: "Достижения", a: { a: "ach" } },
+  wb: { b: "Босс мира", a: { a: "wb" } }, wbL: { b: "История", a: { a: "wbL" } }, guild: { b: "Гильдия", a: { a: "guild" } }, ghL: { b: "Гильдии", a: { a: "ghL" } }, ghA: { b: "Заявки", a: { a: "ghA" } }, ach: { b: "Достижения", a: { a: "ach" } },
 } satisfies Record<string, { b: string; a: P }>;
 export type Place = keyof typeof PLACES;
 
@@ -72,7 +72,7 @@ const INSIDE: Partial<Record<Place, string>> = {
   trk: "cv sg sgH sgT lg rm lw lwS lwN lwU col way wayC", cv: "cvS cvL cvV cvG cvR", lg: "lgC", rm: "rmP rmW rmU rmS rmB rmL rmX", col: "colC",
   mir: "mz mzS mzM wv wvV sq sqH hd hdG ml mlA mlG cu cuF cuG vz vzS vzH ga mo npN",
   rk: "nbr rl rlO rlU fc fcJ fcT fcD wr ra raR raG ep epG", nbr: "nbC", fc: "fcS fcB fcL", wr: "wrL wrS wrB",
-  soc: "fr inv mn fam faC guild", guild: "gb gbH gw", wb: "wbL", wbL: "wbD", ach: "ttl ts",
+  soc: "fr inv mn fam faC guild", guild: "gb gbH gw ghL ghA", ghL: "ghV", ghA: "ghC ghN", wb: "wbL", wbL: "wbD", ach: "ttl ts",
   more: "pass hlp help about pio fund brg",
 };
 const PARENT: Record<string, Place> = {};

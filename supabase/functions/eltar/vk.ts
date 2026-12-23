@@ -163,6 +163,11 @@ export function inline(rows: Button[][]): Keyboard {
   return { inline: true, buttons: clean };
 }
 
+/** Листание: стрелки всегда парой и на своих местах, с последней страницы - на первую. Одна страница - пусто. */
+export function pager(page: number, pages: number, to: (page: number) => Payload): Button[] {
+  return pages < 2 ? [] : [btn.cb("◀", to((page - 1 + pages) % pages)), btn.cb("▶", to((page + 1) % pages))];
+}
+
 export function persistent(rows: Button[][]): Keyboard {
   return { inline: false, one_time: false, buttons: rows };
 }

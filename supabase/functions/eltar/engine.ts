@@ -293,6 +293,8 @@ export interface PlayerData {
   /** заявки в друзья за день */
   frq?: { d: string; n: number; t: number };
   pmTo?: { id: number; t: number };
+  /** лидер пишет причину отказа этому игроку (hall.ts) */
+  ghW?: { id: number; t: number };
   /** поход вдвоём: сколько сегодня, кто зовёт (id → когда), близость (id → походов) */
   duo?: { d: string; n: number };
   duoIn?: Record<string, number>;
