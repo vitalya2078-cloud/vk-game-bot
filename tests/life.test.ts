@@ -215,6 +215,11 @@ Deno.test("бот: все занятия открываются с одного 
   assertMatch((await go({ a: "ptc", t: "wolf" })).message, /Готов к новой стадии[\s\S]*взрослый/);
   assertMatch((await go({ a: "pSk", t: "wolf", i: 0 })).message, /Выносливость: 1\/5/);
   assertMatch((await go({ a: "pSr", t: "wolf" })).message, /Выносливость: 0\/5/);
+  const house = await go({ a: "hs" });
+  assert(house.message.split("\n").length <= 20, "дом помещается на экран");
+  assertEquals(kbPayloads(house).filter((x) => x.a === "hsR").length, 6);
+  for (const r of ["bed", "hearth", "hall", "store", "garden", "mine"]) assertMatch((await go({ a: "hsR", r })).message, /Дела › Дом[\s\S]*На ур\. 1/, r);
+  assert(kbPayloads(last()).some((x) => x.a === "hsU" && x.r === "mine") && kbPayloads(last()).some((x) => x.a === "hs"));
   assertMatch((await go({ a: "hsU", r: "garden" })).message, /Мастера взялись[\s\S]*Осталось: 10 мин/);
   t.advance(25 * H);
   assertMatch((await go({ a: "hsG" })).message, /\+3 🌿/);

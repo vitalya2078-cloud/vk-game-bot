@@ -37,6 +37,7 @@ export const PLACES = {
   gear: { b: "Вещи", a: { a: "cat", c: "gear" } }, shop: { b: "Лавка", a: { a: "shop" } },
   life: { b: "Дела", a: { a: "cat", c: "life" } }, gm: { b: "Игры", a: { a: "gm" } },
   soc: { b: "Друзья", a: { a: "cat", c: "soc" } }, more: { b: "Настройки", a: { a: "cat", c: "more" } },
+  hs: { b: "Дом", a: { a: "hs" } },
   pets: { b: "Питомцы", a: { a: "pets" } }, bag: { b: "Сумка", a: { a: "bag" } }, forge: { b: "Кузница", a: { a: "forge" } }, mkt: { b: "Рынок", a: { a: "mkt" } }, auc: { b: "Аукцион", a: { a: "auc" } },
   wb: { b: "Босс", a: { a: "wb" } }, wbL: { b: "Охоты", a: { a: "wbL" } }, guild: { b: "Гильдия", a: { a: "guild" } }, ach: { b: "Достижения", a: { a: "ach" } },
 } satisfies Record<string, { b: string; a: P }>;
@@ -47,10 +48,11 @@ const INSIDE: Partial<Record<Place, string>> = {
   home: "map hero shop gm nx find ev evB",
   map: "rd rdX ab abl abloc hn hnS hnC rf wb wbH wbC tri arena arF top dlF duo",
   hero: "tal tp tr pets ach heroF aw awP bst story ch rb card", pets: "ptc pp pf pE pS pSk pSr",
+  hs: "hsR hsT hsP",
   gear: "bag forge mkt auc set eqB junk",
   bag: "it eq sell sl", forge: "cgV cg rrV fg fgV fgT", mkt: "lot my buy cnl", auc: "auL auM",
   shop: "shP bgV bg stk bc bp elx elB res rsT chs chO lux lxB lxT bnk bkM alch cr",
-  life: "daily q qc ct fsh fsC hs hsG gather gs gc ex exG exC exR wk pgf bd bdG bdC bdL",
+  life: "daily q qc ct fsh fsC hs hsG hsU gather gs gc ex exG exC exR wk pgf bd bdG bdC bdL",
   gm: "tavern gmS sl0 slG bj bjG bjH bjS rc rcG dr drG drP drT lk lkG lkP lkX mi miG miP miT mg mgG mgP",
   soc: "fr inv mn fam faC guild", guild: "gb gbH gw", wb: "wbL", wbL: "wbD", ach: "ttl ts",
   more: "pass hlp help about pio fund brg",
@@ -485,7 +487,7 @@ export function similar(text: string, max = 3): typeof FIND {
 /** Какая картинка (assets/media) у экрана. Свои картинки (боссы, питомцы, герой) экраны ставят сами. */
 const PICS: Record<string, string> = {
   shop: "shop shP bgV bg stk bc bp elx res lux bnk", forge: "forge fg fgV fgT cgV cg rrV", alch: "alch cr", market: "mkt lot my auc auL auM", arena: "arena arF dlF",
-  guild: "guild gd gu gw", guard: "gb gbH", home: "hs hsU hsG hsT hsP", fishing: "fsh fsC fsP fsS fsR", gather: "gather gs gc", treasure: "daily chs chO pgf", quests: "q qc ct ctC wk",
+  guild: "guild gd gu gw", guard: "gb gbH", home: "hs hsR hsU hsG hsT hsP", fishing: "fsh fsC fsP fsS fsR", gather: "gather gs gc", treasure: "daily chs chO pgf", quests: "q qc ct ctC wk",
   fair: "ev evB",
 };
 const PIC: Record<string, string> = {};

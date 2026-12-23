@@ -45,7 +45,7 @@ const ALLOWED = new Set([
   "bag it rr rrG rrV eq eqB drink sell junk mvU forge fg fgV fgT cgV cg alch cr set",
   "shop shP bp bg bgV stk bs bc elx elB res rsT chs chO lux lxB lxT bnk bkM refill",
   "mkt lot buy sl slp my cnl auc auL auB auM auT auS auY",
-  "daily q qc ct ctC wk gather gs gc fsh fsC fsP fsS fsR hs hsU hsT hsP hsG bd bdG bdC bdL ev evB",
+  "daily q qc ct ctC wk gather gs gc fsh fsC fsP fsS fsR hs hsR hsU hsT hsP hsG bd bdG bdC bdL ev evB",
   "gm gmS sl0 slG bj bjG bjH bjS rc rcG dr drG drP drT lk lkG lkP lkX mi miG miP miT mg mgG mgP tavern dice",
   "guild gd gu gl glc gb gbH gw fr frQ frA frD pmR pmC pmB pmP duo duA duY duN mn mnQ mnA mnD mnG mnX fam faC",
   "gsY gsN ggY ggN", // подтвердить перевод золота и подарок

@@ -99,9 +99,9 @@ export const ROOMS: Record<Room, { e: string; name: string; per: string; gives: 
   bed: { e: "🛏", name: "Спальня", per: "+1% здоровья", gives: (l) => `+${l}% здоровья`, mod: { hp: 0.01 } },
   hearth: { e: "🔥", name: "Очаг", per: "+1% опыта", gives: (l) => `+${l}% опыта`, mod: { xp: 0.01 } },
   hall: { e: "🏆", name: "Зал трофеев", per: "+1% золота", gives: (l) => `+${l}% золота`, mod: { gold: 0.01 } },
-  store: { e: "📦", name: "Кладовая", per: "+2 места в сумке", gives: (l) => `+${l * 2} мест в сумке` },
-  garden: { e: "🌿", name: "Грядка", per: "+3 травы в сутки", gives: (l) => `${l * 3} трав в сутки` },
-  mine: { e: "⛏", name: "Мастерская", per: "+2 руды в сутки", gives: (l) => `${l * 2} руды в сутки` },
+  store: { e: "📦", name: "Кладовая", per: "+2 места в сумке", gives: (l) => `мест в сумке +${l * 2}` },
+  garden: { e: "🌿", name: "Грядка", per: "+3 травы в сутки", gives: (l) => `трава, ${l * 3} в сутки` },
+  mine: { e: "⛏", name: "Мастерская", per: "+2 руды в сутки", gives: (l) => `руда, ${l * 2} в сутки` },
 };
 export const ROOM_KEYS = Object.keys(ROOMS) as Room[];
 export const roomLevel = (d: PlayerData, r: Room) => d.home?.l[r] ?? 0;
