@@ -130,6 +130,14 @@ export class ChatExtra {
     return ext;
   }
 
+  /** Участник попросил не трогать его действиями 18+. */
+  async no18(peer: number, user: number): Promise<boolean> {
+    return !!(await this.store.chatMember(peer, user)).ext?.no18;
+  }
+  async set18(peer: number, user: number, no: boolean): Promise<void> {
+    await this.store.memberExt(peer, user, { no18: no || null });
+  }
+
   /** Алиасы и отключённые команды. off - команда отключена, отвечать не нужно. */
   async prepare(peer: number, text: string): Promise<{ text: string; off?: string }> {
     if (!text) return { text };

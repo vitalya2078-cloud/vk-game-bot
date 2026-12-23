@@ -1625,7 +1625,7 @@ export class Bot {
     }
     if (a === "hlp") return inChat ? guideChat(await this.dmLink()) : guideDm(String(p.t ?? "start"));
     if (a === "cc" || (inChat && a === "help")) return chatCommands(String(p.t ?? "game"));
-    if (a === "rpl") return rpView(String(p.t ?? "warm"));
+    if (a === "rpl") return rpView(String(p.t ?? "warm"), inChat && !!(await this.chat.extra.ext(peer)).rp18);
     if (a === "cm") return this.chatMenu(peer, String(p.t ?? "game"));
     if (a === "cw") return this.setup.press(u, peer, String(p.k ?? "start"));
     if (a === "cmA") return this.chatMenuAction(u, peer, String(p.t ?? "act"), String(p.k ?? ""));

@@ -1,7 +1,7 @@
 // РП-действия: полнота списка, тексты, ответ и пересылка, падежи, всех, себя, бота, отключение, вкладки.
 import { assert, assertEquals, assertMatch, assertNotMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
-import { RP_BARE, RP_LIST, rpFind, rpView } from "../supabase/functions/eltar/rp.ts";
+import { RP_BARE, RP_HOT_LIST, RP_LIST, rpFind, rpView } from "../supabase/functions/eltar/rp.ts";
 import { RP_GROUPS } from "../supabase/functions/eltar/rptext.ts";
 import { SWEAR_RE } from "../supabase/functions/eltar/meta.ts";
 
@@ -97,5 +97,53 @@ Deno.test("рп: без цели, опечатка, обычный разгов�
   assertMatch(last(t), /отключ/);
   await t.msg(B, "рп обнять");
   assertMatch(last(t), /работают в беседах/);
+  await t.db.close();
+});
+
+Deno.test("рп 18: выключено, включает админ, слова меняют смысл, отказ участника, тексты", async () => {
+  const seen = new Set<string>();
+  for (const a of RP_HOT_LIST) {
+    for (const w of new Set(a.words.map((x) => x.replace(/ё/g, "е")))) { assert(!seen.has(w), `повтор: ${w}`); seen.add(w); }
+    assert(a.to.length >= 1, a.words[0]);
+    for (const x of [...a.to, ...a.solo]) {
+      assert(x.startsWith("@ ") && x.split("@").length === 2, x);
+      assertNotMatch(x.replace(/#[gdip]?(?![a-z])/g, ""), /[—–#a-z|]/i, x);
+    }
+  }
+  const t = await makeBot();
+  t.vk.chatAdmins = [A];
+  await say(t, B, "рп засос", reply(C));
+  assertMatch(last(t), /18\+ в этой беседе выключен/);
+  await say(t, B, "рп раздеть", reply(C));
+  assertMatch(last(t), /^🧥/, "без раздела - обычная шутка");
+  await say(t, B, "рп 18 вкл");
+  assertNotMatch(last(t), /включён/);
+  await say(t, A, "рп 18 вкл");
+  assertMatch(last(t), /включён/);
+  for (const w of ["раздеть", "полапать", "трусики", "засос"]) {
+    await say(t, B, `рп ${w}`, reply(C));
+    assertEquals(last(t).split(" ")[0], rpFind(w, true)!.act.emoji);
+    assertEquals(rpFind(w, true)!.act.group, "hot");
+    assertMatch(last(t), /Игрок603/);
+  }
+  await say(t, B, "рп 18 случайно", reply(C));
+  assertMatch(last(t), /Игрок603/);
+  await say(t, B, "рп 18");
+  assertMatch(last(t), /Только для взрослых/);
+  assert(kbPayloads(t.vk.last()).length === 10);
+  await say(t, B, "рп");
+  assert(kbPayloads(t.vk.last()).some((p) => p.t === "hot"));
+  await say(t, B, "рп засос всех");
+  assertMatch(last(t), /кого-то одного/);
+  await say(t, C, "рп 18 без меня");
+  await say(t, B, "рп засос", reply(C));
+  assertMatch(last(t), /не участвует/);
+  await say(t, C, "рп 18 со мной");
+  await say(t, B, "рп засос", reply(C));
+  assertMatch(last(t), /^💋/);
+  await say(t, A, "рп 18 выкл");
+  await say(t, B, "рп 18");
+  assertMatch(last(t), /выключен/);
+  assert(rpView("hot", true).text.length < 2500);
   await t.db.close();
 });

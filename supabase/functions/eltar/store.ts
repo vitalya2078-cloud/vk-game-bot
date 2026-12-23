@@ -129,7 +129,7 @@ export interface ChatMember {
   /** иммунитет, значок, «не оповещать», игнор ботом, особые доступы, день рождения, когда вышел */
   ext?: MemberExt;
 }
-export interface MemberExt {
+export interface MemberExt { no18?: boolean;
   immune?: number; badge?: string; quiet?: boolean; ignore_until?: string; allow?: string[]; deny?: string[];
   bd?: string; left_at?: string;
   /** новичок: когда вошёл и ещё молчит, когда предупредили; до какого времени ждём анкету */
@@ -145,6 +145,8 @@ export interface ChatExt {
   wg?: number; fg?: number; cr?: number; pg?: number; qd?: boolean; bdg?: boolean; weekly?: boolean; kb?: number;
   /** срок тихим новичкам: дней и когда включили; карточка при входе */
   nk?: { d: number; at: string }; card?: boolean;
+  /** РП-действия 18+ включены администратором */
+  rp18?: boolean;
 }
 export interface Ttt { id: number; peer_id: number; x: number; o: number; board: string; turn: number; status: string; winner: number | null }
 export interface ChatListRow {
