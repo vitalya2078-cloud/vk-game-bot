@@ -2891,26 +2891,25 @@ export class Bot {
     lines.push(...achLines(ach));
     const s = stats(p);
     lines.push("", `❤ Здоровье: ${fmt(p.data.hp)}/${fmt(s.maxHp)}`, `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`, `🪙 Золото: ${fmt(p.gold)}`);
-    // кнопки идут парами: одиночную приложение ВК на время загрузки сжимает вдвое
-    const list: Button[] = r.rewards?.firstBoss && isShore(loc) ? [btn.cb("⚖ Решение", this.pl({ a: "nbC", l: loc }, o), "positive")] : [];
+    const rows: Button[][] = r.rewards?.firstBoss && isShore(loc) ? [[btn.cb("⚖ Решение", this.pl({ a: "nbC", l: loc }, o), "positive")]] : [];
     const weak = p.data.hp < s.maxHp * 0.15;
     if (weak && !this.drinkButton(p, "map", o)) lines.push(`🌙 Полное здоровье через ${mins(minutesToHp(p))}`);
     const meet = !hunt && r.end === "win" && p.data.rd?.cur;
     if (meet) {
       lines.push("", "❗ На дороге вас кто-то ждёт.");
-      list.push(btn.cb("❗ Встреча", this.pl({ a: "rd" }, o), "positive"));
+      rows.push([btn.cb("❗ Встреча", this.pl({ a: "rd" }, o), "positive")]);
     }
     const fate = r.rewards?.firstBoss ? fateOpen(p) : null;
-    if (hunt && !hunt.e) list.push(btn.cb("🐾 По следу", this.pl({ a: "hn" }, o), "primary"));
+    if (hunt && !hunt.e) rows.push([btn.cb("🐾 Дальше по следу", this.pl({ a: "hn" }, o), "primary")]);
     const drinkR = this.drinkButton(p, "map", o);
     const land = loc !== TRIAL.id ? locationById(loc) : null;
     const bossB = land && !hunt && bossReady(p, land) ? btn.cb("👑 Босс", this.pl({ a: "go", l: loc, b: 1 }, o), "negative") : null;
-    if (hunt) { /* дальше - по следу */ } else if (r.end !== "lose" && !weak) list.push(btn.cb("⚔ Ещё бой", this.pl({ a: "go", l: loc }, o), "primary"), ...(bossB ? [bossB] : []));
-    else if (bossB) list.push(bossB);
-    if (drinkR) list.push(drinkR);
-    list.push(isShore(loc) ? btn.cb("🏖 Берег", this.pl({ a: "nbr" }, o)) : btn.cb("🗺 Земли", this.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o)), btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o)));
-    const rows: Button[][] = [];
-    while (list.length) rows.push(list.splice(0, list.length === 3 ? 3 : 2));
+    if (hunt) { /* дальше - по следу */ } else if (r.end !== "lose" && !weak) rows.push([btn.cb("⚔ Ещё бой", this.pl({ a: "go", l: loc }, o), "primary"), ...(bossB ? [bossB] : [])]);
+    else if (bossB) rows.push([bossB]);
+    if (drinkR) rows.push([drinkR]);
+    const row2: Button[] = [isShore(loc) ? btn.cb("🏖 Берег", this.pl({ a: "nbr" }, o)) : btn.cb("🗺 Земли", this.pl({ a: "map" }, o)), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))];
+    if (r.rewards?.item && !r.rewards.itemLost) row2.push(btn.cb("🎒 Сумка", this.pl({ a: "bag" }, o)));
+    rows.push(row2);
     if (r.end === "lose") rows.push([...(bestGear(p).length ? [btn.cb("⚡ Надеть лучшее", this.pl({ a: "eqB" }, o), "positive")] : []), btn.cb("🏪 Лавка", this.pl({ a: "shop" }, o))]);
     const brag = r.end !== "win" ? null : r.rewards?.firstBoss ? bragBtn("b", r.rewards.firstBoss)
       : r.rewards?.item && !r.rewards.itemLost && r.rewards.item.rarity >= BRAG_RARITY ? bragBtn("i", r.rewards.item.id)
@@ -3150,7 +3149,7 @@ export class Bot {
   private drinkButton(p: Player, back: string, o?: number): Button | null {
     const pots = p.data.potions.small + p.data.potions.big;
     if (p.data.battle || !pots || p.data.hp >= stats(p).maxHp) return null;
-    return btn.cb(`🧪 Выпить${pots < 1000 ? ` ${pots}` : ""}`, this.pl({ a: "drink", r: back }, o), "positive");
+    return btn.cb(`🧪 Выпить (${pots})`, this.pl({ a: "drink", r: back }, o), "positive");
   }
 
   private async doDrink(u: number, kind: "small" | "big" | undefined, back: string, o?: number): Promise<View> {

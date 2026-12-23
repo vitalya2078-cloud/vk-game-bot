@@ -159,7 +159,7 @@ export class Hunt {
             rows.push([cb("⚔ Вернуться", { a: "hnF", n: h.n, x: h.p }, "primary")]);
           }
           const pots = p.data.potions.small + p.data.potions.big;
-          if (pots && p.data.hp < s.maxHp) rows.push([cb(`🧪 Выпить${pots < 1000 ? ` ${pots}` : ""}`, { a: "drink", r: "hunt" })]);
+          if (pots && p.data.hp < s.maxHp) rows.push([cb(`🧪 Выпить (${pots})`, { a: "drink", r: "hunt" })]);
         }
       }
     }
