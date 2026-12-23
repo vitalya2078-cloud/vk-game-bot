@@ -4,7 +4,9 @@ import { kbPayloads, makeBot, offers } from "./harness.ts";
 import { newPlayerData } from "../supabase/functions/eltar/engine.ts";
 import { growNews, lessonName, lessonView, lessonsView } from "../supabase/functions/eltar/grow.ts";
 import { LESSONS } from "../supabase/functions/eltar/lessons.ts";
-import { EARLY, KB_VER, PLACES, SECT, TREE } from "../supabase/functions/eltar/nav.ts";
+import { QUESTS } from "../supabase/functions/eltar/meta.ts";
+import { needSnack } from "../supabase/functions/eltar/snack.ts";
+import { EARLY, KB_VER, PLACES, SECT, shutAt, TREE } from "../supabase/functions/eltar/nav.ts";
 import { rowFits } from "../supabase/functions/eltar/vk.ts";
 
 const A = 1001;
@@ -73,10 +75,21 @@ Deno.test("через бота: у новичка пять кнопок, с ур
   t.advance(3000);
   await t.press(A, { a: "hero" });
   assert(!said(t).some((x) => /учит новому|новые кнопки/.test(x.message)), "второй раз не рассказываем");
-  // словом закрытый раздел открывается и раньше
+  // закрытое не открыть ни словом, ни старой кнопкой, ни командой с числом
+  for (const [w, l] of [["тракт", 8], ["гильдия", 6], ["гильдия создать Волки", 6], ["дуэль 1", 7], ["лабиринт", 5], ["кости 10", 4], ["аукцион", 9], ["друзья", 3], ["лс 1 привет", 3], ["раскол", 10]] as [string, number][]) {
+    t.advance(3000);
+    await t.msg(A, w);
+    assertMatch(said(t).at(-1)!.message, new RegExp(`🔒[\\s\\S]*Откроется на ${l} уровне`), w);
+  }
   t.advance(3000);
-  await t.msg(A, "тракт");
-  assert(said(t).at(-1)!.message.length > 20);
+  await t.press(A, { a: "arena" });
+  assertMatch(said(t).at(-1)!.message, /🔒[\s\S]*Откроется на 5 уровне/);
+  // а это нужно всегда
+  for (const w of ["лавка", "кузница", "дар", "помощь", "настройки", "пропуск", "герой", "сумка", "рыбалка"]) {
+    t.advance(3000);
+    await t.msg(A, w);
+    assert(!/🔒/.test(said(t).at(-1)!.message), `${w}: ${said(t).at(-1)!.message}`);
+  }
   t.advance(3000);
   await t.msg(A, "карта");
   assertMatch(said(t).at(-1)!.message, /🔒 Тракт[\s\S]*откроется на 8 уровне/);
@@ -97,6 +110,38 @@ Deno.test("кто играл раньше: ни вестей, ни пропав�
   await t.press(A, { a: "hero" });
   assert(!said(t).some((x) => /учит новому|новые кнопки/.test(x.message)));
   assertEquals((await t.store.getPlayer(A))!.data.sn, 30);
+  await t.db.close();
+});
+
+Deno.test("замок: своё не запирается, задания дня только из открытого, после перерождения открыто всё", () => {
+  const p: any = { level: 1, cls: "warrior", guild_id: null, data: newPlayerData(0) };
+  assertEquals([shutAt(p, { a: "guild" }), shutAt(p, { a: "hs" }), shutAt(p, { a: "shop" }), shutAt(p, { a: "shP" }), shutAt(p, { a: "daily" }), shutAt(p, { a: "hsG" }), shutAt(p, { a: "pass" })], [6, 5, 2, 2, 0, 0, 0]);
+  for (let l = 1; l <= 12; l++) {
+    p.level = l;
+    for (const q of QUESTS.filter((q) => l >= (q.minLevel ?? 1))) {
+      const go: Record<string, string> = { forge: "forge", craft: "alch", dice: "tavern", fish: "fsh", arena: "arena", trial: "tri", combo: "sk" };
+      if (go[q.id] && l > 1) assertEquals(shutAt(p, { a: go[q.id] }), 0, `${l} уровень: задание «${q.id}» из закрытого места`);
+    }
+  }
+  p.level = 1;
+  p.guild_id = 3;
+  assertEquals(shutAt(p, { a: "guild" }), 0);
+  p.data.rb = 1;
+  assertEquals(shutAt(p, { a: "auc" }), 0);
+});
+
+Deno.test("всплывашки: повторы экрана молчат, отказы и итоги без экрана видны", async () => {
+  for (const [s, t] of [["Победа!", "🏆 Волк повержен"], ["Стоит 5 💎", "Цена: 5 💎"], ["+1 169 🪙", "Награда: +1169 🪙"], ["Надето: Меч", "✅ Надето: 🗡 Меч"], ["🔒 Не вышло", "Замок заклинило"]]) assert(!needSnack(s, t), s);
+  for (const [s, t] of [["Этот подарок уже забран", "Первые шаги"], ["Куплено за 48 🪙", "🧪 Зелья: 25 🪙"], ["Продано за 62 🪙", "Сумка: 1/30"], ["Вы уже голосовали", "Судьба мира"], ["Уже перебили: нужно от 106 🪙", "от 106 🪙"], ["Энергия восполнена ⚡", "⚡ 30/30"]]) assert(needSnack(s, t), s);
+  const t = await makeBot({ seed: 3 });
+  await t.press(A, { a: "cls", c: "warrior" });
+  await t.press(A, { a: "nmK" });
+  await t.press(A, { a: "go", l: 1 });
+  for (let i = 0; i < 20 && (await t.store.getPlayer(A))!.data.battle; i++) { t.advance(3000); await t.press(A, { a: "act", x: i % 3 ? "hit" : "guard" }); }
+  assert(!t.vk.last("messages.sendMessageEventAnswer").event_data, "после боя всплывашки нет");
+  t.advance(3000);
+  await t.press(A, { a: "bp", k: "big", n: 1000 });
+  assert(t.vk.last("messages.sendMessageEventAnswer").event_data, "отказ виден");
   await t.db.close();
 });
 

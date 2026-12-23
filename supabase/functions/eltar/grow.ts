@@ -1,7 +1,7 @@
 // Игра открывается по мере роста героя: весть о новом и короткие уроки.
 import type { Player } from "./engine.ts";
 import { LESSONS } from "./lessons.ts";
-import { EARLY, openedAt, Place, PLACES, SECT, secOpen, TREE } from "./nav.ts";
+import { EARLY, openedAt, Place, PLACES, SECT, secOpen, shutAt, TREE } from "./nav.ts";
 import { btn, Button, inline, Keyboard, rowFits } from "./vk.ts";
 
 type P = Record<string, string | number>;
@@ -88,3 +88,17 @@ export const stage = (p: { level: number; data: { rb?: number } }): string => {
   const n = Object.keys(SECT).filter((k) => secOpen(p, k)).length;
   return n === Object.keys(SECT).length ? "home" : `home:${n}`;
 };
+
+/** Место ещё закрыто: когда откроется и что делать сейчас. null - открыто. */
+export function shutView(p: Player, x: P): Screen | null {
+  const l = shutAt(p, x);
+  if (!l) return null;
+  const a = String(x.a), k = a === "cat" ? String(x.c) : a === "dice" ? "gm" : a, name = lessonName(k), left = l - p.level;
+  return {
+    text: [
+      `🔒 ${name === k ? "Эта страница" : name}`, "", `Откроется на ${l} уровне. Сейчас у вас ${p.level}, осталось: ${left}.`, "",
+      "Быстрее всего уровень растёт в боях. Летописец сам позовёт, когда придёт время.",
+    ].join("\n"),
+    kb: inline([[btn.cb("⚔ В бой", { a: "map" }, "positive"), btn.cb("🏠 Главная", { a: "home" }, "primary")]]),
+  };
+}

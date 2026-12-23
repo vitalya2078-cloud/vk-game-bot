@@ -25,8 +25,9 @@ import { UnionModule } from "./union.ts";
 import { boonOf } from "./boons.ts";
 import { CLASS_LINE, LAND_TEXT } from "./talk.ts";
 import { chapterLines, chapterNow, fateOpen, Road, roadWin } from "./road.ts";
-import { answer, AUTO_FROM, closest, crumb, EARLY, find, fixLayout, gradual, hubOf, KB_VER, lockOf, nextTips, panel, parentOf, picOf, PLACES, restText, rootOf, TREE, SECT, secOpen, similar, step, stepClaim, stepReward, STEPS, stepSync, tipCtx, tips } from "./nav.ts";
-import { growNews, lessonsView, lessonView, stage } from "./grow.ts";
+import { answer, AUTO_FROM, closest, crumb, EARLY, find, fixLayout, gradual, hubOf, KB_VER, lockOf, nextTips, panel, parentOf, picOf, PLACES, restText, rootOf, TREE, SECT, secOpen, shutAt, similar, step, stepClaim, stepReward, STEPS, stepSync, tipCtx, tips } from "./nav.ts";
+import { growNews, lessonsView, lessonView, shutView, stage } from "./grow.ts";
+import { needSnack } from "./snack.ts";
 import { Promo } from "./promo.ts";
 import { ChatBank } from "./bank.ts";
 import { Auction } from "./auction.ts";
@@ -827,6 +828,7 @@ export class Bot {
         if (ev.peer_id < CHAT_PEER && payload.cp) throw new GameError("Меню беседы теперь в самой беседе: «Эль, меню».");
         view = await this.route(ev.user_id, ev.peer_id, payload);
         snack = view.snack;
+        if (ev.peer_id < CHAT_PEER && snack && view.text && !needSnack(snack, view.text)) snack = undefined;
         // личному с короткой пометкой хватит всплывашки
         if (ev.peer_id >= CHAT_PEER && (view.priv || view.note) && view.snack) view = null;
       } catch (e) {
@@ -996,15 +998,21 @@ export class Bot {
    */
   private async polish(u: number, pl: Payload, v: View, web = false): Promise<View> {
     const a = String(pl.a), x0 = pl as Record<string, string | number>, place = parentOf(x0);
-    if (!v.text || v.tpl || (!place && !Bot.NEXT.has(a) && a !== "home")) return v;
+    if (!v.text || v.tpl) return v;
     const kb = v.kb as Keyboard | undefined;
     if (kb && !kb.inline) return v;
     let rows = kb?.buttons ?? [];
+    const p = await this.store.getPlayer(u);
     const read = (b: Button): Payload => JSON.parse(String((b.action as { payload?: string }).payload ?? "{}"));
+    // кнопок в места, до которых герой не дорос, под экраном быть не должно
+    if (p && rows.flat().some((b) => this.shut(p, read(b)))) {
+      rows = rows.map((r) => r.filter((b) => !this.shut(p, read(b)))).filter((r) => r.length);
+      v = { ...v, kb: inline(rows) };
+    }
+    if (!place && !Bot.NEXT.has(a) && a !== "home") return v;
     const all = rows.flat().map((b) => ({ p: read(b), l: String((b.action as { label?: string }).label ?? "") }));
     if (all.some((x) => x.p.a === "act" || x.p.a === "nx") && !place && a !== "home") return v;
     if (all.some((x) => /Отмена|Остаться|Передумал/.test(x.l)) || all.some((x) => x.p.a === "act")) return v; // вопрос или бой: ничего лишнего
-    const p = await this.store.getPlayer(u);
     if (!p || p.banned || p.data.askName) return v;
     const hub = hubOf(x0), low = web ? undefined : this.under(p);
     const mine = low !== undefined && !p.data.battle && (hub ?? low) === (hub ?? rootOf(x0)); // внизу кнопки этого раздела
@@ -1260,7 +1268,7 @@ export class Bot {
         if (["drink", "eqB", "start", "daily", "pgf"].includes(act)) return this.findView(word, [say(hit)]);
         const at: Payload = act.startsWith("cat:") ? { a: "cat", c: act.slice(4) } : { a: act };
         const v = await this.open(m, at);
-        return { ...v, at, text: v.text ? `🔎 Понял как «${hit}»\n\n${v.text}` : v.text };
+        return { at, ...v, text: v.text ? `🔎 Понял как «${hit}»\n\n${v.text}` : v.text };
       }
     } else if (words.length) {
       const cmd = Bot.ARGS.includes(words[0]) ? words[0] : closest(words[0], Bot.ARGS);
@@ -1271,6 +1279,17 @@ export class Bot {
   }
 
   // ================= текстовые команды =================
+
+  /** Место ещё закрыто по уровню: так отвечаем и на кнопку, и на слово. */
+  private shut(p: Player, x: Payload): View | null {
+    const v = shutView(p, x as Record<string, string | number>);
+    return v && { ...v, at: { a: "shut" } };
+  }
+  /** Команды с числом или именем, которые идут мимо кнопок: какому месту они принадлежат. */
+  private static BELONGS: Record<string, Payload> = {
+    "лс": { a: "fr" }, "написать": { a: "fr" }, "письмо": { a: "fr" }, "дружить": { a: "fr" }, "друг": { a: "fr" }, "друзья": { a: "fr" }, "гильдия": { a: "guild" }, "ги": { a: "guild" },
+    "дуэль": { a: "dlF" }, "наставник": { a: "mn" }, "голова": { a: "hd" }, "сообщество": { a: "cu" }, "вклад": { a: "bnk" }, "снять": { a: "bnk" },
+  };
 
   /** Экран по слову. На сайте - только из белого списка. */
   private open(m: IncomingMessage, at: Payload): Promise<View> {
@@ -1285,7 +1304,7 @@ export class Bot {
     const u = m.from_id, peer = m.peer_id;
     const go = async (a: string, extra: Payload = {}): Promise<View> => {
       const at = { a, ...extra };
-      return { ...(await this.open(m, at)), at };
+      return { at, ...(await this.open(m, at)) };
     };
 
     // режим письма (кнопка «Ответить»/«Написать»): следующее сообщение в личке уходит игроку
@@ -1341,6 +1360,11 @@ export class Bot {
       const short = rest.length === 0 && clean !== "привет" && (CHAT_GAME.has(map[clean] ?? "") || PARTY_WORDS.has(clean));
       const withArgs = ["кости", "дуэль", "гильдия", "ник", "титул", "турнир", "подарить", "перевести", "фонд"].includes(clean) && rest.length > 0 && rest.length <= 4;
       if (!short && !withArgs) return { text: "" };
+    }
+
+    if (!inChat && Object.hasOwn(Bot.BELONGS, clean)) {
+      const me = await this.store.getPlayer(u), early = me && !me.banned && this.shut(me, Bot.BELONGS[clean]);
+      if (early) return early;
     }
 
     // Перевод золота: «перевести 12 500», в беседе ответом: «перевести 500». Сначала - подтверждение кнопкой.
@@ -1634,6 +1658,8 @@ export class Bot {
     if (player.banned) throw new GameError("Ваш герой заблокирован.");
 
     if (!inChat) {
+      const early = this.shut(player, p);
+      if (early) return early;
       if (a === "fr") return this.social.list(u);
       if (a === "frQ") return this.social.request(u, Number(p.t));
       if (a === "frA") return this.social.accept(u, Number(p.t));

@@ -27,9 +27,9 @@ export const QUESTS: QuestDef[] = [
   { id: "forge", counter: "forge", need: () => 2, text: (n) => `Заточить снаряжение в кузнице: ${n} раза`, minLevel: 3 },
   { id: "gather", counter: "gather", need: () => 1, text: () => "Забрать добычу с промысла" },
   { id: "craft", counter: "craft", need: () => 2, text: (n) => `Сварить зелья у алхимика: ${n}`, minLevel: 3 },
-  { id: "dice", counter: "dice", need: () => 3, text: (n) => `Сыграть в таверне на золото: ${n} раза`, minLevel: 3 },
+  { id: "dice", counter: "dice", need: () => 3, text: (n) => `Сыграть в таверне на золото: ${n} раза`, minLevel: 4 },
   { id: "fish", counter: "fish", need: () => 3, text: (n) => `Забросить удочку: ${n} раза` },
-  { id: "arena", counter: "arena", need: () => 2, text: (n) => `Сразиться на арене: ${n} раза`, minLevel: 3 },
+  { id: "arena", counter: "arena", need: () => 2, text: (n) => `Сразиться на арене: ${n} раза`, minLevel: 5 },
   { id: "combo", counter: "combo", need: () => 3, text: (n) => `Собрать связку умений в бою: ${n} раза`, minLevel: 5 },
   { id: "trial", counter: "trial", need: () => 1, text: () => "Подняться в башню испытаний", minLevel: 5 },
 ];

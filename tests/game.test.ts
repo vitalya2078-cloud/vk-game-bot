@@ -695,7 +695,7 @@ Deno.test("зелье вне боя: экономный выбор, кнопки
   p = (await t.store.getPlayer(U))!;
   assertEquals(p.data.hp, max);
   assertEquals(p.data.potions, { small: 1, big: 1 });
-  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /Зелье: \+10 ❤/);
+  assertMatch(t.vk.last("messages.edit").message, /Зелье: \+10 ❤/);
   assert(!kbPayloads(t.vk.last("messages.edit")).some((x) => x.a === "drink"), "здоровье полное - кнопки нет");
   // полное здоровье - отказ, зелье не тратится
   await t.msg(U, "зелье");

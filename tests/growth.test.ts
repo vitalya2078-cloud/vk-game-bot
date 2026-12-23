@@ -164,8 +164,6 @@ Deno.test("первые минуты: замах в первом бою, поб�
   assert(!offers(t).some((p) => p.a === "auc" || p.a === "forge"));
   assertMatch(shown(t).message, /🔓 С 2 уровня:\n\s+⚒ Кузница/);
   assert(!/Аукцион/.test(shown(t).message));
-  await t.press(A, { a: "auc" });
-  assert(shown(t).message.length > 10, "по команде раздел открывается и раньше");
   await t.db.query("update eltar.players set level = 9 where id = $1", [A]);
   await t.press(A, { a: "cat", c: "gear" });
   assert(offers(t).some((p) => p.a === "auc"));

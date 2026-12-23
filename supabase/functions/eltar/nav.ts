@@ -188,7 +188,7 @@ export const AUTO_FROM = 4;
 
 /** С какого уровня кнопка появляется в меню. Команды и поиск работают и раньше: прячем лишнее, а не запрещаем. */
 export const EARLY: Record<string, { l: number; t: string }> = {
-  sk: { l: 4, t: "🔥 Второе умение" }, forge: { l: 2, t: "⚒ Кузница" }, fsh: { l: 3, t: "🎣 Рыбалка" }, story: { l: 3, t: "📖 Летопись" },
+  sk: { l: 4, t: "🔥 Второе умение" }, forge: { l: 2, t: "⚒ Кузница" }, fsh: { l: 2, t: "🎣 Рыбалка" }, story: { l: 3, t: "📖 Летопись" },
   ct: { l: 6, t: "🎯 Контракты" }, wk: { l: 7, t: "📅 Неделя" }, bd: { l: 7, t: "🏗 Стройка" }, pets: { l: 3, t: "🐾 Питомцы" }, ex: { l: 6, t: "🐾 Походы питомцев" }, wbL: { l: 3, t: "" }, card: { l: 7, t: "🖼 Карточка" }, ttl: { l: 7, t: "🎖 Титулы" },
   hs: { l: 5, t: "🏡 Дом" }, hr: { l: 7, t: "🐎 Конюшня" }, hrR: { l: 7, t: "🏇 Скачки" }, mkt: { l: 6, t: "⚖ Рынок" }, tri: { l: 5, t: "🗼 Башня" }, duo: { l: 7, t: "👬 Поход вдвоём" }, arena: { l: 5, t: "🏟 Арена" }, dlF: { l: 7, t: "🤺 Дуэли" }, guild: { l: 6, t: "🏰 Гильдия" }, bst: { l: 6, t: "📚 Бестиарий" }, mn: { l: 8, t: "🎓 Наставник" },
   wv: { l: 5, t: "⚖ Судьба мира" }, mz: { l: 5, t: "🌀 Лабиринт" }, ml: { l: 6, t: "📨 Вести" }, cu: { l: 7, t: "🚩 Битва групп" }, sq: { l: SQ.level, t: "⚔ Отряд" }, hd: { l: HD.level, t: "🎯 Головы" },
@@ -199,6 +199,30 @@ export const EARLY: Record<string, { l: number; t: string }> = {
   aw: { l: AWAKEN_LEVEL, t: "✨ Пробуждение" }, rb: { l: 80, t: "♻ Новый путь" },
 };
 const tooEarly = (p: Player, a: unknown) => !(a === "ab" && p.data.ab) && !p.data.rb && p.level < (EARLY[String(a)]?.l ?? 0);
+
+/** Это нужно новичку с первых минут или ничего не открывает: никогда не запираем. */
+const ALWAYS = new Set(["daily", "gather", "q", "inv", "how", "map", "hero", "home"]);
+/** Герой уже владеет этим: запирать своё нельзя, даже если уровень мал. */
+const owned = (p: Player, a: string): boolean => {
+  const d = p.data;
+  if (a === "ab") return !!d.ab;
+  if (a === "guild" || a === "gb" || a === "gw") return !!p.guild_id;
+  if (a === "hr" || a === "hrR") return !!d.hr;
+  if (a === "hs") return !!d.home;
+  if (a === "pets" || a === "ex") return !!d.pets?.length;
+  if (a === "mn") return !!(d.men || d.menIn?.length);
+  if (a === "fam") return !!d.fam;
+  return a === "fr" && !!d.frIn?.length;
+};
+/** Закрыто ли место: уровень, на котором откроется, или 0. Кнопки внутри уже открытых экранов и ответы другим игрокам не трогаем. */
+export function shutAt(p: Player, x: P): number {
+  const a = String(x.a);
+  if (p.data.rb || ALWAYS.has(a) || owned(p, a)) return 0;
+  const k = a === "dice" ? "gm" : TREE.find((b) => JSON.stringify(PLACES[b.k].a) === JSON.stringify({ a, ...(x.c ? { c: x.c } : {}) }) || b.in.some((l) => l.a.a === a && a !== "cat"))?.k;
+  // настройки, пропуск и помощь нужны всем и всегда
+  const need = Math.max(EARLY[a]?.l ?? 0, k && k !== "more" ? SECT[k] ?? 0 : 0);
+  return p.level < need ? need : 0;
+}
 
 /** Меню раздела для этого героя: без кнопок и строк, до которых он ещё не дорос. */
 export function gradual<V extends { text: string; kb?: unknown }>(p: Player, v: V): V {
@@ -372,8 +396,8 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   add(taxOpen(p) && !tidyNow(d) && !d.home?.st && p.gold >= homeTax(p) * 2, "🕯 Налог на дом", { a: "hsT" }, "неделя бонусов к опыту и здоровью");
   add(p.level >= ARENA.minLevel && arenaLeft(p, x.now) > 0, "🏟 Арена", { a: "arena" }, "бои за рейтинг, без энергии");
   add(p.level >= 5 && !p.guild_id, "🏰 Вступить в гильдию", { a: "guild" }, "прибавка к золоту и опыту");
-  // во что герой ещё не посвящён, туда не зовём; готовую награду покажем всегда
-  return out.filter((t) => t.c === "positive" || !tooEarly(p, t.a.a));
+  // во что герой ещё не посвящён, туда не зовём
+  return out.filter((t) => !shutAt(p, t.a));
 }
 
 export function restText(p: Player, now: number, all = false): string {

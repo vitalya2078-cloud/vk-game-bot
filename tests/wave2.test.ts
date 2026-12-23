@@ -182,7 +182,7 @@ Deno.test("событие через бота: игрушки в бою и в д
   await t.press(U, { a: "ev" });
   assertMatch(t.vk.last("messages.edit").message, /Ярмарка/);
   await t.press(U, { a: "evB", i: "fox" });
-  assertMatch(snackOf(t), /ярмарке/);
+  assertMatch(t.vk.last("messages.edit").message, /Получено: /);
   const after = (await t.store.getPlayer(U))!;
   assert(after.data.pets?.includes("fox"));
   assertEquals(toys(after), 40);
@@ -301,7 +301,7 @@ Deno.test("гильдии: очки войны за действия, страж
   assertMatch(t.vk.last("messages.edit").message, /12 000|12000/);
   await t.db.query("update eltar.guilds set gb_hp = 5, gb_max = 12000, gb_wk = $1", [weekId(t.now())]);
   await t.press(V, { a: "gbH" });
-  assertMatch(snackOf(t), /Страж повержен/);
+  assertMatch(t.vk.last("messages.edit").message, /Страж повержен/);
   const v = (await t.store.getPlayer(V))!;
   assertEquals(v.data.c?.gbossWin, 1);
   await t.press(U, { a: "gbH" });
