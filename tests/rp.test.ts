@@ -224,3 +224,14 @@ Deno.test("рп: кнопки «в ответ» и «увернуться», с�
   assertEquals(kbPayloads(t.vk.last()).length, 0);
   await t.db.close();
 });
+
+Deno.test("рп найти: только с начала слова", async () => {
+  const t = await makeBot();
+  await say(t, A, "рп найти кот");
+  assertMatch(last(t), /🐈 кот/);
+  assertNotMatch(last(t), /скотч|апперкот|щекотать|казнить/);
+  await say(t, A, "рп найти торт");
+  assertMatch(last(t), /торт в лицо/);
+  assertNotMatch(last(t), /наручники/);
+  await t.db.close();
+});

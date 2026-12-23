@@ -53,6 +53,10 @@ export const RP_TABS: [key: string, label: string, groups: string[]][] = [
   ["elt", "⚔ Эльтар и магия", ["elt", "mage"]], ["snow", "🎉 Праздники", ["snow"]],
 ];
 const PAGE = 25, MAX_OWN = 50;
+/** Есть ли в тексте слово, которое начинается с q: «кот» находит «котик», но не «скотч» */
+const fromStart = (text: string, q: string) => ` ${key(text).replace(/[^а-яёa-z0-9]+/g, " ")}`.includes(` ${q}`);
+/** В самих фразах ищем слово с коротким окончанием: «кот» находит «котом», но не «который» */
+const inText = (text: string, q: string) => key(text).replace(/[^а-яёa-z0-9]+/g, " ").split(" ").some((w) => w.startsWith(q) && w.length <= q.length + 3) || (q.includes(" ") && fromStart(text, q));
 const line = (a: RpAct) => `${a.emoji} ${a.words.filter((w, i) => a.words.findIndex((x) => key(x) === key(w)) === i).slice(0, 2).join(", ")}`;
 
 /** Список действий: сначала разделы, внутри раздела - страницы. */
@@ -270,9 +274,9 @@ export class RolePlay {
     if (/^(?:найти|поиск|искать)$/.test(cmd)) {
       const q = rest.replace(/[«»"]/g, "");
       if (q.length < 2) return { text: "🔎 Что ищем? Напишите слово: «рп найти торт» покажет все действия с тортом.", note: true };
-      const hits = [...RP_LIST, ...(hot ? RP_HOT_LIST : [])].map((a) => ({ a, r: a.words.some((w) => key(w).startsWith(q)) ? 0 : a.words.some((w) => key(w).includes(q)) ? 1 : [...a.to, ...a.solo].some((x) => key(x).includes(q)) ? 2 : 9 }))
+      const hits = [...RP_LIST, ...(hot ? RP_HOT_LIST : [])].map((a) => ({ a, r: a.words.some((w) => key(w).startsWith(q)) ? 0 : a.words.some((w) => fromStart(w, q)) ? 1 : [...a.to, ...a.solo].some((x) => inText(x, q)) ? 2 : 9 }))
         .filter((x) => x.r < 9).sort((x, y) => x.r - y.r).map((x) => line(x.a));
-      const own = (await store.rpList(peer)).filter((r) => !r.off && (hot || !r.hot) && r.word.includes(q)).map((r) => `${r.emoji} ${r.word}`);
+      const own = (await store.rpList(peer)).filter((r) => !r.off && (hot || !r.hot) && fromStart(r.word, q)).map((r) => `${r.emoji} ${r.word}`);
       const out = [...own, ...hits];
       return { text: out.length ? [`🔎 «${q.slice(0, 30)}»: нашлось ${out.length}`, "", ...out.slice(0, 20), ...(out.length > 20 ? ["", "Уточните слово, чтобы увидеть остальные."] : [])].join("\n") : `🔎 По слову «${q.slice(0, 30)}» ничего нет. Можно создать своё: «рп создать».`, note: true };
     }
