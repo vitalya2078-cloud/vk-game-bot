@@ -498,6 +498,12 @@ export class Store {
     return r ? Number(r.id) : null;
   }
 
+  /** Скачки дня: лучшие, место героя (0 - не ехал) и сколько всего ездоков. */
+  async raceTop(day: string, id: number, limit = 10): Promise<{ top: { id: number; name: string; t: number; b: string }[]; rank: number; total: number }> {
+    const r = await this.rpc("g_race_top", { p_day: day, p_id: id, p_limit: limit });
+    return { top: (r?.top ?? []).map((x: any) => ({ ...x, id: Number(x.id), t: Number(x.t) })), rank: Number(r?.rank ?? 0), total: Number(r?.total ?? 0) };
+  }
+
   async rank(id: number): Promise<number> {
     return Number((await this.rpc("g_rank", { p_id: id }))?.rank ?? 0);
   }

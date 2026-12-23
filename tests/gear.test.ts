@@ -3,7 +3,7 @@
 
 import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
-import { BALANCE, CLASS_COMBAT, ClassId, CONSUMABLES, GEAR, KINDS, RARITIES, SLOTS } from "../supabase/functions/eltar/content.ts";
+import { BALANCE, CLASS_COMBAT, ClassId, CONSUMABLES, GEAR, KINDS, NAMED, NAMED_SETS, RARITIES, SLOTS } from "../supabase/functions/eltar/content.ts";
 import {
   battleTurn, buyCons, buyStock, equip, forge, GameError, itemRequiredLevel, itemStats, kindsFor, makeItem, mixDamage, mobPower, newPlayerData,
   ownKind, pickKind, Player, rerollItem, rollRarity, shopStock, startBattle, stats,
@@ -149,10 +149,13 @@ Deno.test("метательный нож: тратит ход, бьёт силь
   assert(p.data.battle!.mob.hp < hp);
 });
 
-Deno.test("товар дня: три вещи, одинаковые весь день, купить каждую можно раз", () => {
+Deno.test("товар дня: пять вещей, одинаковые весь день, купить каждую можно раз", () => {
   const p = hero("ranger", 15);
   const a = shopStock(p, "2026-12-19"), b = shopStock(p, "2026-12-19"), c = shopStock(p, "2026-12-20");
-  assertEquals(a.length, 3);
+  assertEquals(a.length, 5);
+  assert(a[4].item.st && NAMED_SETS[a[4].item.st].for.includes("ranger"), "пятая - часть именного комплекта");
+  assertEquals(shopStock(hero("ranger", NAMED.level - 1), "2026-12-19").length, 5);
+  assertEquals(new Set(a.slice(0, 4).map((x) => x.item.slot)).size, 4);
   assertEquals(JSON.stringify(a), JSON.stringify(b));
   assert(JSON.stringify(a) !== JSON.stringify(c), "назавтра другой товар");
   assertEquals([a[0].item.slot, a[1].item.slot], ["weapon", "armor"]);

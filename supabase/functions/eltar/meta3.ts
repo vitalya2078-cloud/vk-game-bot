@@ -2,7 +2,7 @@
 
 import type { PlayerData } from "./engine.ts";
 import type { TalentMod } from "./meta.ts";
-import { SLOTS, TIER_WORDS } from "./content.ts";
+import { NAMED_SETS, SLOTS, TIER_WORDS } from "./content.ts";
 
 const H = 3_600_000;
 
@@ -57,7 +57,7 @@ export function petMod(mod: TalentMod, lvl: number): TalentMod {
   return Object.fromEntries(Object.entries(mod).map(([a, v]) => [a, (v as number) * k]));
 }
 
-const MOD_NAME: Partial<Record<keyof TalentMod, string>> = { hp: "здоровья", atk: "атаки", def: "защиты", crit: "крита", dodge: "уклонения", gold: "золота", xp: "опыта" };
+const MOD_NAME: Partial<Record<keyof TalentMod, string>> = { hp: "здоровья", atk: "атаки", def: "защиты", crit: "крита", dodge: "уклонения", gold: "золота", xp: "опыта", haste: "второго хода", potion: "силы зелий", skill: "урона умения", critp: "силы крита", ctr: "ответного удара" };
 
 export function modText(m: TalentMod): string {
   return (Object.keys(m) as (keyof TalentMod)[]).filter((k) => m[k]).map((k) => {
@@ -68,12 +68,34 @@ export function modText(m: TalentMod): string {
 
 // ---------------- комплекты ----------------
 
-/** Вещи одного мастера: сколько надето и что это даёт (бонусы складываются). */
-export const SET_BONUS: { n: number; mod: TalentMod }[] = [
-  { n: 3, mod: { hp: 0.04 } },
-  { n: 5, mod: { def: 0.05 } },
-  { n: 6, mod: { atk: 0.06 } },
+/** Вещи одной земли: у каждой свой нрав. Бонусы за 3, 5 и 6 вещей складываются. */
+const LAND_SETS: [TalentMod, TalentMod, TalentMod][] = [
+  [{ xp: 0.04 }, { hp: 0.05 }, { atk: 0.06 }], // странника
+  [{ hp: 0.04 }, { crit: 3 }, { atk: 0.06 }], // налётчика
+  [{ hp: 0.04 }, { def: 0.05 }, { atk: 0.06 }], // Эльтара
+  [{ atk: 0.03 }, { hp: 0.05 }, { atk: 0.05 }], // пепла
+  [{ hp: 0.04 }, { crit: 4 }, { atk: 0.06 }], // Бездны
+  [{ def: 0.05 }, { hp: 0.05 }, { atk: 0.06 }], // инея
+  [{ hp: 0.05 }, { potion: 0.2 }, { atk: 0.07 }], // глубин
+  [{ haste: 2 }, { crit: 4 }, { atk: 0.06 }], // грозы
+  [{ hp: 0.04 }, { haste: 3 }, { atk: 0.06 }], // эпох
+  [{ crit: 3 }, { def: 0.06 }, { atk: 0.07 }], // Изнанки
 ];
+export interface SetStep { n: number; mod: TalentMod }
+export const landSet = (tier: number): SetStep[] => LAND_SETS[Math.max(1, Math.min(tier, LAND_SETS.length)) - 1].map((mod, i) => ({ n: [3, 5, 6][i], mod }));
+export const namedSet = (id: string): SetStep[] => ([2, 4, 6] as const).map((n) => ({ n, mod: (NAMED_SETS[id]?.mod[n] ?? {}) as TalentMod }));
+
+/** Самый полный именной комплект героя. */
+export function bestNamed(d: PlayerData): { id: string; n: number } | null {
+  const c = new Map<string, number>();
+  for (const s of SLOTS) {
+    const st = d.eq[s]?.st;
+    if (st && NAMED_SETS[st]) c.set(st, (c.get(st) ?? 0) + 1);
+  }
+  let best: { id: string; n: number } | null = null;
+  for (const [id, n] of c) if (!best || n > best.n) best = { id, n };
+  return best;
+}
 
 export const setName = (tier: number) => `Комплект ${TIER_WORDS[Math.max(1, Math.min(tier, TIER_WORDS.length)) - 1]}`;
 
@@ -233,7 +255,11 @@ export const REBIRTH = { level: 100, max: 10, mod: { hp: 0.05, atk: 0.05, def: 0
 export function lifeMods(d: PlayerData): TalentMod[] {
   const out: TalentMod[] = [];
   const set = bestSet(d);
-  if (set) for (const b of SET_BONUS) if (set.n >= b.n) out.push(b.mod);
+  if (set) for (const b of landSet(set.tier)) if (set.n >= b.n) out.push(b.mod);
+  // бонусы малых именных наборов тоже работают: можно носить два по 3 вещи или три по 2
+  const own = new Map<string, number>();
+  for (const s of SLOTS) if (d.eq[s]?.st) own.set(d.eq[s]!.st!, (own.get(d.eq[s]!.st!) ?? 0) + 1);
+  for (const [id, n] of own) for (const b of namedSet(id)) if (n >= b.n) out.push(b.mod);
   const times = (m: TalentMod, n: number) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, (v as number) * n]));
   for (const r of ROOM_KEYS) {
     const l = roomLevel(d, r), m = ROOMS[r].mod;

@@ -88,7 +88,7 @@ Deno.test("баланс пробуждения: каждый путь в дуэ�
       let w = 0, n = 0;
       for (const foe of ALL) {
         for (const fp of AWAKEN[foe]) {
-          for (let i = 0; i < 12; i++) {
+          for (let i = 0; i < 40; i++) {
             if (duelSim(geared(cls, 22, rng, path.id), geared(foe, 22, rng, fp.id), rng).winner === 0) w++;
             n++;
           }

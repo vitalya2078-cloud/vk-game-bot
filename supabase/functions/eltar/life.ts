@@ -1,12 +1,12 @@
 // Занятия героя: рыбалка, дом, контракты, комплекты, перерождение, корм питомцам.
 
-import { LOCATIONS, SLOTS, SLOT_INFO } from "./content.ts";
-import { bump, addToInventory, addXp, free, GameError, gatherYield, Item, makeItem, Player, randInt, Rng, rollRarity, stats, tierForLevel } from "./engine.ts";
+import { LOCATIONS, NAMED, NAMED_SETS, Slot, SLOTS, SLOT_INFO, TIER_WORDS } from "./content.ts";
+import { bump, addToInventory, addXp, craftCost, free, GameError, gatherYield, Item, makeItem, Player, randInt, Rng, rollRarity, stats, tierForLevel } from "./engine.ts";
 import { weekId } from "./event.ts";
 import { achLines, Ctx } from "./features.ts";
 import {
   bestSet, CONTRACT, FISH, FISHING, FishDef, HOME, HOME_TAX, homeStock, roomSum, taxLeft, taxNeeded, taxSync, tidyBonus, tidyNow, homeSync, kg, modText, PET, petLevel, petMod, petNeed, Pull, PULL_KEYS, PULLS, REBIRTH, tripsOf,
-  Room, ROOM_KEYS, roomCost, roomLevel, ROOMS, SET_BONUS, setName, TRIP,
+  Room, ROOM_KEYS, roomCost, roomLevel, ROOMS, bestNamed, landSet, namedSet, setName, SetStep, TRIP,
 } from "./meta3.ts";
 import { givePet, mskDay, questProgress, questReward } from "./progress.ts";
 import { btn, Button, fmt, inline } from "./vk.ts";
@@ -221,6 +221,8 @@ export function span(ms: number): string {
 }
 
 const mobOf = (key: string) => LOCATIONS.flatMap((l) => l.mobs.map((m) => ({ ...m, land: l }))).find((m) => m.key === key);
+
+const setLines = (l: SetStep[], n: number) => l.map((x) => `${n >= x.n ? "✅" : "⬜"} ${x.n} ${x.n < 5 ? "вещи" : "вещей"}: ${modText(x.mod)}`);
 
 // ================= экраны =================
 
@@ -468,16 +470,70 @@ export class Life {
   // ---------- комплекты и перерождение ----------
 
   set(p: Player, o?: number): View {
-    const b = bestSet(p.data);
+    const b = bestSet(p.data), own = bestNamed(p.data), N = own && NAMED_SETS[own.id];
     return {
       text: [
-        "🧩 Комплекты", "Носите вещи одной земли: у них одно слово в конце, например «Меч Бездны» и «Латы Бездны».", "",
-        ...(b ? [`Собрано: ${setName(b.tier)}, ${b.n}/${SLOTS.length}`] : ["Пока ничего не надето."]), "",
-        ...SET_BONUS.map((x) => `${b && b.n >= x.n ? "✅" : "⬜"} ${x.n} вещей${x.n < 5 ? "и" : ""}: ${modText(x.mod)}`.replace("вещейи", "вещи")), "",
-        "Сейчас надето:",
-        ...SLOTS.map((s) => `${SLOT_INFO[s].emoji} ${p.data.eq[s] ? `${p.data.eq[s]!.name}${b && b.n > 1 && p.data.eq[s]!.tier === b.tier ? " ✅" : ""}` : "-"}`),
+        "🧩 Комплекты", "Два вида, бонусы складываются.", "",
+        "🌍 Вещи одной земли",
+        ...(b ? [`${setName(b.tier)}: ${b.n} из ${SLOTS.length}`, ...setLines(landSet(b.tier), b.n)] : ["Пока ничего не надето."]), "",
+        "🎖 Именной комплект",
+        ...(N ? [`${N.e} ${N.b}: ${own.n} из ${SLOTS.length}`, ...setLines(namedSet(own.id), own.n)] : [`Ни одной части. Они попадаются среди 🔵 редких вещей и лучше, а с ${NAMED.level} уровня их куёт Бран.`]), "",
+        "🎽 Надето",
+        ...SLOTS.map((s) => `${SLOT_INFO[s].emoji} ${p.data.eq[s]?.name ?? "-"}`),
       ].join("\n"),
-      kb: inline([[btn.cb("🎒 Сумка", this.c.pl({ a: "bag" }, o)), btn.cb("🏪 Лавка", this.c.pl({ a: "shop" }, o))], [btn.cb("📈 Развитие", this.c.pl({ a: "cat", c: "dev" }, o))]]),
+      kb: inline([
+        [btn.cb("🎖 Именные", this.c.pl({ a: "setL" }, o), "primary"), btn.cb("🌍 По землям", this.c.pl({ a: "setW" }, o), "primary")],
+        [btn.cb("🎒 Сумка", this.c.pl({ a: "bag" }, o)), btn.cb("⚒ Кузница", this.c.pl({ a: "forge" }, o))],
+      ]),
+    };
+  }
+
+  /** Комплекты земель: что даёт каждая из открытых. */
+  landSets(p: Player, o?: number): View {
+    const open = LOCATIONS.filter((l) => p.level >= l.minLevel || p.data.rb), next = LOCATIONS.find((l) => !open.includes(l));
+    const list = open.slice(-5);
+    return {
+      text: [
+        "🌍 Комплекты земель", "Слово в конце названия выдаёт, откуда вещь: «Меч Бездны», «Латы Бездны».", "",
+        ...list.flatMap((l) => [`${l.emoji} ${l.name}: вещи ${TIER_WORDS[l.tier - 1]}`, ...landSet(l.tier).map((x) => `      ${x.n} ${x.n < 5 ? "вещи" : "вещей"}: ${modText(x.mod)}`)]),
+        ...(next ? ["", `🔒 ${next.name}: с ${next.minLevel} уровня`] : []),
+      ].join("\n"),
+      kb: inline([[btn.cb("◀ Комплекты", this.c.pl({ a: "set" }, o))]]),
+    };
+  }
+
+  /** Именные комплекты: сначала подходящие классу. */
+  namedList(p: Player, page: number, o?: number): View {
+    const ids = Object.keys(NAMED_SETS), mine = (id: string) => NAMED_SETS[id].for.includes(p.cls);
+    const all = [...ids.filter(mine), ...ids.filter((x) => !mine(x))], per = 6, last = Math.ceil(all.length / per) - 1;
+    const pg = Math.max(0, Math.min(last, Math.floor(page) || 0)), list = all.slice(pg * per, pg * per + per);
+    const n = (id: string) => SLOTS.filter((s) => p.data.eq[s]?.st === id).length;
+    const b = list.map((id) => btn.cb(`${NAMED_SETS[id].e} ${NAMED_SETS[id].b}`, this.c.pl({ a: "setV", s: id }, o), n(id) ? "positive" : "secondary"));
+    return {
+      text: [
+        `🎖 Именные комплекты, лист ${pg + 1} из ${last + 1}`, "⭐ подходит вашему классу", "",
+        ...list.flatMap((id) => [`${NAMED_SETS[id].e} ${NAMED_SETS[id].b}${mine(id) ? " ⭐" : ""}${n(id) ? `, надето ${n(id)}` : ""}`, `      за все шесть: ${modText(namedSet(id)[2].mod)}`]),
+      ].join("\n"),
+      kb: inline([b.slice(0, 2), b.slice(2, 4), b.slice(4, 6), [
+        pg < last ? btn.cb("▶ Ещё", this.c.pl({ a: "setL", pg: pg + 1 }, o)) : btn.cb("◀ Назад", this.c.pl({ a: "setL", pg: pg - 1 }, o)), btn.cb("🧩 Мои", this.c.pl({ a: "set" }, o)),
+      ]]),
+    };
+  }
+
+  /** Один именной комплект: бонусы, что собрано, ковка недостающей части. */
+  namedView(p: Player, id: string, o?: number): View {
+    const S = Object.hasOwn(NAMED_SETS, id) ? NAMED_SETS[id] : undefined;
+    if (!S) return this.namedList(p, 0, o);
+    const c = craftCost(p, id), on = SLOTS.filter((s) => p.data.eq[s]?.st === id), bag = (s: Slot) => p.data.inv.filter((x) => x.slot === s && x.st === id).length;
+    const can = p.level >= NAMED.level;
+    const b = SLOTS.map((s) => btn.cb(`${SLOT_INFO[s].emoji} ${SLOT_INFO[s].name.split(" ")[0]}`, this.c.pl({ a: "cgV", s, st: id }, o), on.includes(s) ? "secondary" : "primary"));
+    return {
+      text: [
+        `${S.e} ${S.b} комплект`, `Вещи ${S.of}.`, "", ...setLines(namedSet(id), on.length), "",
+        ...SLOTS.map((s) => `${SLOT_INFO[s].emoji} ${SLOT_INFO[s].name}: ${on.includes(s) ? "надето ✅" : bag(s) ? "есть в сумке" : "нет"}`), "",
+        ...(can ? ["⚒ Бран скуёт часть на выбор, не хуже 🔵 редкой:", `      ⛏ ${fmt(c.ore)} руды (есть ${fmt(p.data.mats.ore)})`, `      🪙 ${fmt(c.gold)} золота (есть ${fmt(p.gold)})`, `      🔮 ${c.stone} камня (есть ${p.data.mats.stone ?? 0})`] : [`🔒 Бран куёт такие с ${NAMED.level} уровня.`]),
+      ].join("\n"),
+      kb: inline([...(can ? [b.slice(0, 3), b.slice(3)] : []), [btn.cb("◀ Именные", this.c.pl({ a: "setL" }, o)), btn.cb("🧩 Мои", this.c.pl({ a: "set" }, o))]]),
     };
   }
 
@@ -528,6 +584,9 @@ export class Life {
       case "ct": return this.contracts(p, o);
       case "ctC": return this.contractGet(u, Number(x.i), o);
       case "set": return this.set(p, o);
+      case "setW": return this.landSets(p, o);
+      case "setL": return this.namedList(p, Number(x.pg ?? 0), o);
+      case "setV": return this.namedView(p, String(x.s), o);
       case "rb": return this.rebirthView(p, o, !!x.s);
       case "rbY": return this.rebirthDo(u, o);
     }

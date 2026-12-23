@@ -182,6 +182,7 @@ Deno.test("переломы: свои правила, страж после де
 
 Deno.test("таланты: новые ступени 45, 75, 130 и 220 работают", () => {
   const p = hero(220);
+  p.data.eq = {}; // вещи упираются в предел второго хода
   const before = stats(p);
   let n = 0;
   while (openTalentTier(p) !== null) {
@@ -191,7 +192,8 @@ Deno.test("таланты: новые ступени 45, 75, 130 и 220 рабо
   }
   assertEquals(n, TALENT_TIERS.length);
   const s = stats(p);
-  assert(s.haste === before.haste + 5 && critK(s) > critK(before) + 0.19);
+  assertEquals(s.haste, before.haste + 5);
+  assert(critK(s) > critK(before) + 0.19, `${critK(before)} ${critK(s)}`);
   assertEquals(openTalentTier(hero(44)), 0);
 });
 

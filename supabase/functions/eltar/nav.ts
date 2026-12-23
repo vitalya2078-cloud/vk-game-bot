@@ -10,6 +10,8 @@ import { duoCalls, mentorReady } from "./bonds.ts";
 import { HUNT, huntOf, huntOpen } from "./hunt.ts";
 import { baitLeft, canBuild, contracts, homeTax, taxOpen } from "./life.ts";
 import { homeStock, HOME, tidyNow } from "./meta3.ts";
+import { BREEDS, feedCost, mounted, STABLE } from "./stable.ts";
+import { raceLeft, raceMedal } from "./horse.ts";
 import { ARENA, WB } from "./meta.ts";
 import { AWAKEN_LEVEL } from "./meta2.ts";
 import { arenaLeft, mskDay, openTalentTier, questProgress, questReward, trialLeft } from "./progress.ts";
@@ -37,7 +39,7 @@ export const PLACES = {
   gear: { b: "Вещи", a: { a: "cat", c: "gear" } }, shop: { b: "Лавка", a: { a: "shop" } },
   life: { b: "Дела", a: { a: "cat", c: "life" } }, gm: { b: "Игры", a: { a: "gm" } },
   soc: { b: "Друзья", a: { a: "cat", c: "soc" } }, more: { b: "Настройки", a: { a: "cat", c: "more" } },
-  hs: { b: "Дом", a: { a: "hs" } },
+  hs: { b: "Дом", a: { a: "hs" } }, hr: { b: "Конюшня", a: { a: "hr" } }, set: { b: "Комплекты", a: { a: "set" } },
   pets: { b: "Питомцы", a: { a: "pets" } }, bag: { b: "Сумка", a: { a: "bag" } }, forge: { b: "Кузница", a: { a: "forge" } }, mkt: { b: "Рынок", a: { a: "mkt" } }, auc: { b: "Аукцион", a: { a: "auc" } },
   wb: { b: "Босс", a: { a: "wb" } }, wbL: { b: "Охоты", a: { a: "wbL" } }, guild: { b: "Гильдия", a: { a: "guild" } }, ach: { b: "Достижения", a: { a: "ach" } },
 } satisfies Record<string, { b: string; a: P }>;
@@ -49,7 +51,7 @@ const INSIDE: Partial<Record<Place, string>> = {
   map: "rd rdX ab abl abloc hn hnS hnC rf wb wbH wbC tri arena arF top dlF duo",
   hero: "tal tp tr pets ach heroF aw awP bst story ch rb card", pets: "ptc pp pf pE pS pSk pSr",
   hs: "hsR hsT hsP",
-  gear: "bag forge mkt auc set eqB junk",
+  gear: "bag forge mkt auc set eqB junk hr", hr: "hrS hrB hrF hrG hrT hrR hrN hrM hrL", set: "setL setW setV",
   bag: "it eq sell sl", forge: "cgV cg rrV fg fgV fgT", mkt: "lot my buy cnl", auc: "auL auM",
   shop: "shP bgV bg stk bc bp elx elB res rsT chs chO lux lxB lxT bnk bkM alch cr",
   life: "daily q qc ct fsh fsC hs hsG hsU gather gs gc ex exG exC exR wk pgf bd bdG bdC bdL",
@@ -91,7 +93,7 @@ export const TREE: Branch[] = [
   ] },
   { k: "gear", e: "🎒", t: "сумка, кузница, рынок", in: [
     leaf("🎒 Сумка", "bag", "надеть и продать"), leaf("⚡ Надеть лучшее", "eqB", "соберёт сильный набор"), leaf("⚒ Кузница", "forge", "заточить и выковать"),
-    leaf("🧩 Комплекты", "set", "бонус за вещи одной земли"), leaf("⚖ Рынок", "mkt", "вещи от игроков"), leaf("🔨 Аукцион", "auc", "кто больше даст"),
+    leaf("🧩 Комплекты", "set", "бонусы за набор вещей"), leaf("🐎 Конюшня", "hr", "лошадь для дороги"), leaf("🏇 Скачки", "hrR", "трасса дня и медали"), leaf("⚖ Рынок", "mkt", "вещи от игроков"), leaf("🔨 Аукцион", "auc", "кто больше даст"),
   ] },
   { k: "shop", e: "🏪", t: "зелья, вещи, банк", in: [
     leaf("🧪 Зелья", "shP", "а ещё ножи и свитки"), leaf("⚗ Алхимик", "alch", "зелья из трав"), leaf("✨ Эликсиры", "elx", "усиления на 2 часа"),
@@ -154,7 +156,7 @@ export const AUTO_FROM = 4;
 export const EARLY: Record<string, { l: number; t: string }> = {
   forge: { l: 2, t: "⚒ Кузница" }, fsh: { l: 2, t: "🎣 Рыбалка" }, story: { l: 2, t: "📖 Летопись" },
   ct: { l: 3, t: "🎯 Контракты" }, wk: { l: 3, t: "📅 Неделя" }, bd: { l: 3, t: "🏗 Стройка" }, pets: { l: 3, t: "🐾 Питомцы" }, ex: { l: 3, t: "🐾 Походы питомцев" }, wbL: { l: 3, t: "" }, card: { l: 3, t: "🖼 Карточка" }, ttl: { l: 3, t: "🎖 Титулы" },
-  hs: { l: 5, t: "🏡 Дом" }, mkt: { l: 5, t: "⚖ Рынок" }, tri: { l: 5, t: "🗼 Башня" }, duo: { l: 5, t: "👬 Поход вдвоём" }, arena: { l: ARENA.minLevel, t: "🏟 Арена" }, dlF: { l: 5, t: "🤺 Дуэли" }, guild: { l: 5, t: "🏰 Гильдия" }, bst: { l: 5, t: "📚 Бестиарий" }, mn: { l: 5, t: "" },
+  hs: { l: 5, t: "🏡 Дом" }, hr: { l: 5, t: "🐎 Конюшня" }, hrR: { l: 5, t: "🏇 Скачки" }, mkt: { l: 5, t: "⚖ Рынок" }, tri: { l: 5, t: "🗼 Башня" }, duo: { l: 5, t: "👬 Поход вдвоём" }, arena: { l: ARENA.minLevel, t: "🏟 Арена" }, dlF: { l: 5, t: "🤺 Дуэли" }, guild: { l: 5, t: "🏰 Гильдия" }, bst: { l: 5, t: "📚 Бестиарий" }, mn: { l: 5, t: "" },
   auc: { l: 8, t: "🔨 Аукцион" }, set: { l: 8, t: "🧩 Комплекты" }, fam: { l: 8, t: "" },
   aw: { l: AWAKEN_LEVEL, t: "✨ Пробуждение" }, rb: { l: 80, t: "♻ Новый путь" },
 };
@@ -285,9 +287,9 @@ export function tips(p: Player, x: TipCtx): Tip[] {
     const boss = !weak && d.energy >= BALANCE.fightEnergy && LOCATIONS.find((l) => p.level >= l.minLevel && !d.bk?.[l.boss.key] && bossReady(p, l));
     add(x.boss?.active && x.boss.left > 0 && d.energy >= 2, "🐲 Бить мирового босса", { a: "wb" }, `осталось атак: ${x.boss?.left}`, "negative");
     add(boss, "👑 Вызвать босса", boss ? { a: "go", l: boss.id, b: 1 } : { a: "map" }, boss ? `${boss.emoji} ${boss.name}: новая глава` : "", "negative");
-    const hunt = huntOf(p, x.now);
-    add(!weak && d.energy >= BALANCE.fightEnergy && huntOpen(p, x.now), "🐾 Охота дня", { a: "hn" }, hunt ? `след: ${hunt.n} из ${HUNT.fights}` : "пять боёв, развилки и вожак", "primary");
-    add(!weak && d.energy >= BALANCE.fightEnergy, "⚔ Бой", { a: "map" }, `энергии: ${d.energy}`, "primary");
+    const hunt = huntOf(p, x.now), go = d.energy >= BALANCE.fightEnergy || mounted(d);
+    add(!weak && go && huntOpen(p, x.now), "🐾 Охота дня", { a: "hn" }, hunt ? `след: ${hunt.n} из ${HUNT.fights}` : "пять боёв, развилки и вожак", "primary");
+    add(!weak && go, "⚔ Бой", { a: "map" }, mounted(d) ? `верхом: ${d.hr!.n} без энергии` : `энергии: ${d.energy}`, "primary");
     add(d.energy >= TRIAL.energy && p.level >= 5 && trialLeft(p, x.now) > 0, "🗼 Башня Испытаний", { a: "tri" }, `попыток: ${free(p) ? "без счёта" : trialLeft(p, x.now)}`);
   }
   add(!d.bnk?.g && p.gold > questReward(p.level).gold * 15, "🏦 Спрятать золото", { a: "bnk" }, "в банке оно в безопасности и растёт");
@@ -297,6 +299,9 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   add(wise, "🎓 Обучить питомца", { a: "pS", t: wise ?? "" }, "есть очки навыков");
   add(idlePets(p).length, "🐾 Поход питомца", { a: "ex" }, "принесёт золото, руду или травы");
   add(baitLeft(p, x.now) >= 3, "🎣 Порыбачить", { a: "fsh" }, `наживок: ${free(p) ? "без счёта" : baitLeft(p, x.now)}, без энергии`);
+  add(d.hr?.hg && d.mats.herb >= feedCost(p.level), "🌿 Накормить лошадь", { a: "hr" }, "голодная она не возит");
+  add(d.hr && !d.hr.hg && raceLeft(p, x.now) > 0 && raceMedal(p, x.now) < 3, "🏇 Скачки", { a: "hrR" }, `трасса дня, заездов: ${free(p) ? "без счёта" : raceLeft(p, x.now)}`);
+  add(!d.hr && p.level >= STABLE.level && p.gold >= BREEDS[0].price, "🐎 Купить лошадь", { a: "hr" }, "бои без энергии, быстрый промысел и скачки");
   add(p.level >= HOME.level && canBuild(p), d.home ? "🏡 Улучшить дом" : "🏡 Построить дом", { a: "hs" }, d.home ? "мастера свободны, ресурсов хватает" : "бонусы и свой урожай");
   add(taxOpen(p) && !tidyNow(d) && !d.home?.st && p.gold >= homeTax(p) * 2, "🕯 Налог на дом", { a: "hsT" }, "неделя бонусов к опыту и здоровью");
   add(p.level >= ARENA.minLevel && arenaLeft(p, x.now) > 0, "🏟 Арена", { a: "arena" }, "бои за рейтинг, без энергии");
@@ -372,7 +377,9 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["кост", "кубик"], b: "🎲 Кости", a: { a: "tavern" }, t: "бросок против Борна" },
   { w: ["рун", "слот", "автомат", "барабан", "джекпот", "клад"], b: "🎰 Руны", a: { a: "sl0" }, t: "три в ряд и клад дракона" },
   { w: ["очк", "карты", "блэк", "блек"], b: "🃏 Двадцать одно", a: { a: "bj" }, t: "карты с Борном" },
-  { w: ["гонк", "скачк", "улитк"], b: "🐺 Гонки", a: { a: "rc" }, t: "ставка на зверя" },
+  { w: ["лошад", "конь", "коня", "кони", "конюш", "верхом", "седл", "сбру"], b: "🐎 Конюшня", a: { a: "hr" }, t: "купить лошадь и ухаживать" },
+  { w: ["скачк", "трасс", "забег"], b: "🏇 Скачки", a: { a: "hrR" }, t: "трасса дня и медали" },
+  { w: ["гонк", "улитк"], b: "🐺 Гонки", a: { a: "rc" }, t: "ставка на зверя" },
   { w: ["двер", "лестниц", "залы"], b: "🚪 Двери", a: { a: "dr" }, t: "залы дракона" },
   { w: ["замок", "замк", "взлом", "отмыч"], b: "🔐 Замок", a: { a: "lk" }, t: "подобрать руны" },
   { w: ["копи", "сапер", "ловуш", "мины"], b: "💣 Копи", a: { a: "mi" }, t: "поле с ловушками" },
@@ -391,7 +398,7 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["экспедиц", "путешеств"], b: "🐾 Походы питомцев", a: { a: "ex" }, t: "питомцы ищут ресурсы" },
   { w: ["корм", "покорм"], b: "🐾 Питомцы", a: { a: "pets" }, t: "накормить и вырастить" },
   { w: ["контракт"], b: "🎯 Контракты", a: { a: "ct" }, t: "охота недели" },
-  { w: ["комплект", "набор", "сет"], b: "🧩 Комплекты", a: { a: "set" }, t: "бонус за вещи одной земли" },
+  { w: ["комплект", "набор", "сет"], b: "🧩 Комплекты", a: { a: "set" }, t: "бонусы за набор вещей" },
   { w: ["перерожд", "перерод", "звезд"], b: "♻ Перерождение", a: { a: "rb" }, t: "звёзды силы" },
   { w: ["дела"], b: "📜 Дела", a: { a: "cat", c: "life" }, t: "дела без энергии" },
   { w: ["бестиар", "чудищ"], b: "📚 Бестиарий", a: { a: "bst" }, t: "изученные враги" },

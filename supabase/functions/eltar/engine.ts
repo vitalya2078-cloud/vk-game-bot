@@ -8,8 +8,10 @@ import type { RiftDef, Wind } from "./foes.ts";
 import {
   BALANCE, CLASS_COMBAT, CLASSES, ClassId, CONSUMABLES, ConsKind, DEFAULT_KIND, DmgType, GATHER, GATHER_HOURS, GatherKind, GEAR, Kind, KINDS,
   LOCATIONS, LocationDef, MOB_DT, RARITIES, SCALE, SHOP_GEAR_PRICE_PER_LEVEL, Slot, SLOTS, STAT_KEYS, StatKey, TIER_WORDS, TRIAL,
+  NAMED, NAMED_SETS, Trick, TRICKS, WEAPON_TRICK,
 } from "./content.ts";
 import { addPetXp, homeSync, taxSync, lifeMods, PET, petAway, petCap, petLevel, petMod, Pull, Room, roomLevel, Trip, TripGoal } from "./meta3.ts";
+import { horseCharge, horseGather, horseSync, mounted, Tack } from "./stable.ts";
 import { BOSS_PET, CounterKey, GEAR_CRAFT, PET_DROP_CHANCE, PETS, TALENT_TIERS, TalentMod } from "./meta.ts";
 import { AWAKEN, BESTIARY, passTier } from "./meta2.ts";
 
@@ -35,6 +37,8 @@ export interface Item {
   /** доп. свойства (меняются камнем перемен) */
   ax?: Affix[];
   up: number; // заточка +N
+  /** именной комплект (NAMED_SETS) */
+  st?: string;
 }
 
 export interface Affix { k: StatKey; v: number }
@@ -95,6 +99,12 @@ export interface Battle {
   sv?: boolean;
   /** талант «Первая кровь» уже сработал */
   fb?: boolean;
+  /** приёмы оружия: ударов в бою, готова «Искра», рана врага */
+  tk?: number;
+  sk?: boolean;
+  bl?: number;
+  /** бой начат верхом */
+  hs?: 1;
 }
 
 /** Игорный дом: ставка, проигрыш за день, попытки мини-игр за день, начатые партии (n - номер хода: старые кнопки не сработают). */
@@ -167,7 +177,16 @@ export interface PlayerData {
   /** руда, травы, камни перемен */
   mats: { ore: number; herb: number; stone?: number };
   battle?: Battle | null;
-  gather?: { kind: GatherKind; start: number; end: number } | null;
+  /** h - за сколько часов платят (верхом герой возвращается раньше) */
+  gather?: { kind: GatherKind; start: number; end: number; h?: number } | null;
+  /**
+   * Лошадь: порода, выезды и когда считали, сыта до, голодна, в седле ли, сбруя;
+   * rc - скачки дня: попытки, лучшее время, оплаченная медаль, идущий заезд (участок, дыхание, время, что было).
+   */
+  hr?: {
+    b: string; n: number; t: number; fd: number; hg?: 1; on?: 1; g?: Partial<Record<Tack, number>>;
+    rc?: { d: string; n: number; best?: number; m?: number; run?: { i: number; b: number; t: number; log: string[] } };
+  };
   daily?: { last: number; streak: number };
   wins: number;
   kills: number;
@@ -501,6 +520,7 @@ export function tick(p: Player, now: number): void {
     if (d.pd?.d !== day) d.pd = { d: day, n: {} };
   }
   homeSync(d, now);
+  horseSync(d, now);
   taxSync(d, p.level, now);
   const s = stats(p);
   if (d.hp > s.maxHp) d.hp = s.maxHp;
@@ -658,8 +678,22 @@ export function makeItem(p: Player, rng: Rng, slot: Slot, ilvl: number, tier: nu
   }
   const n = GEAR.affixes[rarity] ?? 0;
   if (n) it.ax = rollAffixes(it, n, rng);
+  if (rarity >= NAMED.from && rng() < NAMED.chance) {
+    const any = rng() >= NAMED.own, list = Object.keys(NAMED_SETS).filter((s) => any || NAMED_SETS[s].for.includes(p.cls));
+    named(it, list[randInt(rng, 0, list.length - 1)]);
+  }
   return it;
 }
+
+/** Сделать вещь частью именного комплекта. */
+export function named(it: Item, set: string): Item {
+  it.st = set;
+  it.name = `${KINDS[kindOf(it)].name} ${NAMED_SETS[set].of}`;
+  return it;
+}
+
+/** Приём оружия в руках героя. */
+export const trickOf = (p: Player): Trick | undefined => p.data.eq.weapon && WEAPON_TRICK[kindOf(p.data.eq.weapon)];
 
 export function itemScore(it: Item): number {
   const s = itemStats(it);
@@ -950,10 +984,13 @@ export function startBattle(p: Player, locId: number, rng: Rng, boss = false, pl
   if (boss && !bossReady(p, loc)) {
     throw new GameError(`${loc.boss.emoji} ${loc.boss.name} примет вызов после ${BALANCE.bossAfter} побед в этой земле: пока ${bossProgress(p, loc)}/${BALANCE.bossAfter}.`);
   }
-  if (d.energy < BALANCE.fightEnergy) throw new GameError("Ноги гудят, пора на привал. ⚡ вернётся сама, а пока загляните в «Дела».");
+  // к боссу подходят пешком: конь туда не идёт
+  const ride = !auto && !boss && mounted(d);
+  if (!ride && d.energy < BALANCE.fightEnergy) throw new GameError("Ноги гудят, пора на привал. ⚡ вернётся сама, а пока загляните в «Дела».");
   const max = stats(p).maxHp;
   if (d.hp < max * 0.15) throw new GameError("В таком виде в бой нельзя. Выпейте зелье или отдохните.");
-  d.energy -= BALANCE.fightEnergy; // отсчёт восстановления уже выставил tick()
+  if (ride) d.hr!.n--;
+  else d.energy -= BALANCE.fightEnergy; // отсчёт восстановления уже выставил tick()
   const rift = boss ? undefined : riftOf(locId, p.level);
   const mob = scaleMob(
     rift && !plain && riftGuardNext(p, locId) ? riftGuard(p, loc, rift) : spawnMob(loc, p.level, rng, boss, !plain && landKills(p, loc) >= BALANCE.elite.after, auto ? undefined : d.lm),
@@ -982,6 +1019,12 @@ export function startBattle(p: Player, locId: number, rng: Rng, boss = false, pl
     mob.hp = mob.maxHp = Math.round(hit * 2.2);
     mob.atk = Math.min(mob.atk, Math.round(s.def + max * 0.08));
     mob.matk = Math.min(mob.matk ?? 0, Math.round(s.mdef + max * 0.08));
+  }
+  if (ride) {
+    d.battle.hs = 1;
+    const dmg = Math.min(mob.hp - 1, Math.round(mob.maxHp * horseCharge(d)));
+    mob.hp -= dmg;
+    d.battle.log.push(`🐎 Натиск с седла: −${dmg}`);
   }
   return d.battle;
 }
@@ -1152,6 +1195,8 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
   const mob = b.mob;
   const lines: string[] = [];
   // фразы меняются от хода к ходу, но без игрового rng
+  const tr = auto ? undefined : trickOf(p), wound = b.bl;
+  delete b.bl;
   const n = b.turn + mob.maxHp, foe = { name: mob.name }, foeE = { name: mob.name, emoji: mob.emoji };
   // приём, который враг готовил с прошлого хода (в автобое приёмов нет)
   const wind = b.w;
@@ -1161,7 +1206,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     if (!b.ct) return 1;
     b.ct = false;
     lines.push(say(FIGHT_TEXT.counter, n));
-    return 1 + WIND.counter + Math.min(WIND.chain.max, WIND.chain.step * Math.max(0, (b.ch ?? 1) - 1)) + mods(p).ctr + (b.rf === 8 ? RIFT.storm.counter : 0);
+    return 1 + WIND.counter + Math.min(WIND.chain.max, WIND.chain.step * Math.max(0, (b.ch ?? 1) - 1)) + mods(p).ctr + (tr === "riposte" ? TRICKS.riposte.k : 0) + (b.rf === 8 ? RIFT.storm.counter : 0);
   };
 
   const finish = () => (fx("f3a") && mob.hp < mob.maxHp / 3 ? 1.25 : 1) * (first ? 1.6 : 1);
@@ -1184,9 +1229,9 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
       // от босса земли отступают всегда: он ждёт, пока герой подготовится
       d.battle = null;
       return { lines: [say(FIGHT_TEXT.leaveBoss, n, { mob: foe })], end: "fled" };
-    } else if (rng() < BALANCE.fleeChance) {
+    } else if (b.hs || rng() < BALANCE.fleeChance) {
       d.battle = null;
-      return { lines: [say(FIGHT_TEXT.fled, n)], end: "fled" };
+      return { lines: [b.hs ? "🐎 Вы даёте шпоры, и враг остаётся глотать пыль." : say(FIGHT_TEXT.fled, n)], end: "fled" };
     } else {
       lines.push(say(FIGHT_TEXT.fleeFail, n, { mob: foe }));
     }
@@ -1222,6 +1267,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     broke = true;
     const x = answer() * tide(b, true) * finish();
     if (fx("f2a")) b.ec = true;
+    b.sk = true;
     const k = skillOut(p, s, mob, d.hp, rng, x);
     mob.hp -= k.dmg;
     if (k.heal) d.hp = Math.min(s.maxHp, d.hp + k.heal);
@@ -1235,9 +1281,25 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
       b.ec = false;
       lines.push("🔔 Эхо умения ещё звенит в руках.");
     }
-    const dmg = mixDamage(s, mob, rng, (crit ? critK(s) : 1) * answer() * tide(b, false) * echo * finish());
+    // приём оружия
+    b.tk = (b.tk ?? 0) + 1;
+    const up = (tr === "first" && b.tk === 1) || (tr === "rhythm" && b.tk % 3 === 0) || (tr === "spark" && b.sk);
+    b.sk = false;
+    const soft = tr === "pierce" ? { def: mob.def * (1 - TRICKS.pierce.k), mdef: (mob.mdef ?? mob.def) * (1 - TRICKS.pierce.k) } : mob;
+    const dmg = mixDamage(s, soft, rng, (crit ? critK(s) : 1) * answer() * tide(b, false) * echo * finish() * (up ? 1 + TRICKS[tr!].k : 1));
     mob.hp -= dmg;
+    if (up) lines.push(`${TRICKS[tr!].e} ${TRICKS[tr!].n}!`);
     lines.push(say(crit ? FIGHT_TEXT.crit : FIGHT_TEXT.hit, n, { mob: foe, dmg }));
+    if (tr === "bleed" && crit) b.bl = Math.round(dmg * TRICKS.bleed.k);
+    if (tr === "crush" && mob.hp > 0 && rng() < TRICKS.crush.k) {
+      b.stun = true;
+      lines.push("💫 Оглушение!");
+    }
+    if (tr === "drain" && d.hp < s.maxHp) {
+      const heal = Math.min(s.maxHp - d.hp, Math.round(dmg * TRICKS.drain.k), Math.round(s.maxHp * 0.04));
+      d.hp += heal;
+      if (heal) lines.push(`🌾 Жатва: +${heal} ❤`);
+    }
   }
   if (action !== "skill" && b.cd > 0) b.cd--;
   // второй ход: после удара или умения - ещё один удар, пока враг не ответил
@@ -1248,6 +1310,10 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     lines.push(say(FIGHT_TEXT.second, n, { dmg: crit ? `${dmg}‼` : dmg }));
   }
 
+  if (wound && mob.hp > 0) {
+    mob.hp -= wound;
+    lines.push(`🩸 Рана: −${wound}`);
+  }
   if (has(b, "leech") && mob.hp < foeHp && d.hp < s.maxHp) {
     const heal = Math.min(s.maxHp - d.hp, Math.round(s.maxHp * BOON.leech * has(b, "leech")));
     d.hp += heal;
@@ -1275,6 +1341,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
   }
 
   // победа
+  if (mob.hp <= 0) delete b.bl;
   if (mob.hp <= 0 && b.tw) {
     lines.push(`🏆 ${mob.emoji} ${mob.name} ${byName(mob.name, "повержен")}!`);
     return { lines: [...lines, ...trialNextWave(p, rng, bonus)] };
@@ -1311,7 +1378,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     lines.push(say(FIGHT_TEXT.dodge, n, { mob: foe }));
   } else {
     const crit = rng() < (mob.boss ? 0.15 : 0.08);
-    const weak = (b.weak ? 0.5 : 1) * (1 - BOON.shell * has(b, "shell"));
+    const weak = (b.weak ? 0.5 : 1) * (tr === "ward" && d.hp < s.maxHp / 3 ? 1 - TRICKS.ward.k : 1) * (1 - BOON.shell * has(b, "shell"));
     b.weak = false;
     // сильный приём бьёт без крита: его и так видно заранее
     const big = wind ? (wind.k === "hit" ? WIND.strike + (mob.boss && !b.tw ? WIND.bossUp * grown(p.level) : 0) : WIND.spike) : 0;
@@ -1349,11 +1416,11 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
   }
   if (d.hp <= 0) {
     d.hp = 1;
-    const lost = Math.min(Math.floor(p.gold * BALANCE.deathGoldLoss), p.level * BALANCE.deathGoldMax);
+    const lost = b.hs ? 0 : Math.min(Math.floor(p.gold * BALANCE.deathGoldLoss), p.level * BALANCE.deathGoldMax);
     p.gold -= lost;
     if (!auto) d.deaths++; // достижение за поражения - тоже только руками
     d.battle = null;
-    lines.push(`☠ Вы пали в бою.${lost ? ` Мародёры унесли ${lost} 🪙` : ""}`, ...(LAND_TEXT[b.loc] ? [LAND_TEXT[b.loc].lose] : []));
+    lines.push(`☠ Вы пали в бою.${lost ? ` Мародёры унесли ${lost} 🪙` : b.hs ? " Конь вынес вас с поля, золото цело." : ""}`, ...(LAND_TEXT[b.loc] ? [LAND_TEXT[b.loc].lose] : []));
     return { lines, end: "lose", goldLost: lost };
   }
 
@@ -1864,14 +1931,23 @@ export function shopStock(p: Player, day: string): { item: Item; price: number }
   const rng = seeded(h);
   const acc: Slot[] = ["offhand", "gloves", "boots", "amulet"];
   const slots: Slot[] = ["weapon", "armor", acc[randInt(rng, 0, acc.length - 1)]];
+  const rest = (x: Slot) => acc[(acc.indexOf(x) + 1) % acc.length];
+  slots.push(rest(slots[2]), "weapon"); // пятая - запасная для новичков
   const w = GEAR.stock.weights;
   const fake: Player = { ...p, data: { ...p.data, nextItemId: 0 } };
-  return slots.map((slot) => {
+  const out = slots.map((slot) => {
     let x = rng() * w.reduce((a, b) => a + b, 0), rarity = 0;
     while ((x -= w[rarity]) >= 0 && rarity < w.length - 1) rarity++;
     const item = makeItem(fake, rng, slot, p.level, tierForLevel(p.level), rarity);
     return { item, price: Math.round(shopGearPrice(p.level) * GEAR.stock.priceMult[rarity]) };
   });
+  // опытным - часть именного комплекта, каждый день другая
+  if (p.level >= NAMED.level) {
+    const sets = Object.keys(NAMED_SETS).filter((s) => NAMED_SETS[s].for.includes(p.cls));
+    const item = makeItem(fake, rng, SLOTS[randInt(rng, 0, SLOTS.length - 1)], p.level, tierForLevel(p.level), 2, "own");
+    out[4] = { item: named(item, sets[randInt(rng, 0, sets.length - 1)]), price: Math.round(shopGearPrice(p.level) * GEAR.stock.named) };
+  }
+  return out;
 }
 
 export function buyStock(p: Player, day: string, idx: number): Item {
@@ -1897,15 +1973,27 @@ export function gearCraftCost(p: Player): { ore: number; gold: number; tier: num
   return { ore: GEAR_CRAFT.ore(tier), gold: shopGearPrice(p.level) * GEAR_CRAFT.goldMult, tier };
 }
 
-/** Выковать вещь из руды: качество не ниже необычного. */
-export function craftGear(p: Player, slot: Slot, rng: Rng): Item {
+/** Цена ковки: обычной вещи или части именного комплекта. */
+export function craftCost(p: Player, set?: string): { ore: number; gold: number; stone: number; tier: number } {
   const c = gearCraftCost(p);
+  return set ? { ...c, ore: c.ore * NAMED.ore, gold: c.gold * NAMED.gold, stone: NAMED.stone } : { ...c, stone: 0 };
+}
+
+/** Выковать вещь из руды: качество не ниже необычного, часть именного комплекта - не ниже редкого. kind - вид на выбор. */
+export function craftGear(p: Player, slot: Slot, rng: Rng, kind?: Kind, set?: string): Item {
+  if (kind && !kindsFor(slot, p.cls).includes(kind)) throw new GameError("Такое Бран для вашего класса не куёт.");
+  if (set && !Object.hasOwn(NAMED_SETS, set)) throw new GameError("Нет такого комплекта.");
+  if (set && p.level < NAMED.level) throw new GameError(`Именные вещи куют с ${NAMED.level} уровня.`);
+  const c = craftCost(p, set);
+  if ((p.data.mats.stone ?? 0) < c.stone) throw new GameError(`Нужно ${c.stone} 🔮 камня перемен (есть ${p.data.mats.stone ?? 0}).`);
   if (p.data.mats.ore < c.ore) throw new GameError(`Нужно ${c.ore} ⛏ руды (есть ${p.data.mats.ore}).`);
   if (p.gold < c.gold) throw new GameError(`Нужно ${c.gold} 🪙 кузнецу.`);
   if (p.data.inv.length >= invMax(p)) throw new GameError("Сумка полна - продайте лишнее.");
   p.data.mats.ore -= c.ore;
   p.gold -= c.gold;
-  const it = makeItem(p, rng, slot, p.level, c.tier, rollRarity(rng, 1, p.level), "own");
+  if (c.stone) p.data.mats.stone = p.data.mats.stone! - c.stone;
+  const it = makeItem(p, rng, slot, p.level, c.tier, rollRarity(rng, set ? 2 : 1, p.level), kind ?? "own");
+  if (set) named(it, set);
   addToInventory(p, it);
   bump(p, "gearCraft");
   return it;
@@ -1917,7 +2005,7 @@ export function startGather(p: Player, kind: GatherKind, hoursIdx: number, now: 
   if (p.data.gather) throw new GameError("Вы уже на промысле - заберите добычу.");
   const h = GATHER_HOURS[hoursIdx];
   if (h === undefined) throw new GameError("Неверный срок.");
-  p.data.gather = { kind, start: now, end: now + h * 60 * MIN };
+  p.data.gather = { kind, start: now, end: now + Math.round(h * (1 - horseGather(p.data)) * 60) * MIN, h };
 }
 
 export function gatherYield(p: Player, kind: GatherKind, hours: number): number {
@@ -1931,7 +2019,7 @@ export function claimGather(p: Player, now: number): { kind: GatherKind; amount:
     const left = Math.ceil((g.end - now) / MIN);
     throw new GameError(`Ещё ${left} мин. до конца промысла.`);
   }
-  const hours = (g.end - g.start) / (60 * MIN);
+  const hours = g.h ?? (g.end - g.start) / (60 * MIN);
   const amount = gatherYield(p, g.kind, hours);
   p.data.mats[g.kind] += amount;
   p.data.gather = null;

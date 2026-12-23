@@ -145,9 +145,12 @@ export function roadChoose(p: Player, k: number, x: number, rng: Rng): { lines: 
   const out: { lines: string[]; battle?: Battle; levelUps: number } = { lines, levelUps };
   if (levelUps) lines.push("", `🎉 НОВЫЙ УРОВЕНЬ: ${p.level}! Здоровье восстановлено.`);
   if (fight) {
-    p.data.energy += BALANCE.fightEnergy; // засада сил на дорогу не тратит
+    // засада сил на дорогу не тратит
+    const en = p.data.energy;
+    p.data.energy = en + BALANCE.fightEnergy;
     const land = LOCATIONS.filter((l) => p.level >= l.minLevel).at(-1)!;
     out.battle = startBattle(p, land.id, rng, false, true);
+    p.data.energy = en;
     out.battle.log = [...sc.risks[x === 0 ? 0 : 1].bad.split("\n"), `⚔ Засада! ${out.battle.mob.emoji} ${out.battle.mob.name} уже рядом.`];
   }
   return out;

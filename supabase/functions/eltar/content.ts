@@ -285,7 +285,12 @@ export type Kind =
   | "shield" | "grimoire" | "quiver" | "parry"
   | "plate" | "mail" | "leather" | "robe"
   | "gauntlets" | "bracers" | "boots" | "greaves"
-  | "amulet" | "ring" | "talisman";
+  | "amulet" | "ring" | "talisman"
+  | "spear" | "glaive" | "sabre" | "rapier" | "claws" | "mace" | "flail" | "crossbow" | "wand" | "orb" | "sickle"
+  | "buckler" | "horn" | "lantern" | "mirror"
+  | "brig" | "cloak" | "vest"
+  | "mitts" | "wraps" | "jack" | "sandals"
+  | "medal" | "earring" | "brooch";
 
 /**
  * Тип вещи: слот, название и доля характеристик от «бюджета» уровня вещи:
@@ -316,10 +321,75 @@ export const KINDS: Record<Kind, { slot: Slot; name: string; k: Partial<Record<S
   amulet: { slot: "amulet", name: "Амулет", k: { crit: 1, hp: 0.6 } },
   ring: { slot: "amulet", name: "Кольцо", k: { crit: 0.6, haste: 1.2, hp: 0.3 } },
   talisman: { slot: "amulet", name: "Талисман", k: { mdef: 0.6, crit: 0.4, hp: 0.8 } },
+  // новые виды - только в конец: лавочный герой (shopHero) носит первый вид класса
+  spear: { slot: "weapon", name: "Копьё", k: { atk: 1, def: 0.2 } },
+  glaive: { slot: "weapon", name: "Глефа", k: { atk: 1.02, dodge: 0.7 } },
+  sabre: { slot: "weapon", name: "Сабля", k: { atk: 0.95, crit: 0.5, haste: 0.4 } },
+  rapier: { slot: "weapon", name: "Рапира", k: { atk: 0.88, crit: 0.8, dodge: 0.5 } },
+  claws: { slot: "weapon", name: "Когти", k: { atk: 0.85, crit: 0.3, haste: 1.6 } },
+  mace: { slot: "weapon", name: "Булава", k: { atk: 0.93, mdef: 0.35 } },
+  flail: { slot: "weapon", name: "Цеп", k: { atk: 1, hp: 0.3 } },
+  // тяжёлый: бьёт сильно, но перезаряжать долго
+  crossbow: { slot: "weapon", name: "Арбалет", k: { atk: 1.08, crit: 0.5, haste: -0.8 } },
+  wand: { slot: "weapon", name: "Жезл", k: { matk: 0.92, crit: 0.3, haste: 0.9 } },
+  orb: { slot: "weapon", name: "Сфера", k: { matk: 0.95, crit: 0.8 } },
+  sickle: { slot: "weapon", name: "Серп", k: { matk: 0.92, crit: 0.3, dodge: 0.8 } },
+  buckler: { slot: "offhand", name: "Баклер", k: { def: 0.6, mdef: 0.2, hp: 0.2, dodge: 0.8 } },
+  horn: { slot: "offhand", name: "Рог", k: { atk: 0.25, hp: 0.5, crit: 0.3 } },
+  lantern: { slot: "offhand", name: "Фонарь", k: { matk: 0.25, mdef: 0.3, hp: 0.4 } },
+  mirror: { slot: "offhand", name: "Зеркало", k: { matk: 0.25, mdef: 0.5, dodge: 0.6 } },
+  brig: { slot: "armor", name: "Бригантина", k: { def: 1.15, mdef: 0.8, hp: 1, crit: 0.3 } },
+  cloak: { slot: "armor", name: "Плащ", k: { def: 0.8, mdef: 1, hp: 0.9, dodge: 0.6, haste: 0.6 } },
+  vest: { slot: "armor", name: "Ряса", k: { def: 0.75, mdef: 1.2, hp: 1.1 } },
+  mitts: { slot: "gloves", name: "Рукавицы", k: { atk: 0.15, def: 0.4, hp: 0.4 } },
+  wraps: { slot: "gloves", name: "Обмотки", k: { def: 0.3, mdef: 0.4, dodge: 0.6, haste: 1.2, hp: 0.5 } },
+  jack: { slot: "boots", name: "Ботфорты", k: { def: 0.4, crit: 0.4, dodge: 0.5, hp: 0.25 } },
+  sandals: { slot: "boots", name: "Сандалии", k: { mdef: 0.5, haste: 0.8, hp: 0.35 } },
+  medal: { slot: "amulet", name: "Медальон", k: { def: 0.5, crit: 0.4, hp: 0.9 } },
+  earring: { slot: "amulet", name: "Серьга", k: { crit: 0.7, dodge: 1.2, hp: 0.4 } },
+  brooch: { slot: "amulet", name: "Брошь", k: { mdef: 0.4, crit: 0.6, haste: 0.8, hp: 0.4 } },
+};
+
+export type Trick = "riposte" | "pierce" | "bleed" | "crush" | "ward" | "first" | "rhythm" | "spark" | "drain";
+/** Приёмы оружия: работают, когда герой дерётся сам (не в автобое и не в дуэлях). */
+export const TRICKS: Record<Trick, { e: string; n: string; about: string; k: number }> = {
+  riposte: { e: "↩", n: "Ответный выпад", about: "ответный удар сильнее на 25%", k: 0.25 },
+  pierce: { e: "📌", n: "Пробой", about: "удар не замечает трети защиты врага", k: 0.35 },
+  bleed: { e: "🩸", n: "Рана", about: "крит ранит: на следующем ходу враг теряет ещё 35% этого урона", k: 0.35 },
+  crush: { e: "💫", n: "Оглушение", about: "каждый десятый удар лишает врага хода", k: 0.1 },
+  ward: { e: "🧿", n: "Оберег", about: "когда здоровья меньше трети, враг бьёт на 20% слабее", k: 0.2 },
+  first: { e: "🎯", n: "Из засады", about: "первый удар боя сильнее на 50%", k: 0.5 },
+  rhythm: { e: "🥁", n: "Ритм", about: "каждый третий удар сильнее на 30%", k: 0.3 },
+  spark: { e: "✨", n: "Искра", about: "удар сразу после умения сильнее на 35%", k: 0.35 },
+  drain: { e: "🌾", n: "Жатва", about: "удар возвращает здоровье: 10% урона, но не больше 4% запаса", k: 0.1 },
+};
+export const WEAPON_TRICK: Partial<Record<Kind, Trick>> = {
+  sword: "riposte", spear: "riposte", rapier: "pierce", crossbow: "pierce", axe: "bleed", sabre: "bleed", hammer: "crush", flail: "crush",
+  mace: "ward", totem: "ward", dagger: "first", bow: "first", claws: "rhythm", glaive: "rhythm", wand: "rhythm", staff: "spark", orb: "spark",
+  scythe: "drain", sickle: "drain",
 };
 
 /** Вещи старого образца (без типа) считаются этими. */
 export const DEFAULT_KIND: Record<Slot, Kind> = { weapon: "sword", offhand: "shield", armor: "mail", gloves: "gauntlets", boots: "boots", amulet: "amulet" };
+
+/** Именная вещь: шанс среди редких и лучше; доля комплектов «под класс»; ковка части комплекта (во сколько раз дороже обычной ковки, камни). */
+export const NAMED = { from: 2, chance: 0.3, own: 0.7, level: 12, gold: 3, ore: 2, stone: 3 };
+export interface NamedSet { e: string; b: string; of: string; for: ClassId[]; mod: Partial<Record<2 | 4 | 6, Record<string, number>>> }
+/** Именные комплекты: части любой земли и уровня, бонусы за 2, 4 и 6 вещей (складываются с комплектом земли). */
+export const NAMED_SETS: Record<string, NamedSet> = {
+  wolf: { e: "🐺", b: "Волчий", of: "Волчьей стаи", for: ["ranger", "berserk", "druid"], mod: { 2: { crit: 3 }, 4: { haste: 3 }, 6: { atk: 0.09 } } },
+  watch: { e: "🏔", b: "Дозорный", of: "Северного дозора", for: ["warrior", "paladin"], mod: { 2: { hp: 0.05 }, 4: { def: 0.08 }, 6: { ctr: 0.2, atk: 0.05 } } },
+  ember: { e: "🔥", b: "Огненный", of: "Последнего костра", for: ["berserk", "warrior", "mage"], mod: { 2: { potion: 0.15 }, 4: { hp: 0.06 }, 6: { atk: 0.09 } } },
+  owl: { e: "🦉", b: "Совиный", of: "Ночной совы", for: ["rogue", "ranger", "necro"], mod: { 2: { dodge: 3 }, 4: { crit: 4 }, 6: { critp: 0.25 } } },
+  salt: { e: "🌊", b: "Морской", of: "Солёного ветра", for: ["rogue", "ranger", "druid"], mod: { 2: { haste: 2 }, 4: { hp: 0.06 }, 6: { atk: 0.08, haste: 2 } } },
+  star: { e: "🔭", b: "Звёздный", of: "Старого звездочёта", for: ["mage", "druid"], mod: { 2: { skill: 0.08 }, 4: { def: 0.07 }, 6: { skill: 0.2 } } },
+  thorn: { e: "🌹", b: "Терновый", of: "Тернового леса", for: ["druid", "paladin", "necro"], mod: { 2: { def: 0.05 }, 4: { potion: 0.25 }, 6: { hp: 0.07, atk: 0.05 } } },
+  crown: { e: "👑", b: "Королевский", of: "Забытого короля", for: ["paladin", "warrior", "mage"], mod: { 2: { xp: 0.04 }, 4: { gold: 0.04 }, 6: { atk: 0.05, def: 0.05, hp: 0.05 } } },
+  raven: { e: "🐦", b: "Вороний", of: "Вороньего пира", for: ["necro", "rogue", "berserk"], mod: { 2: { critp: 0.1 }, 4: { crit: 4 }, 6: { atk: 0.09 } } },
+  anvil: { e: "⚒", b: "Гномий", of: "Гномьего горна", for: ["warrior", "paladin", "berserk"], mod: { 2: { def: 0.05 }, 4: { hp: 0.07 }, 6: { def: 0.08, atk: 0.05 } } },
+  moon: { e: "🌙", b: "Лунный", of: "Серебряной луны", for: ["mage", "necro", "druid"], mod: { 2: { dodge: 2 }, 4: { skill: 0.12 }, 6: { atk: 0.08 } } },
+  rider: { e: "🏇", b: "Конный", of: "Вольных всадников", for: ["ranger", "warrior", "rogue", "berserk"], mod: { 2: { haste: 2 }, 4: { ctr: 0.15 }, 6: { atk: 0.07, crit: 3 } } },
+};
 
 /** Слово яруса в названии вещи: «Посох Бездны», «Латы инея». */
 export const TIER_WORDS = ["странника", "налётчика", "Эльтара", "пепла", "Бездны", "инея", "глубин", "грозы", "эпох", "Изнанки"];
@@ -329,14 +399,14 @@ export const TIER_WORDS = ["странника", "налётчика", "Эльт
  * маг. защита как доля физической, шанс второго хода, своё снаряжение (+profBonus к его характеристикам).
  */
 export const CLASS_COMBAT: Record<ClassId, { dt: "p" | "m"; mres: number; haste: number; kinds: Kind[] }> = {
-  warrior: { dt: "p", mres: 0.7, haste: 3, kinds: ["sword", "axe", "hammer", "shield", "plate", "mail", "gauntlets", "greaves", "amulet"] },
-  mage: { dt: "m", mres: 1.3, haste: 3, kinds: ["staff", "totem", "grimoire", "robe", "bracers", "boots", "talisman"] },
-  ranger: { dt: "p", mres: 0.9, haste: 7, kinds: ["bow", "dagger", "quiver", "leather", "gauntlets", "boots", "ring"] },
-  paladin: { dt: "p", mres: 1.15, haste: 2, kinds: ["hammer", "sword", "shield", "grimoire", "plate", "mail", "gauntlets", "greaves", "amulet", "talisman"] },
-  rogue: { dt: "p", mres: 0.95, haste: 11, kinds: ["dagger", "sword", "parry", "leather", "gauntlets", "boots", "ring"] },
-  necro: { dt: "m", mres: 1.1, haste: 3, kinds: ["scythe", "staff", "grimoire", "robe", "bracers", "boots", "talisman"] },
-  druid: { dt: "m", mres: 1.2, haste: 6, kinds: ["totem", "staff", "grimoire", "leather", "robe", "bracers", "boots", "amulet"] },
-  berserk: { dt: "p", mres: 0.85, haste: 8, kinds: ["axe", "hammer", "shield", "parry", "mail", "leather", "gauntlets", "greaves", "ring"] },
+  warrior: { dt: "p", mres: 0.7, haste: 3, kinds: ["sword", "axe", "hammer", "spear", "glaive", "mace", "shield", "buckler", "horn", "plate", "mail", "brig", "gauntlets", "mitts", "greaves", "jack", "amulet", "medal"] },
+  mage: { dt: "m", mres: 1.3, haste: 3, kinds: ["staff", "totem", "wand", "orb", "grimoire", "mirror", "robe", "cloak", "vest", "bracers", "wraps", "boots", "sandals", "talisman", "brooch"] },
+  ranger: { dt: "p", mres: 0.9, haste: 7, kinds: ["bow", "dagger", "crossbow", "spear", "sabre", "quiver", "horn", "leather", "cloak", "gauntlets", "wraps", "boots", "jack", "ring", "earring"] },
+  paladin: { dt: "p", mres: 1.15, haste: 2, kinds: ["hammer", "sword", "mace", "flail", "spear", "shield", "grimoire", "lantern", "plate", "mail", "brig", "gauntlets", "mitts", "greaves", "jack", "amulet", "talisman", "medal"] },
+  rogue: { dt: "p", mres: 0.95, haste: 11, kinds: ["dagger", "sword", "rapier", "claws", "sabre", "parry", "buckler", "leather", "cloak", "gauntlets", "wraps", "boots", "jack", "ring", "earring"] },
+  necro: { dt: "m", mres: 1.1, haste: 3, kinds: ["scythe", "staff", "sickle", "orb", "grimoire", "lantern", "robe", "vest", "bracers", "wraps", "boots", "sandals", "talisman", "brooch"] },
+  druid: { dt: "m", mres: 1.2, haste: 6, kinds: ["totem", "staff", "sickle", "wand", "grimoire", "lantern", "mirror", "leather", "robe", "cloak", "bracers", "wraps", "boots", "sandals", "amulet", "brooch"] },
+  berserk: { dt: "p", mres: 0.85, haste: 8, kinds: ["axe", "hammer", "claws", "flail", "glaive", "shield", "parry", "horn", "mail", "leather", "brig", "gauntlets", "mitts", "greaves", "jack", "ring", "medal"] },
 };
 
 /** Тип урона врагов (кого нет - бьют физически). Броня: физические крепче против оружия, магические - против чар. */
@@ -372,7 +442,7 @@ export const GEAR = {
   stoneElite: 0.4,
   stoneBossExtra: 0.35,
   /** товар дня в лавке: оружие, броня и аксессуар; редкость до редкой; цена = цена обычной вещи × mult */
-  stock: { weights: [55, 30, 15], priceMult: [1.5, 3, 6] },
+  stock: { weights: [55, 30, 15], priceMult: [1.5, 3, 6], named: 10 },
   /** заточка за золото: шанс успеха на +N (до +3 - всегда), при неудаче вещь теряет уровень заточки (с +7 - иногда два) */
   forgeChance: [1, 1, 1, 0.8, 0.7, 0.6, 0.5, 0.4, 0.33, 0.25],
   forgeDrop2: 0.35,
