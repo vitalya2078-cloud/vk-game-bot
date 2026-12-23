@@ -164,8 +164,8 @@ export function mazeMap(z: MazeState, all = false): string[] {
     for (let x = 0; x < S; x++) {
       const r = y * S + x, known = (q: number, d: number) => see.has(q) || (step(q, d) >= 0 && see.has(step(q, d)));
       a += cell(r);
-      if (x < S - 1) a += known(r, 1) ? (m.open[r].includes(1) ? "⬜" : "🟫") : "⬛";
-      if (y < S - 1) b += (known(r, 2) ? (m.open[r].includes(2) ? "⬜" : "🟫") : "⬛") + (x < S - 1 ? "⬛" : "");
+      if (x < S - 1) a += known(r, 1) ? (m.open[r].includes(1) ? "⬜" : "🧱") : "⬛";
+      if (y < S - 1) b += (known(r, 2) ? (m.open[r].includes(2) ? "⬜" : "🧱") : "⬛") + (x < S - 1 ? "⬛" : "");
     }
     out.push(a);
     if (y < S - 1) out.push(b);

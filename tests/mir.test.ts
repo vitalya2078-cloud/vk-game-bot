@@ -109,6 +109,8 @@ Deno.test("лабиринт: один заход, двойное нажатие 
   n = 1;
   await t.press(A, { a: "mzM", x: [0, 1, 2, 3].find((k) => !m.open[r].includes(k))!, n });
   assertEquals((await get(t, A)).data.mz!.n, 1, "сквозь стену не пройти");
+  assertMatch(snack(t), /Там стена/);
+  assertEquals(kbPayloads(last(t)).filter((p) => p.a === "mzM").map((p) => p.x), [0, 3, 1, 2], "все четыре стороны на местах");
   while (r !== m.exit) {
     const k = m.open[r].find((k) => d[step(r, k)] < d[r])!;
     await t.press(A, { a: "mzM", x: k, n: n++ });

@@ -191,13 +191,17 @@ export class Mir {
       };
     }
     const m = mazeOf(z.d), risk = mazeRisk(z);
-    const go = (l: string, d: number): Button[] => (m.open[z.r].includes(d) ? [this.b(l, { a: "mzM", x: d, n: z.n }, o, "primary")] : []);
+    // все четыре стороны всегда на своих местах: где стена, там серая кнопка с кирпичом
+    const go = (e: string, l: string, d: number): Button => {
+      const open = m.open[z.r].includes(d);
+      return this.b(`${open ? e : "🧱"} ${l}`, { a: "mzM", x: d, n: z.n }, o, open ? "primary" : "secondary");
+    };
     return {
       text: [
-        "🌀 Лабиринт", "", ...mazeMap(z), "", ...(say ? [say, ""] : []), `🔥 Факел: ${z.t} ${plural(z.t, "шаг", "шага", "шагов")}`, `💰 Добыча: ${z.s}`, ...(z.k ? ["🔑 Ключ у вас"] : []),
+        "🌀 Лабиринт", "", ...mazeMap(z), "", "⬜ проход   🧱 стена   ⬛ темнота", "", ...(say ? [say, ""] : []), `🔥 Факел: ${z.t} ${plural(z.t, "шаг", "шага", "шагов")}`, `💰 Добыча: ${z.s}`, ...(z.k ? ["🔑 Ключ у вас"] : []),
         ...(risk ? ["", "🌬 Тянет сквозняком: в соседнем зале ловушка."] : []),
       ].join("\n"),
-      kb: inline([go("⬆ Вверх", 0), [...go("⬅ Влево", 3), ...go("➡ Вправо", 1)], go("⬇ Вниз", 2)]),
+      kb: inline([[go("⬆", "Вверх", 0)], [go("⬅", "Влево", 3), go("➡", "Вправо", 1)], [go("⬇", "Вниз", 2)]]),
     };
   }
 
