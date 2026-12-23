@@ -280,7 +280,7 @@ export class Raskol {
         [this.b(on && hits > 0 ? `⚔ В битву: ${WAR_LANDS[hot]}` : `📍 Горячее всего: ${WAR_LANDS[hot]}`, { a: "wrL", l: hot }, o, "positive")],
         [this.b("◀ Земля", { a: "wrL", l: (hot + WAR.size - 1) % WAR.size }, o), this.b("Земля ▶", { a: "wrL", l: (hot + 1) % WAR.size }, o)], [this.b(`${SIDES[f.k].e} Моя сторона`, { a: "fc" }, o, "primary")],
       ] : [[this.b("⚑ Выбрать сторону", { a: "fc" }, o, "positive")], nums.slice(0, 5)]),
-      photo: this.c.attachment("warmap"),
+      photo: this.c.attachment(on ? "warfight" : "warmap"),
     };
   }
 
@@ -300,7 +300,7 @@ export class Raskol {
         ...(f && f.l !== i ? [[this.b("📍 Мой рубеж", { a: "wrS", l: i }, o, "primary")]] : []),
         [this.b("◀ Земля", { a: "wrL", l: (i + WAR.size - 1) % WAR.size }, o), this.b("Земля ▶", { a: "wrL", l: (i + 1) % WAR.size }, o)], [this.b("🗺 Вся карта", { a: "wr" }, o)],
       ]),
-      photo: this.c.attachment("warmap"),
+      photo: this.c.attachment(on ? "warfight" : "warmap"),
     };
   }
   private async front(u: number, i: number, o?: number): Promise<View> {

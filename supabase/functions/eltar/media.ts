@@ -3,6 +3,9 @@
 
 import { CLASSES, LOCATIONS, TRIAL } from "./content.ts";
 import { PETS, WORLD_BOSSES } from "./meta.ts";
+import { RAID_BOSSES } from "./raid.ts";
+import { SHORE } from "./shore.ts";
+import { SIDES } from "./war.ts";
 import type { Store } from "./store.ts";
 import type { VkApi } from "./vk.ts";
 
@@ -12,6 +15,8 @@ export const MEDIA_KEYS: string[] = [
   `loc_${TRIAL.id}`, // Башня Испытаний
   "tavern", "shop", "forge", "alch", "market", "arena", "guild", "guard", "raid", "home", "fishing", "gather", "treasure", "quests", "fair",
   ...WORLD_BOSSES.map((b) => b.img), ...LOCATIONS.map((l) => `boss_${l.boss.key}`), ...PETS.map((x) => `pet_${x.id}`),
+  // Раскол: широкие картинки, в карусели не участвуют
+  ...SHORE.flatMap((l) => [`loc_${l.id}`, `boss_${l.boss.key}`]), ...RAID_BOSSES.map((b) => b.key), ...SIDES.map((_, i) => `side_${i}`), "raskol", "sides", "warmap", "warfight",
 ];
 
 export const MEDIA_BASE = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets/media";
