@@ -232,6 +232,6 @@ Deno.test("рп найти: только с начала слова", async () =
   assertNotMatch(last(t), /скотч|апперкот|щекотать|казнить/);
   await say(t, A, "рп найти торт");
   assertMatch(last(t), /торт в лицо/);
-  assertNotMatch(last(t), /наручники/);
+  assertNotMatch(last(t), /сортир|портной/);
   await t.db.close();
 });

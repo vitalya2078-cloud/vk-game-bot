@@ -1,7 +1,7 @@
 // Приложение бота: события ВК, расписания, настройка сообщества. Одинаково работает в Supabase (index.ts) и на своём сервере (server/main.ts).
 
 import postgres from "npm:postgres@3.4.5";
-import { queuePosts } from "./posts.ts";
+import { loadPosts, queuePosts } from "./posts.ts";
 import { BatchVk } from "./batch.ts";
 import { Bot } from "./bot.ts";
 import { DONUT_EVENTS } from "./donut.ts";
@@ -309,7 +309,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
           return text(`ошибка: ${(e as Error).message}`, 500);
         }
       }
-      // отложенные записи на стену из eltar.kv «post_queue»: JSON [{"n": номер, "at": unix-время, "text": "..."}], ставится только из базы
+      // отложенные записи на стену из eltar.kv «post_queue»: JSON [{"n": номер, "at": unix-время, "text": "..."}], кладёт loadPosts
       if (url.searchParams.get("posts") === "1") {
         try {
           return text(await queuePosts(new VkClient(VK_TOKEN), store, await myGroupId(), Date.now()));
@@ -355,6 +355,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
       return text("Хроники Эльтара: бот работает");
     }
     if (req.method !== "POST") return text("method not allowed", 405);
+    if (url.searchParams.get("posts") === "load") return text(await loadPosts(store, req.headers.get("x-key") ?? "", await req.text()));
 
     let body: any;
     try {

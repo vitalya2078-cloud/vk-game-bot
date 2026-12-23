@@ -1,5 +1,5 @@
 import { assertEquals, assertMatch } from "jsr:@std/assert@1";
-import { queuePosts } from "../supabase/functions/eltar/posts.ts";
+import { loadPosts, queuePosts } from "../supabase/functions/eltar/posts.ts";
 
 Deno.test("посты: уходят с датой, ошибка оставляет запись в очереди", async () => {
   const kv = new Map<string, string>(), sent: any[] = [], now = 1_800_000_000_000, at = now / 1000 + 3600;
@@ -16,4 +16,16 @@ Deno.test("посты: уходят с датой, ошибка оставляе
   kv.set("post_queue", JSON.stringify([{ n: 4, at: now / 1000 - 5, text: "поздно" }]));
   assertMatch(await queuePosts(vk, store, 5, now), /пропущен/);
   assertEquals(sent.length, 3);
+});
+
+Deno.test("посты: загрузка только по одноразовому ключу", async () => {
+  const kv = new Map<string, string>(), key = "k".repeat(40), body = JSON.stringify([{ n: 1, at: 5, text: "раз" }]);
+  const store = { kvGet: async (k: string) => kv.get(k), kvSet: async (k: string, v: string) => void kv.set(k, v) };
+  assertEquals(await loadPosts(store, "", body), "нет доступа");
+  const h = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))), (b) => b.toString(16).padStart(2, "0")).join("");
+  kv.set("post_key", h);
+  assertEquals(await loadPosts(store, "x".repeat(40), body), "нет доступа");
+  assertMatch(await loadPosts(store, key, "[]x").catch((e) => String(e)), /SyntaxError/);
+  assertEquals(await loadPosts(store, key, body), "посты: в очереди 1");
+  assertEquals([await loadPosts(store, key, body), kv.get("post_queue")], ["нет доступа", body]);
 });

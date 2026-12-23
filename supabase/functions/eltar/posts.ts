@@ -26,3 +26,15 @@ export async function queuePosts(vk: Vk, kv: Kv, gid: number, now: number, limit
   }
   return `посты: отложено ${done}, осталось ${list.length}`;
 }
+
+/** Положить график в очередь. Пускает одноразовый ключ: его SHA-256 заранее кладут в eltar.kv «post_key» из базы. */
+export async function loadPosts(kv: Kv, key: string, body: string): Promise<string> {
+  const want = (await kv.kvGet("post_key")) ?? "";
+  const got = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))), (b) => b.toString(16).padStart(2, "0")).join("");
+  if (key.length < 32 || want.length !== 64 || got !== want) return "нет доступа";
+  const list = JSON.parse(body) as QueuedPost[];
+  if (!Array.isArray(list) || list.length > 200 || list.some((p) => !(p.n > 0) || !(p.at > 0) || typeof p.text !== "string" || !p.text.trim())) return "посты: список не похож на график";
+  await kv.kvSet("post_key", "");
+  await kv.kvSet("post_queue", JSON.stringify(list));
+  return `посты: в очереди ${list.length}`;
+}
