@@ -69,6 +69,12 @@ export function questReward(level: number): { gold: number; xp: number } {
   return { gold: 60 + level * 20, xp: 30 + level * 14 };
 }
 
+/** Награда за одно дело дня: дел пять, а вместе они дают чуть больше прежних трёх. */
+export function dealReward(level: number): { gold: number; xp: number } {
+  const r = questReward(level);
+  return { gold: Math.round(r.gold * 0.65), xp: Math.round(r.xp * 0.65) };
+}
+
 export const QUEST_BONUS_GEMS = 2;
 
 export function claimQuest(p: Player, idx: number, now: number): { gold: number; xp: number; gems: number; levelUps: number; text: string } {
@@ -78,7 +84,7 @@ export function claimQuest(p: Player, idx: number, now: number): { gold: number;
   if (q.done) throw new GameError("Награда за это задание уже получена.");
   if (questProgress(p, q) < q.need) throw new GameError("Задание ещё не выполнено.");
   q.done = true;
-  const r = questReward(p.level);
+  const r = dealReward(p.level);
   p.gold += r.gold;
   bump(p, "quests");
   let gems = 0;

@@ -7,7 +7,7 @@
 export type CounterKey =
   | "kills" | "autoKills" | "bosses" | "forge" | "forgeOk" | "gather" | "craft" | "dice" | "diceWin"
   | "arena" | "arenaWin" | "wb" | "wbWin" | "wbKill" | "quests" | "gearCraft" | "legend" | "market"
-  | "toys" | "dungeon" | "dungeonWin" | "tour" | "tourWin" | "gboss" | "gbossWin" | "trial" | "fish";
+  | "toys" | "dungeon" | "dungeonWin" | "tour" | "tourWin" | "gboss" | "gbossWin" | "trial" | "fish" | "combo";
 
 // ---------------- задания дня ----------------
 
@@ -30,9 +30,11 @@ export const QUESTS: QuestDef[] = [
   { id: "dice", counter: "dice", need: () => 3, text: (n) => `Сыграть в таверне на золото: ${n} раза`, minLevel: 3 },
   { id: "fish", counter: "fish", need: () => 3, text: (n) => `Забросить удочку: ${n} раза` },
   { id: "arena", counter: "arena", need: () => 2, text: (n) => `Сразиться на арене: ${n} раза`, minLevel: 3 },
+  { id: "combo", counter: "combo", need: () => 3, text: (n) => `Собрать связку умений в бою: ${n} раза`, minLevel: 5 },
+  { id: "trial", counter: "trial", need: () => 1, text: () => "Подняться в башню испытаний", minLevel: 5 },
 ];
 
-export const QUEST_COUNT = 3;
+export const QUEST_COUNT = 5;
 
 // ---------------- достижения и титулы ----------------
 

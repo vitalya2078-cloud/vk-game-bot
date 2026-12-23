@@ -154,7 +154,7 @@ Deno.test("задания через бота: экран, прогресс от
   const t = await makeBot();
   await t.press(U, { a: "cls", c: "warrior" });
   await t.msg(U, "задания");
-  assertMatch(lastMsg(t), /Задания дня/);
+  assertMatch(lastMsg(t), /🧭 Сегодня, /);
   const p = (await t.store.getPlayer(U))!;
   assertEquals(p.data.q?.list.length, 3);
   // выполнить первое задание напрямую в базе (как будто набил счётчик)
@@ -164,10 +164,10 @@ Deno.test("задания через бота: экран, прогресс от
     [U],
   );
   await t.press(U, { a: "q" });
-  assert(kbPayloads(t.vk.last("messages.edit")).some((x) => x.a === "qc" && x.i === 0), "кнопка награды");
+  assert(kbPayloads(t.vk.last("messages.edit")).some((x) => x.a === "rw"), "кнопка награды");
   const gold0 = (await t.store.getPlayer(U))!.gold;
-  await t.press(U, { a: "qc", i: 0 });
-  assertMatch(t.vk.last("messages.edit").message, /Выполнено/);
+  await t.press(U, { a: "rw" });
+  assertMatch(t.vk.last("messages.edit").message, /Награда ваша/);
   assert((await t.store.getPlayer(U))!.gold > gold0);
   assert(q.id);
   await t.db.close();

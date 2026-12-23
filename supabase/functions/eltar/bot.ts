@@ -10,7 +10,7 @@ import {
   Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
   autoEquip, bestGear, canMoveUp, FORGE_RUN, forgeExpect, forgeTo, takeBoon, moveUp, MOVE_UP, brewPrice, canMaster, potionPrice, drinkPotion, duelSim, free, invMax, equip, firstFight, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, itemRequiredLevel, locationById, minutesToEnergy,
   critK, minutesToFull, minutesToHp, bossProgress, bossReady, landKills, mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
-  startGather, craftCost, kindsFor, stats, tick, TurnResult, upMult, xpToNext, Affix, buyCons, buyStock, findItem, itemStats, shopStock, kindOf, ownKind, rerollCost, rerollItem, Stats,
+  startGather, craftCost, kindsFor, stats, tick, TurnResult, upMult, xpToNext, Affix, buyCons, buyStock, findItem, itemStats, shopStock, kindOf, ownKind, rerollCost, rerollItem, Stats, skillEl, skillName
 } from "./engine.ts";
 import { DbError, Store, TopBy } from "./store.ts";
 import { AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, PETS, REFERRAL, seasonName, TALENT_RESET_GEMS, WB } from "./meta.ts";
@@ -38,7 +38,7 @@ import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
 import { ChatSetup } from "./setup.ts";
 import { parseRef, sourceLines, sourceLink } from "./sources.ts";
 import { Cards, personalPress, personalText, slotOf, viewSlot } from "./cards.ts";
-import { achLines, FEATURE_WORDS, Features } from "./features.ts";
+import { achLines, FEATURE_WORDS, Features, todayLabel } from "./features.ts";
 import { maybeSpawn } from "./world.ts";
 import { runTick } from "./notify.ts";
 import { CHAT_PEER, CHAT_WORDS, ChatModule } from "./chat.ts";
@@ -51,6 +51,8 @@ import { horseGather, mounted } from "./stable.ts";
 import { HORSE_WORDS, Stable } from "./horse.ts";
 import type { Ctx } from "./features.ts";
 import { Mir, MIR_WORDS } from "./mir.ts";
+import { comboOf, ELS, loadout } from "./skills.ts";
+import { SkillBook } from "./skillbook.ts";
 import { humanOnly, isNpc, npcSafe, npcSweep } from "./npc.ts";
 import { mailSync } from "./letters.ts";
 import { readyClaim, readyDone, readyKeys, readyNote } from "./ready.ts";
@@ -308,6 +310,7 @@ export class Bot {
   readonly uevents: UnionEvents;
   readonly chatlife: ChatLife;
   readonly bonds: Bonds;
+  readonly skillbook: SkillBook;
   readonly eco: Economy;
   readonly casino: Casino;
   readonly auction: Auction;
@@ -426,6 +429,7 @@ export class Bot {
     };
     this.social = new Social(pals);
     this.bonds = new Bonds(pals);
+    this.skillbook = new SkillBook({ mutate: (id, fn) => this.mutate(id, fn), pl: (p, o) => this.pl(p, o) });
     this.eco = new Economy(pals);
     this.casino = new Casino(pals);
     this.auction = new Auction(pals);
@@ -1084,7 +1088,6 @@ export class Bot {
     const first: Tip | undefined = st
       ? st.ready ? { b: "🎁 Забрать подарок", a: { a: "tut", i: st.i }, why: stepReward(st.s), c: "positive" } : { b: st.s.b, a: st.s.a, why: st.s.hint, c: "positive" }
       : list[0];
-    const more = list.filter((t) => t !== first).length;
     const hot = new Set(all.filter((t) => t.c === "positive").map((t) => rootOf(t.a)));
     const door = (k: string) => {
       const x = TREE.find((b) => b.k === k)!;
@@ -1103,9 +1106,9 @@ export class Bot {
       ].join("\n"),
       kb: inline([
         ...(first ? [[btn.cb(first.b, first.a, first.c ?? "positive")]] : []),
-        ...(more ? [[btn.cb(`🧭 Другие дела: ${more}`, { a: "nx" })]] : []),
+        [btn.cb(todayLabel(p), { a: "q" }, readyKeys(p).some((k) => k[0] === "q") ? "positive" : "primary")],
         [door("map"), door("hero"), door("gear")], [door("shop"), door("life"), door("gm")],
-        [...(first && more ? [] : [door("soc")]), door("trk"), door("mir")],
+        [...(first ? [] : [door("soc")]), door("trk"), door("mir")],
       ]),
       photo: this.attachment(`cls_${p.cls}`),
     };
@@ -1634,6 +1637,9 @@ export class Bot {
         return { ...(await this.homeView(await this.look(player))), at: { a: "home" }, fresh: true, lead: [{ text: "📖 Летописец раскрывает книгу на вашей странице. Кнопки разделов всегда внизу.", kb: this.mainKeyboard() }] };
       }
       case "home": return this.homeView(await this.look(player));
+      case "sk": return this.skillbook.view(player, o);
+      case "skS": return this.skillbook.take(u, Number(p.i), o);
+      case "skC": return this.skillbook.combos(player, o);
       case "nx": return this.nextView(await this.look(player));
       case "rd": return this.road.view(player, o);
       case "rdX": return this.road.choose(u, Number(p.k), Number(p.x), o);
@@ -2294,6 +2300,7 @@ export class Bot {
       return {
         text: [
           ...head("📈 Развитие героя"),
+          "🔥 Умения - какие три взять в бой",
           `🌟 Таланты - выбор бонусов по мере роста${talOpen ? " ❗ доступен новый" : ""}`,
           `✨ Пробуждение - путь класса с ${AWAKEN_LEVEL} уровня${awOpen ? " ❗" : ""}`,
           "📚 Бестиарий - бонусы за изученных чудищ",
@@ -2304,7 +2311,7 @@ export class Bot {
           "🖼 Карточка - герой картинкой",
         ].join("\n"),
         kb: inline(pairs([
-          b(`🌟 Таланты${talOpen ? " ❗" : ""}`, { a: "tal" }, talOpen ? "positive" : undefined),
+          b("🔥 Умения", { a: "sk" }, "primary"), b(`🌟 Таланты${talOpen ? " ❗" : ""}`, { a: "tal" }, talOpen ? "positive" : undefined),
           b(`✨ Пробуждение${awOpen ? " ❗" : ""}`, { a: "aw" }, awOpen ? "positive" : undefined),
           b("📚 Бестиарий", { a: "bst" }),
           b("🏅 Достижения", { a: "ach" }), b("🎖 Титулы", { a: "ttl" }),
@@ -2706,7 +2713,7 @@ export class Bot {
   }
 
   private async act(u: number, action: BattleAction, o?: number): Promise<View> {
-    if (!["hit", "skill", "guard", "potion", "flee", "leave", "knife", "scroll"].includes(action)) throw new GameError("Неизвестное действие.");
+    if (!["hit", "skill", "skill2", "skill3", "guard", "potion", "flee", "leave", "knife", "scroll"].includes(action)) throw new GameError("Неизвестное действие.");
     let loc = 0;
     const { p, r: res, ach } = await this.mutate(u, (p) => {
       if (!p.data.battle) throw new GameError("Бой уже закончен.");
@@ -2734,7 +2741,8 @@ export class Bot {
     const loc = locationById(b.loc);
     const m = b.mob;
     const log = (fresh.length ? fresh : b.log).slice(-6);
-    const trial = !!b.tw, rift = riftHint(b);
+    const trial = !!b.tw, rift = riftHint(b), own1 = loadout(p).length === 1;
+    const mixes = b.mk ? loadout(p).flatMap((_, i) => { const x = comboOf(b.mk!.e, skillEl(p, i)); return x ? [`🔗 ${skillName(p, i)}: связка «${x.n}»`] : []; }) : [];
     const text = [
       `${loc.emoji} ${loc.name}${b.hn ? ": охота на след" : ""}`,
       trial ? `🌊 Волна ${b.tw}   ⏱ Ход ${b.turn}` : `⏱ Ход ${b.turn}`,
@@ -2744,13 +2752,16 @@ export class Bot {
       `${m.boss ? "👑 БОСС " : m.elite ? "💢 МИНИ-БОСС " : ""}${m.emoji} ${m.name} (ур. ${m.lvl})`,
       ...(m.pw && m.pw > 1 ? [trial ? `⚖ Враг вам под стать: ×${fmt2(m.pw)}` : `🎁 Награда ×${fmt2(scaleReward(m.pw))}: враг вам под стать`] : []),
       `❤ ${bar(m.hp, m.maxHp)} ${fmt(m.hp)}/${fmt(m.maxHp)}`,
+      ...(b.wk && !own1 ? [`🎯 Слабость: ${ELS[b.wk].e} ${ELS[b.wk].n}`] : []),
+      ...(b.ar ? ["🛡 Панцирь: расколите связкой"] : []),
+      ...(b.mk && !own1 ? [`${ELS[b.mk.e].e} След на враге: ${ELS[b.mk.e].n}`] : []),
       "",
       `${c.emoji} ${p.name} (ур. ${p.level})`,
       `❤ ${bar(p.data.hp, s.maxHp)} ${fmt(p.data.hp)}/${fmt(s.maxHp)}`,
       "━━━━━━━━━━━━",
       ...log,
       ...(firstFight(p) ? ["", b.w ? "👉 Враг замахнулся! Жмите «🛡 Защита»." : b.ct ? "👉 Вы закрылись! Теперь «🗡 Удар»: он будет сильнее." : b.turn === 1 ? "👉 Ваш первый бой. Начните с «🗡 Удар»." : "👉 Добивайте: «🗡 Удар» или умение."]
-        : b.w ? ["", `❗ ${b.w.t}!`, WIND_HINT[b.w.k]] : b.ct ? ["", "↩ Ответный удар готов: бейте!"] : []),
+        : b.w ? ["", `❗ ${b.w.t}!`, WIND_HINT[b.w.k]] : mixes.length ? ["", ...mixes] : b.ct ? ["", "↩ Ответный удар готов: бейте!"] : []),
     ].join("\n");
     if (b.gf) {
       const list = b.gf.map((id) => boonOf(id)!);
@@ -2766,18 +2777,23 @@ export class Bot {
         kb: inline([list.map((x) => btn.cb(`${x.e} ${x.n}`, this.pl({ a: "trG", k: x.id }, o), "positive")), [btn.cb("🏁 Забрать", this.pl({ a: "act", x: "leave" }, o), "negative")]]),
       };
     }
+    const wait = (i: number) => i ? b.cx?.[i - 1] ?? 0 : b.cd;
+    const hit = btn.cb("🗡 Удар", this.pl({ a: "act", x: "hit" }, o), "primary");
+    const guard = btn.cb("🛡 Защита", this.pl({ a: "act", x: "guard" }, o), b.w && b.w.k !== "heal" ? "positive" : "secondary");
+    const own = loadout(p).map((_, i) => {
+      const n = wait(i), el = skillEl(p, i);
+      const hot = own1 || b.w?.k === "heal" || !!comboOf(b.mk?.e, el) || b.wk === el;
+      return btn.cb(n > 0 ? `⏳${n} ${skillName(p, i)}` : `${ELS[el].e} ${skillName(p, i)}`, this.pl({ a: "act", x: i ? `skill${i + 1}` : "skill" }, o), n > 0 ? "secondary" : hot ? "positive" : "primary");
+    });
     const pots = p.data.potions.small + p.data.potions.big;
     const potLeft = Math.max(0, potionLimit(b) - (b.pu ?? 0));
     return {
       text, turn: fresh,
       photo: (b.mob.boss ? this.attachment(`boss_${b.mob.key}`) : undefined) ?? this.attachment(`loc_${b.loc}`),
       kb: inline([
+        ...(own1 ? [[hit, own[0]]] : [[hit, guard], own.slice(0, 2)]),
         [
-          btn.cb("🗡 Удар", this.pl({ a: "act", x: "hit" }, o), "primary"),
-          btn.cb(b.cd > 0 ? `⏳ ${c.skill.name} (${b.cd})` : `💥 ${c.skill.name}`, this.pl({ a: "act", x: "skill" }, o), b.cd > 0 ? "secondary" : "positive"),
-        ],
-        [
-          btn.cb("🛡 Защита", this.pl({ a: "act", x: "guard" }, o), b.w && b.w.k !== "heal" ? "positive" : "secondary"),
+          own1 ? guard : own[2],
           btn.cb(`🧪 Зелье ${Math.min(pots, potLeft)}/${potionLimit(b)}`, this.pl({ a: "act", x: "potion" }, o)),
         ],
         (Object.keys(CONSUMABLES) as ConsKind[]).filter((k) => (p.data.cons?.[k] ?? 0) > 0)
@@ -4068,7 +4084,7 @@ export class Bot {
         "• охота - пять боёв с развилками раз в день",
         `• в бою: до ${BALANCE.potionLimit.mob} зелий, с мини-боссом ${BALANCE.potionLimit.elite}, с боссом ${BALANCE.potionLimit.boss}, в башне ${BALANCE.potionLimit.trialWave} на волну`,
         `• босс земли - по кнопке «👑 Босс» после ${BALANCE.bossAfter} побед в земле, победа завершает главу`,
-        "• задания - три задания дня",
+        "• сегодня - пять дел дня",
         "• дар - награда дня, серия 7 дней",
         `• босс - мировой босс для всех (−${WB.energy} ⚡ за атаку)`,
         "• охоты - история мировых боссов: бойцы, урон, награды",

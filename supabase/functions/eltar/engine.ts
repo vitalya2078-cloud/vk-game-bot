@@ -14,6 +14,7 @@ import { addPetXp, homeSync, taxSync, lifeMods, PET, petAway, petCap, petLevel, 
 import { horseCharge, horseGather, horseSync, mounted, Tack } from "./stable.ts";
 import { BOSS_PET, CounterKey, GEAR_CRAFT, PET_DROP_CHANCE, PETS, TALENT_TIERS, TalentMod } from "./meta.ts";
 import { AWAKEN, BESTIARY, passTier } from "./meta2.ts";
+import { Combo, comboOf, El, elOf, ELS, loadout, SKILL, SKILLS, weakOf } from "./skills.ts";
 import { squadAct, squadMod, squadShield } from "./squad.ts";
 import type { Squad } from "./squad.ts";
 import { worldFx } from "./worldvote.ts";
@@ -111,6 +112,14 @@ export interface Battle {
   tk?: number;
   sk?: boolean;
   bl?: number;
+  /** перезарядка второго и третьего умений (первого - cd); след стихии на враге и сколько ходов держится */
+  cx?: [number, number];
+  mk?: { e: El; t: number };
+  /** чего боится враг */
+  wk?: El;
+  /** фаза босса нового материка; панцирь: пока цел, простой удар слабее */
+  ph?: number;
+  ar?: 1;
   /** бой начат верхом */
   hs?: 1;
 }
@@ -146,6 +155,8 @@ export interface PlayerData {
   cg?: { d: string; p?: number; w?: number; m?: number; r?: number; h?: number; g?: number; u?: number; ht?: number; c?: number };
   /** переломы земель: победы и пал ли страж */
   rf?: Record<number, { n: number; g?: 1 }>;
+  /** выбранные умения (номера), первое - главное */
+  sk?: number[];
   /** последняя тактика на арене */
   at?: number;
   /** общие стройки, за которые награда получена */
@@ -1065,6 +1076,8 @@ export function startBattle(p: Player, locId: number, rng: Rng, boss = false, pl
   }
   d.battle = {
     loc: locId, mob, turn: 1, cd: 0, stun: false,
+    ...(auto ? {} : { wk: weakOf(locId, loc.mobs.findIndex((m) => m.key === mob.key), !!mob.boss) }),
+    ...(!auto && mob.boss && locId >= PHASE.from ? { ph: 1 } : {}),
     log: [
       mob.boss
         ? `‼ Вы бросаете вызов: БОСС ${mob.emoji} ${mob.name}!${LAND_TEXT[locId] ? `\n\n${LAND_TEXT[locId].before}` : ""}`
@@ -1091,8 +1104,10 @@ export function startBattle(p: Player, locId: number, rng: Rng, boss = false, pl
 
 /** Ручной бой опытного героя: враг живёт дольше, чтобы было на что отвечать. До 10 уровня как раньше, полностью с 30. */
 export function toughen(mob: Mob, level: number): void {
-  mob.hp = mob.maxHp = Math.round(mob.maxHp * (1 + 0.5 * grown(level)));
+  mob.hp = mob.maxHp = Math.round(mob.maxHp * (1 + 0.7 * grown(level)));
 }
+/** Боссы нового материка дерутся в три фазы: разведка, панцирь, ярость. */
+export const PHASE = { from: 11, second: 0.67, third: 0.34, plain: 0.55, rage: 1.2 };
 const grown = (level: number) => Math.max(0, Math.min(1, (level - 10) / 20));
 
 /** Пора ли встретить стража перелома: побед хватает, а он ещё не пал. */
@@ -1134,7 +1149,7 @@ export function potionLimit(b: Battle): number {
   return b.tw ? l.trialWave + has(b, "flask") : b.mob.boss ? l.boss : b.mob.elite ? l.elite : l.mob;
 }
 
-export type BattleAction = "hit" | "skill" | "guard" | "potion" | "flee" | "leave" | "knife" | "scroll";
+export type BattleAction = "hit" | "skill" | "skill2" | "skill3" | "guard" | "potion" | "flee" | "leave" | "knife" | "scroll";
 
 export interface Rewards {
   /** сверх дневной нормы (герой без ограничений): только опыт */
@@ -1239,8 +1254,26 @@ export function useSkill(cls: ClassId, s: Stats, foe: Def, hp: number, rng: Rng,
   }
 }
 
-export function skillCooldown(p: Player): number {
-  return Math.max(1, CLASSES[p.cls].skill.cooldown - mods(p).cd);
+/** Перезарядка умения в ячейке; талант ускоряет только главное. */
+export function skillCooldown(p: Player, slot = 0): number {
+  const i = loadout(p)[slot] ?? 0;
+  return Math.max(1, (i ? SKILLS[p.cls][i - 1].cd : CLASSES[p.cls].skill.cooldown) - (slot ? 0 : mods(p).cd));
+}
+export const skillName = (p: Player, slot: number): string => {
+  const i = loadout(p)[slot] ?? 0;
+  return i ? SKILLS[p.cls][i - 1].n : CLASSES[p.cls].skill.name;
+};
+export const skillEl = (p: Player, slot: number): El => elOf(p.cls, loadout(p)[slot] ?? 0);
+
+/** Умение из ячейки: главное классовое или одно из пяти открытых позже. foeLeft - доля здоровья врага. */
+export function castSkill(p: Player, slot: number, s: Stats, foe: Def, hp: number, rng: Rng, mult = 1, foeLeft = 1): SkillOut {
+  const i = loadout(p)[slot] ?? 0;
+  if (!i) return skillOut(p, s, foe, hp, rng, mult);
+  const k = SKILLS[p.cls][i - 1], up = mult * (1 + mods(p).skill);
+  const pure = k.el === "steel" ? s : { atk: 0, matk: s.atk + s.matk }; // стихии бьют магией
+  const dmg = Math.round(mixDamage(pure, foe, rng, k.x + (k.low ? k.low * k.x * (1 - foeLeft) : 0)) * up);
+  const heal = Math.round((k.heal ?? 0) * s.maxHp + (k.drain ?? 0) * dmg / up);
+  return { dmg, heal, weak: !!k.weak, text: `${ELS[k.el].e} ${k.t}: −${dmg}${heal ? `, +${heal} ❤` : ""}` };
 }
 
 export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0, auto = 0): TurnResult {
@@ -1270,7 +1303,8 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
   };
 
   const finish = () => (fx("f3a") && mob.hp < mob.maxHp / 3 ? 1.25 : 1) * (first ? 1.6 : 1);
-  const first = fx("f1b") && !b.fb && (action === "hit" || action === "skill");
+  const slot = action === "skill" ? 0 : action === "skill2" ? 1 : action === "skill3" ? 2 : -1;
+  const first = fx("f1b") && !b.fb && (action === "hit" || slot >= 0);
   if (first) {
     b.fb = true;
     lines.push("🩸 Первая кровь: удар без предупреждения!");
@@ -1321,14 +1355,34 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     mob.hp -= dmg;
     broke = true;
     lines.push(`${cn.e} ${cn.name}: −${dmg}`);
-  } else if (action === "skill") {
-    if (b.cd > 0) throw new GameError(`«${c.skill.name}» будет готово через ${b.cd} ${plural(b.cd, "ход", "хода", "ходов")}.`);
-    b.cd = skillCooldown(p);
+  } else if (slot >= 0) {
+    if (slot >= loadout(p).length) throw new GameError("Это умение ещё не открыто.");
+    const wait = slot ? b.cx?.[slot - 1] ?? 0 : b.cd;
+    if (wait > 0) throw new GameError(`«${skillName(p, slot)}» будет готово через ${wait} ${plural(wait, "ход", "хода", "ходов")}.`);
+    if (slot) {
+      b.cx ??= [0, 0];
+      b.cx[slot - 1] = skillCooldown(p, slot);
+    } else b.cd = skillCooldown(p);
     broke = true;
-    const x = answer() * tide(b, true) * finish();
+    // стихия: след на враге, связка и слабость (в автобое их нет)
+    const el = skillEl(p, slot), mix: Combo | undefined = auto ? undefined : comboOf(b.mk?.e, el), soft = !auto && b.wk === el;
+    const x = answer() * tide(b, true) * finish() * (mix?.x ?? 1) * (soft ? SKILL.weak : 1);
     if (fx("f2a")) b.ec = true;
     b.sk = true;
-    const k = skillOut(p, s, mob, d.hp, rng, x);
+    const k = castSkill(p, slot, s, mob, d.hp, rng, x, mob.hp / mob.maxHp);
+    if (mix) {
+      delete b.mk;
+      bump(p, "combo");
+      if (mix.heal) k.heal += Math.round(s.maxHp * mix.heal);
+      if (mix.stun) k.stun = true;
+      if (mix.weak) k.weak = true;
+      lines.push(`🔗 Связка «${mix.n}»! ${mix.e}`);
+      if (b.ar) {
+        delete b.ar;
+        lines.push("💢 Панцирь раскололся!");
+      }
+    } else if (!auto) b.mk = { e: el, t: SKILL.mark };
+    if (soft) lines.push("🎯 В слабое место!");
     mob.hp -= k.dmg;
     if (k.heal) d.hp = Math.min(s.maxHp, d.hp + k.heal);
     if (k.stun) b.stun = true;
@@ -1346,7 +1400,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     const up = (tr === "first" && b.tk === 1) || (tr === "rhythm" && b.tk % 3 === 0) || (tr === "spark" && b.sk);
     b.sk = false;
     const soft = tr === "pierce" ? { def: mob.def * (1 - TRICKS.pierce.k), mdef: (mob.mdef ?? mob.def) * (1 - TRICKS.pierce.k) } : mob;
-    const dmg = mixDamage(s, soft, rng, (crit ? critK(s) : 1) * answer() * tide(b, false) * echo * finish() * (up ? 1 + TRICKS[tr!].k : 1));
+    const dmg = mixDamage(s, soft, rng, (crit ? critK(s) : 1) * (b.ar ? PHASE.plain : 1) * answer() * tide(b, false) * echo * finish() * (up ? 1 + TRICKS[tr!].k : 1));
     mob.hp -= dmg;
     if (up) lines.push(`${TRICKS[tr!].e} ${TRICKS[tr!].n}!`);
     lines.push(say(crit ? FIGHT_TEXT.crit : FIGHT_TEXT.hit, n, { mob: foe, dmg }));
@@ -1361,9 +1415,11 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
       if (heal) lines.push(`🌾 Жатва: +${heal} ❤`);
     }
   }
-  if (action !== "skill" && b.cd > 0) b.cd--;
+  if (slot !== 0 && b.cd > 0) b.cd--;
+  if (b.cx) b.cx = b.cx.map((n, i) => i + 1 === slot ? n : Math.max(0, n - 1)) as [number, number];
+  if (b.mk && slot < 0 && --b.mk.t <= 0) delete b.mk;
   // второй ход: после удара или умения - ещё один удар, пока враг не ответил
-  if ((action === "hit" || action === "skill") && mob.hp > 0 && rng() * 100 < s.haste) {
+  if ((action === "hit" || slot >= 0) && mob.hp > 0 && rng() * 100 < s.haste) {
     const crit = rng() * 100 < s.crit;
     const dmg = mixDamage(s, mob, rng, crit ? critK(s) : 1);
     mob.hp -= dmg;
@@ -1440,7 +1496,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
       mob.hp += heal;
       lines.push(say(FIGHT_TEXT.foeHeal, n, { mob: foe, heal }));
     }
-  } else if (wind?.k === "spike" && action !== "hit" && action !== "skill") {
+  } else if (wind?.k === "spike" && action !== "hit" && slot < 0) {
     b.ct = true;
     lines.push(say(FIGHT_TEXT.waited, n, { mob: foe }));
   } else if (rng() * 100 < s.dodge) {
@@ -1500,6 +1556,19 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
       lines.push("🥁 Ритм: умение ближе на ход.");
     }
     if (b.ch > 1) lines.push(`🔗 Верных ответов подряд: ${b.ch}. Ответный удар ещё сильнее!`);
+  }
+  if (b.ph === 1 && mob.hp < mob.maxHp * PHASE.second) {
+    b.ph = 2;
+    b.ar = 1;
+    b.wk = weakOf(b.loc, 0, true, 2);
+    lines.push("", `🛡 Вторая фаза! ${mob.name} покрывается панцирем: простой удар почти не берёт. Расколите его связкой умений.`);
+  } else if (b.ph === 2 && mob.hp < mob.maxHp * PHASE.third) {
+    b.ph = 3;
+    delete b.ar;
+    b.wk = weakOf(b.loc, 0, true, 3);
+    mob.atk = Math.round(mob.atk * PHASE.rage);
+    if (mob.matk) mob.matk = Math.round(mob.matk * PHASE.rage);
+    lines.push("", `🌋 Последняя фаза! ${mob.name} бьёт сильнее и больше не прячется.`);
   }
   if (!auto && mob.boss && !b.tw && !b.fu && mob.hp < mob.maxHp / 2) {
     b.fu = true;
@@ -2173,7 +2242,7 @@ export function duelSim(a: Player, b: Player, rng: Rng, k: [number, number] = [1
   const st = [stats(a), stats(b)];
   const hp = [st[0].maxHp, st[1].maxHp];
   // умение готово не сразу: первый ход - обычный удар
-  const cd = [1, 1];
+  const cd = P.map((p) => loadout(p).map((_, i) => 1 + i * 2)), mark: (El | undefined)[] = [undefined, undefined];
   const weak = [false, false];
   const log: string[] = [];
   const say = (t: string) => { if (log.length < 40) log.push(t); };
@@ -2184,18 +2253,27 @@ export function duelSim(a: Player, b: Player, rng: Rng, k: [number, number] = [1
     const mult = (weak[me] ? 0.5 : 1) * k[me];
     weak[me] = false;
     const my = { ...st[me], atk: st[me].atk * mult, matk: st[me].matk * mult };
+    // из готовых умений - то, что даёт связку, иначе первое
+    const ready = cd[me].flatMap((n, i) => n === 0 ? [i] : []), slot = ready.find((i) => comboOf(mark[foe], skillEl(P[me], i))) ?? ready[0];
     if (rng() * 100 < st[foe].dodge) {
       say(`💨 ${P[foe].name} уклоняется`);
-    } else if (cd[me] === 0) {
-      cd[me] = skillCooldown(P[me]);
-      const sk = skillOut(P[me], my, st[foe], hp[me], rng);
+    } else if (slot !== undefined) {
+      cd[me] = cd[me].map((n, i) => i === slot ? skillCooldown(P[me], slot) : Math.max(0, n - 1));
+      const el = skillEl(P[me], slot), mix = comboOf(mark[foe], el);
+      const sk = castSkill(P[me], slot, my, st[foe], hp[me], rng, mix?.x, Math.max(0, hp[foe]) / st[foe].maxHp);
+      mark[foe] = mix ? undefined : el;
+      if (mix) {
+        say(`🔗 ${P[me].name}: связка «${mix.n}»!`);
+        if (mix.heal) sk.heal += Math.round(st[me].maxHp * mix.heal);
+        if (mix.stun || mix.weak) sk.weak = true;
+      }
       hp[foe] -= sk.dmg;
       if (sk.heal) hp[me] = Math.min(st[me].maxHp, hp[me] + sk.heal);
       // в дуэли оглушение не отнимает ход, а ослабляет следующий удар (иначе Воин слишком силён)
       if (sk.stun || sk.weak) weak[foe] = true;
       say(`${P[me].name} - ${sk.text}`);
     } else {
-      cd[me]--;
+      cd[me] = cd[me].map((n) => Math.max(0, n - 1));
       const crit = rng() * 100 < st[me].crit;
       const dmg = mixDamage(my, st[foe], rng, crit ? critK(my) : 1);
       hp[foe] -= dmg;

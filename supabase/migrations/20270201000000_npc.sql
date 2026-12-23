@@ -53,8 +53,12 @@ begin
     ('g_active_ids', 'g_active_players', 'g_broadcast_ids', 'g_notify_candidates', 'g_notify_page', 'g_daily_report', 'g_gold_report', 'g_retention', 'g_season_close', 'g_stats', 'g_gboss_hit', 'g_gboss_state', 'g_backup')
   loop
     d := pg_get_functiondef(f.oid);
-    execute regexp_replace(d, '\m(from|join) players\M', '\1 humans', 'g');
+    d := regexp_replace(d, '\m(from|join) players\M', '\1 humans', 'g');
+    execute replace(d, 'group by p.id having', 'group by p.id, p.name, p.num, p.level, p.data having');
   end loop;
+  -- золото ботов в учёт не идёт
+  select pg_get_functiondef('eltar.gold_flow_track()'::regprocedure) into d;
+  execute replace(d, E'begin\n  d := new.gold', E'begin\n  if is_npc(new.id) then return null; end if;\n  d := new.gold');
   for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'eltar' and (p.proname like 'g\_npc\_%' or p.proname = 'is_npc')
   loop

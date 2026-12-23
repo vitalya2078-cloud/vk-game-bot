@@ -1,7 +1,7 @@
 // «Готово, забирайте»: весть о выполненном задании, контракте или поручении приходит сама, с кнопкой.
 
 import { type AchDef, QUESTS } from "./meta.ts";
-import { claimQuest, questProgress, questReward } from "./progress.ts";
+import { claimQuest, questProgress, dealReward } from "./progress.ts";
 import { claimContract, contractGold, mobOf } from "./life.ts";
 import { CONTRACT } from "./meta3.ts";
 import { FROM, letterOf, mailReady } from "./letters.ts";
@@ -34,14 +34,14 @@ const contractName = (p: Player, i: number) => {
 export function readyNote(p: Player, keys: string[]): View | null {
   const now = readyKeys(p), list = keys.filter((k) => now.includes(k));
   if (!list.length) return null;
-  const rw = questReward(p.level), lines: string[] = [];
+  const rw = dealReward(p.level), lines: string[] = [];
   for (const k of list) {
-    if (k[0] === "q") lines.push("📜 Задание дня выполнено!", `      ${questName(p, at(k))}`, `      +${fmt(rw.gold)} 🪙, +${fmt(rw.xp)} ✨`, "");
+    if (k[0] === "q") lines.push("🧭 Дело дня выполнено!", `      ${questName(p, at(k))}`, `      +${fmt(rw.gold)} 🪙, +${fmt(rw.xp)} ✨`, "");
     if (k[0] === "c") lines.push("🎯 Контракт выполнен!", `      ${contractName(p, at(k))}`, `      +${fmt(contractGold(p.data.ct!.l[at(k)]))} 🪙, +${CONTRACT.stone} 🔮`, "");
     if (k[0] === "m") lines.push("📨 Поручение выполнено!", `      ${FROM[letterOf(p)!.w].n} ждёт вас`, "");
   }
   const left = p.data.q?.list.filter((x) => !x.done && questProgress(p, x) < x.need).length ?? 0;
-  if (list.some((k) => k[0] === "q")) lines.push(left ? `Осталось заданий на сегодня: ${left}` : "Все задания дня выполнены!");
+  if (list.some((k) => k[0] === "q")) lines.push(left ? `Осталось дел на сегодня: ${left}` : "Все дела дня сделаны!");
   const kb: Button[][] = [];
   if (now.some((k) => k[0] !== "m")) kb.push([btn.cb(now.filter((k) => k[0] !== "m").length > 1 ? "🎁 Забрать всё" : "🎁 Забрать награду", { a: "rw" }, "positive")]);
   if (list.some((k) => k[0] === "m")) kb.push([btn.cb("📨 Получить ответ", { a: "mlG" }, "positive")]);
@@ -82,6 +82,6 @@ export function readyDone(p: Player, r: { lines: string[]; gold: number }, ach: 
   const open = p.data.q?.list.some((x) => !x.done);
   return {
     text: [...r.lines, ...achLines(ach)].join("\n"), snack: `+${fmt(r.gold)} 🪙`,
-    kb: inline([[btn.cb("⚔ Бой", pl({ a: "map" }), "primary"), ...(open ? [btn.cb("📜 Задания", pl({ a: "q" }), "primary")] : [])]]),
+    kb: inline([[btn.cb("⚔ Бой", pl({ a: "map" }), "primary"), ...(open ? [btn.cb("🧭 Сегодня", pl({ a: "q" }), "primary")] : [])]]),
   };
 }

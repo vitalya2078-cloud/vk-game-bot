@@ -13,7 +13,7 @@ import {
 } from "./meta.ts";
 import {
   arenaLeft, arenaRating, arenaReward, arenaUse, availableTitles, chooseTalent, claimQuest, eloDelta, ensureQuests,
-  openTalentTier, QUEST_BONUS_GEMS, questProgress, questReward, resetTalents, setTitle, titleOf,
+  openTalentTier, QUEST_BONUS_GEMS, questProgress, dealReward, resetTalents, setTitle, titleOf,
 } from "./progress.ts";
 import type { Store, WbRow, WbState } from "./store.ts";
 import { bar, btn, Button, fmt, inline, Keyboard, mention, Payload, VkApi } from "./vk.ts";
@@ -50,7 +50,13 @@ const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", 
 /** Куда идти за заданием. */
 const QUEST_GO: Record<string, [string, { a: string } & Record<string, string | number>]> = {
   kills: ["⚔ Бой", { a: "map" }], bosses: ["👑 К боссу", { a: "map" }], forge: ["⚒ Кузница", { a: "forge" }], gather: ["⛏ Промысел", { a: "gather" }],
-  craft: ["⚗ Варка", { a: "alch" }], dice: ["🎲 Таверна", { a: "gm" }], fish: ["🎣 Рыбалка", { a: "fsh" }], arena: ["🏟 Арена", { a: "arena" }],
+  craft: ["⚗ Варка", { a: "alch" }], dice: ["🎲 Таверна", { a: "gm" }], fish: ["🎣 Рыбалка", { a: "fsh" }], combo: ["🔥 Умения", { a: "sk" }], trial: ["🗼 Башня", { a: "tri" }], arena: ["🏟 Арена", { a: "arena" }],
+};
+
+/** Кнопка главной: сколько дел дня сделано. */
+export const todayLabel = (p: Player): string => {
+  const l = p.data.q?.list ?? [];
+  return `🧭 Сегодня: ${l.filter((q) => q.done || questProgress(p, q) >= q.need).length} из ${l.length}`;
 };
 
 export class Features {
@@ -69,21 +75,28 @@ export class Features {
 
   questsView(p: Player, o?: number, prefix: string[] = []): View {
     const qs = p.data.q!;
-    const rw = questReward(p.level);
-    const lines = [...prefix, ...(prefix.length ? [""] : []), `📜 Задания дня (${qs.day.split("-").reverse().join(".")})`, ""];
-    const claim: Button[] = [], todo: Button[] = [];
-    qs.list.forEach((q, i) => {
+    const rw = dealReward(p.level), day = new Date(`${qs.day}T12:00:00Z`).toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" });
+    const lines = [...prefix, ...(prefix.length ? [""] : []), `🧭 Сегодня, ${day}`, ""];
+    let ready = 0;
+    const todo: Button[] = [];
+    qs.list.forEach((q) => {
       const def = QUESTS.find((x) => x.id === q.id);
       if (!def) return;
       const n = questProgress(p, q);
       const mark = q.done ? "✅" : n >= q.need ? "🎁" : "⬜";
       lines.push(`${mark} ${def.text(q.need)}`, `      ${bar(n, q.need, 8)} ${n}/${q.need}`);
-      if (!q.done && n >= q.need) claim.push(btn.cb(`🎁 Награда ${i + 1}`, this.c.pl({ a: "qc", i }, o), "positive"));
+      if (!q.done && n >= q.need) ready++;
       const go = QUEST_GO[def.counter];
       if (n < q.need && go) todo.push(btn.cb(go[0], this.c.pl(go[1], o), "primary"));
     });
-    lines.push("", `Награда за задание: ${fmt(rw.gold)} 🪙 и ${fmt(rw.xp)} ✨`, `За все три: ещё +${QUEST_BONUS_GEMS} 💎${qs.bonus ? " (получено)" : ""}`, "Победы в автобое засчитываются за половину.", "Новые задания - каждый день в полночь по Москве.");
-    return { text: lines.join("\n"), kb: inline([claim, todo, this.back(o)].filter((r) => r.length)) };
+    const done = qs.list.filter((q) => q.done).length;
+    lines.push("", "Награда за каждое дело:", `      ${fmt(rw.gold)} 🪙`, `      ${fmt(rw.xp)} ✨`, `За все дела: +${QUEST_BONUS_GEMS} 💎${qs.bonus ? " ✅" : ""}`, "", done === qs.list.length ? "🌙 На сегодня всё. Новые дела придут в полночь по Москве." : "Кнопка ведёт прямо к делу.");
+    const rows: Button[][] = [];
+    for (let i = 0; i < todo.length; i += 2) rows.push(todo.slice(i, i + 2));
+    return {
+      text: lines.join("\n"),
+      kb: inline([...(ready ? [[btn.cb(ready > 1 ? "🎁 Забрать всё" : "🎁 Забрать награду", this.c.pl({ a: "rw" }, o), "positive")]] : []), ...rows, [btn.cb("📋 Другие дела", this.c.pl({ a: "nx" }, o)), btn.cb("🏠 Главная", this.c.pl({ a: "home" }, o))]]),
+    };
   }
 
   async questClaim(u: number, i: number, o?: number): Promise<View> {
@@ -701,6 +714,7 @@ export const FEATURE_WORDS: Record<string, string> = {
   "задания": "q", "задание": "q", "квесты": "q", "квест": "q",
   "достижения": "ach", "ачивки": "ach",
   "титулы": "ttl",
+  "умения": "sk", "навыки": "sk", "связки": "skC", "сегодня": "q",
   "таланты": "tal", "талант": "tal",
   "питомцы": "pets", "питомец": "pets",
   "летопись": "story", "сюжет": "story", "история": "story",

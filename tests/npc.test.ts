@@ -44,6 +44,8 @@ Deno.test("боты в игре: заселяются частями, водят
   assertEquals((await t.db.query("select num from eltar.players where id = $1", [A])).rows, [{ num: 1 }]);
   assert((await t.store.guildTop(10)).length >= 3);
   assert(t.vk.calls.every((x) => !isNpc(Number(x.params.peer_id))), "ботам ничего не шлём");
+  assert(!(await t.db.query("select 1 from eltar.gold_flow_by where player_id >= 1999000000")).rows.length, "золото ботов не в учёте");
+  await t.store.goldReport();
   // арена
   await t.press(A, { a: "arena" });
   const foe = kbPayloads(t.vk.calls.filter((x) => /send$|edit$/.test(x.method)).at(-1)!.params).find((p) => p.a === "arF")!;

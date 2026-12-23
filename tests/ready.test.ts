@@ -3,7 +3,7 @@ import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
 import { newPlayerData, Player } from "../supabase/functions/eltar/engine.ts";
 import { KB_VER } from "../supabase/functions/eltar/nav.ts";
-import { mskDay, NOTICE_GO, QUEST_BONUS_GEMS, questReward } from "../supabase/functions/eltar/progress.ts";
+import { mskDay, NOTICE_GO, QUEST_BONUS_GEMS, dealReward } from "../supabase/functions/eltar/progress.ts";
 import { contracts } from "../supabase/functions/eltar/life.ts";
 import { QUESTS } from "../supabase/functions/eltar/meta.ts";
 
@@ -27,9 +27,9 @@ Deno.test("задание выполнено: весть одна, после о
   await t.press(A, { a: "hero" });
   assertEquals(notes(t).length, 1);
   const n = notes(t)[0];
-  assertMatch(n.message, /📜 Задание дня выполнено!/);
+  assertMatch(n.message, /🧭 Дело дня выполнено!/);
   assertMatch(n.message, new RegExp(QUESTS.find((x) => x.id === "fish")!.text(1)));
-  assertMatch(n.message, /Осталось заданий на сегодня: 1/);
+  assertMatch(n.message, /Осталось дел на сегодня: 1/);
   assertEquals(kbPayloads(n), [{ a: "rw" }]);
   assertEquals(t.vk.calls.filter((c) => /messages\.(send|edit)$/.test(c.method)).at(-1)!.params.message, n.message, "весть последняя");
   await t.press(A, { a: "hero" });
@@ -37,7 +37,7 @@ Deno.test("задание выполнено: весть одна, после о
   const was = await get(t), kbs = was.data.kbs;
   await t.press(A, { a: "rw" });
   const p = await get(t);
-  assertEquals(p.gold - was.gold, questReward(40).gold);
+  assertEquals(p.gold - was.gold, dealReward(40).gold);
   assert(p.data.q!.list[0].done && !p.data.q!.list[1].done);
   assertEquals(p.data.kbs, kbs, "нижние кнопки не прыгают");
   await t.press(A, { a: "rw" });
@@ -72,7 +72,7 @@ Deno.test("задания считаются с первого дела дня, 
   await t.press(A, { a: "hero" });
   const p = await get(t);
   assertEquals(p.data.q!.day, mskDay(T0 + DAY));
-  assertEquals(p.data.q!.list.length, 3);
+  assertEquals(p.data.q!.list.length, 5);
   await t.press(A, { a: "rw" });
   assertEquals((await get(t)).gold, p.gold);
   await t.db.close();
