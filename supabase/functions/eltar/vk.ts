@@ -16,6 +16,21 @@ export class VkError extends Error {
 
 const RETRY = new Set([6, 9, 10]);
 
+/** Сколько ждать ответа ВК, мс: первый раз, повтор, и если повторять нельзя. */
+export const VK_WAIT = { first: 8_000, second: 12_000, once: 25_000 };
+const TWICE = /^(?:messages\.(?:edit|delete|sendMessageEventAnswer|get\w+)|users\.get|groups\.(?:get\w*|isMember))$/;
+/**
+ * Можно ли послать запрос второй раз, не зная, дошёл ли первый. Сообщение - только с random_id: второе с тем же номером ВК не отправит.
+ * Программа execute - если таковы все её вызовы. Письма перед правкой экрана не повторяем: они сами сдвинули бы экран вниз.
+ */
+export function repeatable(method: string, body: URLSearchParams): boolean {
+  if (method === "messages.send") return Number(body.get("random_id")) > 0;
+  if (method !== "execute") return TWICE.test(method);
+  const code = body.get("code") ?? "", calls = [...code.matchAll(/API\.([a-zA-Z]+\.[a-zA-Z]+)\(/g)].map((m) => m[1]);
+  const sends = calls.filter((m) => m === "messages.send").length;
+  return calls.length > 0 && calls.every((m) => m === "messages.send" || TWICE.test(m)) && (code.match(/"random_id":"?[1-9]/g)?.length ?? 0) >= sends && !(sends > 1 && calls.includes("messages.edit"));
+}
+
 export class VkClient implements VkApi {
   readonly pack = true;
   constructor(private token: string, private version = "5.199", private base = "https://api.vk.com/method") {}
@@ -27,10 +42,21 @@ export class VkClient implements VkApi {
     }
     body.set("access_token", this.token);
     body.set("v", this.version);
+    let again = repeatable(method, body), lost = false;
     for (let attempt = 0; ; attempt++) {
-      const res = await fetch(`${this.base}/${method}`, { method: "POST", body, signal: AbortSignal.timeout(25_000) });
-      if (!res.ok) throw new VkError(-res.status, `HTTP ${res.status}`);
-      const json = await res.json();
+      let json;
+      try {
+        const res = await fetch(`${this.base}/${method}`, { method: "POST", body, signal: AbortSignal.timeout(again ? VK_WAIT.first : lost ? VK_WAIT.second : VK_WAIT.once) });
+        if (!res.ok) throw new VkError(-res.status, `HTTP ${res.status}`);
+        json = await res.json();
+      } catch (e) {
+        // ВК молчит или связь оборвалась: спрашиваем ещё раз, но только то, что нельзя сделать дважды
+        if (e instanceof VkError || !again) throw e;
+        console.warn("vk silent, retry", method, (e as Error).name);
+        again = false;
+        lost = true;
+        continue;
+      }
       // у execute ошибки отдельных вызовов лежат рядом с ответом
       if (!json.error) return (method === "execute" ? { response: json.response, errors: json.execute_errors ?? [] } : json.response) as T;
       const code = Number(json.error.error_code);
