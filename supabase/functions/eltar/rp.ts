@@ -20,7 +20,7 @@ const parse = (group: string, rows: string): RpAct[] => rows.trim().split("\n").
 });
 const index = (l: RpAct[]) => new Map<string, RpAct>(l.flatMap((a) => a.words.map((w) => [key(w), a] as [string, RpAct])));
 export const RP_LIST: RpAct[] = RP_GROUPS.flatMap(([group, , , rows]) => parse(group, `${rows.trim()}\n${(RP_MORE[group] ?? "").trim()}`));
-/** Раздел 18+: виден и работает только там, где его включили. Его слова важнее обычных: «раздеть» станет другим. */
+/** Раздел 18+: работает, пока администратор его не выключил. Его слова важнее обычных: «раздеть» станет другим. */
 export const RP_HOT_LIST: RpAct[] = parse("hot", `${RP_HOT.trim()}\n${RP_MORE_HOT.trim()}`);
 const BY_WORD = index(RP_LIST), HOT_WORD = index(RP_HOT_LIST);
 /** Слова, которые работают и без «рп»: они были раньше. */
@@ -68,7 +68,7 @@ export function rpView(tab = "", hot = false, page = 0, own: RpRow[] = []): View
         `🎭 РП-действия: ${RP_LIST.length + (hot ? RP_HOT_LIST.length : 0) + mine.length}`, "",
         "Ответьте на сообщение или перешлите его:",
         "«рп обнять»", "«рп букет с праздником!»", "«рп обнять всех»", "«рп случайно»", "",
-        "🔎 «рп найти кот» - поиск",
+        "🔎 «рп найти торт» - поиск по списку",
         "⭐ «рп мои» - любимые и последние",
         "🏆 «рп топ» - неделя беседы",
         "🔢 «рп счёт» ответом - счёт между вами",
@@ -85,7 +85,7 @@ export function rpView(tab = "", hot = false, page = 0, own: RpRow[] = []): View
     text: [
       `${t ? t[1] : tab === "hot" ? "🔞 Только для взрослых" : "✍ Свои команды беседы"}${pages > 1 ? ` · ${n + 1} из ${pages}` : ""}`, "",
       ...(rows.length ? rows.slice(n * PAGE, (n + 1) * PAGE) : ["Пока ни одной."]), "",
-      ...(tab === "own" ? HOW_OWN : tab === "hot" ? ["«рп 18 случайно» - пусть решит судьба", "Не хотите таких шуток о себе: «рп 18 без меня»"] : ["Пишите «рп» и слово из списка."]),
+      ...(tab === "own" ? HOW_OWN : tab === "hot" ? ["«рп 18 случайно» - пусть решит судьба", "Не хотите таких шуток о себе: «рп 18 без меня»", "Админ может убрать раздел: «рп 18 выкл»"] : ["Пишите «рп» и слово из списка."]),
     ].join("\n"),
     kb: inline([...nav, [btn.cb("🎭 РП", { a: "rpl", t: "" }, "primary")]]),
   };
@@ -142,7 +142,7 @@ export class RolePlay {
   report: (text: string) => Promise<void> = () => Promise.resolve();
 
   async view(peer: number, tab: string, page = 0): Promise<View> {
-    const hot = !!(await this.c.extra.ext(peer)).rp18;
+    const hot = (await this.c.extra.ext(peer)).rp18 !== false;
     return rpView(tab, hot, page, tab === "" || tab === "own" || !RP_TABS.some(([k]) => k === tab) ? await this.c.store.rpList(peer) : []);
   }
 
@@ -160,7 +160,7 @@ export class RolePlay {
     const bare = RP_BARE.has(first);
     if (first !== "рп" && !bare) return null;
     if (!inChat) return { text: "🎭 РП-действия работают в беседах. Добавьте меня к друзьям и напишите там «рп»." };
-    const hot = !!(await this.c.extra.ext(m.peer_id)).rp18;
+    const hot = (await this.c.extra.ext(m.peer_id)).rp18 !== false;
     if (/^рп(?: (?:команды|действия|список|помощь))?$/.test(low)) return this.view(m.peer_id, "");
     if (/^рп (?:18\+?|пошлое|пошлые)(?: (?:вкл|выкл|включить|выключить|без меня|со мной))?$/.test(low)) return this.adult(m, low, hot);
     if (!bare) {
@@ -195,7 +195,10 @@ export class RolePlay {
     if (act.group === "hot" && !hot) return { text: OFF_18, note: true };
     if (await this.isOff(m.peer_id, act)) return luck || !bare ? { text: "🎭 Это действие в беседе отключили.", note: true } : { text: "" };
     let extra = hit.rest, all = false;
-    if (!ids.length && /^(?:всех|всем|всеми)(?=$|[\s,.!])/i.test(extra)) [all, extra] = [true, extra.replace(/^\S+\s*/, "")];
+    if (/^(?:всех|всем|всеми)(?=$|[\s,.!])/i.test(extra)) { // «всех» важнее того, на чьё сообщение ответили
+      [all, extra] = [true, extra.replace(/^\S+\s*/, "")];
+      ids.length = 0;
+    }
     if (act.group === "hot") {
       if (all) throw new GameError("Со всей беседой сразу? Выберите кого-то одного 😏");
       for (const id of ids) {
@@ -244,7 +247,7 @@ export class RolePlay {
   async back(u: number, peer: number, p: Payload): Promise<View> {
     const from = Number(p.u), to = Number(p.t), w = String(p.w ?? "");
     if (u !== to) throw new GameError(u === from ? "Теперь ход за другой стороной 🙂" : "Эти кнопки не для вас 🙂");
-    const hot = !!(await this.c.extra.ext(peer)).rp18;
+    const hot = (await this.c.extra.ext(peer)).rp18 !== false;
     const row = rpFind(w, hot)?.rest === "" ? null : (await this.c.store.rpList(peer)).find((r) => r.word === w && !r.off);
     const act = row ? ownAct(row) : rpFind(w, hot)?.act;
     if (!act || (act.group === "hot" && !hot) || (await this.isOff(peer, act))) throw new GameError("Это действие в беседе отключили.");
@@ -266,7 +269,7 @@ export class RolePlay {
     const open = (w: string) => hot || !HOT_WORD.has(w) || BY_WORD.has(w);
     if (/^(?:найти|поиск|искать)$/.test(cmd)) {
       const q = rest.replace(/[«»"]/g, "");
-      if (q.length < 2) return { text: "🔎 Что ищем? Например: «рп найти кот».", note: true };
+      if (q.length < 2) return { text: "🔎 Что ищем? Напишите слово: «рп найти торт» покажет все действия с тортом.", note: true };
       const hits = [...RP_LIST, ...(hot ? RP_HOT_LIST : [])].map((a) => ({ a, r: a.words.some((w) => key(w).startsWith(q)) ? 0 : a.words.some((w) => key(w).includes(q)) ? 1 : [...a.to, ...a.solo].some((x) => key(x).includes(q)) ? 2 : 9 }))
         .filter((x) => x.r < 9).sort((x, y) => x.r - y.r).map((x) => line(x.a));
       const own = (await store.rpList(peer)).filter((r) => !r.off && (hot || !r.hot) && r.word.includes(q)).map((r) => `${r.emoji} ${r.word}`);
@@ -362,8 +365,8 @@ export class RolePlay {
     if (/вкл|выкл/.test(low)) {
       const on = !/выкл/.test(low);
       await this.c.need(m.peer_id, m.from_id, "settings");
-      await this.c.extra.setExt(m.peer_id, { rp18: on || null });
-      return { text: on ? "🔞 Раздел 18+ включён. Включайте его, только если в беседе одни взрослые.\n\nСписок: «рп 18»\nНе участвовать: «рп 18 без меня»\nВыключить: «рп 18 выкл»" : "🔞 Раздел 18+ выключен." };
+      await this.c.extra.setExt(m.peer_id, { rp18: on ? null : false });
+      return { text: on ? "🔞 Раздел 18+ включён. Он для бесед, где одни взрослые.\n\nСписок: «рп 18»\nНе участвовать: «рп 18 без меня»\nВыключить: «рп 18 выкл»" : "🔞 Раздел 18+ выключен." };
     }
     return hot ? this.view(m.peer_id, "hot") : { text: OFF_18, note: true };
   }

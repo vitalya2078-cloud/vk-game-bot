@@ -147,7 +147,7 @@ export interface ChatExt {
   wg?: number; fg?: number; cr?: number; pg?: number; qd?: boolean; bdg?: boolean; weekly?: boolean; kb?: number;
   /** срок тихим новичкам: дней и когда включили; карточка при входе */
   nk?: { d: number; at: string }; card?: boolean;
-  /** РП-действия 18+ включены администратором */
+  /** false - администратор выключил РП-действия 18+ */
   rp18?: boolean;
   /** свои РП-команды создают все; под действиями нет кнопок */
   rpall?: boolean; rpnk?: boolean;

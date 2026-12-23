@@ -48,6 +48,9 @@ Deno.test("рп: ответ, пересылка нескольких, упоми
   assertMatch(last(t), /Игрок602[^]*💬 «с праздником!»/);
   await say(t, A, "рп обнять всех");
   assertMatch(last(t), /всю беседу/);
+  await say(t, A, "рп обнять всех с пятницей", reply(B));
+  assertMatch(last(t), /всю беседу[^]*💬 «с пятницей»/);
+  assertNotMatch(last(t), /Игрок602/);
   await say(t, A, "рп поцеловать", reply(A));
   assertMatch(last(t), /себя/);
   await say(t, A, "рп щелбан", reply(-1));
@@ -99,7 +102,7 @@ Deno.test("рп: без цели, опечатка, обычный разгов�
   await t.db.close();
 });
 
-Deno.test("рп 18: выключено, включает админ, слова меняют смысл, отказ участника, тексты", async () => {
+Deno.test("рп 18: включено сразу, выключает админ, слова меняют смысл, отказ участника, тексты", async () => {
   const seen = new Set<string>();
   for (const a of RP_HOT_LIST) {
     for (const w of new Set(a.words.map((x) => x.replace(/ё/g, "е")))) { assert(!seen.has(w), `повтор: ${w}`); seen.add(w); }
@@ -111,6 +114,13 @@ Deno.test("рп 18: выключено, включает админ, слова 
   }
   const t = await makeBot();
   t.vk.chatAdmins = [A];
+  await say(t, B, "рп засос", reply(C));
+  assertMatch(last(t), /^💋/, "по умолчанию раздел работает");
+  await say(t, B, "рп");
+  assert(kbPayloads(t.vk.last()).some((p) => p.t === "hot"), "кнопка раздела видна сразу");
+  await say(t, B, "рп 18 выкл");
+  assertNotMatch(last(t), /18\+ выключен/);
+  await say(t, A, "рп 18 выкл");
   await say(t, B, "рп засос", reply(C));
   assertMatch(last(t), /18\+ в этой беседе выключен/);
   await say(t, B, "рп раздеть", reply(C));
