@@ -1,6 +1,8 @@
 // Доступ к базе: все операции - SQL-функции g_* (см. supabase/migrations).
 // В бою используется supabase.rpc, в тестах - PGlite с той же схемой.
 
+import type { Me, MeRow } from "./dosug.ts";
+import type { LinkRow, LinkState } from "./duels.ts";
 import type { WarState } from "./war.ts";
 import type { PetRow, PetState } from "./chatpet.ts";
 import type { RaceState } from "./chatrace.ts";
@@ -140,7 +142,7 @@ export interface ChatExt {
   /** пульт ждёт текст от участника u (приветствие, правила, слово…) */
   inp?: { u: number; k: string; at: number };
   /** идёт игра в слова, идёт «Угадай слово»; слать ли итоги недели; версия нижней клавиатуры */
-  wg?: number; fg?: number; cr?: number; weekly?: boolean; kb?: number;
+  wg?: number; fg?: number; cr?: number; pg?: number; qd?: boolean; bdg?: boolean; weekly?: boolean; kb?: number;
   /** срок тихим новичкам: дней и когда включили; карточка при входе */
   nk?: { d: number; at: string }; card?: boolean;
 }
@@ -1269,6 +1271,72 @@ export class Store {
   }
   tokenClaim(user: number): Promise<{ refresh_token: string; device_id: string } | null> {
     return this.rpc("g_token_claim", { p_user: user });
+  }
+
+  // ---------- досуг: личные записи, письма себе, партии по ссылке, беседные мелочи ----------
+
+  meGet(user: number): Promise<MeRow | null> {
+    return this.rpc("g_me_get", { p_user: user });
+  }
+  async meSave(user: number, data: Me, version: number, tale: boolean): Promise<boolean> {
+    return !!(await this.rpc("g_me_save", { p_user: user, p_data: data, p_version: version, p_tale: tale }));
+  }
+  async talesDue(day: string, limit: number): Promise<number[]> {
+    return ((await this.rpc("g_me_tales", { p_day: day, p_limit: limit })) ?? []).map(Number);
+  }
+  selfAdd(user: number, body: string, due: number, max: number): Promise<unknown> {
+    return this.rpc("g_ls_add", { p_user: user, p_body: body, p_due: iso(due), p_max: max });
+  }
+  async selfInfo(user: number): Promise<{ n: number; next: string | null }> {
+    const r = await this.rpc("g_ls_info", { p_user: user });
+    return { n: Number(r?.n ?? 0), next: r?.next ?? null };
+  }
+  async selfDue(now: number, limit: number): Promise<{ user_id: number; body: string; at: string }[]> {
+    return ((await this.rpc("g_ls_due", { p_now: iso(now), p_limit: limit })) ?? []).map((r: any) => ({ ...r, user_id: Number(r.user_id) }));
+  }
+  private linkRow(r: any): LinkRow | null {
+    return r ? { code: r.code, a: Number(r.a), b: r.b ? Number(r.b) : null, state: r.state, version: Number(r.version), done: !!r.done } : null;
+  }
+  linkNew(code: string, a: number, state: LinkState, max: number): Promise<unknown> {
+    return this.rpc("g_lg_new", { p_code: code, p_a: a, p_state: state, p_max: max });
+  }
+  async linkGet(code: string): Promise<LinkRow | null> {
+    return this.linkRow(await this.rpc("g_lg_get", { p_code: code }));
+  }
+  async linkSave(code: string, version: number, b: number | null, state: LinkState, done: boolean): Promise<boolean> {
+    return !!(await this.rpc("g_lg_save", { p_code: code, p_version: version, p_b: b, p_state: state, p_done: done }));
+  }
+  async linkMine(user: number, limit: number): Promise<LinkRow[]> {
+    return ((await this.rpc("g_lg_mine", { p_user: user, p_limit: limit })) ?? []).map((r: any) => this.linkRow(r)!);
+  }
+  async quoteAdd(peer: number, who: number, by: number, body: string, max: number): Promise<number | null> {
+    const r = await this.rpc("c_qt_add", { p_peer: peer, p_who: who, p_by: by, p_body: body, p_max: max });
+    return r ? Number(r) : null;
+  }
+  async quoteGet(peer: number, who: number | null = null): Promise<{ id: number; who: number; body: string; at: string; n: number } | null> {
+    const r = await this.rpc("c_qt_get", { p_peer: peer, p_who: who });
+    return r ? { id: Number(r.id), who: Number(r.who), body: r.body, at: String(r.at), n: Number(r.n) } : null;
+  }
+  async quoteDel(peer: number, id: number, user: number, admin: boolean): Promise<boolean> {
+    return !!(await this.rpc("c_qt_del", { p_peer: peer, p_id: id, p_user: user, p_admin: admin }));
+  }
+  async weekTitles(peer: number, from: string, to: string): Promise<Record<"msgs" | "night" | "morn" | "days" | "quote", { u: number; n: number } | null>> {
+    const r = await this.rpc("c_titles", { p_peer: peer, p_from: from, p_to: to }), x = (v: any) => (v ? { u: Number(v.u), n: Number(v.n) } : null);
+    return { msgs: x(r.msgs), night: x(r.night), morn: x(r.morn), days: x(r.days), quote: x(r.quote) };
+  }
+  async chatStreak(peer: number, day: string): Promise<{ now: number; best: number; today: number }> {
+    const r = await this.rpc("c_streak", { p_peer: peer, p_day: day });
+    return { now: Number(r.now), best: Number(r.best), today: Number(r.today) };
+  }
+  async birthdaysDue(md: string, limit: number): Promise<{ peer: number; ids: number[] }[]> {
+    return ((await this.rpc("c_bd_due", { p_md: md, p_limit: limit })) ?? []).map((r: any) => ({ peer: Number(r.peer_id), ids: r.ids.map(Number) }));
+  }
+  async dayQuestionDue(limit: number): Promise<number[]> {
+    return ((await this.rpc("c_qd_due", { p_limit: limit })) ?? []).map(Number);
+  }
+  async chatSeen(peer: number, user: number): Promise<{ msgs: number; first: string } | null> {
+    const r = await this.rpc("c_seen", { p_peer: peer, p_user: user });
+    return r ? { msgs: Number(r.msgs), first: String(r.first) } : null;
   }
 
   async claimEvent(eventId: string): Promise<boolean> {

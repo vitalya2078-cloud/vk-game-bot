@@ -149,7 +149,7 @@ export class Quizzes {
     const link = await this.link(p, `test_${id}`);
     return {
       text: [`${q.e} ${q.n}`, "", `${e} ${n}`, "", about, "", "А кто ваши друзья? Перешлите им:", `${e} Я ${n.toLowerCase()}. А ты? ${link}`].join("\n"),
-      kb: inline([[this.share(link)], [this.b("🔮 Другой тест", { a: "qz" }, "primary")], ...this.join(p)]),
+      kb: inline([[this.b("🖼 Картинкой", { a: "zx", x: "qzP", t: id, i: k }, "positive")], [this.share(link)], [this.b("🔮 Другой тест", { a: "qz" }, "primary")], ...this.join(p)]),
     };
   }
 

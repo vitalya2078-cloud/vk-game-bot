@@ -40,6 +40,7 @@ import { Uyut, UYUT_WORDS } from "./uyut.ts";
 import { Bottle } from "./bottle.ts";
 import { Sad } from "./sad.ts";
 import { Quizzes } from "./quiz.ts";
+import { Dosug, DOSUG_WORDS } from "./dosug.ts";
 import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
@@ -87,7 +88,7 @@ import type { SocialCtx } from "./social.ts";
 import { Social, who } from "./social.ts";
 import { Donut, giftReady, takeGems, passDue, passLine, passRefill, passRefillsLeft, passRename, passTick } from "./donut.ts";
 import { PartyModule } from "./party.ts";
-import { PhotoUploader, vkUploader } from "./images.ts";
+import { PhotoUploader, renderVictory, vkUploader } from "./images.ts";
 import { newToken, sha, toWeb, WEB, webAllowed, webState } from "./web.ts";
 import type { WebState, WebView } from "./web.ts";
 import type { Tip } from "./nav.ts";
@@ -346,6 +347,7 @@ export class Bot {
   private uyut: Uyut;
   private sad: Sad;
   private quizzes: Quizzes;
+  private dosug: Dosug;
   private bottle: Bottle;
   readonly bonds: Bonds;
   private hall!: Hall;
@@ -471,7 +473,9 @@ export class Bot {
     this.social = new Social(pals);
     this.bonds = new Bonds(pals);
     this.sad = new Sad(pals);
-    this.quizzes = new Quizzes({ ...pals, name: async (u) => (await this.chat.names([u])).get(u) ?? (await this.store.getPlayer(u))?.name ?? "Друг" });
+    const social = { ...pals, name: async (u: number) => (await this.store.getPlayer(u))?.name ?? (await this.chat.names([u])).get(u) ?? "Друг" };
+    this.quizzes = new Quizzes(social);
+    this.dosug = new Dosug({ ...social, draw: async (peer, card) => this.upload(peer, await renderVictory(null, card)) });
     this.bottle = new Bottle({ ...pals, owner: () => this.ownerIdFn() });
     this.hall = new Hall({ ...pals, news: (peer, text, skip) => this.guildNews(peer, text, skip) });
     this.skillbook = new SkillBook({ mutate: (id, fn) => this.mutate(id, fn), pl: (p, o) => this.pl(p, o) });
@@ -602,6 +606,7 @@ export class Bot {
   async tick(): Promise<string> {
     const auc = await this.auction.sweep().catch((e) => (console.error("auction", e), 0));
     const life = await this.chatlife.tick().catch((e) => (console.error("chatlife", e), [] as string[]));
+    const ds = await this.dosug.tick().catch((e) => (console.error("dosug", e), [] as string[]));
     const quiet = await this.chat.news.sweep().catch((e) => (console.error("quiet", e), 0));
     const trk = await this.trakt.sweep().catch((e) => (console.error("trakt", e), [] as string[]));
     const hd = await this.mir.sweep().catch((e) => (console.error("mir", e), [] as string[]));
@@ -621,7 +626,7 @@ export class Bot {
         return "сводка: отправлена владельцу";
       },
     });
-    return [out, ...(gh ? [gh] : []), ...wr, ...(npc ? [npc] : []), ...(quiet ? [`тихие новички: исключено ${quiet}`] : []), ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...(auc ? [`аукцион: завершено ${auc}`] : []), ...trk, ...hd, ...life].join("\n");
+    return [out, ...ds, ...(gh ? [gh] : []), ...wr, ...(npc ? [npc] : []), ...(quiet ? [`тихие новички: исключено ${quiet}`] : []), ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...(auc ? [`аукцион: завершено ${auc}`] : []), ...trk, ...hd, ...life].join("\n");
   }
 
   /** Отметить заход: один раз в день на человека. Учёт не должен мешать игре. */
@@ -726,6 +731,8 @@ export class Bot {
       if (g) return this.publish(m.peer_id, g);
       const c = await this.chatlife.croc.onText(m.from_id, m.peer_id, raw).catch((e) => (console.error("croc", e), null));
       if (c) return this.publish(m.peer_id, c);
+      const q = await this.chatlife.party.onText(m.from_id, m.peer_id, raw).catch((e) => (console.error("party", e), null));
+      if (q) return this.publish(m.peer_id, q);
       // идёт игра в слова: ход - это обычное сообщение из одного слова
       const w = await this.chatlife.onWord(m, raw).catch((e) => (console.error("word", e), null));
       if (w) {
@@ -760,7 +767,7 @@ export class Bot {
         else if (inChat && /^команды( беседы)?$/i.test(text)) view = chatCommands("game");
         else if (inChat && /^настройки( беседы)?$/i.test(text)) view = await this.openPanel(m.from_id, m.peer_id);
         else if (game) view = { ...(await this.playGame(m.from_id, m.peer_id, game)), fresh: true };
-        else view = (inChat ? await this.chatNet(m, text, addressed) : null) ?? (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
+        else view = (inChat ? await this.chatNet(m, text, addressed) : await this.dosugText(m.from_id, text)) ?? (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
       }
     } catch (e) {
       view = { text: this.errorText(e), note: true };
@@ -790,6 +797,19 @@ export class Bot {
     const addressed = text !== raw || /^[\/!]/.test(text);
     text = text.replace(/^[\/!]\s*/, "").trim();
     return { text: named && !text ? "меню" : text, addressed }; // просто «Эль» - меню
+  }
+
+  /** Личка: ответ на вопрос из «Досуга» (слово дня, запись в дневник…) или его название. */
+  private async dosugText(u: number, text: string): Promise<View | null> {
+    if (!text) return null;
+    const me = await this.store.getPlayer(u);
+    if (me?.banned) return null;
+    const k = text.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
+    const own = await this.dosug.input(u, me, text, Object.hasOwn(DOSUG_WORDS, k) || SCREEN_WORDS.has(k));
+    if (own) return own;
+    if (!Object.hasOwn(DOSUG_WORDS, k)) return null;
+    const [a, x, g] = DOSUG_WORDS[k].split(":"), at = { a, ...(x ? { x } : {}), ...(g ? { k: g } : {}) };
+    return { ...(await this.route(u, u, at)), at };
   }
 
   /** Сообщения, которые идут перед экраном. */
@@ -1642,7 +1662,7 @@ export class Bot {
       if (a === "cgm") return this.chatGame(u, peer, String(p.k));
       return a === "rh" ? this.games.raidHit(u, peer, Number(p.i), Number(p.w)) : this.games.digOpen(u, peer, Number(p.i), Number(p.c));
     }
-    if (a === "bld" || a === "lnd" || a === "wd" || a === "sh" || a === "rcx" || a === "cpx" || a === "cf") {
+    if (a === "bld" || a === "lnd" || a === "wd" || a === "sh" || a === "rcx" || a === "cpx" || a === "cf" || a === "pt") {
       if (!inChat) throw new GameError("Это игры для бесед.");
       return this.chatlife.press(u, peer, a, p);
     }
@@ -1741,9 +1761,12 @@ export class Bot {
     if (a === "vzH" && !inChat) return this.mir.dareMove(u, Number(p.k), Number(p.i));
     let player = await this.store.getPlayer(u);
     // тесты и печенька - для всех, герой не нужен
-    if (a === "luk" || a === "qz" || a === "qzQ" || a === "mtQ") {
+    if (a === "luk" || a === "qz" || a === "qzQ" || a === "mtQ" || a === "zz" || a === "zx") {
       if (player?.banned) throw new GameError("Ваш герой заблокирован.");
       if (a === "luk") return this.quizzes.luck(u, player, inChat);
+      if (inChat && a[0] === "z") return this.toDm("🎈 Досуг живёт в сообщениях сообщества: там всё видно только вам. Герой не нужен, напишите «досуг». А для беседы есть «Эль, ещё игры».");
+      if (a === "zz") return this.dosug.menu(u, player);
+      if (a === "zx") return this.dosug.open(u, player, peer, String(p.x), p);
       if (inChat) return this.toDm("🔮 Тесты проходят в сообщениях сообщества: там всё видно только вам. Герой не нужен, напишите «тесты».");
       if (a === "qz") return this.quizzes.menu(player);
       return a === "qzQ" ? this.quizzes.quiz(u, player, String(p.t), String(p.s ?? "")) : this.quizzes.match(u, player, String(p.k ?? ""), String(p.s ?? ""), p.z === undefined ? undefined : Number(p.z));
@@ -2064,6 +2087,9 @@ export class Bot {
     const x = parseRef(ref);
     if (x.dare) return this.mir.dareCome(u, x.num!);
     if (x.quiz || x.match) return this.route(u, u, x.quiz ? { a: "qzQ", t: x.quiz, s: "" } : { a: "mtQ", k: x.match!, s: "" });
+    if (x.game) return this.dosug.duels.join(u, await this.store.getPlayer(u), x.game);
+    const say = { slovo: "wd", zvezdy: "hs", itogi: "yr" }[x.src ?? ""];
+    if (say) return this.route(u, u, { a: "zx", x: say });
     return x.club && (await this.store.getPlayer(u)) ? this.mir.clubCome(u, x.club) : null;
   }
 
@@ -4738,6 +4764,11 @@ export class Bot {
   }
 }
 
+/** Названия экранов: пишут их, когда уходят из дневника и других мест, где бот ждёт текст. */
+const SCREEN_WORDS = new Set([
+  ...Object.keys({ ...FEATURE_WORDS, ...EXTRA_WORDS, ...HORSE_WORDS, ...TRAKT_WORDS, ...MIR_WORDS, ...UYUT_WORDS, ...RASKOL_WORDS, ...SAGA_WORDS, ...LIFE_WORDS, ...HUNT_WORDS, ...BUILD_WORDS, ...BOND_WORDS, ...ECO_WORDS, ...GAME_WORDS }),
+  ..."герой профиль бой карта поход сумка вещи снаряжение развитие лавка магазин кузница рынок таверна дела друзья бои топ помощь справка команды настройки дальше начать старт найти поиск разделы карта уроки урок обучение авто автобой башня испытания инвентарь инв зелье выпить лечиться хил работа промысел дар бонус главная меню еще ещё админ ввести отмена".split(" "),
+]);
 const PROFILE_WORDS = new Set(["герой", "профиль", "проф", "игрок"]);
 const PARTY_WORDS = new Set(["подземелье", "данж", "турнир", "рейд"]);
 

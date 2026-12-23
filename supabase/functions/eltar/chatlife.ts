@@ -4,6 +4,7 @@
 import { ChatRace, RaceState } from "./chatrace.ts";
 import { CASE, CaseState, Casework } from "./casework.ts";
 import { CROC, CrocState, Croc } from "./croc.ts";
+import { Party, PT } from "./salon.ts";
 import { Company, FUN, FunState } from "./company.ts";
 import { ChatPet, petNew } from "./chatpet.ts";
 import { chronicle, sagaIds } from "./chronicle.ts";
@@ -204,6 +205,11 @@ export class ChatLife {
       store: d.store, chat: d.chat, rng: d.rng, now: d.now, names: (ids) => this.names(ids),
       turn: (peer, fn) => this.turn(peer, "fun", fn), drop: (peer, slot) => this.dropCard(peer, slot), pay: (u) => this.pay(u, "w", FUN.daily, FUN.prize),
     });
+    this.party = new Party({
+      store: d.store, chat: d.chat, rng: d.rng, now: d.now, names: (ids) => this.names(ids), turn: (peer, kind, fn) => this.turn(peer, kind, fn),
+      drop: (peer, slot) => this.dropCard(peer, slot), sweep: (peer, kind) => this.sweepPeer(peer, kind), pay: (u) => this.pay(u, "w", CROC.daily, PT.prize),
+      post: (peer, v) => this.d.union.post(peer, v.text, v.kb ? { keyboard: v.kb } : {}),
+    });
     this.croc = new Croc({
       store: d.store, chat: d.chat, rng: d.rng, now: d.now, names: (ids) => this.names(ids),
       turn: (peer, fn) => this.turn(peer, "croc", fn), drop: (peer, slot) => this.dropCard(peer, slot), pay: (u) => this.pay(u, "w", CROC.daily, CROC.prize),
@@ -216,6 +222,7 @@ export class ChatLife {
   readonly company: Company;
   readonly casework: Casework;
   readonly croc: Croc;
+  readonly party: Party;
   private race: ChatRace;
   readonly pet: ChatPet;
 
@@ -242,6 +249,7 @@ export class ChatLife {
   }
 
   press(u: number, peer: number, a: string, x: Record<string, unknown>): Promise<View> {
+    if (a === "pt") return this.party.press(u, peer, String(x.x), Number(x.i ?? 0), Number(x.k ?? -1));
     if (a === "bld") return this.build(u, peer, String(x.k) as BuildKey);
     if (a === "lnd") return this.landHit(u, peer, Number(x.l));
     if (a === "rcx") return this.race.press(u, peer, Number(x.i), String(x.x), Number(x.n ?? -1));
@@ -256,6 +264,8 @@ export class ChatLife {
 
   async command(m: IncomingMessage, text: string, addressed: boolean): Promise<View | null> {
     const t = text.toLowerCase().replace(/ё/g, "е").trim();
+    const party = await this.party.command(m, text, addressed);
+    if (party) return party;
     if (addressed || t.includes(" ")) {
       if (t === "итоги" || t === "итоги недели") return this.report(m.peer_id, true);
       if (["летопись", "летопись беседы", "хроника", "хроника беседы"].includes(t)) return this.saga(m.peer_id, true);
@@ -648,6 +658,11 @@ export class ChatLife {
       if (v) await this.d.union.post(t.peer_id, v.text, { keyboard: v.kb });
       return;
     }
+    if (["party", "santa", "raf", "meet"].includes(t.kind)) {
+      const v = await this.party.finish(t);
+      if (v) await this.d.union.post(t.peer_id, v.text, { keyboard: v.kb });
+      return;
+    }
     if (t.kind === "croc") {
       const v = await this.croc.end(t as TableRow<CrocState>);
       if (v) await this.d.union.post(t.peer_id, v.text, { keyboard: v.kb });
@@ -670,7 +685,7 @@ export class ChatLife {
 
   /** Раз в 10 минут: затихшие игры, доход с земель, итоги недели по понедельникам. */
   async tick(): Promise<string[]> {
-    const log: string[] = [], now = this.d.now();
+    const log: string[] = await this.party.tick().catch((e) => (console.error("party tick", e), [] as string[])), now = this.d.now();
     for (const t of await this.d.store.tblDue(now)) await this.finish(t).catch((e) => console.error("table", t.id, e));
     const paid = await this.d.store.landPay(LAND.income, mskDay(now), now);
     if (paid) log.push(`земли: доход бесед ${paid}`);
@@ -680,8 +695,8 @@ export class ChatLife {
       let sent = 0;
       for (const peer of await this.d.store.weekDue(w.from, w.to, 30)) {
         if (!(await this.d.store.claimEvent(`week:${peer}:${weekId(now)}`))) continue;
-        const v = await this.saga(peer, false);
-        await this.d.union.post(peer, v.text, { keyboard: v.kb }).catch((e) => console.error("week", peer, e));
+        const v = await this.saga(peer, false), ti = await this.party.titleLines(peer, w.from, w.to).catch((e) => (console.error("titles", peer, e), [] as string[]));
+        await this.d.union.post(peer, [v.text, ...(ti.length ? ["", "🏅 Звания недели", ...ti] : [])].join("\n"), { keyboard: v.kb }).catch((e) => console.error("week", peer, e));
         if (++sent >= 25) break; // остальные на следующем круге
       }
       if (sent) log.push(`итоги недели: ${sent}`);
