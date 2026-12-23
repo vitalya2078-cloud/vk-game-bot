@@ -72,7 +72,7 @@ export class Raskol {
       text: lines.join("\n"),
       kb: inline([
         ...(ask ? [[this.b("⚖ Решить судьбу берега", { a: "nbC", l: ask }, o, "positive")]] : f?.r ? [[this.b("🏆 Награда эпохи", { a: "epG" }, o, "positive")]] : []),
-        [this.b("🏖 Новый берег", { a: "nbr" }, o, "primary"), this.b("🗺 Карта войны", { a: "wr" }, o, battleOn(now) && f && (f.h ?? 0) < WAR.hits ? "positive" : "primary")],
+        [this.b("🏖 Берег", { a: "nbr" }, o, "primary"), this.b("⚔ Война", { a: "wr" }, o, battleOn(now) && f && (f.h ?? 0) < WAR.hits ? "positive" : "primary")],
         [f ? this.b(`${SIDES[f.k].e} Моя сторона`, { a: "fc" }, o, "primary") : this.b("⚑ Выбрать сторону", { a: "fc" }, o, "positive"), this.b("🐲 Рейд", { a: "ra" }, o, "primary")],
         [this.b("💠 Реликвии", { a: "rl" }, o), this.b("📆 Эпоха", { a: "ep" }, o)],
       ]),
@@ -204,7 +204,7 @@ export class Raskol {
       kb: inline([
         ...(done ? [[this.b("🎁 Сдать поручение", { a: "fcT" }, o, "positive")]] : []),
         ...(n && !f.tr ? [[this.b(`💰 Дань с земель: ${n * WAR.tribute} 🏵`, { a: "fcD" }, o, "positive")]] : []),
-        [this.b("🗺 Карта войны", { a: "wr" }, o, "primary"), this.b("🏪 Лавка стороны", { a: "fcS" }, o, "primary")], [this.b("🏆 Лучшие", { a: "fcL" }, o), this.b("📆 Эпоха", { a: "ep" }, o)],
+        [this.b("⚔ Война", { a: "wr" }, o, "primary"), this.b("🏪 Лавка стороны", { a: "fcS" }, o, "primary")], [this.b("🏆 Лучшие", { a: "fcL" }, o), this.b("📆 Эпоха", { a: "ep" }, o)],
       ]),
       photo: this.c.attachment(`side_${f.k}`) ?? this.c.attachment("sides"),
     };
@@ -298,7 +298,7 @@ export class Raskol {
       kb: inline([
         ...(f && on && hits > 0 ? [STANCES.map((s, k) => this.b(`${s.e} ${s.n}`, { a: "wrB", l: i, x: k }, o, "positive"))] : []),
         ...(f && f.l !== i ? [[this.b("📍 Мой рубеж", { a: "wrS", l: i }, o, "primary")]] : []),
-        [this.b("◀ Земля", { a: "wrL", l: (i + WAR.size - 1) % WAR.size }, o), this.b("Земля ▶", { a: "wrL", l: (i + 1) % WAR.size }, o)], [this.b("🗺 Вся карта", { a: "wr" }, o)],
+        [this.b("◀ Земля", { a: "wrL", l: (i + WAR.size - 1) % WAR.size }, o), this.b("Земля ▶", { a: "wrL", l: (i + 1) % WAR.size }, o)], [this.b("⚔ Война", { a: "wr" }, o)],
       ]),
       photo: this.c.attachment(on ? "warfight" : "warmap"),
     };
@@ -405,7 +405,7 @@ export class Raskol {
     if (out.length) lines.push("", ...out);
     return {
       text: lines.join("\n"), snack: res.win ? "Победа!" : "Отступление", photo: this.c.attachment(boss.key),
-      ...(solo ? { kb: inline([[this.b("🐲 К рейду", { a: "ra" }, o, "primary"), this.b("💠 Реликвии", { a: "rl" }, o)]]) } : { fresh: true }),
+      ...(solo ? { kb: inline([[this.b("🐲 Рейд", { a: "ra" }, o, "primary"), this.b("💠 Реликвии", { a: "rl" }, o)]]) } : { fresh: true }),
     };
   }
 
@@ -423,7 +423,7 @@ export class Raskol {
         "Герои, вещи и доблесть останутся с вами. Обнулится только слава, а за звание дадут награду.",
         ...(f ? ["", `Ваше звание: ${RANKS[rankOf(f.p)].n}`] : []),
       ].join("\n"),
-      kb: inline([...(f?.r ? [[this.b("🏆 Награда эпохи", { a: "epG" }, o, "positive")]] : []), [this.b("🏖 Новый берег", { a: "nbr" }, o, "primary"), this.b("🗺 Карта войны", { a: "wr" }, o, "primary")]]),
+      kb: inline([...(f?.r ? [[this.b("🏆 Награда эпохи", { a: "epG" }, o, "positive")]] : []), [this.b("🏖 Берег", { a: "nbr" }, o, "primary"), this.b("⚔ Война", { a: "wr" }, o, "primary")]]),
       photo: this.c.attachment("raskol"),
     };
   }

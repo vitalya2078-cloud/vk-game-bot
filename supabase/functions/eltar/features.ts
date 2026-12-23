@@ -95,7 +95,7 @@ export class Features {
     for (let i = 0; i < todo.length; i += 2) rows.push(todo.slice(i, i + 2));
     return {
       text: lines.join("\n"),
-      kb: inline([...(ready ? [[btn.cb(ready > 1 ? "🎁 Забрать всё" : "🎁 Забрать награду", this.c.pl({ a: "rw" }, o), "positive")]] : []), ...rows, [btn.cb("📋 Другие дела", this.c.pl({ a: "nx" }, o)), btn.cb("🏠 Главная", this.c.pl({ a: "home" }, o))]]),
+      kb: inline([...(ready ? [[btn.cb(ready > 1 ? "🎁 Забрать всё" : "🎁 Забрать награду", this.c.pl({ a: "rw" }, o), "positive")]] : []), ...rows, [btn.cb("🧭 Что дальше", this.c.pl({ a: "nx" }, o)), btn.cb("🏠 Главная", this.c.pl({ a: "home" }, o))]]),
     };
   }
 
@@ -370,7 +370,7 @@ export class Features {
       );
     }
     if (pending.length) rows.push([btn.cb(`🎁 Забрать награду (${pending.length})`, this.c.pl({ a: "wbC" }, o), "positive")]);
-    if (st) rows.push([btn.cb("📜 История боёв", this.c.pl({ a: "wbL" }, o))]);
+    if (st) rows.push([btn.cb("📜 История", this.c.pl({ a: "wbL" }, o))]);
     rows.push(this.back(o));
     return { text: lines.join("\n"), kb: inline(rows), photo };
   }
@@ -499,7 +499,7 @@ export class Features {
     if (page > 0) nav.push(btn.cb("◀ Новее", this.c.pl({ a: "wbL", pg: page - 1 }, o)));
     if (page + 1 < pages) nav.push(btn.cb("Старее ▶", this.c.pl({ a: "wbL", pg: page + 1 }, o)));
     if (nav.length) rows.push(nav);
-    rows.push([btn.cb("🐲 К боссу", this.c.pl({ a: "wb" }, o))]);
+    rows.push([btn.cb("🐲 Босс мира", this.c.pl({ a: "wb" }, o))]);
     return { text: lines.join("\n").trim(), kb: inline(rows) };
   }
 
@@ -538,7 +538,7 @@ export class Features {
     if (page > 0) nav.push(btn.cb("◀ Выше", this.c.pl({ a: "wbD", b: id, pg: page - 1 }, o)));
     if (page + 1 < pages) nav.push(btn.cb("Ниже ▶", this.c.pl({ a: "wbD", b: id, pg: page + 1 }, o)));
     if (nav.length) rows.push(nav);
-    rows.push([btn.cb("📜 Все охоты", this.c.pl({ a: "wbL" }, o)), btn.cb("🐲 К боссу", this.c.pl({ a: "wb" }, o))]);
+    rows.push([btn.cb("📜 История", this.c.pl({ a: "wbL" }, o)), btn.cb("🐲 Босс мира", this.c.pl({ a: "wb" }, o))]);
     return { text: lines.join("\n").slice(0, 3900), kb: inline(rows) };
   }
 
@@ -702,7 +702,7 @@ export class Features {
       kb: inline([
         // «Поделиться» открывает окно ВК: отправить ссылку другу или на стену
         [btn.link("📤 Поделиться ссылкой", `https://vk.com/share.php?url=${encodeURIComponent(link)}`)],
-        ...(o === undefined ? [[btn.cb("👥 Мои друзья в игре", { a: "fr" })]] : []),
+        ...(o === undefined ? [[btn.cb("👥 Мои друзья", { a: "fr" })]] : []),
         this.back(o),
       ]),
     };
@@ -761,6 +761,6 @@ function fighterLines(r: WbRow, total: number, me: boolean): string[] {
   else if (w.pet && !r.claimed) out.push("      • шанс на питомца");
   if (w.toys) out.push(`      • 🎄 ${w.toys} игрушек`);
   if (w.killer) out.push("      • 🗡 за последний удар");
-  out.push(r.claimed ? "   ✅ Награда получена" : "   ⏳ Награда ждёт в «Мировой босс»");
+  out.push(r.claimed ? "   ✅ Награда получена" : "   ⏳ Награда ждёт в «Босс мира»");
   return out;
 }

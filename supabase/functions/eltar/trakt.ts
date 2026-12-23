@@ -503,7 +503,7 @@ export class Trakt {
       kb: inline([
         ...(left ? [[this.b(`${c.ie} Сделать`, { a: "rmW" }, o, "positive")]] : []),
         ...(own.length ? [own.map((k) => this.b(own.length > 1 ? CRAFTS[k].ie : `${CRAFTS[k].ie} ${CRAFTS[k].use}`, { a: "rmU", k }, o, "primary"))] : []),
-        [this.b("🏪 Лавка мастеров", { a: "rmS" }, o, "primary")], [this.b("🔁 Сменить ремесло", { a: "rmP" }, o)],
+        [this.b("🏪 Мастера", { a: "rmS" }, o, "primary")], [this.b("🔁 Сменить ремесло", { a: "rmP" }, o)],
       ]),
     };
   }
@@ -515,7 +515,7 @@ export class Trakt {
         ...list.flatMap((k) => [`${CRAFTS[k].e} ${CRAFTS[k].n}`, `      ${CRAFTS[k].ie} ${CRAFTS[k].it}`, `      ${CRAFTS[k].about}`]), "",
         ...(p.level < PF.level ? [`🔒 Ремеслу учат с ${PF.level} уровня.`, "Купить готовое можно уже сейчас."] : p.data.pf ? [`Сменить: ${fmt(cost)} 🪙, мастерство начнётся заново.`] : ["Первый выбор бесплатный."]),
       ].join("\n"),
-      kb: inline([...(p.level >= PF.level ? [list.map((k) => this.b(`${CRAFTS[k].e} ${CRAFTS[k].n}`, { a: "rmP", k }, o, "positive"))] : []), [this.b("🏪 Лавка мастеров", { a: "rmS" }, o, "primary")], ...(p.data.pf ? [[this.b("◀ Ремесло", { a: "rm" }, o)]] : [])]),
+      kb: inline([...(p.level >= PF.level ? [list.map((k) => this.b(`${CRAFTS[k].e} ${CRAFTS[k].n}`, { a: "rmP", k }, o, "positive"))] : []), [this.b("🏪 Мастера", { a: "rmS" }, o, "primary")], ...(p.data.pf ? [[this.b("◀ Ремесло", { a: "rm" }, o)]] : [])]),
     };
   }
 
@@ -544,7 +544,7 @@ export class Trakt {
     const prices = [...new Set([...(best ? [Math.max(1, Math.floor(best * 0.95))] : []), base, base * 2, Math.max(1, Math.round(base / 2))])].slice(0, 3).sort((a, b) => a - b);
     return {
       text: [`🏷 ${c.ie} ${c.it}`, "", `На прилавок: ${n}`, best ? `Сейчас дешевле всего: ${fmt(best)} 🪙` : "Такого товара больше ни у кого нет.", `Лавка берёт ${Math.round(PF.fee * 100)}% с продажи.`, "", "Цена за штуку:"].join("\n"),
-      kb: inline([prices.map((v) => this.b(`${fmt(v)} 🪙`, { a: "rmL", k, n, v }, o, "positive")), [this.b("◀ Лавка мастеров", { a: "rmS" }, o)]]),
+      kb: inline([prices.map((v) => this.b(`${fmt(v)} 🪙`, { a: "rmL", k, n, v }, o, "positive")), [this.b("◀ Мастера", { a: "rmS" }, o)]]),
     };
   }
 

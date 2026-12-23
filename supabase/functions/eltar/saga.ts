@@ -342,7 +342,7 @@ export class Saga {
         `📜 Поручения месяца, по ${WAY.task} очков:`, ...w.t.map((t) => `${t.d ? "✅" : "▫"} ${WAY_TASKS.find((x) => x.k === t.k)!.t}: ${t.d ? t.n : Math.min(t.n, counter(p, t.k) - t.b)} из ${t.n}`), "",
         "Очки идут и за обычные дела: бои, задания, арену, боссов.",
       ].join("\n"),
-      kb: inline([...(wayReady(p, now) ? [[this.b(`🎁 Забрать: ${s - w.g}`, { a: "wayC" }, o, "positive")]] : []), [this.b("📜 Задания", { a: "q" }, o, "primary"), this.b("🗺 Земли", { a: "map" }, o, "primary")]]),
+      kb: inline([...(wayReady(p, now) ? [[this.b(`🎁 Забрать: ${s - w.g}`, { a: "wayC" }, o, "positive")]] : []), [this.b("🧭 Сегодня", { a: "q" }, o, "primary"), this.b("🗺 Земли", { a: "map" }, o, "primary")]]),
     };
   }
 

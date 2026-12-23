@@ -222,7 +222,7 @@ export class Road {
     const land = LOCATIONS.filter((l) => p.level >= l.minLevel).at(-1)!, weak = p.data.hp < stats(p).maxHp * 0.15;
     return {
       text: r.lines.join("\n"),
-      kb: inline([[weak ? btn.cb("🧪 Подлечиться", this.c.pl({ a: "drink", r: "map" }, o), "positive") : btn.cb("⚔ В путь", this.c.pl({ a: "go", l: land.id }, o), "primary"), btn.cb("🧭 Дальше", this.c.pl({ a: "nx" }, o))]]),
+      kb: inline([[weak ? btn.cb("🧪 Подлечиться", this.c.pl({ a: "drink", r: "map" }, o), "positive") : btn.cb("⚔ В путь", this.c.pl({ a: "go", l: land.id }, o), "primary"), btn.cb("🧭 Что дальше", this.c.pl({ a: "nx" }, o))]]),
       snack: "Записано в летопись", who: r.who,
     };
   }

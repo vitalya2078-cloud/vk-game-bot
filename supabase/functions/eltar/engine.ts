@@ -273,6 +273,8 @@ export interface PlayerData {
   kbv?: number;
   /** чьи кнопки сейчас внизу: «home» или «раздел:число кнопок» */
   kbs?: string;
+  /** уровень, до которого герою уже рассказали об открытых разделах */
+  sn?: number;
   /** полученные ступени наград за приглашения (число друзей) */
   refM?: number[];
   /** без лимитов (владелец игры): энергия, атаки, попытки, сумка, ставки, переводы */
@@ -417,7 +419,7 @@ export function newPlayerData(now: number): PlayerData {
   return {
     hp: 1e9, hpTs: now, energy: BALANCE.energyMax, enTs: now,
     inv: [], eq: {}, potions: { small: BALANCE.startPotions, big: 0 }, mats: { ore: 0, herb: 0 },
-    battle: null, gather: null, wins: 0, kills: 0, bosses: 0, deaths: 0, pvpL: 0, nextItemId: 1,
+    battle: null, gather: null, wins: 0, kills: 0, bosses: 0, deaths: 0, pvpL: 0, nextItemId: 1, sn: 1,
   };
 }
 

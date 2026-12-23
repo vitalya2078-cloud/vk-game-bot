@@ -18,7 +18,7 @@ export interface Letter {
 }
 const fate = (p: Player, ch: number) => p.data.sg?.f?.[ch];
 const go = { b: "🗺 Земли", a: { a: "map" } }, forge = { b: "⚒ Кузница", a: { a: "forge" } }, arena = { b: "🏟 Арена", a: { a: "arena" } };
-const gather = { b: "⛏ Промысел", a: { a: "gather" } }, fish = { b: "🎣 Рыбалка", a: { a: "fsh" } }, quests = { b: "📜 Задания", a: { a: "q" } };
+const gather = { b: "⛏ Промысел", a: { a: "gather" } }, fish = { b: "🎣 Рыбалка", a: { a: "fsh" } }, quests = { b: "🧭 Сегодня", a: { a: "q" } };
 
 export const LETTERS: Letter[] = [
   {

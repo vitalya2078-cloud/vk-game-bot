@@ -515,7 +515,7 @@ export class Life {
         ...list.flatMap((id) => [`${NAMED_SETS[id].e} ${NAMED_SETS[id].b}${mine(id) ? " ⭐" : ""}${n(id) ? `, надето ${n(id)}` : ""}`, `      за все шесть: ${modText(namedSet(id)[2].mod)}`]),
       ].join("\n"),
       kb: inline([b.slice(0, 2), b.slice(2, 4), b.slice(4, 6), [
-        pg < last ? btn.cb("▶ Ещё", this.c.pl({ a: "setL", pg: pg + 1 }, o)) : btn.cb("◀ Назад", this.c.pl({ a: "setL", pg: pg - 1 }, o)), btn.cb("🧩 Мои", this.c.pl({ a: "set" }, o)),
+        pg < last ? btn.cb("▶ Ещё", this.c.pl({ a: "setL", pg: pg + 1 }, o)) : btn.cb("◀ Назад", this.c.pl({ a: "setL", pg: pg - 1 }, o)), btn.cb("🧩 Комплекты", this.c.pl({ a: "set" }, o)),
       ]]),
     };
   }
@@ -533,7 +533,7 @@ export class Life {
         ...SLOTS.map((s) => `${SLOT_INFO[s].emoji} ${SLOT_INFO[s].name}: ${on.includes(s) ? "надето ✅" : bag(s) ? "есть в сумке" : "нет"}`), "",
         ...(can ? ["⚒ Бран скуёт часть на выбор, не хуже 🔵 редкой:", `      ⛏ ${fmt(c.ore)} руды (есть ${fmt(p.data.mats.ore)})`, `      🪙 ${fmt(c.gold)} золота (есть ${fmt(p.gold)})`, `      🔮 ${c.stone} камня (есть ${p.data.mats.stone ?? 0})`] : [`🔒 Бран куёт такие с ${NAMED.level} уровня.`]),
       ].join("\n"),
-      kb: inline([...(can ? [b.slice(0, 3), b.slice(3)] : []), [btn.cb("◀ Именные", this.c.pl({ a: "setL" }, o)), btn.cb("🧩 Мои", this.c.pl({ a: "set" }, o))]]),
+      kb: inline([...(can ? [b.slice(0, 3), b.slice(3)] : []), [btn.cb("◀ Именные", this.c.pl({ a: "setL" }, o)), btn.cb("🧩 Комплекты", this.c.pl({ a: "set" }, o))]]),
     };
   }
 

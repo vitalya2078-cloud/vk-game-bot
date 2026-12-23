@@ -152,7 +152,7 @@ export class Stable {
       kb: inline([
         [this.b(left ? `🏇 Скачки · ${left}` : "🏇 Скачки", { a: "hrR" }, o, h.hg ? "secondary" : "primary"), ...(full ? [] : [this.b(`🌿 Корм · ${cost}`, { a: "hrF" }, o, h.hg ? "positive" : "secondary")])],
         [this.b(h.on ? "🚶 Пешком" : "🐎 Под седло", { a: "hrT", v: h.on ? 0 : 1 }, o), this.b("🧰 Сбруя", { a: "hrG" }, o)],
-        [this.b("🐴 Рынок", { a: "hrS" }, o), this.b("🎒 Вещи", { a: "cat", c: "gear" }, o)],
+        [this.b("🐴 Лошади", { a: "hrS" }, o), this.b("🎒 Вещи", { a: "cat", c: "gear" }, o)],
       ]),
     };
   }
@@ -182,7 +182,7 @@ export class Stable {
         `🌿 Корм: ${feedCost(p.level)} травы на ${STABLE.feedDays} дня`, "",
         `🪙 Цена: ${fmt(b.price)}`, ...(was ? [`↩ За прежнюю лошадь: −${fmt(back)}`, `Итого: ${fmt(b.price - back)}`] : []), `У вас: ${fmt(p.gold)}`,
       ].join("\n"),
-      kb: inline([[this.b(was ? "🤝 Обменять" : "🤝 Купить", { a: "hrB", b: b.id, ok: 1 }, o, "positive")], [this.b("◀ Рынок", { a: "hrS" }, o)]]),
+      kb: inline([[this.b(was ? "🤝 Обменять" : "🤝 Купить", { a: "hrB", b: b.id, ok: 1 }, o, "positive")], [this.b("◀ Лошади", { a: "hrS" }, o)]]),
     };
   }
 
@@ -203,7 +203,7 @@ export class Stable {
 
   async race(p: Player, o?: number, pre: string[] = []): Promise<View> {
     const h = p.data.hr, now = this.c.now(), day = mskDay(now);
-    if (!h) return { text: "🏇 Скачки дня\n\nНа трассу пускают только верхом. Лошадь продаётся на конном рынке.", kb: inline([[this.b("🐴 На рынок", { a: "hrS" }, o, "positive")]]) };
+    if (!h) return { text: "🏇 Скачки дня\n\nНа трассу пускают только верхом. Лошадь продаётся на конном рынке.", kb: inline([[this.b("🐴 Лошади", { a: "hrS" }, o, "positive")]]) };
     const tr = track(day), rc = today(p, now), run = rc.run;
     if (run) {
       const g = GROUND[tr[run.i]];
@@ -229,7 +229,7 @@ export class Stable {
         leagueLine(p),
         `🎯 Заездов осталось: ${free(p) ? "без счёта" : left}`,
       ].join("\n"),
-      kb: inline([...(left ? [[this.b("🏁 На старт", { a: "hrN" }, o, "positive")]] : []), [this.b("🏆 Лучшие", { a: "hrL" }, o), this.b("🥇 Лиги", { a: "lg" }, o)], [this.back(o)]]),
+      kb: inline([...(left ? [[this.b("🏁 На старт", { a: "hrN" }, o, "positive")]] : []), [this.b("🏆 Лучшие", { a: "hrL" }, o), this.b("🏆 Лиги", { a: "lg" }, o)], [this.back(o)]]),
     };
   }
 

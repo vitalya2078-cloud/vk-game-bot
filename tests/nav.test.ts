@@ -54,7 +54,7 @@ Deno.test("первые шаги: каждый шаг кнопкой с одно
   await t.press(A, { a: "nmK" });
   const menu = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
   assertMatch(menu.message, /«Главная»/);
-  assertEquals(kbPayloads(menu).slice(0, 3).map((p) => p.a), ["home", "rk", "map"], "главные кнопки первые");
+  assertEquals(kbPayloads(menu).slice(0, 3).map((p) => p.a), ["home", "hlp", "map"], "главные кнопки первые");
   await t.press(A, { a: "tut", i: 0 });
   assertEquals((await t.store.getPlayer(A))!.data.tut!.n, 0, "без дела подарка нет");
   for (let i = 0; i < STEPS.length; i++) {
@@ -206,7 +206,7 @@ Deno.test("дерево: каждый экран карты лежит там, �
   assertEquals(crumb({ a: "forge" }), "📍 Вещи › Кузница");
   assertEquals(crumb({ a: "rrV", i: 1 }), "📍 Вещи › Кузница");
   assertEquals(crumb({ a: "tal" }), "📍 Герой › Таланты");
-  assertEquals(crumb({ a: "wbD", b: 1 }), "📍 Бой › Босс › Охоты");
+  assertEquals(crumb({ a: "wbD", b: 1 }), "📍 Бой › Босс мира › История");
   assertEquals([crumb({ a: "hero" }), crumb({ a: "home" }), crumb({ a: "cat", c: "gear" })], ["", "", ""]);
   assertEquals(pathOf({ a: "how", k: "nick" }), ["more"]);
 });

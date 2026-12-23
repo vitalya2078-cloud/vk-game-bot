@@ -180,7 +180,7 @@ export class Extra {
       "",
       ...(top.length ? top.map((g, i) => `${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${g.name} (ур. ${g.level})${g.id === p.guild_id ? " ⬅" : ""}\n      ${fmt(g.wp)} очк.`) : ["Пока ни одна гильдия не набрала очков."]),
     ];
-    return { text: lines.join("\n"), kb: inline([[btn.cb("🐉 Страж гильдии", this.c.pl({ a: "gb" }, o), "primary"), btn.cb("🏰 Гильдия", this.c.pl({ a: "guild" }, o))]]) };
+    return { text: lines.join("\n"), kb: inline([[btn.cb("🐉 Страж", this.c.pl({ a: "gb" }, o), "primary"), btn.cb("🏰 Гильдия", this.c.pl({ a: "guild" }, o))]]) };
   }
 
   async guildBoss(p: Player, o?: number, prefix: string[] = []): Promise<View> {

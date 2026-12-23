@@ -324,7 +324,7 @@ export class Bonds {
     f ??= await this.c.store.family(p.id);
     if (!f) {
       if (p.data.fam) await this.c.mutate(p.id, (q) => { delete q.data.fam; });
-      return { text: ["💞 Семья", "", "Вы пока не в браке. Свадьбу играют в беседе: ответьте на сообщение словом «брак».", "", "Семье открывается общий очаг: забота каждый день, награды и ребёнок."].join("\n"), kb: inline([[btn.cb("👬 Поход вдвоём", { a: "duo" }, "primary")]]) };
+      return { text: ["💞 Семья", "", "Вы пока не в браке. Свадьбу играют в беседе: ответьте на сообщение словом «брак».", "", "Семье открывается общий очаг: забота каждый день, награды и ребёнок."].join("\n"), kb: inline([[btn.cb("👬 Вдвоём", { a: "duo" }, "primary")]]) };
     }
     const now = this.c.now(), day = mskDay(now), a = f.a === p.id, mate = a ? f.b : f.a;
     const m = await this.c.store.getPlayer(mate), l = famLevel(f.fx), did = (a ? f.da : f.db) === day, he = (a ? f.db : f.da) === day;
@@ -337,7 +337,7 @@ export class Bonds {
         ...(f.kid ? [`${age < 7 ? "👶" : age < 30 ? "🧒" : "🧑"} ${f.kid.n}, дней: ${age}`, `      помогает по дому: +${kidHelp(age)} 🌿 и ⛏ за заботу`, ""] : l >= FAMILY.kid ? ["👶 Можно завести ребёнка: «ребёнок Имя»", ""] : [`👶 Ребёнок с ${FAMILY.kid} уровня очага`, ""]),
         "Забота сегодня:", `${did ? "✅" : "▫"} вы`, `${he ? "✅" : "▫"} супруг`, "", "Позаботились оба за день: больше тепла и награда обоим.",
       ].join("\n"),
-      kb: inline([[did ? btn.cb("✅ Сегодня готово", { a: "fam" }) : btn.cb("💞 Позаботиться", { a: "faC" }, "positive")], [btn.cb("👬 Поход вдвоём", { a: "duo" })]]),
+      kb: inline([[did ? btn.cb("✅ Сегодня готово", { a: "fam" }) : btn.cb("💞 Позаботиться", { a: "faC" }, "positive")], [btn.cb("👬 Вдвоём", { a: "duo" })]]),
     };
   }
 

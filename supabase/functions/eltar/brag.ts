@@ -43,6 +43,6 @@ export async function bragView(p: Player, k: string, x: string, peer: number, c:
   return {
     text: [`🏆 ${p.name}: ${b.head}!`, b.sub, "", "Играй со мной в «Хроники Эльтара»:", link, "", "Перешлите это сообщение друзьям или в беседу."].join("\n"),
     photo, fresh: true, snack: "Карточка готова",
-    kb: inline([[btn.link("📤 Поделиться ссылкой", `https://vk.com/share.php?url=${encodeURIComponent(link)}`)], [btn.cb("🧭 Дальше", { a: "nx" }, "primary")]]),
+    kb: inline([[btn.link("📤 Поделиться ссылкой", `https://vk.com/share.php?url=${encodeURIComponent(link)}`)], [btn.cb("🧭 Что дальше", { a: "nx" }, "primary")]]),
   };
 }

@@ -66,7 +66,7 @@ export class SkillBook {
         ...(own.length ? ["✅ Вам доступны сейчас:", ...own.flatMap(show), ""] : []), own.length ? "Остальные:" : "Все связки:", ...other.flatMap(show), "",
         `🎯 Удар в слабость врага сильнее на ${Math.round((SKILL.weak - 1) * 100)}%. Она видна в бою.`,
       ].join("\n"),
-      kb: inline([[btn.cb("🔥 Мои умения", this.c.pl({ a: "sk" }, o), "primary"), btn.cb("🗺 Земли", this.c.pl({ a: "map" }, o))]]),
+      kb: inline([[btn.cb("🔥 Умения", this.c.pl({ a: "sk" }, o), "primary"), btn.cb("🗺 Земли", this.c.pl({ a: "map" }, o))]]),
     };
   }
 }

@@ -189,9 +189,9 @@ export class Social {
     });
     await this.c.sendView(from, {
       text: `🤝 ${who(me)} принимает вашу заявку. Теперь вы друзья!`,
-      kb: inline([[btn.cb("✉ Написать", { a: "pmR", t: u }, "primary"), btn.cb("👥 Друзья", { a: "fr" })]]),
+      kb: inline([[btn.cb("✉ Написать", { a: "pmR", t: u }, "primary"), btn.cb("👥 Мои друзья", { a: "fr" })]]),
     }).catch((e) => console.error("friend accept notify", e));
-    return { text: `🤝 Теперь вы друзья с ${who(friend)}!`, kb: inline([[btn.cb("✉ Написать", { a: "pmR", t: from }, "primary"), btn.cb("👥 Друзья", { a: "fr" })]]), snack: "Новый друг!" };
+    return { text: `🤝 Теперь вы друзья с ${who(friend)}!`, kb: inline([[btn.cb("✉ Написать", { a: "pmR", t: from }, "primary"), btn.cb("👥 Мои друзья", { a: "fr" })]]), snack: "Новый друг!" };
   }
 
   async decline(u: number, from: number): Promise<View> {
@@ -244,7 +244,7 @@ export class Social {
     for (let i = 0; i < quick.length; i += 2) rows.push(quick.slice(i, i + 2));
     const tail = [
       ...(friends.length ? [btn.cb("🤺 Вызвать на дуэль", { a: "dlF" }, "negative")] : []),
-      btn.cb("🤝 Позвать в игру", { a: "inv" }),
+      btn.cb("🤝 Пригласить", { a: "inv" }),
     ].slice(0, Math.max(0, 10 - rows.flat().length));
     if (rows.length < 6 && tail.length) rows.push(tail);
     return { text: lines.join("\n"), kb: inline(rows.slice(0, 6)) };

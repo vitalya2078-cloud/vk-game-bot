@@ -133,7 +133,7 @@ export function seeded(seed = 42): () => number {
   };
 }
 
-export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?: () => Promise<VkApi | null>; rateLimit?: number; start?: number; owner?: number; npc?: boolean } = {}) {
+export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?: () => Promise<VkApi | null>; rateLimit?: number; start?: number; owner?: number; npc?: boolean; grow?: boolean } = {}) {
   const { db, store } = await makeDb();
   const vk = new FakeVk();
   let clock = opts.start ?? Date.UTC(2026, 11, 18, 12, 0, 0);
@@ -143,6 +143,8 @@ export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?:
     groupId: () => Promise.resolve(vk.groupId), userVk: opts.userVk, rateLimit: opts.rateLimit, npc: opts.npc,
     upload: (peer) => { uploads.push(peer); return Promise.resolve(`photo-777_${uploads.length}`); },
   });
+  // герою в тестах ставят уровень прямо в базе: вести о новых разделах нужны только тем, кто их проверяет
+  if (!opts.grow) (bot as unknown as { grown: () => Promise<void> }).grown = () => Promise.resolve();
   return {
     db, store, vk, bot, uploads,
     advance(ms: number) { clock += ms; },
