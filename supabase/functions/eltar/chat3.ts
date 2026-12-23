@@ -574,9 +574,13 @@ export class ChatExtra {
     const me = await this.c.need(peer, u, key);
     if (key === "kick" && !me.botAdmin) throw new GameError("Чтобы исключать, сделайте бота администратором беседы.");
     let pick = 0;
-    for (let i = 0; i < 8 && !pick; i++) {
+    // в маленькой беседе жребий часто падает на одних и тех же: повторы не в счёт
+    const seen = new Set([u]);
+    for (let i = 0; i < 30 && seen.size < 9 && !pick; i++) {
       const id = await this.store.randomMember(peer);
-      if (!id || id === u) continue;
+      if (!id) break;
+      if (seen.has(id)) continue;
+      seen.add(id);
       const them = await this.c.perms(peer, id);
       if (!them.vkAdmin && Math.max(them.rank, them.immune) < me.rank) pick = id;
     }
