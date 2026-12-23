@@ -28,6 +28,7 @@ import { chapterLines, chapterNow, fateOpen, Road, roadWin } from "./road.ts";
 import { answer, AUTO_FROM, closest, crumb, EARLY, find, fixLayout, gradual, hubOf, KB_VER, lockOf, nextTips, panel, parentOf, picOf, PLACES, restText, rootOf, TREE, SECT, secOpen, shutAt, similar, step, stepClaim, stepReward, STEPS, stepSync, tipCtx, tips } from "./nav.ts";
 import { growNews, lessonsView, lessonView, shutView, stage } from "./grow.ts";
 import { needSnack, signed } from "./snack.ts";
+import { rich } from "./rich.ts";
 import { tap } from "./tap.ts";
 import { Promo } from "./promo.ts";
 import { ChatBank } from "./bank.ts";
@@ -86,6 +87,8 @@ import type { Tip } from "./nav.ts";
 
 export interface View {
   text: string;
+  /** без жирного и курсива */
+  plain?: boolean;
   /** какой экран показан, если открыт словом, а не кнопкой */
   at?: Payload;
   kb?: Keyboard;
@@ -870,8 +873,8 @@ export class Bot {
         } else await this.refresh(ev.peer_id, cmid, await this.lastCmid(ev.peer_id), plain);
       } else if (!r.ok) {
         console.error(`tap ${r.how}`, r.error);
-        if (plain.fresh) await this.send(ev.peer_id, plain);
-        else await this.edit(ev.peer_id, now, plain);
+        if (plain.fresh) await this.send(ev.peer_id, { ...plain, plain: true });
+        else await this.edit(ev.peer_id, now, { ...plain, plain: true });
       } else if (r.how === "send" && cmid) this.relocate(ev.peer_id, [cmid, now], r.cmid, plain.fresh && !moves);
     } else if (ev.peer_id < CHAT_PEER) {
       view = this.dress(view.at ?? payload, await this.polish(ev.user_id, view.at ?? payload, view));
@@ -4506,7 +4509,7 @@ export class Bot {
     const rest = preSent && v.pre && v.text.startsWith(v.pre) ? v.text.slice(v.pre.length).trim() : v.text;
     base.message = rest.slice(0, 4000);
     await this.vk.call("messages.send", {
-      ...base, random_id: base.random_id + 7,
+      ...base, random_id: base.random_id + 7, ...(v.plain ? {} : rich(base.message)),
       ...(v.photo ? { attachment: v.photo } : {}),
       ...(v.kb ? { keyboard: v.kb } : {}),
     });
@@ -4532,16 +4535,21 @@ export class Bot {
     for (const id of from) this.moved.set(`${peer}:${id}`, to);
   }
 
+  /** Текст с оформлением; plain - без него (ВК не принял первую попытку). */
+  private text(v: View): Record<string, unknown> {
+    const message = spaced(v.text).slice(0, 4000);
+    return { message, ...(v.plain ? {} : rich(message)) };
+  }
   /** Сообщение в личку: peer_ids, чтобы ВК вернул его номер в диалоге. */
   private message(peer: number, v: View): Record<string, unknown> {
     return {
-      peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), message: spaced(v.text).slice(0, 4000), disable_mentions: 1, dont_parse_links: 1,
+      peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), ...this.text(v), disable_mentions: 1, dont_parse_links: 1,
       ...(v.photo ? { attachment: v.photo } : {}), ...(v.kb ? { keyboard: v.kb } : {}),
     };
   }
   private editing(peer: number, cmid: number, v: View): Record<string, unknown> {
     return {
-      peer_id: peer, conversation_message_id: cmid, cmid, message: spaced(v.text), keep_forward_messages: 1, disable_mentions: 1, dont_parse_links: 1,
+      peer_id: peer, conversation_message_id: cmid, cmid, ...this.text(v), keep_forward_messages: 1, disable_mentions: 1, dont_parse_links: 1,
       ...(v.photo ? { attachment: v.photo } : {}), ...(v.kb ? { keyboard: v.kb } : {}),
     };
   }
@@ -4569,7 +4577,7 @@ export class Bot {
       await this.vk.call("messages.edit", this.editing(peer, cmid, v));
     } catch (e) {
       console.error("edit failed, sending new", e);
-      await this.send(peer, v);
+      await this.send(peer, { ...v, plain: true });
     }
   }
 }

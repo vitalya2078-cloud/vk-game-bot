@@ -96,7 +96,7 @@ export class FakeVk implements VkApi {
     const api = async (m: string, p: Record<string, unknown>) => {
       this.requests--;
       // внутри программы всё - строки; возвращаем к виду обычного вызова
-      const q = Object.fromEntries(Object.entries(p).map(([k, v]) => [k, /^(event_data|keyboard|template)$/.test(k) ? JSON.parse(String(v)) : /^(peer_id|user_id|cmid|conversation_message_id|random_id)$/.test(k) ? Number(v) : v]));
+      const q = Object.fromEntries(Object.entries(p).map(([k, v]) => [k, /^(event_data|keyboard|template|format_data)$/.test(k) ? JSON.parse(String(v)) : /^(peer_id|user_id|cmid|conversation_message_id|random_id)$/.test(k) ? Number(v) : v]));
       try {
         return await this.call(m, q);
       } catch (e) {

@@ -1,6 +1,7 @@
 // Одно нажатие - один запрос к ВК; переезд экрана, отказ программы, перегрузка; значки отказов.
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { signed } from "../supabase/functions/eltar/snack.ts";
+import { marks, RICH_MAX } from "../supabase/functions/eltar/rich.ts";
 import { VkError } from "../supabase/functions/eltar/vk.ts";
 import { makeBot } from "./harness.ts";
 
@@ -51,4 +52,17 @@ Deno.test("отказы: значок причины впереди, свой з
   for (const [s, e] of [["Не хватает золота.", "🪙"], ["Откроется на 5 уровне.", "🔒"], ["мало энергии", "⚡"], ["Не хватает кристаллов.", "💎"], ["Сегодня уже было. Завтра можно снова.", "⏳"]]) assertEquals(signed(s), `${e} ${s}`);
   for (const s of ["🎣 Клюёт через минуту", "Сколько кристаллов? Пример: «подарить 12 50».", "Энергия и так полная.", "Герой заблокирован.", "x".repeat(90)]) assertEquals(signed(s), s);
   assertMatch(signed("а".repeat(80) + " уровень"), /^а/);
+});
+
+Deno.test("оформление: название и заголовки жирным, речь и советы курсивом, списки и путь не трогаем", async () => {
+  const cut = (s: string) => marks(s).map((m) => `${m.type[0]}|${s.slice(m.offset, m.offset + m.length)}`);
+  assertEquals(cut("📍 Вещи › Кузница\n\n⚒ Кузница Брана\n«Каждый удар молота - шаг к легенде.»\n\n🗡 -\n🔰 -\n\n🎁 Награда:\n• 5 🪙\n\n💡 Совет рядом"),
+    ["b|⚒ Кузница Брана", "i|«Каждый удар молота - шаг к легенде.»", "b|🎁 Награда:", "i|💡 Совет рядом"]);
+  assertEquals(cut("Просто ответ."), []);
+  assert(marks("🏠 Дом\n" + "\n🌲 Лес\n      волки".repeat(40)).length <= RICH_MAX);
+  const t = await hero();
+  await t.press(A, { a: "map" });
+  const p = t.vk.last("messages.edit"), m = p.format_data.items[0];
+  assertEquals([p.format_data.version, m.type, p.message.slice(m.offset, m.offset + m.length)], [1, "bold", "🗺 Земли Эльтара"]);
+  await t.db.close();
 });
