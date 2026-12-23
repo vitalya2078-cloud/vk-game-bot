@@ -3,10 +3,11 @@ import { KB_VER } from "../supabase/functions/eltar/nav.ts";
 import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
 import { BALANCE, RARITIES, SLOTS } from "../supabase/functions/eltar/content.ts";
 import {
-  battleTurn, brewPrice, forge, forgeCost, gearCraftCost, makeItem, mobScale, mods, newPlayerData, Player, potionPrice, power, sellPrice, shopGearPrice, shopStock,
+  battleTurn, brewPrice, forge, forgeCost, gearCraftCost, makeItem, invMax, mobScale, mods, newPlayerData, Player, potionPrice, power, sellPrice, shopGearPrice, shopStock,
   startBattle, tick, tierForLevel,
 } from "../supabase/functions/eltar/engine.ts";
-import { homeTax, payTax, pullRod } from "../supabase/functions/eltar/life.ts";
+import { dueNotices, markNotices, noticeText } from "../supabase/functions/eltar/progress.ts";
+import { buildRoom, collectHome, homeTax, payTax, pullRod } from "../supabase/functions/eltar/life.ts";
 import { FISHING, homeStock } from "../supabase/functions/eltar/meta3.ts";
 import { goldLines, GoldReport } from "../supabase/functions/eltar/goldstat.ts";
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
@@ -83,7 +84,7 @@ Deno.test("налог на дом: бонус без золота, урожай 
   const end = T0 + 14 * DAY;
   p.data.home!.t = end - DAY;
   tick(p, end + DAY);
-  assertEquals([mods(p), p.gold], [m0, cost]);
+  assertEquals([mods(p), p.gold], [m0, cost], "первую неделю просто нет бонуса");
   assertEquals(homeStock(p.data, end + DAY), { herb: 90, ore: 60 });
   // новая оплата: старый урожай уходит в запасы, а не теряется
   const h = p.data.mats.herb;
@@ -93,6 +94,50 @@ Deno.test("налог на дом: бонус без золота, урожай 
   q.gold = 1e9;
   q.data.home = { l: { bed: 3, hall: 3 }, t: T0 };
   assertThrows(() => payTax(q, T0, homeTax(q)), Error, "с 20 уровня");
+});
+
+Deno.test("налог на дом: неделя без оплаты - вполовину, две - печать, одна оплата возвращает всё, комнаты целы", () => {
+  const p = hero(100), full = { bed: 10, hall: 10, garden: 10, mine: 10, hearth: 10, store: 9 };
+  p.data.home = { l: { ...full }, t: T0 };
+  p.gold = 1e9;
+  const bag = invMax(p);
+  const m0 = mods(p), rooms = (t: number) => { tick(p, t); return +(m0.gold - mods(p).gold).toFixed(3); };
+  // ни разу не платил: неделя даётся с первого захода
+  assertEquals([rooms(T0), p.data.home.debt, rooms(T0 + 7 * DAY - 1)], [0, T0, 0]);
+  assertEquals([rooms(T0 + 7 * DAY), p.data.home.st], [0.05, 1]);
+  p.data.home.t = T0 + 8 * DAY;
+  assertEquals(homeStock(p.data, T0 + 9 * DAY), { herb: 15, ore: 10 }, "урожай вполовину");
+  assertEquals([rooms(T0 + 14 * DAY), p.data.home.st], [0.1, 2]);
+  p.data.home.t = T0 + 15 * DAY;
+  assertEquals(homeStock(p.data, T0 + 16 * DAY), { herb: 0, ore: 0 });
+  p.data.mats.ore = 1000;
+  assertThrows(() => buildRoom(p, "store", T0 + 16 * DAY), Error, "опечатан");
+  assertThrows(() => collectHome(p, T0 + 16 * DAY), Error, "опечатан");
+  assertEquals(invMax(p), bag, "кладовая открыта и под печатью");
+  // год спустя - цена той же одной недели
+  tick(p, T0 + 365 * DAY);
+  const g = p.gold, cost = homeTax(p);
+  payTax(p, T0 + 365 * DAY, cost);
+  assertEquals([g - p.gold, p.data.home.st, p.data.home.debt, p.data.home.l], [cost, undefined, undefined, full]);
+  assertEquals(homeStock(p.data, T0 + 365 * DAY), { herb: 0, ore: 0 }, "время под печатью урожая не даёт");
+  assert(mods(p).gold === m0.gold && mods(p).xp > m0.xp);
+  // новичка налог не трогает
+  const q = hero(19);
+  q.data.home = { l: { bed: 3, hall: 3 }, t: T0 };
+  tick(q, T0);
+  tick(q, T0 + 60 * DAY);
+  assertEquals([q.data.home.debt, q.data.home.st], [undefined, undefined]);
+});
+
+Deno.test("налог на дом: предупреждаем за сутки до запустения и до печати, по одному разу", () => {
+  const p = hero(30);
+  p.data.home = { l: { bed: 3, hall: 3 }, t: T0, tx: { f: T0 - 7 * DAY, e: T0 } };
+  const at = (days: number) => { const now = T0 + days * DAY, k = dueNotices(p, now).filter((x) => x === "tax"); const s = k.length ? noticeText(p, k, now) : ""; markNotices(p, k, now); return s; };
+  assertEquals([at(-1), at(1), at(5)], ["", "", ""]);
+  assertMatch(at(6.2), /обветшает/);
+  assertEquals([at(6.5), at(8)], ["", ""]);
+  assertMatch(at(13.1), /опечатают/);
+  assertEquals([at(13.5), at(20)], ["", ""]);
 });
 
 Deno.test("герой без ограничений: сверх дневной нормы золота и вещей нет, на следующий день снова есть", () => {

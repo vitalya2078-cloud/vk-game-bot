@@ -215,6 +215,25 @@ Deno.test("бот: все занятия открываются с одного 
   assertMatch((await go({ a: "ptc", t: "wolf" })).message, /Готов к новой стадии[\s\S]*взрослый/);
   assertMatch((await go({ a: "pSk", t: "wolf", i: 0 })).message, /Выносливость: 1\/5/);
   assertMatch((await go({ a: "pSr", t: "wolf" })).message, /Выносливость: 0\/5/);
+  // дом по неделям без налога: экраны считают состояние сами
+  const st0 = (await t.store.getPlayer(5))!;
+  for (const [n, re] of [[1, /Пора платить налог\n\s+дом обветшает через 6 дн/], [8, /Дом запущен[\s\S]*опечатают через 6 дн/], [15, /Дом опечатан/]] as const) {
+    t.advance(3000);
+    const q = (await t.store.getPlayer(5))!;
+    q.data.home = { l: { bed: 3, hall: 3 }, t: t.now(), debt: t.now() - n * 24 * H };
+    await t.store.savePlayer(q);
+    assertMatch((await go({ a: "hs" })).message, re);
+    if (n > 1) assertMatch((await go({ a: "cat", c: "life" })).message, /Дом - (🕸 запущен|🔒 опечатан)/);
+  }
+  assertMatch((await go({ a: "hsR", r: "bed" })).message, /сначала заплатите налог/);
+  assert(!kbPayloads(last()).some((x) => x.a === "hsU"));
+  const bill = kbPayloads(await go({ a: "hsT" })).find((x) => x.a === "hsP")!;
+  assertMatch((await go(bill)).message, /сияет чистотой/);
+  assert(!/опечатан|запущен/.test((await go({ a: "hs" })).message));
+  const back = (await t.store.getPlayer(5))!;
+  back.data.home = st0.data.home;
+  back.gold = st0.gold;
+  await t.store.savePlayer(back);
   const house = await go({ a: "hs" });
   assert(house.message.split("\n").length <= 20, "дом помещается на экран");
   assertEquals(kbPayloads(house).filter((x) => x.a === "hsR").length, 6);

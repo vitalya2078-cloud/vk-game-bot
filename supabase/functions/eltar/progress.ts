@@ -1,7 +1,7 @@
 // Правила мета-игры (чистые функции над игроком): задания дня, достижения, титулы,
 // таланты, питомцы, сезонные очки, арена, напоминания.
 
-import { tripsOf } from "./meta3.ts";
+import { debtOf, HOME_TAX, taxNeeded, tripsOf } from "./meta3.ts";
 import { BALANCE, TRIAL } from "./content.ts";
 import { addXp, Battle, bump, counter, GameError, landsStudied, Player, Rng, stats, trialBegin } from "./engine.ts";
 import { EXTRA_TITLES } from "./meta2.ts";
@@ -342,7 +342,15 @@ export function afterAction(p: Player, before: Snapshot, now: number): { ach: Ac
 /** Когда вернулся последний из дошедших питомцев (0 - никто). */
 const tripBack = (d: Player["data"], now: number) => Math.max(0, ...tripsOf(d).filter((t) => now >= t.e).map((t) => t.e));
 
-export type NoticeKind = "energy" | "gather" | "home" | "trip" | "daily";
+const TAX_WEEK = HOME_TAX.days * 24 * HOUR;
+/** Время последнего предупреждения о налоге: за сутки до запустения и за сутки до печати (0 - рано или уже поздно). */
+function taxStep(p: Player, now: number): number {
+  const x = debtOf(p.data, now);
+  if (x === undefined || !taxNeeded(p.data, p.level)) return 0;
+  return [2, 1].map((n) => x + n * TAX_WEEK).find((t) => now >= t - 24 * HOUR && now < t) ?? 0;
+}
+
+export type NoticeKind = "energy" | "gather" | "home" | "tax" | "trip" | "daily";
 
 /** Какие напоминания пора отправить (по сохранённым данным, без tick). */
 export function dueNotices(p: Player, now: number): NoticeKind[] {
@@ -357,6 +365,7 @@ export function dueNotices(p: Player, now: number): NoticeKind[] {
   }
   if (d.gather && now >= d.gather.end && d.nt?.g !== d.gather.end) out.push("gather");
   if (d.home?.b && now >= d.home.b.e && d.nt?.h !== d.home.b.e) out.push("home");
+  if (taxStep(p, now) > (d.nt?.tx ?? 0)) out.push("tax");
   if (tripBack(d, now) > (d.nt?.x ?? 0)) out.push("trip");
   if (d.daily && d.daily.streak >= 1) {
     const age = now - d.daily.last;
@@ -371,6 +380,7 @@ export function markNotices(p: Player, kinds: NoticeKind[], now: number): void {
     if (k === "energy") nt.en = now;
     if (k === "gather") nt.g = p.data.gather?.end;
     if (k === "home") nt.h = p.data.home?.b?.e;
+    if (k === "tax") nt.tx = taxStep(p, now);
     if (k === "trip") nt.x = tripBack(p.data, now);
     if (k === "daily") nt.d = p.data.daily?.last;
   }
@@ -383,6 +393,7 @@ export function noticeText(p: Player, kinds: NoticeKind[], now: number): string 
     if (k === "energy") lines.push(`⚡ Энергия восполнена: ${BALANCE.energyMax}/${BALANCE.energyMax}. Земли Эльтара ждут: «поход».`);
     if (k === "gather") lines.push("📦 Промысел закончен, добыча ждёт: «промыслы».");
     if (k === "home") lines.push("🏡 Стройка закончена, комната готова: «дом».");
+    if (k === "tax") lines.push(now < debtOf(p.data, now)! + TAX_WEEK ? "🕯 Завтра дом обветшает: бонусы и урожай станут вполовину. Заплатить: «налог»." : "🕯 Завтра дом опечатают за неуплату: бонусы и урожай остановятся. Заплатить: «налог».");
     if (k === "trip") lines.push("🐾 Питомец вернулся из похода с добычей: «походы питомцев».");
     if (k === "daily") {
       const left = Math.max(1, Math.round((p.data.daily!.last + 48 * HOUR - now) / HOUR));

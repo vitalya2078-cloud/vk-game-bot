@@ -5,7 +5,7 @@ import { bump, addToInventory, addXp, free, GameError, gatherYield, Item, makeIt
 import { weekId } from "./event.ts";
 import { achLines, Ctx } from "./features.ts";
 import {
-  bestSet, CONTRACT, FISH, FISHING, FishDef, HOME, HOME_TAX, homeStock, roomSum, tidyBonus, tidyNow, homeSync, kg, modText, PET, petLevel, petMod, petNeed, Pull, PULL_KEYS, PULLS, REBIRTH, tripsOf,
+  bestSet, CONTRACT, FISH, FISHING, FishDef, HOME, HOME_TAX, homeStock, roomSum, taxLeft, taxNeeded, taxSync, tidyBonus, tidyNow, homeSync, kg, modText, PET, petLevel, petMod, petNeed, Pull, PULL_KEYS, PULLS, REBIRTH, tripsOf,
   Room, ROOM_KEYS, roomCost, roomLevel, ROOMS, SET_BONUS, setName, TRIP,
 } from "./meta3.ts";
 import { givePet, mskDay, questProgress, questReward } from "./progress.ts";
@@ -107,6 +107,7 @@ export function buildRoom(p: Player, r: Room, now: number): number {
   if (!ROOMS[r]) throw new GameError("Такой комнаты нет.");
   homeSync(p.data, now);
   const b = p.data.home?.b;
+  if (p.data.home?.st === 2) throw new GameError("Дом опечатан. Заплатите налог, и мастера вернутся.");
   if (b) throw new GameError(`Мастера заняты: ${ROOMS[b.r].name.toLowerCase()}, ещё ${span(b.e - now)}.`);
   const next = roomLevel(p.data, r) + 1;
   if (next > HOME.max) throw new GameError("Эта комната уже улучшена до предела.");
@@ -126,7 +127,7 @@ const heroFor = (p: Player) => (p.data.rb ? Math.max(p.level, REBIRTH.level) : p
 
 /** Можно ли сейчас что-то построить. */
 export function canBuild(p: Player): boolean {
-  return !p.data.home?.b && ROOM_KEYS.some((r) => {
+  return !p.data.home?.b && p.data.home?.st !== 2 && ROOM_KEYS.some((r) => {
     const n = roomLevel(p.data, r) + 1, c = roomCost(n);
     return n <= HOME.max && heroFor(p) >= c.hero && p.gold >= c.gold && p.data.mats.ore >= c.ore;
   });
@@ -134,7 +135,7 @@ export function canBuild(p: Player): boolean {
 
 export function collectHome(p: Player, now: number): { herb: number; ore: number } {
   const s = homeStock(p.data, now);
-  if (s.herb + s.ore <= 0) throw new GameError("Урожай ещё не созрел. Загляните позже.");
+  if (s.herb + s.ore <= 0) throw new GameError(p.data.home?.st === 2 ? "Дом опечатан, урожай не растёт. Заплатите налог." : "Урожай ещё не созрел. Загляните позже.");
   p.data.mats.herb += s.herb;
   p.data.mats.ore += s.ore;
   p.data.home!.t = now;
@@ -145,12 +146,13 @@ export function collectHome(p: Player, now: number): { herb: number; ore: number
 export const homeTax = (p: Player) => questReward(p.level).gold * roomSum(p.data);
 /** Долгий срок: дни, а меньше суток - часы. */
 const days = (ms: number) => ms >= DAY ? `${Math.ceil(ms / DAY)} дн.` : span(ms);
-export const taxOpen = (p: Player) => heroFor(p) >= HOME_TAX.level && roomSum(p.data) >= HOME_TAX.rooms;
+export const taxOpen = (p: Player) => taxNeeded(p.data, p.level);
 /** Можно ли платить сейчас: вперёд - не больше чем на две недели. */
 export const taxDue = (p: Player, now: number) => taxOpen(p) && (p.data.home?.tx?.e ?? 0) - now <= HOME_TAX.days * DAY;
 
 export function payTax(p: Player, now: number, seen: number): { gold: number; until: number } {
   homeSync(p.data, now);
+  taxSync(p.data, p.level, now);
   if (!taxOpen(p)) throw new GameError(`Налог платят с ${HOME_TAX.level} уровня, когда в доме есть ${HOME_TAX.rooms} уровней комнат.`);
   if (!taxDue(p, now)) throw new GameError("Уже оплачено вперёд. Загляните позже.");
   const gold = homeTax(p), h = p.data.home!;
@@ -161,13 +163,12 @@ export function payTax(p: Player, now: number, seen: number): { gold: number; un
   else {
     // старый срок прошёл: урожай по нему убираем в запасы, новый считается с нуля
     const s = homeStock(p.data, now);
-    if (s.herb + s.ore > 0) {
-      p.data.mats.herb += s.herb;
-      p.data.mats.ore += s.ore;
-      h.t = now;
-    }
+    p.data.mats.herb += s.herb;
+    p.data.mats.ore += s.ore;
+    if (s.herb + s.ore > 0 || h.st) h.t = now; // время под печатью урожаем не станет
     h.tx = { f: now, e: now + HOME_TAX.days * DAY };
   }
+  taxSync(p.data, p.level, now);
   return { gold, until: h.tx.e };
 }
 
@@ -238,6 +239,7 @@ export class Life {
 
   /** Раздел «Занятия»: всё, что делают без энергии. Готовое помечено. */
   menu(p: Player, o?: number): View {
+    this.fresh(p);
     const now = this.c.now(), d = p.data;
     const stock = homeStock(d, now), ct = contracts(p, now).l.filter((x) => !x.d && x.n >= x.need).length;
     const on = tripsOf(d), back = on.filter((t) => now >= t.e).length;
@@ -253,7 +255,7 @@ export class Life {
         `🎯 Контракты - охота недели${ct ? ` ❗ готово: ${ct}` : ""}`,
         `🎣 Рыбалка - наживок: ${free(p) ? "без счёта" : `${baitLeft(p, now)}/${FISHING.bait}`}`,
         `🐾 Походы питомцев - ${trip}`,
-        `🏡 Дом - ${stock.herb + stock.ore ? "❗ урожай созрел" : d.home?.b ? `стройка, ещё ${span(d.home.b.e - now)}` : d.home ? "комнаты и бонусы" : "постройте свой"}`,
+        `🏡 Дом - ${d.home?.st === 2 ? "🔒 опечатан за неуплату" : d.home?.st === 1 ? "🕸 запущен, пора платить налог" : stock.herb + stock.ore ? "❗ урожай созрел" : d.home?.b ? `стройка, ещё ${span(d.home.b.e - now)}` : d.home ? "комнаты и бонусы" : "постройте свой"}`,
         "⛏ Промысел - руда и травы",
         "🏗 Стройка - строим Эльтар всем миром",
         "📅 Неделя - ваши успехи",
@@ -340,12 +342,12 @@ export class Life {
   /** Дом коротко: комната - одна строка. Цена, время и стройка - на экране комнаты. */
   home(p: Player, o?: number, prefix: string[] = []): View {
     const now = this.c.now(), d = p.data, s = homeStock(d, now), b = d.home?.b;
-    const lines = [...this.pre(prefix), "🏡 Дом героя", ""];
+    const lines = [...this.pre(prefix), "🏡 Дом героя", "", ...this.taxState(p)];
     if (b) lines.push(`🔨 Строится: ${ROOMS[b.r].name.toLowerCase()}, ур. ${roomLevel(d, b.r) + 1}`, `⏳ Осталось: ${span(b.e - now)}`, "");
     if (s.herb + s.ore) lines.push("🧺 Созрело:", ...(s.herb ? [`+${s.herb} 🌿 трав`] : []), ...(s.ore ? [`+${s.ore} ⛏ руды`] : []), "");
     const can = (r: Room) => {
       const n = roomLevel(d, r) + 1, c = roomCost(n);
-      return !b && n <= HOME.max && heroFor(p) >= c.hero && p.gold >= c.gold && d.mats.ore >= c.ore;
+      return !b && d.home?.st !== 2 && n <= HOME.max && heroFor(p) >= c.hero && p.gold >= c.gold && d.mats.ore >= c.ore;
     };
     for (const r of ROOM_KEYS) {
       const R = ROOMS[r], l = roomLevel(d, r);
@@ -355,12 +357,28 @@ export class Life {
     if (ROOM_KEYS.some(can)) lines.push("", "Зелёная кнопка: хватает на стройку.");
     const top = [
       ...(s.herb + s.ore ? [btn.cb("🧺 Собрать", this.c.pl({ a: "hsG" }, o), "positive")] : []),
-      ...(taxOpen(p) ? [btn.cb("🕯 Налог", this.c.pl({ a: "hsT" }, o), tidyNow(d) ? "secondary" : "primary")] : []),
+      ...(taxOpen(p) ? [btn.cb("🕯 Налог", this.c.pl({ a: "hsT" }, o), tidyNow(d) ? "secondary" : d.home?.st ? "positive" : "primary")] : []),
     ];
     const rooms = ROOM_KEYS.map((r) => btn.cb(`${ROOMS[r].e} ${r === "hall" ? "Трофеи" : ROOMS[r].name}`, this.c.pl({ a: "hsR", r }, o), can(r) ? "positive" : "secondary"));
     const rows: Button[][] = top.length ? [top] : [];
     for (let i = 0; i < rooms.length; i += 2) rows.push(rooms.slice(i, i + 2));
     return { text: lines.join("\n"), kb: inline([...rows, [this.back(o)]]) };
+  }
+
+  /** Дом на эту минуту: стройка и налог могли измениться, пока игрок не заходил. */
+  private fresh(p: Player): Player {
+    homeSync(p.data, this.c.now());
+    taxSync(p.data, p.level, this.c.now());
+    return p;
+  }
+
+  /** Что с домом, если налог не платят. */
+  private taxState(p: Player): string[] {
+    const d = p.data, left = taxLeft(d, this.c.now());
+    if (!taxOpen(p) || tidyNow(d)) return [];
+    if (d.home?.st === 2) return ["🔒 Дом опечатан за неуплату", "      бонусы и урожай не работают", "      заплатите за неделю, и всё вернётся", ""];
+    if (d.home?.st === 1) return ["🕸 Дом запущен: налог не уплачен", "      бонусы и урожай вполовину", `      опечатают через ${days(left)}`, ""];
+    return ["🕯 Пора платить налог", `      дом обветшает через ${days(left)}`, ""];
   }
 
   /** Одна комната: что даёт, что даст дальше и сколько стоит. */
@@ -373,6 +391,7 @@ export class Life {
     else {
       lines.push(`На ур. ${l + 1}: ${R.gives(l + 1)}`, "");
       if (b?.r === k) lines.push("🔨 Идёт стройка", `⏳ Осталось: ${span(b.e - this.c.now())}`);
+      else if (d.home?.st === 2) lines.push("🔒 Дом опечатан: сначала заплатите налог.");
       else if (heroFor(p) < c.hero) lines.push(`🔒 Откроется на ${c.hero} уровне героя`);
       else {
         lines.push(
@@ -403,10 +422,11 @@ export class Life {
     return {
       text: [
         ...this.pre(prefix), "🕯 Налог на дом", "",
-        "Заплатите на неделю, и слуги приведут дом в порядок:", `• +${b}% опыта`, `• +${b}% здоровья`, "• грядка и мастерская дают вдвое больше", "",
+        ...(d.home?.st ? this.taxState(p) : []),
+        "Заплатите за неделю, и слуги приведут дом в порядок:", `• +${b}% опыта`, `• +${b}% здоровья`, "• грядка и мастерская дают вдвое больше", "",
         `🪙 Цена: ${fmt(cost)}`, `🪙 С собой: ${fmt(p.gold)}`, on ? `✨ Оплачено: ещё ${days(d.home!.tx!.e - now)}` : "✨ Сейчас: не оплачено", "",
-        "Платить не обязательно: комнаты работают и так, долгов не бывает.",
-        "Чем выше герой и комнаты, тем больше налог и бонус.",
+        "Если не платить:", "🕸 через неделю бонусы и урожай вполовину", "🔒 через две дом опечатают", "",
+        "Комнаты не отберут, долг не копится: заплатите за одну неделю, и всё вернётся.",
       ].join("\n"),
       kb: inline([...(taxDue(p, now) ? [[btn.cb(on ? "🕯 Продлить на неделю" : "🕯 Оплатить неделю", this.c.pl({ a: "hsP", s: cost }, o), p.gold >= cost ? "positive" : "secondary")]] : []), [back]]),
     };
@@ -499,10 +519,10 @@ export class Life {
       case "fsP": return this.pull(u, String(x.x), o);
       case "fsS": return this.sell(u, o);
       case "fsR": return this.catches(p, o);
-      case "hs": return this.home(p, o);
-      case "hsR": return this.room(p, String(x.r), o);
+      case "hs": return this.home(this.fresh(p), o);
+      case "hsR": return this.room(this.fresh(p), String(x.r), o);
       case "hsU": return this.homeUp(u, String(x.r), o);
-      case "hsT": return this.tax(p, o);
+      case "hsT": return this.tax(this.fresh(p), o);
       case "hsP": return this.taxPay(u, Number(x.s), o);
       case "hsG": return this.homeGet(u, o);
       case "ct": return this.contracts(p, o);

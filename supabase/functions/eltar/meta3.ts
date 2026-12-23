@@ -93,7 +93,11 @@ export function bestSet(d: PlayerData): { tier: number; n: number } | null {
 
 export type Room = "bed" | "hearth" | "hall" | "store" | "garden" | "mine";
 export const HOME = { level: 5, max: 10, capHours: 48 };
-/** Налог на дом: по желанию, раз в неделю. Не заплатил - комнаты работают как раньше, просто нет бонуса. */
+/**
+ * Налог на дом, раз в неделю. Оплачен - бонус и двойной урожай. Неделю не платят - дом запущен: бонусы и урожай
+ * вполовину. Две - опечатан: не работает ничего, кроме кладовой (иначе лишние вещи некуда деть).
+ * Комнаты не пропадают, долг не копится: оплата одной недели возвращает всё.
+ */
 export const HOME_TAX = { level: 20, rooms: 6, days: 7 };
 export const ROOMS: Record<Room, { e: string; name: string; per: string; gives: (l: number) => string; mod?: TalentMod }> = {
   bed: { e: "🛏", name: "Спальня", per: "+1% здоровья", gives: (l) => `+${l}% здоровья`, mod: { hp: 0.01 } },
@@ -114,6 +118,32 @@ export const roomSum = (d: PlayerData) => ROOM_KEYS.reduce((s, r) => s + roomLev
 /** Бонус ухоженного дома к опыту и здоровью, доля. Золота в нём нет: иначе налог окупал бы сам себя. */
 export const tidyBonus = (d: PlayerData) => Math.floor(roomSum(d) / 6) / 100;
 export const tidyNow = (d: PlayerData) => !!d.home?.tx && !d.home.tx.off;
+
+export const taxNeeded = (d: PlayerData, level: number) => (level >= HOME_TAX.level || !!d.rb) && roomSum(d) >= HOME_TAX.rooms;
+const WEEK = HOME_TAX.days * 24 * H;
+/** Во сколько раз слабее бонусы комнат. */
+export const homeRate = (d: PlayerData) => [1, 0.5, 0][d.home?.st ?? 0];
+/** С какого времени не платят: сохранённое или только что вышедший срок. */
+export const debtOf = (d: PlayerData, now: number) => d.home?.debt ?? (d.home?.tx && now >= d.home.tx.e ? d.home.tx.e : undefined);
+/** Сколько до следующей беды (запустения, печати); 0 - хуже уже не будет. */
+export function taxLeft(d: PlayerData, now: number): number {
+  const x = debtOf(d, now);
+  return x === undefined ? 0 : now < x + WEEK ? x + WEEK - now : Math.max(0, x + 2 * WEEK - now);
+}
+/** Состояние дома: кто ещё ни разу не платил, тому неделя с первого захода. */
+export function taxSync(d: PlayerData, level: number, now: number): void {
+  const h = d.home;
+  if (!h) return;
+  if (!taxNeeded(d, level) || tidyNow(d)) {
+    delete h.debt;
+    delete h.st;
+    return;
+  }
+  h.debt ??= debtOf(d, now) ?? now;
+  const n = Math.min(2, Math.floor((now - h.debt) / WEEK));
+  if (n > 0) h.st = n as 1 | 2;
+  else delete h.st;
+}
 
 /** Стройка закончилась: комната растёт, урожай до этого момента считается по старому уровню. */
 export function homeSync(d: PlayerData, now: number): Room | null {
@@ -136,9 +166,10 @@ export function homeSync(d: PlayerData, now: number): Room | null {
 export function homeStock(d: PlayerData, now: number): { herb: number; ore: number } {
   if (!d.home) return { herb: 0, ore: 0 };
   const x = d.home.tx, end = Math.min(now, d.home.t + HOME.capHours * H);
-  // под ухоженным домом урожай вдвое больше
-  const tidy = x ? Math.max(0, Math.min(end, x.e) - Math.max(d.home.t, x.f)) : 0;
-  const h = Math.max(0, end - d.home.t + tidy) / H;
+  const t = d.home.t, part = (a: number, b: number) => Math.max(0, Math.min(end, b) - Math.max(t, a));
+  // под ухоженным домом урожай вдвое больше, под запущенным вдвое меньше, под печатью не растёт
+  const debt = d.home.debt, bad = debt === undefined ? 0 : part(debt + WEEK, debt + 2 * WEEK) / 2 + part(debt + 2 * WEEK, Infinity);
+  const h = Math.max(0, end - t + (x ? part(x.f, x.e) : 0) - bad) / H;
   return { herb: Math.floor((roomLevel(d, "garden") * 3 * h) / 24), ore: Math.floor((roomLevel(d, "mine") * 2 * h) / 24) };
 }
 
@@ -206,7 +237,7 @@ export function lifeMods(d: PlayerData): TalentMod[] {
   const times = (m: TalentMod, n: number) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, (v as number) * n]));
   for (const r of ROOM_KEYS) {
     const l = roomLevel(d, r), m = ROOMS[r].mod;
-    if (l && m) out.push(times(m, l));
+    if (l && m && homeRate(d)) out.push(times(m, l * homeRate(d)));
   }
   if (tidyNow(d) && tidyBonus(d)) out.push({ xp: tidyBonus(d), hp: tidyBonus(d) });
   if (d.rb) out.push(times(REBIRTH.mod, d.rb));

@@ -265,6 +265,7 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   const ct = contracts(p, x.now).l.filter((k) => !k.d && k.n >= k.need).length, home = homeStock(d, x.now);
   add(ct, "🎯 Награда контракта", { a: "ct" }, `выполнено: ${ct}`, "positive");
   add(tripsReady(p, x.now), "🐾 Добыча питомца", { a: "exC" }, "вернулся из похода", "positive");
+  add(!!d.home?.st && p.gold >= homeTax(p), "🕯 Заплатить налог", { a: "hsT" }, d.home?.st === 2 ? "дом опечатан, бонусы не работают" : "дом запущен, бонусы вполовину", "positive");
   add(home.herb + home.ore >= 5, "🧺 Собрать урожай", { a: "hsG" }, "в доме созрели запасы", "positive");
   add(giftReady(p, x.now), "🎀 Подарок покровителя", { a: "pgf" }, "подарок по пропуску", "positive");
   add(mentorReady(p), "🎓 Награда ученика", { a: "mnG" }, "новая ступень пройдена", "positive");
@@ -297,7 +298,7 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   add(idlePets(p).length, "🐾 Поход питомца", { a: "ex" }, "принесёт золото, руду или травы");
   add(baitLeft(p, x.now) >= 3, "🎣 Порыбачить", { a: "fsh" }, `наживок: ${free(p) ? "без счёта" : baitLeft(p, x.now)}, без энергии`);
   add(p.level >= HOME.level && canBuild(p), d.home ? "🏡 Улучшить дом" : "🏡 Построить дом", { a: "hs" }, d.home ? "мастера свободны, ресурсов хватает" : "бонусы и свой урожай");
-  add(taxOpen(p) && !tidyNow(d) && p.gold >= homeTax(p) * 2, "🕯 Налог на дом", { a: "hsT" }, "неделя бонусов к опыту и здоровью");
+  add(taxOpen(p) && !tidyNow(d) && !d.home?.st && p.gold >= homeTax(p) * 2, "🕯 Налог на дом", { a: "hsT" }, "неделя бонусов к опыту и здоровью");
   add(p.level >= ARENA.minLevel && arenaLeft(p, x.now) > 0, "🏟 Арена", { a: "arena" }, "бои за рейтинг, без энергии");
   add(p.level >= 5 && !p.guild_id, "🏰 Вступить в гильдию", { a: "guild" }, "прибавка к золоту и опыту");
   return out;

@@ -9,7 +9,7 @@ import {
   BALANCE, CLASS_COMBAT, CLASSES, ClassId, CONSUMABLES, ConsKind, DEFAULT_KIND, DmgType, GATHER, GATHER_HOURS, GatherKind, GEAR, Kind, KINDS,
   LOCATIONS, LocationDef, MOB_DT, RARITIES, SCALE, SHOP_GEAR_PRICE_PER_LEVEL, Slot, SLOTS, STAT_KEYS, StatKey, TIER_WORDS, TRIAL,
 } from "./content.ts";
-import { addPetXp, homeSync, lifeMods, PET, petAway, petCap, petLevel, petMod, Pull, Room, roomLevel, Trip, TripGoal } from "./meta3.ts";
+import { addPetXp, homeSync, taxSync, lifeMods, PET, petAway, petCap, petLevel, petMod, Pull, Room, roomLevel, Trip, TripGoal } from "./meta3.ts";
 import { BOSS_PET, CounterKey, GEAR_CRAFT, PET_DROP_CHANCE, PETS, TALENT_TIERS, TalentMod } from "./meta.ts";
 import { AWAKEN, BESTIARY, passTier } from "./meta2.ts";
 
@@ -251,7 +251,7 @@ export interface PlayerData {
   /** герой без ограничений: сколько наград взято за день (МСК) */
   pd?: { d: string; n: Record<string, number> };
   /** дом: уровни комнат, время последнего сбора, b - идёт стройка (комната, когда закончится) */
-  home?: { l: Partial<Record<Room, number>>; t: number; b?: { r: Room; e: number }; tx?: { f: number; e: number; off?: 1 } };
+  home?: { l: Partial<Record<Room, number>>; t: number; b?: { r: Room; e: number }; tx?: { f: number; e: number; off?: 1 }; /** с какого времени налог не платят */ debt?: number; /** 1 - дом запущен, 2 - опечатан */ st?: 1 | 2 };
   /** контракты недели: чудище, земля, сколько нужно и есть, уровень героя при выдаче, награда взята */
   ct?: { w: number; l: { m: string; l: number; need: number; n: number; lv: number; d?: 1 }[] };
   /** звёзды перерождения */
@@ -263,7 +263,7 @@ export interface PlayerData {
   ar?: number;
   arD?: { day: string; n: number };
   /** напоминания: когда что отправлено; noN - выключены; nb - ВК не даёт писать */
-  nt?: { en?: number; g?: number; d?: number; h?: number; x?: number };
+  nt?: { en?: number; g?: number; d?: number; h?: number; x?: number; tx?: number };
   noN?: boolean;
   /** письма ушедшим: s - последний заход, k - какое письмо ушло, t - когда каждое, g - гостинец (вид, срок) */
   rt?: { s?: number; k?: 1 | 2; t?: number[]; g?: { k: 1 | 2; u: number } };
@@ -501,6 +501,7 @@ export function tick(p: Player, now: number): void {
     if (d.pd?.d !== day) d.pd = { d: day, n: {} };
   }
   homeSync(d, now);
+  taxSync(d, p.level, now);
   const s = stats(p);
   if (d.hp > s.maxHp) d.hp = s.maxHp;
   if (!d.battle && d.hp < s.maxHp) {
