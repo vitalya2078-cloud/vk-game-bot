@@ -5,7 +5,6 @@
 import { bump, free, GameError, Player, randInt, Rng } from "./engine.ts";
 import { BALANCE } from "./content.ts";
 import { mskDay } from "./progress.ts";
-import { baitLeft } from "./life.ts";
 import { unit } from "./economy.ts";
 import { btn, Button, fmt, inline, Payload } from "./vk.ts";
 import type { SocialCtx } from "./social.ts";
@@ -199,13 +198,11 @@ export class Casino {
         "🐺 Гонки - выберите зверя", `🚪 Двери - чем дальше, тем богаче${on(g?.dr)}`, "",
         "На смекалку, без ставок:",
         `🔐 Замок - подберите руны, ${t("lk")}`, `💣 Копи - поле с ловушками, ${t("mi")}`, `🧙 Фальк - разгадайте его чары, ${t("mg")}`,
-        `🎣 Рыбалка - наживок: ${free(p) ? "без счёта" : baitLeft(p, this.c.now())}`,
       ].join("\n"),
       kb: inline([
         [this.b("🎲 Кости", { a: "tavern" }, o), this.b("🎰 Руны", { a: "sl0" }, o, "primary")],
         [this.b("🃏 21", { a: "bj" }, o), this.b("🐺 Гонки", { a: "rc" }, o), this.b("🚪 Двери", { a: "dr" }, o)],
-        [this.b("🔐 Замок", { a: "lk" }, o, "positive"), this.b("💣 Копи", { a: "mi" }, o, "positive")],
-        [this.b("🧙 Фальк", { a: "mg" }, o, "positive"), this.b("🎣 Рыбалка", { a: "fsh" }, o)],
+        [this.b("🔐 Замок", { a: "lk" }, o, "positive"), this.b("💣 Копи", { a: "mi" }, o, "positive"), this.b("🧙 Фальк", { a: "mg" }, o, "positive")],
       ]),
     };
   }

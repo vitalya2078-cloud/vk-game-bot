@@ -2,8 +2,7 @@
 
 import { LOCATIONS, SLOTS, SLOT_INFO } from "./content.ts";
 import { bump, addToInventory, addXp, free, GameError, gatherYield, Item, makeItem, Player, randInt, Rng, rollRarity, stats, tierForLevel } from "./engine.ts";
-import { eventActive, weekId } from "./event.ts";
-import { EVENT } from "./meta2.ts";
+import { weekId } from "./event.ts";
 import { achLines, Ctx } from "./features.ts";
 import {
   bestSet, CONTRACT, FISH, FISHING, FishDef, HOME, HOME_TAX, homeStock, roomSum, tidyBonus, tidyNow, homeSync, kg, modText, PET, petLevel, petMod, petNeed, Pull, PULL_KEYS, PULLS, REBIRTH, tripsOf,
@@ -262,7 +261,7 @@ export class Life {
         [b("🎯 Контракты", "ct", ct), b("⛏ Промысел", "gather", d.gather && now >= d.gather.end)],
         [b("🎣 Рыбалка", "fsh"), b("🏡 Дом", "hs", stock.herb + stock.ore)],
         [b("🐾 Походы", "ex", back), b("📅 Неделя", "wk")],
-        [b("🏗 Стройка", "bd"), ...(eventActive(now) ? [btn.cb(`${EVENT.emoji} Ярмарка`, this.c.pl({ a: "ev" }, o), "positive")] : [])],
+        [b("🏗 Стройка", "bd")],
       ]),
     };
   }

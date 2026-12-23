@@ -1,4 +1,5 @@
 // Баланс золота: цены от уровня, мастерская заточка, налог на дом, дневная норма героя без ограничений, учёт в сводке.
+import { KB_VER } from "../supabase/functions/eltar/nav.ts";
 import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
 import { BALANCE, RARITIES, SLOTS } from "../supabase/functions/eltar/content.ts";
 import {
@@ -140,7 +141,7 @@ Deno.test("через бота: учёт золота, дуэль с комис�
     await t.press(u, { a: "cls", c: "warrior" });
     await t.press(u, { a: "nmK" });
     const p = (await t.store.getPlayer(u))!;
-    Object.assign(p.data, { kbv: 4, home: { l: { bed: 3, hall: 3 }, t: t.now() } });
+    Object.assign(p.data, { kbv: KB_VER, home: { l: { bed: 3, hall: 3 }, t: t.now() } });
     delete p.data.askName;
     p.level = 25;
     p.gold = 20_000;

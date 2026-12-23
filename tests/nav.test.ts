@@ -2,8 +2,9 @@
 
 import { MEDIA_KEYS } from "../supabase/functions/eltar/media.ts";
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { rowFits } from "../supabase/functions/eltar/vk.ts";
 import { kbPayloads, makeBot } from "./harness.ts";
-import { find, FIND, STEPS } from "../supabase/functions/eltar/nav.ts";
+import { crumb, find, FIND, lockOf, parentOf, pathOf, PLACES, rootOf, STEPS, TREE } from "../supabase/functions/eltar/nav.ts";
 import { newPlayerData } from "../supabase/functions/eltar/engine.ts";
 
 const A = 901, B = 902;
@@ -34,9 +35,9 @@ Deno.test("поиск: слова, фразы, опечатки, пустое; �
   assertMatch(lastAny(t).message, /Вот что нашлось[\s\S]*Сумка/);
   await t.msg(A, "абракадабра");
   assertMatch(lastAny(t).message, /такого в ней нет/);
-  assert(acts(t).includes("nx") && acts(t).includes("cat"));
+  assertEquals(acts(t), ["find", "home"]);
   await t.msg(A, "найти");
-  assertMatch(lastAny(t).message, /☰ Меню/);
+  assertMatch(lastAny(t).message, /🗺 Карта игры[\s\S]*Настройки/);
   await t.db.close();
 });
 
@@ -52,8 +53,8 @@ Deno.test("первые шаги: каждый шаг кнопкой с одно
   await t.press(A, { a: "cls", c: "warrior" });
   await t.press(A, { a: "nmK" });
   const menu = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
-  assertMatch(menu.message, /Что дальше/);
-  assertEquals(kbPayloads(menu).slice(0, 2).map((p) => p.a), ["map", "nx"], "главные кнопки первые");
+  assertMatch(menu.message, /«Главная»/);
+  assertEquals(kbPayloads(menu).slice(0, 2).map((p) => p.a), ["home", "map"], "главные кнопки первые");
   await t.press(A, { a: "tut", i: 0 });
   assertEquals((await t.store.getPlayer(A))!.data.tut!.n, 0, "без дела подарка нет");
   for (let i = 0; i < STEPS.length; i++) {
@@ -91,14 +92,14 @@ Deno.test("готовые дела сверху; старый герой: нов
   d.gather = { kind: "ore", start: 0, end: 1 } as typeof d.gather;
   await t.store.createPlayer(B, "Ветеран", "mage", 100, d);
   await t.press(B, { a: "nx" });
-  const sent = t.vk.calls.filter((c) => c.method === "messages.send" && /Нижние кнопки обновились/.test(c.params.message));
+  const sent = t.vk.calls.filter((c) => c.method === "messages.send" && /У игры появилась главная/.test(c.params.message));
   assertEquals(sent.length, 1);
-  assertEquals(kbPayloads(sent[0].params)[1].a, "nx");
+  assertEquals(kbPayloads(sent[0].params)[0].a, "home");
   assertEquals(kbPayloads(t.vk.last("messages.edit")).slice(0, 2).map((p) => p.a), ["gc", "daily"]);
   t.vk.reset();
   await t.press(B, { a: "gc" });
-  assert(acts(t).includes("nx"));
-  assert(!t.vk.sent().some((x) => /Нижние кнопки обновились/.test(x)));
+  assert(acts(t).includes("home"));
+  assert(!t.vk.sent().some((x) => /У игры появилась главная/.test(x)));
   await t.db.query("update eltar.players set data = jsonb_set(data, '{energy}', '0') where id = $1", [B]);
   await t.db.close();
 });
@@ -136,7 +137,7 @@ Deno.test("промокод: создаёт владелец, один раз н
   await t.db.close();
 });
 
-Deno.test("на каждом экране внизу «◀ место» и «🧭 Дальше», «◀» ведёт на рабочий экран", async () => {
+Deno.test("на каждом экране внизу «◀ раздел» и «🏠 Главная», «◀» ведёт на рабочий экран", async () => {
   const t = await makeBot();
   await t.press(A, { a: "cls", c: "warrior" });
   await t.press(A, { a: "nmK" });
@@ -153,7 +154,8 @@ Deno.test("на каждом экране внизу «◀ место» и «�
     await t.press(A, { a });
     const v = lastAny(t), rows = v.keyboard.buttons, tail = rows.at(-1);
     assert(tail[0].action.label.startsWith("◀ "), `${a}: нет «назад», ряд ${tail.map((b: any) => b.action.label)}`);
-    assertEquals(tail[1]?.action.label, "🧭 Дальше", a);
+    assertEquals(tail[1]?.action.label, "🏠 Главная", a);
+    assertMatch(v.message, /^📍 .+ › /, `${a}: видно, где вы`);
     assertEquals(rows.flat().filter((b: any) => b.action.payload === tail[0].action.payload).length, 1, `${a}: «назад» один раз`);
     t.vk.reset();
     await t.press(A, JSON.parse(tail[0].action.payload));
@@ -179,5 +181,61 @@ Deno.test("картинки: у каждого ключа есть файл, р�
     await t.press(A, { a });
     assertEquals(lastAny(t).attachment, `photo-777_${MEDIA_KEYS.indexOf(k)}`, a);
   }
+  await t.db.close();
+});
+
+async function hero(t: T, lv: number) {
+  await t.press(A, { a: "cls", c: "warrior" });
+  await t.press(A, { a: "nmK" });
+  const p = (await t.store.getPlayer(A))!;
+  p.level = lv;
+  delete p.data.tut;
+  await t.store.savePlayer(p);
+}
+
+Deno.test("дерево: каждый экран карты лежит там, где нарисован, и путь ведёт к главной", () => {
+  for (const b of TREE) {
+    assert(b.in.length <= 9, `${b.k}: кнопки не поместятся`);
+    for (const l of b.in) if (l.a.a !== "map" && l.a.a !== "cat") assertEquals(rootOf(l.a), b.k, l.b);
+  }
+  const all = TREE.flatMap((b) => b.in.map((l) => JSON.stringify(l.a)));
+  assertEquals(new Set(all).size, all.length, "у функции одно место");
+  for (const x of Object.values(PLACES)) assert(x.a.a === "home" || parentOf(x.a), x.b);
+  assertEquals(crumb({ a: "forge" }), "📍 Вещи › Кузница");
+  assertEquals(crumb({ a: "rrV", i: 1 }), "📍 Вещи › Кузница");
+  assertEquals(crumb({ a: "tal" }), "📍 Герой › Таланты");
+  assertEquals(crumb({ a: "wbD", b: 1 }), "📍 Бой › Все бои › Босс › Охоты");
+  assertEquals([crumb({ a: "hero" }), crumb({ a: "home" }), crumb({ a: "cat", c: "gear" })], ["", "", ""]);
+  assertEquals(pathOf({ a: "how", k: "nick" }), ["more"]);
+});
+
+Deno.test("главная: герой, важное дело, все разделы; карта раскрывает раздел; с раздела видно дорогу домой", async () => {
+  const t = await makeBot();
+  await hero(t, 60);
+  for (const w of ["меню", "главная", "начать"]) {
+    t.advance(3000);
+    await t.msg(A, w);
+    assertMatch(lastAny(t).message, /^🏠 Главная[\s\S]*Энергия[\s\S]*Сейчас важнее всего/, w);
+  }
+  const doors = kbPayloads(lastAny(t)).map((p) => (p.a === "cat" ? p.c : p.a));
+  for (const k of ["map", "hero", "gear", "shop", "life", "gm", "soc", "find"]) assert(doors.includes(k), k);
+  for (const b of TREE) {
+    t.advance(3000);
+    await t.press(A, PLACES[b.k].a);
+    assert(acts(t).includes("home"), `${b.k}: есть «Главная»`);
+    await t.press(A, { a: "find", s: b.k });
+    const got = kbPayloads(lastAny(t)), p = (await t.store.getPlayer(A))!;
+    for (const l of b.in) {
+      assertMatch(lastAny(t).message, new RegExp(l.b.replace(/^[^\p{L}]+/u, "")), l.b);
+      if (!lockOf(p, l.a)) assert(got.some((x) => x.a === l.a.a && x.k === l.a.k), `${b.k}: кнопка ${l.b}`);
+    }
+    assert(got.some((x) => x.a === "find" && !x.s), `${b.k}: назад к карте`);
+    assert(lastAny(t).keyboard.buttons.every((r: any) => rowFits(r)), `${b.k}: подписи видны целиком`);
+  }
+  // новичку закрытое показано, но кнопки нет
+  await t.db.query("update eltar.players set level = 1 where id = $1", [A]);
+  await t.press(A, { a: "find", s: "map" });
+  assertMatch(lastAny(t).message, /🔒 Арена\n\s+откроется на \d+ уровне/);
+  assert(!acts(t).includes("arena"));
   await t.db.close();
 });

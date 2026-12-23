@@ -1,5 +1,6 @@
 // Торговый квартал, банк, игорный дом, мини-игры, поиск с опечатками.
 
+import { KB_VER } from "../supabase/functions/eltar/nav.ts";
 import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
 import { mods, newPlayerData, Player } from "../supabase/functions/eltar/engine.ts";
@@ -24,7 +25,7 @@ async function world(seed?: number) {
   const p = await get(t);
   p.level = 20;
   p.gold = 200_000;
-  p.data.kbv = 4;
+  p.data.kbv = KB_VER;
   delete p.data.askName;
   delete p.data.tut;
   assert(await t.store.savePlayer(p));

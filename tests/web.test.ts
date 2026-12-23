@@ -50,7 +50,7 @@ Deno.test("вход: ссылка из бота срабатывает один 
   const t = await setup();
   await hero(t);
   await t.press(U, { a: "nx" }); // разовые приветствия позади
-  await t.msg(U, "сайт");
+  await t.press(U, { a: "web" });
   const link = linkOf(t), k = link.split("#k=")[1];
   assert(link.startsWith(WEB.url));
   assertMatch(k, /^[\w-]{43}$/);
@@ -110,7 +110,7 @@ Deno.test("ссылку выдаём только в личке; закрыты�
   await t.press(U, { a: "web", o: U }, CHAT);
   assert(t.vk.calls.filter((c) => c.params.peer_id === CHAT).every((c) => !JSON.stringify(c.params).includes("#k=")));
   await t.press(U, { a: "cat", c: "more" });
-  assert(kbPayloads(t.vk.last("messages.edit")).some((p) => p.a === "web"));
+  assert(!kbPayloads(t.vk.last("messages.edit")).some((p) => p.a === "web"), "сайт отложен: кнопки нет");
   await t.db.close();
 });
 

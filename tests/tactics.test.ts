@@ -1,4 +1,5 @@
 // Замахи врагов, переломы земель, лишний крит, мировой босс по вкладу, охота на след, общая стройка, подсказки.
+import { KB_VER } from "../supabase/functions/eltar/nav.ts";
 import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
 import { BALANCE, GEAR, LOCATIONS, SLOTS } from "../supabase/functions/eltar/content.ts";
 import { autoBattle, battleTurn, critK, makeItem, newPlayerData, Player, startBattle, stats, tierForLevel } from "../supabase/functions/eltar/engine.ts";
@@ -257,7 +258,7 @@ async function newbie(t: Awaited<ReturnType<typeof makeBot>>, u: number, set: (p
   await t.db.query(`update eltar.players set level = 30 where id = ${u}`);
   const q = (await t.store.getPlayer(u))!;
   delete q.data.tut;
-  q.data.kbv = 4;
+  q.data.kbv = KB_VER;
   set(q);
   await t.db.query(`update eltar.players set gold = $1, gems = $2, data = $3 where id = ${u}`, [q.gold, q.gems, JSON.stringify(q.data)]);
   return p;
@@ -339,6 +340,6 @@ Deno.test("подсказки: слабого лечим, босса зовём 
   for (const a of ["rf", "hn", "bd", "bdL", "heroF", "tal", "story"]) {
     await t.press(A, { a });
     assertEquals(last(t).message.includes("—"), false, a);
-    assert(kbPayloads(last(t)).some((x) => x.a === "nx"), `${a}: есть «Дальше»`);
+    assert(kbPayloads(last(t)).some((x) => x.a === "home"), `${a}: есть «Главная»`);
   }
 });

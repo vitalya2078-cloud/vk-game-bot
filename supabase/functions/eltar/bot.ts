@@ -25,7 +25,7 @@ import { UnionModule } from "./union.ts";
 import { boonOf } from "./boons.ts";
 import { CLASS_LINE, LAND_TEXT } from "./talk.ts";
 import { chapterLines, chapterNow, fateOpen, Road, roadWin } from "./road.ts";
-import { answer, AUTO_FROM, closest, EARLY, find, fixLayout, gradual, KB_VER, nextTips, openedAt, parentOf, picOf, PLACES, restText, similar, step, stepClaim, stepReward, STEPS, stepSync, tipCtx, tips } from "./nav.ts";
+import { answer, AUTO_FROM, closest, crumb, EARLY, find, fixLayout, gradual, KB_VER, lockOf, nextTips, openedAt, parentOf, picOf, PLACES, restText, rootOf, TREE, similar, step, stepClaim, stepReward, STEPS, stepSync, tipCtx, tips } from "./nav.ts";
 import { Promo } from "./promo.ts";
 import { ChatBank } from "./bank.ts";
 import { Auction } from "./auction.ts";
@@ -42,7 +42,7 @@ import { achLines, FEATURE_WORDS, Features } from "./features.ts";
 import { maybeSpawn } from "./world.ts";
 import { runTick } from "./notify.ts";
 import { CHAT_PEER, CHAT_WORDS, ChatModule } from "./chat.ts";
-import { bar, btn, Button, fmt, HIDE_KB, inline, Keyboard, mention, Payload, persistent, VkApi, spaced } from "./vk.ts";
+import { bar, btn, Button, fmt, HIDE_KB, inline, Keyboard, mention, Payload, persistent, rowFits, VkApi, spaced } from "./vk.ts";
 import { awakenOpen, addToys, eventActive, eventWinDrop, weekId } from "./event.ts";
 import { AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
@@ -64,6 +64,7 @@ import { PartyModule } from "./party.ts";
 import { PhotoUploader, vkUploader } from "./images.ts";
 import { newToken, sha, toWeb, WEB, webAllowed, webState } from "./web.ts";
 import type { WebState, WebView } from "./web.ts";
+import type { Tip } from "./nav.ts";
 
 export interface View {
   text: string;
@@ -819,7 +820,7 @@ export class Bot {
     }
     if (!v.text) return { view: null, snack: v.snack };
     at = v.at ?? at;
-    v = this.dress(at, await this.polish(u, at, v));
+    v = this.dress(at, await this.polish(u, at, v, true));
     await v.after?.().catch((e) => console.error("after", e));
     // сопутствующее сообщение без кнопок (приветствие героя) - весть, с кнопками - часть экрана
     const say = (l: View) => !(l.kb as Keyboard | undefined)?.inline;
@@ -878,10 +879,10 @@ export class Bot {
   /** На этих экранах «Бой» - само дело, а не переход. */
   private static TO_MAP = new Set(["ct", "bag", "hlp"]);
 
-  /** Последний ряд любого экрана одинаковый: «◀ место, откуда пришли» и «🧭 Дальше». Случайные переходы убираем. */
-  private async polish(u: number, pl: Payload, v: View): Promise<View> {
-    const a = String(pl.a), place = parentOf(a, String(pl.k ?? ""));
-    if (!v.text || v.tpl || (!place && !Bot.NEXT.has(a) && a !== "map" && a !== "hero")) return v;
+  /** Одинаково на любом экране: сверху «📍 где вы», снизу «◀ раздел» и «🏠 Главная». Случайные переходы убираем. */
+  private async polish(u: number, pl: Payload, v: View, web = false): Promise<View> {
+    const a = String(pl.a), place = parentOf(pl as Record<string, string | number>);
+    if (!v.text || v.tpl || (!place && !Bot.NEXT.has(a))) return v;
     const kb = v.kb as Keyboard | undefined;
     if (kb && !kb.inline) return v;
     let rows = kb?.buttons ?? [];
@@ -892,24 +893,39 @@ export class Bot {
     const p = await this.store.getPlayer(u);
     if (!p || p.banned || p.data.askName) return v;
     const st = step(p), gift = st?.ready ? btn.cb(`🎁 Подарок ${st.i + 1}`, { a: "tut", i: st.i }, "positive") : null;
-    if (!place && !gift && !Bot.NEXT.has(a)) return v;
-    const tail = [...(place ? [btn.cb(`◀ ${PLACES[place].b}`, PLACES[place].a)] : []), gift ?? btn.cb("🧭 Дальше", { a: "nx" }, "primary")];
+    const home = btn.cb("🏠 Главная", PLACES.home.a, "primary"), homeS = btn.cb("🏠", PLACES.home.a, "primary"), top = place === "home";
+    const tail = [...(place && !top ? [btn.cb(`◀ ${PLACES[place].b}`, PLACES[place].a)] : []), ...(top && gift ? [gift, home] : [gift ?? home])];
     if (place) {
       const back = JSON.stringify(PLACES[place].a);
       const link = (b: Button) => {
         const { o: _, ...x } = read(b);
         const key = JSON.stringify(x);
-        return key === back || x.a === "nx" || (x.a === "cat" && a !== "wk") || key === '{"a":"hero"}' || (key === '{"a":"map"}' && !Bot.TO_MAP.has(a));
+        if (top || a === "find") return key === back || (top && x.a === "home");
+        return key === back || x.a === "nx" || x.a === "home" || (x.a === "cat" && a !== "wk") || key === '{"a":"hero"}' || (key === '{"a":"map"}' && !Bot.TO_MAP.has(a));
       };
       rows = rows.map((r) => r.filter((b) => !link(b))).filter((r) => r.length);
     }
-    const text = gift ? `${v.text}\n\n✅ Шаг «${st!.s.t.toLowerCase()}» пройден, вас ждёт подарок!` : v.text;
+    const path = web ? "" : crumb(pl as Record<string, string | number>), body = path ? `${path}\n\n${v.text}` : v.text;
+    const text = gift ? `${body}\n\n✅ Шаг «${st!.s.t.toLowerCase()}» пройден, вас ждёт подарок!` : body;
+    const one = rows.at(-1);
+    if (top && !gift && one?.length === 1 && rowFits([one[0], home])) { // одинокой кнопке внизу составим пару
+      try {
+        return { ...v, text: body, kb: inline([...rows.slice(0, -1), [one[0], home]]) };
+      } catch { /* кнопок уже десять */ }
+    }
     for (const t of [tail, tail.slice(0, 1)]) {
       try {
-        return { ...v, text: t === tail || !gift || !place ? text : v.text, kb: inline([...rows, t]) };
+        return { ...v, text: t === tail || !gift || !place ? text : body, kb: inline([...rows, t]) };
       } catch { /* много кнопок: пробуем короче */ }
     }
-    return v;
+    // рядов уже шесть: «Главная» встаёт в самый свободный из нижних
+    const low = rows.slice(-3).filter((r) => r.length === 1)[0] ?? rows.slice(-3).find((r) => rowFits([...r, homeS]));
+    if (top && low) {
+      try {
+        return { ...v, text: body, kb: inline(rows.map((r) => (r === low ? [...r, r.length === 1 ? home : homeS] : r))) };
+      } catch { /* кнопок уже десять */ }
+    }
+    return { ...v, text: body };
   }
 
   /** Нижняя клавиатура обновилась: один раз присылаем новую тем, кто играет со старой. */
@@ -922,19 +938,84 @@ export class Bot {
     if (shown.kb && !(shown.kb as Keyboard).inline) return; // только что и показали
     await this.send(u, {
       text: [
-        "🧭 Нижние кнопки обновились.", "", "Теперь у каждой функции одно место:", "", "⚔ Бой - земли, боссы, арена, дуэли", "👤 Герой - таланты, питомцы, характеристики",
-        "🎒 Вещи - сумка, кузница, рынок", "🏪 Лавка - купить и продать", "📜 Дела - дар, задания, рыбалка, дом", "🎲 Игры - таверна и мини-игры", "👥 Друзья - письма, гильдия, семья", "",
-        "Внизу каждого экрана «◀» вернёт назад, а «🧭 Дальше» подскажет, что делать.",
+        "🏠 У игры появилась главная страница.", "", "На ней герой, важное дело на сейчас и двери во все разделы.", "",
+        "🗺 Карта", "      покажет, что в каком разделе лежит", "📍 Строка сверху", "      подскажет, где вы сейчас", "🏠 Кнопка снизу", "      вернёт на главную с любого экрана",
       ].join("\n"),
       kb: this.mainKeyboard(),
     });
   }
 
+  /** Все дела героя по важности. */
+  private async deals(p: Player): Promise<Tip[]> {
+    const [wb, pend, bld] = await Promise.all([this.store.wbState(p.id), this.store.wbPending(p.id), this.store.buildState(p.id)]).catch(() => [null, [], null] as const);
+    return tips(p, tipCtx(p, this.now(), wb, pend.map((x) => x.boss), bld?.pend.map((x) => x.id) ?? []));
+  }
+
+  /** 🏠 Главная: герой, одно важное дело и двери во все разделы. Отсюда начинается любой путь. */
+  private async homeView(p: Player): Promise<View> {
+    const all = await this.deals(p), st = step(p), list = nextTips(p, all), s = stats(p), d = p.data;
+    const first: Tip | undefined = st
+      ? st.ready ? { b: "🎁 Забрать подарок", a: { a: "tut", i: st.i }, why: stepReward(st.s), c: "positive" } : { b: st.s.b, a: st.s.a, why: st.s.hint, c: "positive" }
+      : list[0];
+    const more = list.filter((t) => t !== first).length;
+    const hot = new Set(all.filter((t) => t.c === "positive").map((t) => rootOf(t.a)));
+    const door = (k: string) => {
+      const x = TREE.find((b) => b.k === k)!;
+      return btn.cb(`${x.e} ${PLACES[x.k].b}`, PLACES[x.k].a, hot.has(x.k) ? "positive" : "primary");
+    };
+    const goal = st ? null : chapterNow(p);
+    return {
+      text: [
+        "🏠 Главная", "",
+        `${CLASSES[p.cls].emoji} ${p.name}, ${p.level} уровень`,
+        `❤ Здоровье: ${fmt(d.hp)}/${fmt(s.maxHp)}`, `⚡ Энергия: ${d.energy}/${BALANCE.energyMax}`, `🪙 Золото: ${fmt(p.gold)}`, `💎 Кристаллы: ${fmt(p.gems)}`, "",
+        ...(d.battle ? [] : st ? [`🚀 Первые шаги: ${st.i + 1} из ${STEPS.length}`, ""] : goal ? [...chapterLines(p, bossProgress(p, goal)), ""] : []),
+        ...(first ? ["👉 Сейчас важнее всего:", first.b, `      ${first.why}`] : [restText(p, this.now(), true)]),
+        ...(hot.size ? ["", "🟢 Зелёный раздел: там есть что забрать"] : []),
+        ...(eventActive(this.now()) ? ["", `${EVENT.emoji} Идёт праздник: кнопка внизу`] : []),
+      ].join("\n"),
+      kb: inline([
+        ...(first ? [[btn.cb(first.b, first.a, first.c ?? "positive")]] : []),
+        ...(more ? [[btn.cb(`🧭 Другие дела: ${more}`, { a: "nx" })]] : []),
+        [door("map"), door("hero"), door("gear")], [door("shop"), door("life"), door("gm")],
+        [door("soc"), btn.cb("🗺 Карта", { a: "find" })],
+      ]),
+      photo: this.attachment(`cls_${p.cls}`),
+    };
+  }
+
+  /** 🗺 Карта: разделы, а внутри раздела - всё, что в нём лежит, с кнопками прямо туда. */
+  private treeView(p: Player, k?: string): View {
+    const x = TREE.find((b) => b.k === k);
+    if (!x) {
+      return {
+        text: [
+          "🗺 Карта игры", "", "🏠 Главная", ...TREE.flatMap((b, i) => [`${i === TREE.length - 1 ? "┗" : "┣"} ${b.e} ${PLACES[b.k].b}`, `${i === TREE.length - 1 ? "    " : "┃"}      ${b.t}`]), "",
+          "Нажмите на раздел, и карта покажет, что внутри.", "", "🔎 Или просто напишите, что ищете: «продать», «заточка», «питомец».",
+        ].join("\n"),
+        kb: inline([0, 2, 4, 6].map((i) => TREE.slice(i, i + 2).map((b) => btn.cb(`${b.e} ${PLACES[b.k].b}`, { a: "find", s: b.k }, "primary")))),
+      };
+    }
+    // короткие подписи парами, длинные - на весь ряд
+    const all = x.in.filter((l) => !lockOf(p, l.a)).map((l) => btn.cb(l.b, l.a, "primary"));
+    const short = all.filter((b) => rowFits([b, b])), rows = all.filter((b) => !short.includes(b)).map((b) => [b]);
+    for (let i = 0; i < short.length; i += 2) rows.push(short.slice(i, i + 2));
+    return {
+      text: [
+        `🗺 Карта: ${x.e} ${PLACES[x.k].b}`, "",
+        ...x.in.flatMap((l) => {
+          const n = lockOf(p, l.a);
+          return n ? [`🔒 ${l.b.replace(/^[^\p{L}]+/u, "")}`, `      откроется на ${n} уровне`] : [l.b, `      ${l.t}`];
+        }),
+      ].join("\n"),
+      kb: inline(rows),
+    };
+  }
+
   /** Готовые дела героя: одна кнопка на каждое, важное сверху. */
   private async nextView(p: Player, prefix: string[] = []): Promise<View> {
-    const [wb, pend, bld] = await Promise.all([this.store.wbState(p.id), this.store.wbPending(p.id), this.store.buildState(p.id)]).catch(() => [null, [], null] as const);
     const st = step(p);
-    const list = nextTips(p, tips(p, tipCtx(p, this.now(), wb, pend.map((x) => x.boss), bld?.pend.map((x) => x.id) ?? [])));
+    const list = nextTips(p, await this.deals(p));
     const rows: Button[][] = [];
     const lines = [...prefix, ...(prefix.length ? ["", "━━━━━━━━━━━━"] : [])];
     if (st) {
@@ -949,8 +1030,7 @@ export class Bot {
       for (const t of list) rows.push([btn.cb(t.b, t.a, st && !st.ready && t.c === "positive" ? "secondary" : t.c)]);
     }
     if (!list.some((t) => t.a.a === "map" || t.a.a === "go") && p.data.energy < BALANCE.fightEnergy) lines.push("", restText(p, this.now(), !list.length && !st));
-    rows.push([btn.cb("☰ Всё меню", { a: "find" })]);
-    return { text: lines.join("\n"), kb: inline(rows) };
+    return { text: lines.join("\n"), kb: inline(rows), at: { a: "nx" } };
   }
 
   /** Гостинец вернувшемуся. */
@@ -971,12 +1051,12 @@ export class Bot {
     if (!r) return { ...(await this.nextView(p)), snack: "Этот подарок уже забран" };
     const last = i + 1 >= STEPS.length;
     return {
-      ...(await this.nextView(p, [`🎁 Получено: ${stepReward(r)}`, ...(last ? ["🏆 Первые шаги пройдены! Дальше подскажет кнопка «Что дальше»."] : [])])),
+      ...(await this.nextView(p, [`🎁 Получено: ${stepReward(r)}`, ...(last ? ["🏆 Первые шаги пройдены! Дальше подскажет 🏠 Главная."] : [])])),
       snack: "Подарок ваш!",
     };
   }
 
-  /** Поиск раздела. Без слова - разделы и подсказка. */
+  /** Поиск раздела по слову. */
   private findView(text = "", first: Button[] = []): View {
     const hits = (text ? find(text) : []).filter((h) => h.a.a !== "nx"), close = text && !hits.length ? similar(text) : [];
     if (hits.length || close.length || first.length) {
@@ -984,28 +1064,12 @@ export class Bot {
       return {
         text: [first.length ? "🔎 Возможно, вы имели в виду:" : hits.length ? "🔎 Вот что нашлось:" : "🔎 Точно такого нет. Ближе всего:", "", ...first.map((b) => String((b.action as { label?: string }).label)),
           ...list.map((h) => `${h.b} - ${h.t}`)].join("\n"),
-        kb: inline([...first.map((b) => [b]), ...list.slice(0, 5 - first.length).map((h) => [btn.cb(h.b, h.a, "primary")]), ...(list.some((h) => h.a.a === "nx") ? [] : [[btn.cb("🧭 Что дальше", { a: "nx" })]])]),
+        kb: inline([...first.map((b) => [b]), ...list.slice(0, 5 - first.length).map((h) => [btn.cb(h.b, h.a, "primary")]), [btn.cb("🗺 Карта", { a: "find" }), btn.cb("🏠 Главная", { a: "home" })]]),
       };
     }
     return {
-      text: [
-        ...(text ? ["📜 Летописец листает книгу: такого в ней нет. Может, поищем здесь?", ""] : []), "☰ Меню", "",
-        "⚔ Бой", "      земли, автобой, башня, боссы, арена, дуэли, топ",
-        "👤 Герой", "      таланты, питомцы, достижения, титулы",
-        "🎒 Вещи", "      сумка, кузница, рынок, аукцион",
-        "🏪 Лавка", "      зелья, эликсиры, сундуки, ресурсы, банк",
-        "📜 Дела", "      дар, задания, рыбалка, дом, промысел",
-        "🎲 Игры", "      кости, руны, карты, мини-игры",
-        "👥 Друзья", "      письма, подарки, гильдия, семья",
-        "⚙ Настройки", "      ник, напоминания, пропуск, помощь", "",
-        "🔎 Или просто напишите, что ищете: «продать», «заточка», «питомец».",
-      ].join("\n"),
-      kb: inline([
-        [btn.cb("🧭 Что дальше", { a: "nx" }, "positive")],
-        [btn.cb("⚔ Бой", { a: "map" }, "primary"), btn.cb("👤 Герой", { a: "hero" }, "primary"), btn.cb("🎒 Вещи", { a: "cat", c: "gear" }, "primary")],
-        [btn.cb("🏪 Лавка", { a: "shop" }, "primary"), btn.cb("📜 Дела", { a: "cat", c: "life" }, "primary"), btn.cb("🎲 Игры", { a: "gm" }, "primary")],
-        [btn.cb("👥 Друзья", { a: "cat", c: "soc" }), btn.cb("⚙ Настройки", { a: "cat", c: "more" })],
-      ]),
+      text: ["📜 Летописец листает книгу: такого в ней нет.", "", "Загляните на карту или напишите одним словом, что ищете: «продать», «заточка», «питомец»."].join("\n"),
+      kb: inline([[btn.cb("🗺 Карта", { a: "find" }, "primary"), btn.cb("🏠 Главная", { a: "home" }, "primary")]]),
     };
   }
 
@@ -1023,7 +1087,7 @@ export class Bot {
       if (p) return this.nextView(await this.look(p));
     }
     const ans = answer(t);
-    if (ans) return { text: ans.t, kb: inline([ans.b.map((x) => btn.cb(x[0], x[1], "primary")), [btn.cb("🧭 Что дальше", { a: "nx" })]]) };
+    if (ans) return { text: ans.t, kb: inline([ans.b.map((x) => btn.cb(x[0], x[1], "primary")), [btn.cb("🏠 Главная", { a: "home" })]]) };
     if (words.length === 1) {
       const word = words[0].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
       const hit = word in map ? word : find(word, 5, true).length ? null : closest(word, Object.keys(map));
@@ -1074,8 +1138,8 @@ export class Bot {
     const map: Record<string, string> = {
       "начать": "start", "старт": "start", "start": "start", "меню": "start", "привет": "start",
       "герой": "hero", "профиль": "hero", "проф": "hero",
-      "поход": "map", "бой": "map", "карта": "map", "переломы": "rf", "перелом": "rf",
-      "дальше": "nx", "что дальше": "nx", "найти": "find", "поиск": "find", "разделы": "find",
+      "поход": "map", "бой": "map", "земли": "map", "переломы": "rf", "перелом": "rf",
+      "дальше": "nx", "что дальше": "nx", "найти": "find", "поиск": "find", "разделы": "find", "карта": "find", "карта игры": "find", "главная": "home", "домой": "home", "главное меню": "home",
       "автобой": "ab", "авто": "ab",
       "испытание": "tri", "испытания": "tri", "башня": "tri",
       "сумка": "bag", "инвентарь": "bag", "инв": "bag",
@@ -1090,7 +1154,7 @@ export class Bot {
       "таверна": "tavern", "дела": "cat:life", "характеристики": "heroF", "вещи": "cat:gear", "бои": "cat:pvp", "друзья": "cat:soc",
       "топ": "top", "рейтинг": "top",
       "помощь": "hlp", "справка": "hlp", "help": "hlp", "команды": "help",
-      "сайт": "web", "браузер": "web", "веб": "web", "настройки": "cat:more", "товар дня": "stk",
+      "настройки": "cat:more", "товар дня": "stk",
     };
     const clean = word?.replace(/^[^\p{L}\p{N}]+/u, "") ?? "";
     for (const [k, v] of Object.entries(FEATURE_WORDS)) if (!(k in map)) map[k] = v;
@@ -1427,8 +1491,10 @@ export class Bot {
     switch (a) {
       case "start": {
         const h = await this.hero(player, o);
-        return inChat ? { ...h, fresh: true } : { text: h.text, kb: this.mainKeyboard(), fresh: true };
+        if (inChat) return { ...h, fresh: true };
+        return { ...(await this.homeView(await this.look(player))), fresh: true, lead: [{ text: "📖 Летописец раскрывает книгу на вашей странице. Кнопки разделов всегда внизу.", kb: this.mainKeyboard() }] };
       }
+      case "home": return this.homeView(await this.look(player));
       case "nx": return this.nextView(await this.look(player));
       case "rd": return this.road.view(player, o);
       case "rdX": return this.road.choose(u, Number(p.k), Number(p.x), o);
@@ -1438,7 +1504,7 @@ export class Bot {
       case "tut": return this.stepGift(u, Number(p.i));
       case "rtG": return this.comeback(u);
       case "brg": return bragView(player, String(p.k ?? ""), String(p.x ?? ""), peer, { groupId: () => this.groupIdFn() }, this.upload);
-      case "find": return this.findView();
+      case "find": return this.treeView(player, p.s === undefined ? undefined : String(p.s));
       case "hero": return this.hero(player, o);
       case "map": return this.mapView(await this.look(player), o, p.pg === undefined ? undefined : Number(p.pg));
       case "tri": return this.trialView(player, o);
@@ -1951,7 +2017,7 @@ export class Bot {
       "",
       `В дорогу: ${BALANCE.startGold} 🪙 и ${BALANCE.startPotions} 🧪 зелья.`,
       "",
-      "🧭 Собьётесь с пути - внизу есть «Что дальше».",
+      "🏠 Собьётесь с пути - нажмите «Главная».",
       "✏ Сменить имя потом: «ник Новое имя».",
     ].join("\n");
   }
@@ -1993,17 +2059,16 @@ export class Bot {
   }
 
   /**
-   * Главное меню: 4 ряда 2-3-2-2, каждая кнопка - отдельное место игры (PLACES в nav.ts). Подписи короткие, чтобы не обрезались.
-   * Первая кнопка подсказывает следующее дело, поиск раздела - там же или любым словом.
-   * Остальное - в разделах (встроенные меню, сообщение правится на месте). В разделах есть все функции игры.
+   * Нижние кнопки: ряды 2-3-3-2 (в праздник пятый - ярмарка). Главная, 8 разделов дерева (TREE в nav.ts) и карта.
+   * Подписи короткие, чтобы не обрезались. Остальное - внутри разделов, сообщение правится на месте.
    */
   mainKeyboard(): Keyboard {
     return persistent([
-      [btn.text("⚔ Бой", { a: "map" }, "negative"), btn.text("🧭 Что дальше", { a: "nx" }, "positive")],
+      [btn.text("🏠 Главная", { a: "home" }, "positive"), btn.text("⚔ Бой", { a: "map" }, "negative")],
       [btn.text("👤 Герой", { a: "hero" }, "primary"), btn.text("🎒 Вещи", { a: "cat", c: "gear" }, "primary"), btn.text("🏪 Лавка", { a: "shop" }, "primary")],
-      [btn.text("📜 Дела", { a: "cat", c: "life" }, "primary"), btn.text("🎲 Игры", { a: "gm" }, "primary"),
-        ...(eventActive(this.now()) ? [btn.text(`${EVENT.emoji} Ёлка`, { a: "ev" }, "positive")] : [])],
-      [btn.text("👥 Друзья", { a: "cat", c: "soc" }), btn.text("☰ Меню", { a: "find" })],
+      [btn.text("📜 Дела", { a: "cat", c: "life" }, "primary"), btn.text("🎲 Игры", { a: "gm" }, "primary"), btn.text("🗺 Карта", { a: "find" }, "primary")],
+      [btn.text("👥 Друзья", { a: "cat", c: "soc" }), btn.text("⚙ Настройки", { a: "cat", c: "more" })],
+      ...(eventActive(this.now()) ? [[btn.text(`${EVENT.emoji} Ярмарка`, { a: "ev" }, "positive")]] : []),
     ]);
   }
 
@@ -2063,7 +2128,6 @@ export class Bot {
           ...head("📈 Развитие героя"),
           `🌟 Таланты - выбор бонусов по мере роста${talOpen ? " ❗ доступен новый" : ""}`,
           `✨ Пробуждение - путь класса с ${AWAKEN_LEVEL} уровня${awOpen ? " ❗" : ""}`,
-          "🐾 Питомцы - спутники с бонусами",
           "📚 Бестиарий - бонусы за изученных чудищ",
           "🏅 Достижения - награды за подвиги",
           "🎖 Титулы - звание рядом с именем",
@@ -2074,7 +2138,7 @@ export class Bot {
         kb: inline(pairs([
           b(`🌟 Таланты${talOpen ? " ❗" : ""}`, { a: "tal" }, talOpen ? "positive" : undefined),
           b(`✨ Пробуждение${awOpen ? " ❗" : ""}`, { a: "aw" }, awOpen ? "positive" : undefined),
-          b("🐾 Питомцы", { a: "pets" }), b("📚 Бестиарий", { a: "bst" }),
+          b("📚 Бестиарий", { a: "bst" }),
           b("🏅 Достижения", { a: "ach" }), b("🎖 Титулы", { a: "ttl" }),
           b("📖 Летопись", { a: "story" }), b("🖼 Карточка", { a: "card" }),
           b("♻ Новый путь", { a: "rb" }), b("◀ Герой", { a: "hero" }),
@@ -2090,12 +2154,12 @@ export class Bot {
           `👥 Друзей: ${fr}`,
           ...(inc ? [`📨 Заявок: ${inc} ❗`] : []),
           "",
-          ...(p.level >= 5 || p.data.rb ? ["Вместе:"] : []), "🏰 Гильдия - союз героев", "👬 Вдвоём - поход с другом", "🎓 Наставник - награды обоим", "💞 Семья - общий очаг", "",
+          ...(p.level >= 5 || p.data.rb ? ["Вместе:"] : []), "🏰 Гильдия - союз героев", "🎓 Наставник - награды обоим", "💞 Семья - общий очаг", "",
           "По ID игрока:", "✉ написать, 🎁 подарить, 💰 перевести золото, 🔎 открыть профиль",
         ].join("\n"),
         kb: inline(pairs([
           b(`👥 Мои друзья${inc ? " ❗" : ""}`, { a: "fr" }, inc ? "positive" : "primary"), b("🤝 Пригласить", { a: "inv" }, "positive"),
-          b("🏰 Гильдия", { a: "guild" }, "primary"), b("👬 Вдвоём", { a: "duo" }),
+          b("🏰 Гильдия", { a: "guild" }, "primary"),
           b("🎓 Наставник", { a: "mn" }), b("💞 Семья", { a: "fam" }),
           b("✉ Письмо", { a: "how", k: "pm" }), b("🎁 Подарок", { a: "how", k: "gift" }),
           b("💰 Перевод", { a: "how", k: "send" }), b("🔎 Найти", { a: "how", k: "find" }),
@@ -2117,14 +2181,13 @@ export class Bot {
         "📜 Команды - все команды по разделам",
         "🏁 Конкурс - первые герои Эльтара",
         "📖 Об игре - что это за мир",
-        "🌐 В браузере - та же игра на сайте",
         ...(owner ? ["🏦 Фонд - ваша комиссия с переводов"] : []),
       ].join("\n"),
       kb: inline(pairs([
         b("💳 Пропуск", { a: "pass" }, "primary"), gift ? b("🎀 Подарок", { a: "pgf" }, "positive") : b("🏁 Конкурс", { a: "pio" }),
         b(p.data.noN ? "🔔 Включить" : "🔕 Выключить", { a: "ntf", v: p.data.noN ? 1 : 0 }),
         b("✏ Ник", { a: "how", k: "nick" }), b("🎟 Промокод", { a: "how", k: "promo" }),
-        b("❓ Помощь", { a: "hlp" }), b("📜 Команды", { a: "help" }), b("📖 Об игре", { a: "about" }), b("🌐 В браузере", { a: "web" }),
+        b("❓ Помощь", { a: "hlp" }), b("📜 Команды", { a: "help" }), b("📖 Об игре", { a: "about" }),
         ...(owner ? [b("🏦 Фонд", { a: "fund" })] : []),
       ])),
     };
@@ -2372,7 +2435,7 @@ export class Bot {
     const shown = open.slice(first, end);
     const k = mobScale(p);
     const text = [
-      "⚔ Бой: карта Эльтара",
+      "⚔ Бой: земли Эльтара",
       ...(pages > 1 ? [`📄 Земли ${first + 1}-${end} из ${open.length}`] : []),
       `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`,
       `🎒 Вылазка стоит: ${BALANCE.fightEnergy} ⚡`,

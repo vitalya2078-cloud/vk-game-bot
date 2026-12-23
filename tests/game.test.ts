@@ -255,7 +255,7 @@ Deno.test("запасной вариант, если карусель не пр�
   const t = await makeBot();
   await t.press(U, { a: "cls", c: "ranger" });
   t.vk.failTemplate = true;
-  await t.msg(U, "карта");
+  await t.msg(U, "бой");
   const last = t.vk.last();
   assert(!last.template);
   assert(kbPayloads(last).some((p) => p.a === "go" && p.l === 1));
@@ -567,7 +567,7 @@ Deno.test("справка: кнопка в меню, вкладки игра/б�
   await t.press(U, { a: "cls", c: "mage" });
   await t.press(U, { a: "nmK" });
   const created = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
-  assert(kbPayloads(created).some((p) => p.a === "find"), "кнопка «Всё меню» в главном меню");
+  assert(kbPayloads(created).some((p) => p.a === "find"), "кнопка «Карта» в главном меню");
   await t.press(U, { a: "cat", c: "more" });
   assert(kbPayloads(t.vk.last("messages.edit")).some((p) => p.a === "help"), "«Команды» - в разделе «Ещё»");
   await t.msg(U, "команды");
@@ -704,7 +704,7 @@ Deno.test("зелье вне боя: экономный выбор, кнопки
   await t.press(U, { a: "drink", r: "map" });
   p = (await t.store.getPlayer(U))!;
   assertEquals(p.data.potions, { small: 1, big: 0 });
-  assertMatch(t.vk.last("messages.edit").message, /⚗ Большое зелье[\s\S]*карта Эльтара/);
+  assertMatch(t.vk.last("messages.edit").message, /⚗ Большое зелье[\s\S]*земли Эльтара/);
   // в бою - только кнопкой боя
   await t.press(U, { a: "go", l: 1 });
   await t.msg(U, "выпить");

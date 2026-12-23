@@ -1,4 +1,5 @@
 // Рост: очередь рассылок, копии, метки рекламы, письма ушедшим, первые минуты, мастер беседы, награда за беседу, карточка.
+import { KB_VER } from "../supabase/functions/eltar/nav.ts";
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { comebackDue } from "../supabase/functions/eltar/comeback.ts";
 import { newPlayerData, Player } from "../supabase/functions/eltar/engine.ts";
@@ -16,7 +17,7 @@ const get = async (t: T, u: number) => (await t.store.getPlayer(u))!;
 const shown = (t: T) => [...t.vk.calls].reverse().find((c) => c.method === "messages.send" || c.method === "messages.edit")!.params;
 const add = (t: T, n: number, from: number, sql = "") =>
   t.db.query(`insert into eltar.players (id, name, cls, level, gold, data${sql ? ", last_seen" : ""}) select g, 'Г'||g, 'mage', 5, 0, $1::jsonb${sql ? `, ${sql}` : ""} from generate_series(${from}, ${from + n - 1}) g`,
-    [JSON.stringify({ ...newPlayerData(t.now()), kbv: 4 })]);
+    [JSON.stringify({ ...newPlayerData(t.now()), kbv: KB_VER })]);
 
 Deno.test("рассылка: сотнями, один раз каждому, закрывшие личку помечены, сбой ВК не теряет часть", async () => {
   const t = await makeBot();

@@ -1,5 +1,6 @@
 // Игра вместе: поход вдвоём, наставник, семья, аукцион, личные итоги недели.
 
+import { KB_VER } from "../supabase/functions/eltar/nav.ts";
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
 import { makeItem, mods, Player, stats } from "../supabase/functions/eltar/engine.ts";
@@ -19,7 +20,7 @@ const sent = (t: T, to: number, re: RegExp) => t.vk.calls.filter((c) => c.method
 async function world(...ids: number[]) {
   const t = await makeBot();
   for (const u of ids) await t.press(u, { a: "cls", c: "warrior" });
-  for (const u of ids) await set(t, u, (p) => { p.level = 20; p.gold = 100_000; p.data.kbv = 4; delete p.data.askName; delete p.data.tut; p.data.fr = ids.filter((x) => x !== u); });
+  for (const u of ids) await set(t, u, (p) => { p.level = 20; p.gold = 100_000; p.data.kbv = KB_VER; delete p.data.askName; delete p.data.tut; p.data.fr = ids.filter((x) => x !== u); });
   t.vk.reset();
   return t;
 }
