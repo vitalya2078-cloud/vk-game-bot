@@ -25,7 +25,7 @@ import { UnionModule } from "./union.ts";
 import { boonOf } from "./boons.ts";
 import { CLASS_LINE, LAND_TEXT } from "./talk.ts";
 import { chapterLines, chapterNow, fateOpen, Road, roadWin } from "./road.ts";
-import { answer, AUTO_FROM, closest, crumb, EARLY, find, fixLayout, gradual, hubOf, KB_VER, lockOf, nextTips, panel, parentOf, picOf, PLACES, restText, rootOf, TREE, SECT, secOpen, shutAt, similar, step, stepClaim, stepReward, STEPS, stepSync, tipCtx, tips } from "./nav.ts";
+import { answer, AUTO_FROM, closest, crumb, EARLY, find, fixLayout, gradual, hubOf, KB_VER, lockOf, nextTips, panel, parentOf, picOf, PLACES, restText, rootOf, shortOf, TREE, SECT, secOpen, shutAt, similar, step, stepClaim, stepReward, STEPS, stepSync, tipCtx, tips } from "./nav.ts";
 import { growNews, lessonsView, lessonView, shutView, stage } from "./grow.ts";
 import { needSnack, signed } from "./snack.ts";
 import { rich } from "./rich.ts";
@@ -61,6 +61,7 @@ import { fcSync, serve, WAR, warDay } from "./war.ts";
 import type { Role } from "./raid.ts";
 import { comboOf, ELS, loadout } from "./skills.ts";
 import { SkillBook } from "./skillbook.ts";
+import { metFight, afterFight, readRumors, refusal, Rumor, RUMOR, rumorsView, soulLines, topRumor } from "./npclife.ts";
 import { humanOnly, isNpc, npcSafe, npcSweep } from "./npc.ts";
 import { mailSync } from "./letters.ts";
 import { readyClaim, readyDone, readyKeys, readyNote } from "./ready.ts";
@@ -577,7 +578,7 @@ export class Bot {
     const npc = !this.npc ? "" : await npcSweep({ store: this.store, rng: this.rng, now: this.now }).catch((e) => (console.error("npc", e), "боты: ошибка"));
     const out = await runTick({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
-      news: () => this.mir.news(),
+      news: () => this.mir.news(), npc: !!this.npc,
       admins: [...this.admins], captcha: () => this.chat.captchaSweep(),
       donut: () => this.donut.reconcile(),
       report: async () => {
@@ -1158,6 +1159,14 @@ export class Bot {
     return tips(p, tipCtx(p, this.now(), wb, pend.map((x) => x.boss), bld?.pend.map((x) => x.id) ?? []));
   }
 
+  /** Молва меняется раз в 10 минут: читаем не чаще раза в минуту. */
+  private rumorsAt = { t: 0, l: [] as Rumor[] };
+  private async rumors(): Promise<Rumor[]> {
+    const now = this.now();
+    if (Math.abs(now - this.rumorsAt.t) > 60_000) this.rumorsAt = { t: now, l: readRumors(await this.store.kvGet(RUMOR.key).catch(() => null), now) };
+    return this.rumorsAt.l;
+  }
+
   /** 🏠 Главная: герой, одно важное дело и двери во все разделы. Отсюда начинается любой путь. */
   private async homeView(p: Player): Promise<View> {
     const all = await this.deals(p), st = step(p), list = nextTips(p, all), s = stats(p), d = p.data;
@@ -1170,6 +1179,7 @@ export class Bot {
       return btn.cb(`${x.e} ${PLACES[x.k].b}`, PLACES[x.k].a, hot.has(x.k) ? "positive" : "primary");
     };
     const doors = (...ks: string[]) => ks.filter((k) => secOpen(p, k)).map(door);
+    const talk = !st && !d.battle && !lockOf(p, { a: "mo" }) && secOpen(p, "mir") ? topRumor(await this.rumors(), p) : undefined;
     const goal = st ? null : chapterNow(p), back = d.wel ? welcomeLines(p, this.now(), await this.mir.news().catch(() => [])) : [];
     return {
       text: [
@@ -1179,6 +1189,7 @@ export class Bot {
         ...(d.battle ? [] : st ? [`🚀 Первые шаги: ${st.i + 1} из ${STEPS.length}`, ""] : goal ? [...chapterLines(p, bossProgress(p, goal)), ""] : []),
         ...(first ? ["👉 Сейчас важнее всего:", first.b, `      ${first.why}`] : [restText(p, this.now(), true)]),
         ...(hot.size ? ["", "❗ Есть что забрать:", ...TREE.filter((b) => hot.has(b.k)).map((b) => `      ${b.e} ${PLACES[b.k].b}`)] : []),
+        ...(talk ? ["", "📯 Молва:", talk.s] : []),
         ...(eventActive(this.now()) && secOpen(p, "more") ? ["", `${EVENT.emoji} Идёт праздник: кнопка внизу`] : []),
       ].join("\n"),
       kb: inline([
@@ -1205,7 +1216,7 @@ export class Bot {
       };
     }
     // короткие подписи парами, длинные - на весь ряд
-    const all = x.in.filter((l) => !lockOf(p, l.a)).map((l) => btn.cb(l.b, l.a, "primary"));
+    const all = x.in.filter((l) => !lockOf(p, l.a)).map((l) => btn.cb(shortOf(l), l.a, "primary"));
     const short = all.filter((b) => rowFits([b, b])), rows = all.filter((b) => !short.includes(b)).map((b) => [b]);
     for (let i = 0; i < short.length; i += 2) rows.push(short.slice(i, i + 2));
     return {
@@ -1859,6 +1870,19 @@ export class Bot {
         return this.menuCat((await this.store.getPlayer(u))!, "more", u, o, v.text);
       }
       case "more": return this.menuCat(player, "more", u, o);
+      case "mo": return rumorsView(player, await this.rumors());
+      case "npN": return { text: `💬 «${refusal(Number(p.t), this.rng)}»`, kb: NO_KB };
+      case "npY": { // в поход со странником: сперва знакомство, потом дорога
+        const t = Number(p.t);
+        if (!isNpc(t)) throw new GameError("Кнопка устарела.");
+        if (!player.data.fr?.includes(t)) await this.social.request(u, t);
+        return (await this.bonds.route(u, player, "duA", { t }))!;
+      }
+      case "npQ": {
+        const on = !!Number(p.v);
+        const { p: q } = await this.mutate(u, (x) => { if (on) delete x.data.nq; else x.data.nq = true; });
+        return on ? this.menuCat(q, "more", u, o, "📯 Странники снова будут звать вас") : { text: "🔕 Странники больше не будут звать вас первыми.\nВернуть: «⚙ Настройки» → «📯 Странники».", kb: NO_KB };
+      }
       case "heroF": return this.hero(player, o, true);
       case "ev": return this.extra.event(player, o);
       case "evB": return this.extra.eventBuy(u, String(p.i), o);
@@ -2460,6 +2484,7 @@ export class Bot {
         "💳 Пропуск Эльтара - подписка VK Донат",
         ...(gift ? ["🎀 Подарок покровителя ждёт!"] : []),
         `🔔 Напоминания: ${p.data.noN ? "выключены" : "включены"}`,
+        `📯 Странники: ${p.data.nq ? "не зовут первыми" : "зовут на бой и в поход"}`,
         "✏ Ник - сменить имя героя",
         "🎟 Промокод - ввести код и забрать подарок",
         "❓ Помощь - с чего начать и ответы на вопросы",
@@ -2471,6 +2496,7 @@ export class Bot {
       kb: inline(pairs([
         b("💳 Пропуск", { a: "pass" }, "primary"), gift ? b("🎀 Подарок", { a: "pgf" }, "positive") : b("🏁 Конкурс", { a: "pio" }),
         b(p.data.noN ? "🔔 Включить" : "🔕 Выключить", { a: "ntf", v: p.data.noN ? 1 : 0 }),
+        b(p.data.nq ? "📯 Странники" : "🔕 Странники", { a: "npQ", v: p.data.nq ? 1 : 0 }),
         b("✏ Ник", { a: "how", k: "nick" }), b("🎟 Промокод", { a: "how", k: "promo" }),
         b("❓ Помощь", { a: "hlp" }), b("📜 Команды", { a: "help" }), b("📖 Об игре", { a: "about" }),
         ...(owner ? [b("🏦 Фонд", { a: "fund" })] : []),
@@ -3927,6 +3953,9 @@ export class Bot {
     if (d.stake > 0) paid = await this.store.duelPay(lose.id, win.id, d.stake, fee);
     await this.mutate(win.id, (p) => { p.pvp++; });
     await this.mutate(lose.id, (p) => { p.data.pvpL++; });
+    // странник запоминает бой и говорит, что думает
+    const [human, bot] = isNpc(b.id) ? [a, b] : [b, a];
+    if (isNpc(bot.id)) await this.mutate(human.id, (p) => metFight(p, bot.id, win.id === human.id, this.now()));
     const log = sim.log.length > 8 ? [...sim.log.slice(0, 3), "…", ...sim.log.slice(-4)] : sim.log;
     const text = [
       `⚔ Дуэль: ${nm(a)} против ${nm(b)}`,
@@ -4008,7 +4037,8 @@ export class Bot {
     const d = await this.store.duelCreate(target, u, target, stake);
     if (isNpc(target)) { // бот выходит на бой сразу, итог вызвавшему придёт сообщением
       await this.duelAnswer(target, d.id, true);
-      return { text: `🤺 ${who(foe)} принимает вызов не раздумывая!`, snack: "Вызов принят!" };
+      const won = (await this.store.getPlayer(u))?.data.met?.[target]?.last === "w";
+      return { text: `🤺 ${who(foe)} принимает ваш вызов.\n\n${won ? "🏆 Победа ваша!" : "💀 Победа за соперником."}\n«${afterFight(target, won, this.rng)}»` };
     }
     try {
       await this.send(target, {
@@ -4274,7 +4304,7 @@ export class Bot {
     const lines = [
       `${c.emoji} ${mention(p.id, p.name)}`,
       `${c.name}, ${p.level} уровень`,
-      ...(isNpc(p.id) ? ["🎭 Странник: этим героем управляет сама игра"] : []),
+      ...(isNpc(p.id) ? ["🎭 Странник: этим героем управляет сама игра", ...soulLines(p, viewer, this.now())] : []),
       ...(title ? [`🎖 Титул: «${title}»`] : []),
       ...(d.rb ? [`♻ Перерождение: ${"⭐".repeat(d.rb)}`] : []),
       `🆔 ID: ${p.num ?? "?"}`,

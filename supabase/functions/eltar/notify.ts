@@ -9,6 +9,7 @@ import { weekLines, weekRoll } from "./bonds.ts";
 import type { Player } from "./engine.ts";
 import { btn, inline } from "./vk.ts";
 import { comebackDue, comebackMark, comebackView, longGone } from "./comeback.ts";
+import { npcCall } from "./npclife.ts";
 import { drain, pool, sendChunk } from "./outbox.ts";
 import { finalizeBosses, maybeSpawn, sendTo, TickDeps } from "./world.ts";
 
@@ -57,7 +58,7 @@ export async function runTick(d: TickDeps): Promise<string> {
       log.push("напоминания: тихие часы");
       return;
     }
-    let sent = 0, back = 0, week = 0;
+    let sent = 0, back = 0, week = 0, calls = 0;
     // личные итоги: понедельник, днём, один раз; кто не играл на прошлой неделе - не трогаем
     const day = new Date(now + 3 * 3_600_000).getUTCDay(), weekly = day === 1 && mskHour(now) >= 11 && mskHour(now) < 22;
     const one = async ({ p, seen }: { p: Player; seen: number }) => {
@@ -77,10 +78,14 @@ export async function runTick(d: TickDeps): Promise<string> {
         if (await d.store.playerMark(p)) sent += await sendChunk(d.vk, d.store, [p.id], `${text}\n\nОтключить напоминания: «уведомления выкл».`, inline(kinds.slice(0, 6).map((k) => [btn.cb(...NOTICE_GO[k], "positive")])));
         return;
       }
-      if (!weekly) return;
       weekRoll(p, now);
       const w = p.data.wkp;
-      if (!w || w.s || w.i !== weekId(now) - 1) return;
+      if (!weekly || !w || w.s || w.i !== weekId(now) - 1) {
+        // странник зовёт сам: не чаще раза в сутки (npclife.ts)
+        const v = d.npc ? await npcCall(d.store, p, seen, now, d.rng) : null;
+        if (v && await d.store.playerMark(p)) calls += await sendChunk(d.vk, d.store, [p.id], v.text, v.kb);
+        return;
+      }
       w.s = 1;
       const lines = weekLines(w);
       if (!(await d.store.playerMark(p)) || !lines.length) return;
@@ -100,7 +105,7 @@ export async function runTick(d: TickDeps): Promise<string> {
       if (looped && from && after >= from) break;
     }
     await d.store.kvSet("notify_cur", String(after));
-    log.push(`напоминания: отправлено ${sent}`, ...(back ? [`письма ушедшим: ${back}`] : []), ...(week ? [`личные итоги: ${week}`] : []));
+    log.push(`напоминания: отправлено ${sent}`, ...(back ? [`письма ушедшим: ${back}`] : []), ...(week ? [`личные итоги: ${week}`] : []), ...(calls ? [`странники позвали: ${calls}`] : []));
   });
 
   await step("война гильдий", async () => {

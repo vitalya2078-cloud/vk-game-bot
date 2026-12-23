@@ -235,8 +235,9 @@ export class Store {
   npcPut(p: Player, guild: string | null): Promise<unknown> {
     return this.rpc("g_npc_put", { p_id: p.id, p_num: p.num, p_name: p.name, p_cls: p.cls, p_level: p.level, p_gold: p.gold, p_pvp: p.pvp, p_data: p.data, p_guild: guild });
   }
-  async npcNext(limit: number): Promise<Player[]> {
-    return ((await this.rpc("g_npc_next", { p_limit: limit })) ?? []).map(toPlayer);
+  /** Кто из этих ботов дольше всех не показывался. */
+  async npcNext(limit: number, ids: number[]): Promise<Player[]> {
+    return ((await this.rpc("g_npc_pick", { p_ids: ids, p_limit: limit })) ?? []).map(toPlayer);
   }
   npcLots(days: number): Promise<unknown> {
     return this.rpc("g_npc_lots", { p_days: days });

@@ -56,7 +56,7 @@ Deno.test("боты в игре: заселяются частями, водят
   assertEquals((await t.store.getPlayer(A))!.data.dl, undefined);
   t.vk.reset();
   await t.press(A, { a: "dlI", t: bot, s: 0 });
-  assert(any(t, /Победа за/) && any(t, /принимает вызов/));
+  assert(any(t, /Победа за/) && any(t, /принимает ваш вызов/));
   // дружба, письмо, поход вдвоём
   await t.press(A, { a: "frQ", t: bot });
   assert((await t.store.getPlayer(A))!.data.fr!.includes(bot));
@@ -64,7 +64,7 @@ Deno.test("боты в игре: заселяются частями, водят
   assert(any(t, /Поход вдвоём[\s\S]*раунд|Пришлось отступить/));
   t.advance(60_000);
   await t.msg(A, `лс ${NPC.num + 60} привет`);
-  assert(any(t, /Ответ: «/));
+  assert(any(t, /отвечает:\n«/));
   // подарки и переводы - только людям
   const gold = (await t.store.getPlayer(A))!.gold;
   t.vk.reset();

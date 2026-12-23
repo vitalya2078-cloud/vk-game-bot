@@ -22,7 +22,7 @@ import type { View } from "./bot.ts";
 const H = 3_600_000, DAY = 24 * H, MSK = 3 * H;
 export const MIR_WORDS: Record<string, string> = {
   "судьба": "wv", "судьба мира": "wv", "выбор": "wv", "голосование": "wv", "лабиринт": "mz", "отряд": "sq", "наемники": "sq", "наемник": "sq",
-  "головы": "hd", "охотники": "hd", "вести": "ml", "весть": "ml", "письма": "ml", "голова": "hd", "битва групп": "cu", "битва сообществ": "cu", "сообщество": "cu",
+  "головы": "hd", "охотники": "hd", "молва": "mo", "слухи": "mo", "странники": "mo", "вести": "ml", "весть": "ml", "письма": "ml", "голова": "hd", "битва групп": "cu", "битва сообществ": "cu", "сообщество": "cu",
   "вызов": "vz", "бросить вызов": "vz", "группа": "ga", "активность": "ga", "мир": "cat:mir", "мир эльтара": "cat:mir",
 };
 /** Битва сообществ: боёв в день, очки за победу и участие, сколько лучших бойцов идут в счёт, боёв для награды. */
@@ -114,7 +114,7 @@ export class Mir {
       [MZ.level, this.b("🌀 Лабиринт", { a: "mz" }, o, k(!z?.e))], [WV.level, this.b("⚖ Судьба", { a: "wv" }, o, k(voteOpen(p, now)))],
       [SQ.level, this.b("⚔ Отряд", { a: "sq" }, o)], [HD.level, this.b("🎯 Головы", { a: "hd" }, o)],
       [ML.level, this.b("📨 Вести", { a: "ml" }, o, mailReady(p) || mailNew(p) ? "positive" : "secondary")], [CU.level, this.b("🚩 Битва групп", { a: "cu" }, o, cuPrize(p, now) ? "positive" : "secondary")],
-      [0, this.b("🐉 Вызов", { a: "vz" }, o)], [0, this.b("📣 Группа", { a: "ga" }, o)],
+      [0, this.b("🐉 Вызов", { a: "vz" }, o)], [0, this.b("📣 Группа", { a: "ga" }, o)], [ML.level, this.b("📯 Молва", { a: "mo" }, o)],
     ];
     const list = all.filter(([l]) => p.data.rb || p.level >= l).map((q) => q[1]), rows: Button[][] = [];
     for (let i = 0; i < list.length; i += 2) rows.push(list.slice(i, i + 2));

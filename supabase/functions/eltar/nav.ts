@@ -70,7 +70,7 @@ const INSIDE: Partial<Record<Place, string>> = {
   life: "daily q qc ct fsh fsC hs hsG hsU gather gs gc ex exG exC exR wk pgf bd bdG bdC bdL",
   gm: "tavern gmS sl0 slG bj bjG bjH bjS rc rcG dr drG drP drT lk lkG lkP lkX mi miG miP miT mg mgG mgP",
   trk: "cv sg sgH sgT lg rm lw lwS lwN lwU col way wayC", cv: "cvS cvL cvV cvG cvR", lg: "lgC", rm: "rmP rmW rmU rmS rmB rmL rmX", col: "colC",
-  mir: "mz mzS mzM wv wvV sq sqH hd hdG ml mlA mlG cu cuF cuG vz vzS vzH ga",
+  mir: "mz mzS mzM wv wvV sq sqH hd hdG ml mlA mlG cu cuF cuG vz vzS vzH ga mo npN",
   rk: "nbr rl rlO rlU fc fcJ fcT fcD wr ra raR raG ep epG", nbr: "nbC", fc: "fcS fcB fcL", wr: "wrL wrS wrB",
   soc: "fr inv mn fam faC guild", guild: "gb gbH gw", wb: "wbL", wbL: "wbD", ach: "ttl ts",
   more: "pass hlp help about pio fund brg",
@@ -134,7 +134,7 @@ export const TREE: Branch[] = [
   { k: "mir", e: "🌍", t: "лабиринт, судьба мира, отряд", in: [
     leaf("🌀 Лабиринт", "mz", "новая карта каждый день"), leaf("⚖ Судьба мира", "wv", "решаем вместе, куда идёт сюжет"), leaf("⚔ Отряд", "sq", "нанять спутников в бой"),
     leaf("🎯 Головы", "hd", "охота за наградой"), leaf("📨 Вести", "ml", "письма и поручения"), leaf("🚩 Битва групп", "cu", "ваша группа ВК против других"),
-    leaf("🐉 Вызов", "vz", "пять ударов и ссылка другу"), leaf("📣 Группа", "ga", "золото за комментарии"),
+    leaf("🐉 Вызов", "vz", "пять ударов и ссылка другу"), leaf("📣 Группа", "ga", "золото за комментарии"), leaf("📯 Молва", "mo", "чем заняты странники"),
   ] },
   { k: "rk", e: "🌋", t: "новый берег, война сторон, рейды", in: [
     leaf("🏖 Берег", "nbr", "пять земель и боссы в три фазы"), leaf("⚔ Война", "wr", "чьи земли и битва каждый вечер"), leaf("⚑ Моя сторона", "fc", "звание, поручение, лавка"),
@@ -155,6 +155,7 @@ const same = (x: P, y: P) => x.a === y.a && (x.a !== "how" || x.k === y.k) && x.
 const words = (s: string) => s.replace(/^[^\p{L}]+/u, "");
 /** Короткие подписи для нижних кнопок: по две в ряд, до 13 знаков. */
 const SHORT: Record<string, string> = { way: "📆 Путь",  heroF: "👤 Герой", aw: "✨ Пробудить", eqB: "⚡ Лучшее", bj: "🃏 21", wv: "⚖ Судьба", cu: "🚩 Битва", fc: "⚑ Сторона" };
+export const shortOf = (l: Leaf): string => SHORT[String(l.a.a)] ?? l.b;
 /** Нижние кнопки раздела: всё, что в нём открыто. */
 export function panel(p: Player, k: Place): { b: string; a: P }[] {
   return (TREE.find((x) => x.k === k)?.in ?? []).filter((l) => !lockOf(p, l.a) && l.a.a !== "cat")
@@ -191,7 +192,7 @@ export const EARLY: Record<string, { l: number; t: string }> = {
   sk: { l: 4, t: "🔥 Второе умение" }, forge: { l: 2, t: "⚒ Кузница" }, fsh: { l: 2, t: "🎣 Рыбалка" }, story: { l: 3, t: "📖 Летопись" },
   ct: { l: 6, t: "🎯 Контракты" }, wk: { l: 7, t: "📅 Неделя" }, bd: { l: 7, t: "🏗 Стройка" }, pets: { l: 3, t: "🐾 Питомцы" }, ex: { l: 6, t: "🐾 Походы питомцев" }, wbL: { l: 3, t: "" }, card: { l: 7, t: "🖼 Карточка" }, ttl: { l: 7, t: "🎖 Титулы" },
   hs: { l: 5, t: "🏡 Дом" }, hr: { l: 7, t: "🐎 Конюшня" }, hrR: { l: 7, t: "🏇 Скачки" }, mkt: { l: 6, t: "⚖ Рынок" }, tri: { l: 5, t: "🗼 Башня" }, duo: { l: 7, t: "👬 Поход вдвоём" }, arena: { l: 5, t: "🏟 Арена" }, dlF: { l: 7, t: "🤺 Дуэли" }, guild: { l: 6, t: "🏰 Гильдия" }, bst: { l: 6, t: "📚 Бестиарий" }, mn: { l: 8, t: "🎓 Наставник" },
-  wv: { l: 5, t: "⚖ Судьба мира" }, mz: { l: 5, t: "🌀 Лабиринт" }, ml: { l: 6, t: "📨 Вести" }, cu: { l: 7, t: "🚩 Битва групп" }, sq: { l: SQ.level, t: "⚔ Отряд" }, hd: { l: HD.level, t: "🎯 Головы" },
+  wv: { l: 5, t: "⚖ Судьба мира" }, mz: { l: 5, t: "🌀 Лабиринт" }, ml: { l: 6, t: "📨 Вести" }, mo: { l: 6, t: "📯 Молва" }, cu: { l: 7, t: "🚩 Битва групп" }, sq: { l: SQ.level, t: "⚔ Отряд" }, hd: { l: HD.level, t: "🎯 Головы" },
   way: { l: 8, t: "📆 Путь месяца" }, col: { l: 9, t: "📔 Альбом" }, lg: { l: 8, t: "🏆 Лиги" }, cv: { l: CV.level, t: "🐫 Караваны" }, sg: { l: SG.level, t: "🏰 Осада" }, rm: { l: PF.level, t: "⚒ Ремесло" }, rmS: { l: PF.level, t: "" }, lw: { l: LW.level, t: "🗡 Легенда" },
   auc: { l: 9, t: "🔨 Аукцион" }, set: { l: 8, t: "🧩 Комплекты" }, fam: { l: 9, t: "" },
   ...Object.fromEntries(["nbr", "wr", "fc", "ra", "rl", "ep"].map((k) => [k, { l: k === "ra" ? RAID.level : WAR.level, t: k === "ra" ? "🐲 Рейды" : "" }])), rk: { l: WAR.level, t: "🌋 Раскол" },
@@ -478,6 +479,7 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["битва", "групп", "сообществ", "знам"], b: "🚩 Битва групп", a: { a: "cu" }, t: "ваша группа против других" },
   { w: ["вызов", "ссылк"], b: "🐉 Вызов", a: { a: "vz" }, t: "пять ударов и ссылка другу" },
   { w: ["коммент", "опрос"], b: "📣 Группа", a: { a: "ga" }, t: "золото за активность" },
+  { w: ["молв", "слух", "сплетн", "странник", "новост"], b: "📯 Молва", a: { a: "mo" }, t: "чем заняты странники" },
   { w: ["мир"], b: "🌍 Мир", a: { a: "cat", c: "mir" }, t: "лабиринт, отряд, судьба мира" },
   { w: ["тракт"], b: "🛤 Тракт", a: { a: "cat", c: "trk" }, t: "караваны, осада, ремесло" },
   { w: ["караван", "обоз", "граб", "разбой", "охран"], b: "🐫 Караваны", a: { a: "cv" }, t: "везти товар, грабить, охранять" },

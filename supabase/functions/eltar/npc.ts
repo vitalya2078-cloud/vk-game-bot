@@ -1,10 +1,10 @@
 // Герои-боты: ими управляет сама игра. Растут, одеваются, сражаются на арене, водят караваны и торгуют на рынке,
 // чтобы у живых игроков всегда были соперники, попутчики и товар. Призов у людей не отнимают, в отчётах не считаются.
 
-import { CLASSES, ClassId, SLOTS } from "./content.ts";
-import { GameError, invMax, makeItem, newPlayerData, Player, randInt, Rng, sellPrice, stats, tierForLevel } from "./engine.ts";
+import { CLASSES, ClassId, LOCATIONS, SLOTS } from "./content.ts";
+import { battleTurn, duelSim, GameError, startBattle, invMax, locationById, makeItem, newPlayerData, Player, potionLimit, randInt, Rng, sellPrice, stats, tierForLevel } from "./engine.ts";
 import { PETS, TALENT_TIERS } from "./meta.ts";
-import { mskHour } from "./progress.ts";
+import { addRumors, awake, readRumors, Rumor, RUMOR, soulOf } from "./npclife.ts";
 import type { Store } from "./store.ts";
 import { CV, routeGold, ROUTES } from "./trakt.ts";
 import type { VkApi } from "./vk.ts";
@@ -96,6 +96,29 @@ export function liveNpc(p: Player, rng: Rng, now: number): void {
 }
 
 /** Шаг расписания (раз в 10 минут): доселить недостающих, оживить часть, пополнить дорогу и рынок. */
+/** Бот выходит на босса своей земли: обычный бой по правилам игры, только на копии героя. */
+export function npcBoss(p: Player, loc: number, rng: Rng): boolean {
+  const x = structuredClone(p), d = x.data;
+  delete d.battle;
+  d.energy = 30;
+  d.hp = stats(x).maxHp;
+  d.potions = { ...d.potions, big: 3 };
+  d.bst = { ...d.bst, [locationById(loc).mobs[0].key]: 999 };
+  delete d.bkK;
+  d.bk = Object.fromEntries(LOCATIONS.map((l) => [l.boss.key, 1]));
+  try {
+    startBattle(x, loc, rng, true);
+    for (let i = 0; i < 120; i++) {
+      const b = d.battle!, low = d.hp < stats(x).maxHp * 0.35 && d.potions.big > 0 && (b.pu ?? 0) < potionLimit(b);
+      const r = battleTurn(x, low ? "potion" : b.w && rng() < 0.7 ? "guard" : b.cd <= 0 ? "skill" : "hit", rng);
+      if (r.end) return r.end === "win";
+    }
+  } catch (e) {
+    if (!(e instanceof GameError)) throw e;
+  }
+  return false;
+}
+
 export async function npcSweep(c: { store: Store; rng: Rng; now: () => number }): Promise<string> {
   const now = c.now(), have = await c.store.npcCount();
   if (have.n < NPC_COUNT) {
@@ -104,24 +127,45 @@ export async function npcSweep(c: { store: Store; rng: Rng; now: () => number })
     for (const p of add) await c.store.npcPut(p, p.level >= 8 && c.rng() < NPC.guild ? NPC_GUILDS[p.id % NPC_GUILDS.length] : null);
     return `боты: поселено ${add.length}`;
   }
-  // ночью почти все спят
-  const h = mskHour(now), awake = h >= 1 && h < 7 ? 4 : NPC.batch;
-  const list = await c.store.npcNext(awake);
+  // у каждого свои часы: берём тех, кто дольше всех не показывался и сейчас на ногах
+  const list = await c.store.npcNext(NPC.batch, Array.from({ length: NPC_COUNT }, (_, i) => NPC.from + i).filter((id) => awake(id, now))), got: Rumor[] = [], soon: Rumor[] = [];
+  // весть расходится, только когда дело сохранено
+  const tell = (k: Rumor["k"], p: Player, s: string, l = got) => l.push({ t: now, k, id: p.id, s });
+  const levels = new Map(list.map((p) => [p.id, p.level]));
   await c.store.npcLots(NPC.lotDays).catch((e) => console.error("npc lots", (e as Error).message));
   let roads = have.cv, lots = have.lots;
+  list.forEach((p) => liveNpc(p, c.rng, now));
+  // дуэли между собой: пары близкой силы, задиры охотнее
+  const free = list.filter((p) => p.level >= 7 && c.rng() < (soulOf(p.id) === "fighter" ? 0.6 : 0.2)).sort((a, b) => a.level - b.level);
+  for (let i = 0; i + 1 < free.length; i += 2) {
+    const [a, b] = [free[i], free[i + 1]];
+    if (b.level > a.level * 1.3 + 2) continue;
+    const [w, l] = duelSim(a, b, c.rng).winner === 0 ? [a, b] : [b, a];
+    w.pvp++;
+    l.data.pvpL++;
+    tell("duel", w, `🤺 ${w.name} выигрывает дуэль. Соперник: ${l.name}`, soon);
+  }
   for (const p of list) {
-    liveNpc(p, c.rng, now);
-    const sell = lots < NPC.lots && p.level >= 5 && p.data.inv.length < invMax(p) && c.rng() < 0.35 ? makeItem(p, c.rng, SLOTS[Math.floor(c.rng() * SLOTS.length)], p.level, tierForLevel(p.level), c.rng() < 0.6 ? 2 : 3) : null;
+    const soul = soulOf(p.id), land = LOCATIONS.filter((x) => p.level >= x.minLevel).at(-1);
+    if (land && c.rng() < (soul === "fighter" ? 0.2 : 0.08) && npcBoss(p, land.id, c.rng)) {
+      p.data.bosses++;
+      tell("boss", p, `👑 ${p.name} повергает босса: ${land.boss.emoji} ${land.boss.name}`, soon);
+    }
+    if (p.level > levels.get(p.id)! && (p.level % 5 === 0 || p.level > 30)) tell("lvl", p, `📈 ${p.name}: теперь ${p.level} уровень`, soon);
+    if (p.level >= 7 && c.rng() < 0.06) tell("look", p, `👬 ${p.name} ищет попутчика в подземелье`, soon);
+    const sell = lots < NPC.lots && p.level >= 5 && p.data.inv.length < invMax(p) && c.rng() < (soul === "trader" ? 0.7 : 0.25) ? makeItem(p, c.rng, SLOTS[Math.floor(c.rng() * SLOTS.length)], p.level, tierForLevel(p.level), c.rng() < 0.6 ? 2 : 3) : null;
     if (sell) p.data.inv.push(sell);
     if (!(await c.store.savePlayer(p))) continue;
+    got.push(...soon.filter((x) => x.id === p.id));
     if (sell) {
-      await c.store.marketList(p.id, sell.id, Math.max(50, sellPrice(sell) * [4, 6, 8][Math.floor(c.rng() * 3)]), 2).then(() => lots++, (e) => console.error("npc lot", (e as Error).message));
+      await c.store.marketList(p.id, sell.id, Math.max(50, sellPrice(sell) * [4, 6, 8][Math.floor(c.rng() * 3)]), 2).then(() => (lots++, tell("lot", p, `⚖ ${p.name} выставляет на рынок: ${sell.name}`)), (e) => console.error("npc lot", (e as Error).message));
     }
-    if (roads < NPC.caravans && p.level >= CV.level && c.rng() < 0.6) {
+    if (roads < NPC.caravans && p.level >= CV.level && c.rng() < (soul === "trader" ? 0.9 : 0.5)) {
       const i = Math.floor(c.rng() * ROUTES.length), r = ROUTES[i], g = routeGold(p.level, r);
-      if (p.gold >= g.cost) await c.store.cvSend({ user: p.id, route: i, ...g, risk: r.risk, fate: c.rng(), ends: now + r.h * 3_600_000 }).then(() => roads++, () => {});
+      if (p.gold >= g.cost) await c.store.cvSend({ user: p.id, route: i, ...g, risk: r.risk, fate: c.rng(), ends: now + r.h * 3_600_000 }).then(() => (roads++, tell("cv", p, `🐫 ${p.name} ведёт караван: ${r.n.toLowerCase()}`)), () => {});
     }
   }
+  if (got.length) await c.store.kvSet(RUMOR.key, JSON.stringify(addRumors(readRumors(await c.store.kvGet(RUMOR.key), now), got)));
   return `боты: ожило ${list.length}`;
 }
 
@@ -129,13 +173,6 @@ export async function npcSweep(c: { store: Store; rng: Rng; now: () => number })
 export function humanOnly(id: number): void {
   if (isNpc(id)) throw new GameError("Это странник Эльтара: он сам по себе, даров и клятв не принимает. Зато на бой придёт всегда!");
 }
-
-const REPLIES = [
-  "Некогда болтать, у меня гоблин на хвосте!", "Рад вестям. Встретимся на арене.", "Читать умею, писать учусь. Держитесь там!", "Передал ваше письмо костру. Шучу, прочёл.",
-  "Если увидите мою лошадь, скажите ей, что я не сержусь.", "В пустошах сейчас неспокойно. Берегите караваны.", "Хорошо сказано! Позову вас, как пойду на босса.", "Вы всегда так красиво пишете?",
-  "Занят: точу меч. Второй час. Кажется, это ложка.", "Слышал о вас в таверне. Говорили разное.",
-];
-export const npcReply = (rng: Rng): string => REPLIES[Math.floor(rng() * REPLIES.length)];
 
 /** Страниц ВК у ботов нет: всё, что им адресовано, до ВК не доходит. */
 export function npcSafe(vk: VkApi): VkApi {

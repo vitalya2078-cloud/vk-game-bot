@@ -2,7 +2,8 @@
 // Всё хранится в jsonb героя: fr (друзья), frIn (заявки), blk (чёрный список), pm (лимит), pmTo (режим ответа).
 // Письма идут только в личку с ботом; ВК-страница отправителя не раскрывается, только имя героя и ID.
 
-import { isNpc, npcReply } from "./npc.ts";
+import { isNpc } from "./npc.ts";
+import { answer } from "./npclife.ts";
 import { CLASSES } from "./content.ts";
 import { GameError, Player } from "./engine.ts";
 import { mskDay } from "./progress.ts";
@@ -87,10 +88,14 @@ export class Social {
       if (/VK 901|VK 902/.test(String((e as Error).message))) throw new GameError("Игрок закрыл сообщения от сообщества, письмо не доставить.");
       throw e;
     }
-    const left = SOCIAL.perDay - (me.data.pm?.n ?? 0);
+    const left = SOCIAL.perDay - (me.data.pm?.n ?? 0), again = btn.cb("✉ Написать ещё", { a: "pmR", t: to });
+    if (isNpc(to)) { // странник отвечает сам, по смыслу письма
+      const { r } = await this.c.mutate(u, (p) => answer(friend, p, text, now, this.c.rng), true);
+      return { text: [`✉ ${who(friend)} отвечает:`, `«${r.text}»`, ...(left <= 5 ? ["", `Писем на сегодня: ${left}`] : [])].join("\n"), kb: inline([...r.rows, [again]]) };
+    }
     return {
-      text: `✅ Письмо доставлено: ${who(friend)}.${isNpc(to) ? `\n\n✉ Ответ: «${npcReply(Math.random)}»` : ""}${left <= 5 ? `\nСегодня можно ещё ${left}.` : ""}`,
-      kb: inline([[btn.cb("✉ Написать ещё", { a: "pmR", t: to })]]),
+      text: `✅ Письмо доставлено: ${who(friend)}.${left <= 5 ? `\nСегодня можно ещё ${left}.` : ""}`,
+      kb: inline([[again]]),
     };
   }
 

@@ -358,6 +358,12 @@ export interface PlayerData {
   /** напоминания: когда что отправлено; noN - выключены; nb - ВК не даёт писать */
   nt?: { en?: number; g?: number; d?: number; h?: number; x?: number; tx?: number };
   noN?: boolean;
+  /** странники не зовут первыми (npclife.ts) */
+  nq?: boolean;
+  /** последнее приглашение от странника и сколько подряд осталось без ответа */
+  nc?: { t: number; n: number };
+  /** встречи со странниками: бои и последняя фраза */
+  met?: Record<string, import("./npclife.ts").Met>;
   /** письма ушедшим: s - последний заход, k - какое письмо ушло, t - когда каждое, g - гостинец (вид, срок) */
   rt?: { s?: number; k?: 1 | 2; t?: number[]; g?: { k: 1 | 2; u: number } };
   nb?: boolean;

@@ -49,7 +49,7 @@ const ALLOWED = new Set([
   "gm gmS sl0 slG bj bjG bjH bjS rc rcG dr drG drP drT lk lkG lkP lkX mi miG miP miT mg mgG mgP tavern dice",
   "guild gd gu gl glc gb gbH gw fr frQ frA frD pmR pmC pmB pmP duo duA duY duN mn mnQ mnA mnD mnG mnX fam faC",
   "nbr nbC rl rlO rlU fc fcJ fcT fcD fcS fcB fcL wr wrL wrS wrB ra raR raG ep epG rk",
-  "mz mzS mzM wv wvV sq sqH hd hdG ml mlA mlG cu cuF cuG vz vzS vzH ga",
+  "mz mzS mzM wv wvV sq sqH hd hdG ml mlA mlG cu cuF cuG vz vzS vzH ga mo npY npN npQ",
   "gsY gsN ggY ggN", // подтвердить перевод золота и подарок
 ].join(" ").split(" "));
 
