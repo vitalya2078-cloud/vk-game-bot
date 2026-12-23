@@ -319,20 +319,20 @@ Deno.test("поиск: опечатки, раскладка, похожие сл
 Deno.test("сообщение ушло наверх: по кнопке переезжает вниз, старое исчезает, копий не бывает", async () => {
   const t = await world();
   t.vk.lastCmid.set(A, 10);
-  await t.press(A, { a: "shop" }, A, 10);
+  await t.press(A, { a: "bnk" }, A, 10);
   assertEquals([t.vk.last("messages.edit").cmid, t.vk.calls.some((c) => c.method === "messages.delete")], [10, false], "последнее правим на месте");
   t.vk.reset();
   t.vk.lastCmid.set(A, 15);
-  await t.press(A, { a: "gm" }, A, 10);
+  await t.press(A, { a: "tavern" }, A, 10);
   assert(!t.vk.calls.some((c) => c.method === "messages.edit"));
-  assertMatch(t.vk.last().message, /Игры таверны/);
+  assertMatch(t.vk.last().message, /[Кк]ост/);
   assertEquals(t.vk.last("messages.delete").cmids, "10");
   const id = t.vk.cmid;
   t.vk.lastCmid.set(A, id);
-  await t.press(A, { a: "shop" }, A, 10);
+  await t.press(A, { a: "bnk" }, A, 10);
   assertEquals([t.vk.last("messages.edit").cmid, t.vk.calls.filter((c) => c.method === "messages.send").length], [id, 1], "нажатие на старую копию правит новую");
   t.vk.reset();
   t.vk.lastCmid.clear();
-  await t.press(A, { a: "gm" }, A, 77);
+  await t.press(A, { a: "tavern" }, A, 77);
   assertEquals(t.vk.last("messages.edit").cmid, 77, "ВК не ответил - правим на месте");
 });

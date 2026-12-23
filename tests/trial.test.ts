@@ -1,7 +1,7 @@
 // Земли до 1000 уровня, сложность по силе героя и Башня Испытаний.
 
 import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
-import { kbPayloads, makeBot, seeded } from "./harness.ts";
+import { kbPayloads, makeBot, seeded, offers } from "./harness.ts";
 import { BALANCE, LOCATIONS, SLOTS, TRIAL } from "../supabase/functions/eltar/content.ts";
 import { takeBoon,
   addXp, battleTurn, GameError, kindsFor, makeItem, mobScale, newPlayerData, Player, power, refPower, scaleReward, startBattle,
@@ -160,7 +160,7 @@ Deno.test("бот: карта по страницам, башня, забрат�
   assertMatch(m.message, /Изнанка мира/);
   let pl = kbPayloads(m);
   assert(pl.some((p) => p.a === "map" && p.pg === 2), "назад к ближним землям");
-  assert(pl.some((p) => p.a === "tri"), "кнопка Испытания");
+  assert(offers(t).some((p) => p.a === "tri"), "кнопка Испытания");
   await t.press(U, { a: "map", pg: 0 });
   assertMatch(t.vk.last("messages.edit").message, /Земли 1-1 из 10[\s\S]*Шепчущий лес/);
   await t.press(U, { a: "map", pg: 1 });

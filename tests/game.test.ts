@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertMatch, assertRejects } from "jsr:@std/assert@1";
-import { kbPayloads, makeBot, makeDb, seeded } from "./harness.ts";
+import { kbPayloads, makeBot, makeDb, seeded, offers } from "./harness.ts";
 import {
   battleTurn, claimDaily, Player, newPlayerData, startBattle, stats, tick, xpToNext, addXp, forge, makeItem, dice, power,
 } from "../supabase/functions/eltar/engine.ts";
@@ -569,7 +569,7 @@ Deno.test("справка: кнопка в меню, вкладки игра/б�
   const created = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
   assert(kbPayloads(created).some((p) => p.a === "find"), "кнопка «Карта» в главном меню");
   await t.press(U, { a: "cat", c: "more" });
-  assert(kbPayloads(t.vk.last("messages.edit")).some((p) => p.a === "help"), "«Команды» - в разделе «Ещё»");
+  assert(offers(t).some((p) => p.a === "help"), "«Команды» - в разделе «Ещё»");
   await t.msg(U, "команды");
   let v = t.vk.last();
   assertMatch(v.message, /Приключения/);

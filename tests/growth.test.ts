@@ -5,7 +5,7 @@ import { comebackDue } from "../supabase/functions/eltar/comeback.ts";
 import { newPlayerData, Player } from "../supabase/functions/eltar/engine.ts";
 import { drain, sendTo } from "../supabase/functions/eltar/outbox.ts";
 import { parseRef } from "../supabase/functions/eltar/sources.ts";
-import { kbPayloads, makeBot } from "./harness.ts";
+import { kbPayloads, makeBot, offers } from "./harness.ts";
 
 const A = 910, B = 911, CHAT = 2000000050;
 type T = Awaited<ReturnType<typeof makeBot>>;
@@ -161,14 +161,14 @@ Deno.test("первые минуты: замах в первом бою, поб�
   const t = await makeBot();
   await hero(t, A);
   await t.press(A, { a: "cat", c: "gear" });
-  assert(!kbPayloads(shown(t)).some((p) => p.a === "auc" || p.a === "forge"));
+  assert(!offers(t).some((p) => p.a === "auc" || p.a === "forge"));
   assertMatch(shown(t).message, /🔓 С 2 уровня:\n\s+⚒ Кузница/);
   assert(!/Аукцион/.test(shown(t).message));
   await t.press(A, { a: "auc" });
   assert(shown(t).message.length > 10, "по команде раздел открывается и раньше");
   await t.db.query("update eltar.players set level = 9 where id = $1", [A]);
   await t.press(A, { a: "cat", c: "gear" });
-  assert(kbPayloads(shown(t)).some((p) => p.a === "auc"));
+  assert(offers(t).some((p) => p.a === "auc"));
   await t.db.close();
 });
 

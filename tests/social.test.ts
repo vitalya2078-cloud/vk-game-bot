@@ -2,7 +2,7 @@
 
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { rowFits } from "../supabase/functions/eltar/vk.ts";
-import { kbPayloads, makeBot } from "./harness.ts";
+import { kbPayloads, makeBot, offers } from "./harness.ts";
 import { SOCIAL } from "../supabase/functions/eltar/social.ts";
 
 const A = 4001, B = 4002, C = 4003, CHAT = 2_000_000_070;
@@ -197,7 +197,7 @@ Deno.test("меню: из разделов нижнего меню доступ�
   for (const b of t.bot.mainKeyboard().buttons.flat()) seen.add(JSON.parse(String(b.action.payload)).a);
   for (const q of [{ a: "find" }, { a: "hero" }, { a: "shop" }, { a: "gm" }, ...["gear", "pvp", "dev", "soc", "life", "more"].map((c) => ({ a: "cat", c }))]) {
     await t.press(A, q);
-    for (const p of kbPayloads(t.vk.last("messages.edit"))) seen.add(p.k ? `${p.a}:${p.k}` : p.a);
+    for (const p of offers(t)) seen.add(p.k ? `${p.a}:${p.k}` : p.a);
   }
   const need = [
     "map", "hero", "q", "daily", "bag", "shop", "forge", "alch", "mkt", "gather", "drink", "refill",

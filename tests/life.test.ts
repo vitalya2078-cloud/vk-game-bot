@@ -1,7 +1,7 @@
 // Занятия: рыбалка, питомцы, экспедиции, дом, контракты, комплекты, перерождение.
 
 import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
-import { kbPayloads, makeBot, seeded } from "./harness.ts";
+import { kbPayloads, makeBot, seeded, offers } from "./harness.ts";
 import { invMax, makeItem, mods, newPlayerData, Player, stats, tick } from "../supabase/functions/eltar/engine.ts";
 import { SLOTS } from "../supabase/functions/eltar/content.ts";
 import { baitLeft, buildRoom, castRod, claimContract, collectHome, contracts, pullRod, rebirth, sellFish } from "../supabase/functions/eltar/life.ts";
@@ -206,7 +206,7 @@ Deno.test("бот: все занятия открываются с одного 
     for (const x of [{ a: "ptc", t: id }, { a: "pS", t: id }, { a: "ex", t: id }, { a: "ex", t: id, g: "gold" }]) {
       t.vk.reset();
       const v = await go(x);
-      assert(v.message.length > 30 && /^◀/.test(v.keyboard.buttons.at(-1)[0].action.label), JSON.stringify(x));
+      assert(v.message.length > 30 && offers(t).some((b) => ["pets", "ptc", "ex"].includes(b.a)), JSON.stringify(x));
     }
   }
   const pg = await go({ a: "pets" });

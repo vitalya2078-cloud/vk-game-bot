@@ -22,7 +22,7 @@ type Color = "primary" | "positive" | "negative" | "secondary";
 export interface Tip { b: string; a: P; why: string; c?: Color }
 
 /** Версия нижней клавиатуры: подняли - каждый игрок один раз получит новую при следующем нажатии. */
-export const KB_VER = 5;
+export const KB_VER = 6;
 
 // ---------------- где что лежит ----------------
 
@@ -45,9 +45,8 @@ export type Place = keyof typeof PLACES;
 /** Экраны каждого места. */
 const INSIDE: Partial<Record<Place, string>> = {
   home: "map hero shop gm nx find ev evB",
-  map: "rd rdX ab abl abloc hn hnS hnC rf", pvp: "wb wbH wbC tri arena arF top dlF duo",
-  hero: "tal tp tr pets ach heroF", pets: "ptc pp pf pE pS pSk pSr",
-  dev: "aw awP bst story ch rb card",
+  map: "rd rdX ab abl abloc hn hnS hnC rf wb wbH wbC tri arena arF top dlF duo",
+  hero: "tal tp tr pets ach heroF aw awP bst story ch rb card", pets: "ptc pp pf pE pS pSk pSr",
   gear: "bag forge mkt auc set eqB junk",
   bag: "it eq sell sl", forge: "cgV cg rrV fg fgV fgT", mkt: "lot my buy cnl", auc: "auL auM",
   shop: "shP bgV bg stk bc bp elx elB res rsT chs chO lux lxB lxT bnk bkM alch cr",
@@ -120,6 +119,18 @@ export const TREE: Branch[] = [
 ];
 const same = (x: P, y: P) => x.a === y.a && (x.a !== "how" || x.k === y.k) && x.a !== "cat";
 const words = (s: string) => s.replace(/^[^\p{L}]+/u, "");
+/** Короткие подписи для нижних кнопок: по две в ряд, до 13 знаков. */
+const SHORT: Record<string, string> = { heroF: "👤 Герой", aw: "✨ Пробудить", wb: "🐲 Босс", eqB: "⚡ Лучшее", bj: "🃏 21" };
+/** Нижние кнопки раздела: всё, что в нём открыто. */
+export function panel(p: Player, k: Place): { b: string; a: P }[] {
+  return (TREE.find((x) => x.k === k)?.in ?? []).filter((l) => !lockOf(p, l.a) && l.a.a !== "cat")
+    .map((l) => ({ b: SHORT[String(l.a.a)] ?? l.b, a: l.a.a === "heroF" ? { a: "hero" } : l.a }));
+}
+/** Раздел, если экран - его первая страница (на ней и меняются нижние кнопки). */
+export function hubOf(x: P): Place | undefined {
+  const a = String(x.a);
+  return a === "home" ? "home" : a === "more" ? "more" : ["map", "hero", "shop", "gm", "cat"].includes(a) ? rootOf(x) : undefined;
+}
 /** Строка над экраном: «📍 Вещи › Кузница». Пусто, если экран открыт прямо с главной. */
 export function crumb(x: P): string {
   const own = Object.values(TREE).flatMap((b) => b.in).find((l) => same(l.a, x) && l.a.a !== "map");

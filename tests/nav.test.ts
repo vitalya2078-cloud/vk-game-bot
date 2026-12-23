@@ -3,7 +3,7 @@
 import { MEDIA_KEYS } from "../supabase/functions/eltar/media.ts";
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { rowFits } from "../supabase/functions/eltar/vk.ts";
-import { kbPayloads, makeBot } from "./harness.ts";
+import { kbPayloads, makeBot, offers } from "./harness.ts";
 import { crumb, find, FIND, lockOf, parentOf, pathOf, PLACES, rootOf, STEPS, TREE } from "../supabase/functions/eltar/nav.ts";
 import { newPlayerData } from "../supabase/functions/eltar/engine.ts";
 
@@ -92,14 +92,14 @@ Deno.test("готовые дела сверху; старый герой: нов
   d.gather = { kind: "ore", start: 0, end: 1 } as typeof d.gather;
   await t.store.createPlayer(B, "Ветеран", "mage", 100, d);
   await t.press(B, { a: "nx" });
-  const sent = t.vk.calls.filter((c) => c.method === "messages.send" && /У игры появилась главная/.test(c.params.message));
+  const sent = t.vk.calls.filter((c) => c.method === "messages.send" && /Нижние кнопки теперь/.test(c.params.message));
   assertEquals(sent.length, 1);
   assertEquals(kbPayloads(sent[0].params)[0].a, "home");
   assertEquals(kbPayloads(t.vk.last("messages.edit")).slice(0, 2).map((p) => p.a), ["gc", "daily"]);
   t.vk.reset();
   await t.press(B, { a: "gc" });
-  assert(acts(t).includes("home"));
-  assert(!t.vk.sent().some((x) => /У игры появилась главная/.test(x)));
+  assert(acts(t).includes("cat"), "под итогом - дорога в «Дела»");
+  assert(!t.vk.sent().some((x) => /Нижние кнопки теперь/.test(x)));
   await t.db.query("update eltar.players set data = jsonb_set(data, '{energy}', '0') where id = $1", [B]);
   await t.db.close();
 });
@@ -137,7 +137,7 @@ Deno.test("промокод: создаёт владелец, один раз н
   await t.db.close();
 });
 
-Deno.test("на каждом экране внизу «◀ раздел» и «🏠 Главная», «◀» ведёт на рабочий экран", async () => {
+Deno.test("на каждом экране есть дорога назад: «◀» или кнопки раздела внизу, «◀» ведёт на рабочий экран", async () => {
   const t = await makeBot();
   await t.press(A, { a: "cls", c: "warrior" });
   await t.press(A, { a: "nmK" });
@@ -151,15 +151,16 @@ Deno.test("на каждом экране внизу «◀ раздел» и «�
   for (const a of screens) {
     t.vk.reset();
     t.advance(2000);
+    await t.press(A, { a: "home" }); // внизу все разделы: из чужого раздела «◀» есть всегда
     await t.press(A, { a });
     const v = lastAny(t), rows = v.keyboard.buttons, tail = rows.at(-1);
     assert(tail[0].action.label.startsWith("◀ "), `${a}: нет «назад», ряд ${tail.map((b: any) => b.action.label)}`);
-    assertEquals(tail[1]?.action.label, "🏠 Главная", a);
+    assertEquals(tail.length, 1, `${a}: «Главная» внизу, под сообщением её нет`);
     assertMatch(v.message, /^📍 .+ › /, `${a}: видно, где вы`);
     assertEquals(rows.flat().filter((b: any) => b.action.payload === tail[0].action.payload).length, 1, `${a}: «назад» один раз`);
     t.vk.reset();
     await t.press(A, JSON.parse(tail[0].action.payload));
-    assert(lastAny(t).keyboard, `${a}: «назад» открывается`);
+    assert(offers(t).length, `${a}: «назад» открывается`);
   }
   t.advance(6000);
   await t.msg(A, "рынок");
@@ -204,7 +205,7 @@ Deno.test("дерево: каждый экран карты лежит там, �
   assertEquals(crumb({ a: "forge" }), "📍 Вещи › Кузница");
   assertEquals(crumb({ a: "rrV", i: 1 }), "📍 Вещи › Кузница");
   assertEquals(crumb({ a: "tal" }), "📍 Герой › Таланты");
-  assertEquals(crumb({ a: "wbD", b: 1 }), "📍 Бой › Все бои › Босс › Охоты");
+  assertEquals(crumb({ a: "wbD", b: 1 }), "📍 Бой › Босс › Охоты");
   assertEquals([crumb({ a: "hero" }), crumb({ a: "home" }), crumb({ a: "cat", c: "gear" })], ["", "", ""]);
   assertEquals(pathOf({ a: "how", k: "nick" }), ["more"]);
 });
@@ -217,12 +218,12 @@ Deno.test("главная: герой, важное дело, все разде�
     await t.msg(A, w);
     assertMatch(lastAny(t).message, /^🏠 Главная[\s\S]*Энергия[\s\S]*Сейчас важнее всего/, w);
   }
-  const doors = kbPayloads(lastAny(t)).map((p) => (p.a === "cat" ? p.c : p.a));
-  for (const k of ["map", "hero", "gear", "shop", "life", "gm", "soc", "find"]) assert(doors.includes(k), k);
+  // под главной - дела, двери в разделы внизу
+  assert(!acts(t).includes("hero") && !acts(t).includes("find"), "разделы внизу, а не под сообщением");
+  const doors = t.bot.mainKeyboard().buttons.flat().map((b: any) => JSON.parse(b.action.payload)).map((p: any) => (p.a === "cat" ? p.c : p.a));
+  for (const b of TREE) assert(doors.includes(b.k), b.k);
   for (const b of TREE) {
     t.advance(3000);
-    await t.press(A, PLACES[b.k].a);
-    assert(acts(t).includes("home"), `${b.k}: есть «Главная»`);
     await t.press(A, { a: "find", s: b.k });
     const got = kbPayloads(lastAny(t)), p = (await t.store.getPlayer(A))!;
     for (const l of b.in) {
@@ -237,5 +238,50 @@ Deno.test("главная: герой, важное дело, все разде�
   await t.press(A, { a: "find", s: "map" });
   assertMatch(lastAny(t).message, /🔒 Арена\n\s+откроется на \d+ уровне/);
   assert(!acts(t).includes("arena"));
+  await t.db.close();
+});
+
+Deno.test("нижние кнопки: у раздела свои, под сообщением только действия, лишних сообщений нет", async () => {
+  const t = await makeBot();
+  await hero(t, 60);
+  for (const a of ["map", "home"]) await t.press(A, { a }); // разовые вести позади
+  const sends = () => t.vk.calls.filter((c) => c.method === "messages.send").map((c) => c.params);
+  const low = () => sends().filter((x) => x.keyboard && !x.keyboard.inline).at(-1)?.keyboard;
+  const tap = async (p: Record<string, unknown>) => { t.advance(3000); t.vk.reset(); await t.msg(A, "кнопка", { payload: JSON.stringify(p) }); };
+  for (const b of TREE) {
+    await tap(PLACES[b.k].a);
+    const kb = low();
+    assert(kb, `${b.k}: кнопки раздела пришли`);
+    assert(kb.buttons.length <= 5 && kb.buttons.every((r: any) => rowFits(r)), `${b.k}: ${JSON.stringify(kb.buttons.map((r: any) => r.map((x: any) => x.action.label)))}`);
+    assertEquals(JSON.parse(kb.buttons[0][0].action.payload).a, "home");
+    assert(sends().length <= 2, b.k);
+    // под экраном нет того, что уже внизу
+    const down = new Set(kb.buttons.flat().map((x: any) => x.action.payload)), under = sends().filter((x) => x.keyboard?.inline).flatMap((x) => x.keyboard.buttons.flat());
+    for (const x of under) if (!/eqB/.test(x.action.payload ?? "")) assert(!down.has(x.action.payload), `${b.k}: повтор ${x.action.label}`);
+    // каждая нижняя кнопка открывает экран, и нижние кнопки при этом те же
+    for (const x of kb.buttons.flat().slice(1)) {
+      await tap(JSON.parse(x.action.payload));
+      assert(sends().length, x.action.label);
+      assert(!/не понял|ошибк/i.test(sends().at(-1)!.message), x.action.label);
+    }
+    await tap({ a: "home" });
+    assertEquals(low().buttons.length, t.bot.mainKeyboard().buttons.length, `${b.k}: главная вернула разделы`);
+  }
+  // повторный вход: одно сообщение, без строки про кнопки
+  await tap({ a: "map" });
+  assertEquals(sends().length, 2);
+  await tap({ a: "map" });
+  assertEquals(sends().length, 1);
+  // «◀ Вещи» под сообщением: экран переезжает вниз вместе с новыми кнопками, старый исчезает
+  t.vk.reset();
+  t.advance(3000);
+  await t.press(A, { a: "cat", c: "gear" }, A, 77);
+  assert(low() && t.vk.calls.some((c) => c.method === "messages.delete" && String(c.params.cmids) === "77"));
+  // дальше внутри раздела правим на месте
+  t.vk.reset();
+  t.advance(3000);
+  await t.press(A, { a: "forge" }, A, 78);
+  assertEquals(sends().length, 0);
+  assert(!acts(t).includes("home") && !acts(t).includes("cat"), "«Главная» и раздел уже внизу");
   await t.db.close();
 });

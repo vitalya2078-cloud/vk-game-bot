@@ -158,6 +158,12 @@ export function kbPayloads(params: Record<string, any>): Record<string, any>[] {
   return kb.buttons.flat().map((b: any) => (b.action.payload ? JSON.parse(b.action.payload) : {}));
 }
 
+/** Всё, что игрок может нажать: кнопки под последним экраном и нижние. */
+export function offers(t: { vk: FakeVk }): Record<string, any>[] {
+  const said = t.vk.calls.filter((c) => c.method === "messages.send" || c.method === "messages.edit").map((c) => c.params);
+  return [...kbPayloads(said.at(-1) ?? {}), ...kbPayloads(said.filter((x) => x.keyboard && x.keyboard.inline === false).at(-1) ?? {})];
+}
+
 /** Подпись параметров запуска мини-приложения, как её ставит ВК. Строка уже отсортирована по именам. */
 export async function signLaunch(sorted: string, secret: string): Promise<string> {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);

@@ -162,9 +162,9 @@ Deno.test("фонд: владелец из записи owner_id в базе, е
 Deno.test("фонд виден только владельцу: кнопка в «Ещё», помощь, команда", async () => {
   const t = await setup();
   await t.press(A, { a: "more" });
-  assert(!JSON.stringify(t.vk.last("messages.edit").keyboard).includes("Фонд"), "у игрока нет кнопки фонда");
+  assert(!JSON.stringify(t.vk.last().keyboard).includes("Фонд"), "у игрока нет кнопки фонда");
   await t.press(OWNER, { a: "more" });
-  const fund = kbPayloads(t.vk.last("messages.edit")).find((x) => x.a === "fund");
+  const fund = kbPayloads(t.vk.last()).find((x) => x.a === "fund");
   assert(fund, "у владельца есть кнопка фонда");
   await t.press(OWNER, fund!);
   assertMatch(String(t.vk.last("messages.edit").message), /Фонд владельца/);

@@ -10,7 +10,7 @@ import { find, tips } from "../supabase/functions/eltar/nav.ts";
 import { bossHp, contribution, expectedDamage, wbDamage } from "../supabase/functions/eltar/world.ts";
 import { TALENT_TIERS, WB } from "../supabase/functions/eltar/meta.ts";
 import { chooseTalent, openTalentTier } from "../supabase/functions/eltar/progress.ts";
-import { kbPayloads, makeBot, seeded } from "./harness.ts";
+import { kbPayloads, makeBot, seeded, offers } from "./harness.ts";
 
 const T0 = Date.UTC(2026, 11, 22, 9), A = 101, B = 102;
 function hero(level: number, cls = "warrior", rarity = 1): Player {
@@ -270,7 +270,7 @@ Deno.test("охота на экране: от карты до награды, о
   const t = await makeBot({ seed: 5 });
   await newbie(t, A, (p) => { p.data.energy = 30; });
   await t.press(A, { a: "map" });
-  assert(kbPayloads(last(t)).some((p) => p.a === "hn"));
+  assert(offers(t).some((p) => p.a === "hn"));
   await t.press(A, { a: "hnS" });
   assertMatch(last(t).message, /Куда пойдёте/);
   await t.press(A, { a: "hnF", n: 0, x: 0 });
@@ -340,6 +340,6 @@ Deno.test("подсказки: слабого лечим, босса зовём 
   for (const a of ["rf", "hn", "bd", "bdL", "heroF", "tal", "story"]) {
     await t.press(A, { a });
     assertEquals(last(t).message.includes("—"), false, a);
-    assert(kbPayloads(last(t)).some((x) => x.a === "home"), `${a}: есть «Главная»`);
+    assert(offers(t).some((x) => x.a === "home"), `${a}: есть «Главная»`);
   }
 });

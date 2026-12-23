@@ -25,7 +25,7 @@ import { UnionModule } from "./union.ts";
 import { boonOf } from "./boons.ts";
 import { CLASS_LINE, LAND_TEXT } from "./talk.ts";
 import { chapterLines, chapterNow, fateOpen, Road, roadWin } from "./road.ts";
-import { answer, AUTO_FROM, closest, crumb, EARLY, find, fixLayout, gradual, KB_VER, lockOf, nextTips, openedAt, parentOf, picOf, PLACES, restText, rootOf, TREE, similar, step, stepClaim, stepReward, STEPS, stepSync, tipCtx, tips } from "./nav.ts";
+import { answer, AUTO_FROM, closest, crumb, EARLY, find, fixLayout, gradual, hubOf, KB_VER, lockOf, nextTips, openedAt, panel, parentOf, picOf, PLACES, restText, rootOf, TREE, similar, step, stepClaim, stepReward, STEPS, stepSync, tipCtx, tips } from "./nav.ts";
 import { Promo } from "./promo.ts";
 import { ChatBank } from "./bank.ts";
 import { Auction } from "./auction.ts";
@@ -428,6 +428,7 @@ export class Bot {
   async resetKeyboard(u: number): Promise<string> {
     const p = await this.store.getPlayer(u);
     if (p) {
+      await this.mutate(u, (q) => { q.data.kbs = "home"; });
       await this.send(u, { text: "⌨ Клавиатура обновлена.", kb: this.mainKeyboard() });
       return `${u}: главное меню`;
     }
@@ -660,8 +661,10 @@ export class Bot {
     if (inChat && !view.text && view.snack) view = { text: view.snack, note: true }; // с кнопки это была бы всплывашка
     if (!view.text) return;
     if (!inChat) {
-      const at = view.at ?? (payload?.a ? payload : null);
+      const seen = view.at ?? (payload?.a ? payload : payload?.command === "start" ? { a: "start" } : null);
+      const at = seen?.a === "start" ? { a: "home" } : seen; // «меню», «начать» - это главная
       if (at) view = this.dress(at, await this.polish(m.from_id, at, view));
+      view = await this.bottom(m.from_id, at, view, true);
       await this.leads(m.peer_id, view);
       await this.send(m.peer_id, view);
       await this.newKeyboard(m.from_id, view).catch((e) => console.error("keyboard", e));
@@ -736,7 +739,7 @@ export class Bot {
     } else if (ev.payload && typeof ev.payload === "object") payload = ev.payload;
 
     let view: View | null = null;
-    let snack: string | undefined;
+    let snack: string | undefined, gone = 0;
     // в личке узнаём, не ушло ли сообщение наверх, пока готовим ответ
     const last = ev.peer_id < CHAT_PEER && ev.conversation_message_id ? this.lastCmid(ev.peer_id) : null;
     if (this.tooFast(ev.user_id)) {
@@ -763,6 +766,12 @@ export class Bot {
     if (!view || !view.text) return;
     if (ev.peer_id < CHAT_PEER) {
       view = this.dress(view.at ?? payload, await this.polish(ev.user_id, view.at ?? payload, view));
+      const old = view, cmid = ev.conversation_message_id;
+      view = await this.bottom(ev.user_id, view.at ?? payload, view, false);
+      if (view !== old && !view.fresh && cmid) { // нижние кнопки приходят только новым сообщением: экран переезжает вниз
+        view.fresh = true;
+        gone = this.moved.get(`${ev.peer_id}:${cmid}`) ?? cmid;
+      }
       await this.leads(ev.peer_id, view);
     }
     if (ev.peer_id >= CHAT_PEER && !view.photo && !view.tpl && (view.priv || view.note || personalPress(payload))) {
@@ -771,6 +780,7 @@ export class Bot {
       await this.publish(ev.peer_id, view, { cmid: ev.conversation_message_id, payload });
     } else if (view.fresh || view.tpl || !ev.conversation_message_id) {
       await this.send(ev.peer_id, view);
+      if (gone) await this.cards.remove(ev.peer_id, [gone]);
     } else {
       await this.refresh(ev.peer_id, ev.conversation_message_id, (await last) ?? 0, view);
     }
@@ -879,53 +889,94 @@ export class Bot {
   /** На этих экранах «Бой» - само дело, а не переход. */
   private static TO_MAP = new Set(["ct", "bag", "hlp"]);
 
-  /** Одинаково на любом экране: сверху «📍 где вы», снизу «◀ раздел» и «🏠 Главная». Случайные переходы убираем. */
+  /** Чьи кнопки у игрока внизу. Со старой клавиатурой - неизвестно: новую ещё не получил. */
+  private under(p: Player): string | undefined {
+    return p.data.kbv === KB_VER ? (p.data.kbs ?? "home").split(":")[0] : undefined;
+  }
+
+  /**
+   * Переходы живут внизу, под сообщением - только действия. Сверху экрана «📍 где вы».
+   * «◀» остаётся там, где нижние кнопки назад не ведут: внутри сумки, рынка и когда внизу другой раздел.
+   */
   private async polish(u: number, pl: Payload, v: View, web = false): Promise<View> {
-    const a = String(pl.a), place = parentOf(pl as Record<string, string | number>);
-    if (!v.text || v.tpl || (!place && !Bot.NEXT.has(a))) return v;
+    const a = String(pl.a), x0 = pl as Record<string, string | number>, place = parentOf(x0);
+    if (!v.text || v.tpl || (!place && !Bot.NEXT.has(a) && a !== "home")) return v;
     const kb = v.kb as Keyboard | undefined;
     if (kb && !kb.inline) return v;
     let rows = kb?.buttons ?? [];
     const read = (b: Button): Payload => JSON.parse(String((b.action as { payload?: string }).payload ?? "{}"));
     const all = rows.flat().map((b) => ({ p: read(b), l: String((b.action as { label?: string }).label ?? "") }));
-    if (all.some((x) => x.p.a === "act" || x.p.a === "nx") && !place) return v;
+    if (all.some((x) => x.p.a === "act" || x.p.a === "nx") && !place && a !== "home") return v;
     if (all.some((x) => /Отмена|Остаться|Передумал/.test(x.l)) || all.some((x) => x.p.a === "act")) return v; // вопрос или бой: ничего лишнего
     const p = await this.store.getPlayer(u);
     if (!p || p.banned || p.data.askName) return v;
-    const st = step(p), gift = st?.ready ? btn.cb(`🎁 Подарок ${st.i + 1}`, { a: "tut", i: st.i }, "positive") : null;
-    const home = btn.cb("🏠 Главная", PLACES.home.a, "primary"), homeS = btn.cb("🏠", PLACES.home.a, "primary"), top = place === "home";
-    const tail = [...(place && !top ? [btn.cb(`◀ ${PLACES[place].b}`, PLACES[place].a)] : []), ...(top && gift ? [gift, home] : [gift ?? home])];
-    if (place) {
-      const back = JSON.stringify(PLACES[place].a);
-      const link = (b: Button) => {
-        const { o: _, ...x } = read(b);
-        const key = JSON.stringify(x);
-        if (top || a === "find") return key === back || (top && x.a === "home");
-        return key === back || x.a === "nx" || x.a === "home" || (x.a === "cat" && a !== "wk") || key === '{"a":"hero"}' || (key === '{"a":"map"}' && !Bot.TO_MAP.has(a));
-      };
-      rows = rows.map((r) => r.filter((b) => !link(b))).filter((r) => r.length);
-    }
-    const path = web ? "" : crumb(pl as Record<string, string | number>), body = path ? `${path}\n\n${v.text}` : v.text;
+    const hub = hubOf(x0), low = web ? undefined : this.under(p);
+    const mine = low !== undefined && !p.data.battle && (hub ?? low) === (hub ?? rootOf(x0)); // внизу кнопки этого раздела
+    if (a === "home" && !mine) return v;
+    const st = step(p), gift = st?.ready && a !== "home" ? btn.cb(`🎁 Подарок ${st.i + 1}`, { a: "tut", i: st.i }, "positive") : null;
+    const top = place === "home", back = place ? JSON.stringify(PLACES[place].a) : "";
+    const home = btn.cb("🏠 Главная", PLACES.home.a, "primary");
+    const root = place && hubOf(PLACES[place].a);
+    const tail = [
+      ...(place && !top && !(mine && root) ? [btn.cb(`◀ ${PLACES[place].b}`, PLACES[place].a)] : []),
+      ...(gift ? [gift] : low === undefined ? [home] : []),
+    ];
+    const below = mine && hub ? (hub === "home" ? [...TREE.map((b) => PLACES[b.k].a as Payload), { a: "find" }] : panel(p, hub).map((l) => l.a as Payload)).map((x) => JSON.stringify(x)) : [];
+    const link = (b: Button) => {
+      const { o: _, ...x } = read(b), key = JSON.stringify(x);
+      if (x.a === undefined) return false;
+      if (below.includes(key) && x.a !== "eqB") return true;
+      if (a === "home" || !place) return false;
+      if (top || a === "find") return key === back || (top && x.a === "home") || (mine && !!hub && x.a === "cat");
+      return key === back || x.a === "nx" || x.a === "home" || (x.a === "cat" && a !== "wk") || key === '{"a":"hero"}' || (key === '{"a":"map"}' && !Bot.TO_MAP.has(a));
+    };
+    // на главной первая кнопка - важное дело, её не трогаем
+    rows = rows.map((r, i) => (a === "home" && i === 0 ? r : r.filter((b) => !link(b)))).filter((r) => r.length);
+    const path = web ? "" : crumb(x0), body = path ? `${path}\n\n${v.text}` : v.text;
     const text = gift ? `${body}\n\n✅ Шаг «${st!.s.t.toLowerCase()}» пройден, вас ждёт подарок!` : body;
-    const one = rows.at(-1);
-    if (top && !gift && one?.length === 1 && rowFits([one[0], home])) { // одинокой кнопке внизу составим пару
-      try {
-        return { ...v, text: body, kb: inline([...rows.slice(0, -1), [one[0], home]]) };
-      } catch { /* кнопок уже десять */ }
-    }
+    if (!tail.length) return { ...v, text, kb: inline(rows) };
     for (const t of [tail, tail.slice(0, 1)]) {
       try {
         return { ...v, text: t === tail || !gift || !place ? text : body, kb: inline([...rows, t]) };
       } catch { /* много кнопок: пробуем короче */ }
     }
-    // рядов уже шесть: «Главная» встаёт в самый свободный из нижних
-    const low = rows.slice(-3).filter((r) => r.length === 1)[0] ?? rows.slice(-3).find((r) => rowFits([...r, homeS]));
-    if (top && low) {
-      try {
-        return { ...v, text: body, kb: inline(rows.map((r) => (r === low ? [...r, r.length === 1 ? home : homeS] : r))) };
-      } catch { /* кнопок уже десять */ }
-    }
     return { ...v, text: body };
+  }
+
+  /** Нижние кнопки раздела: по две в ряд, первой - дорога на главную. */
+  private sectionKeyboard(p: Player, k: string): Keyboard {
+    const x = TREE.find((b) => b.k === k);
+    if (!x) return this.mainKeyboard();
+    const list = [btn.text("🏠 Главная", { a: "home" }, "positive"), ...panel(p, x.k).map((l) => btn.text(l.b, l.a as Payload, "primary"))];
+    const rows: Button[][] = [];
+    for (let i = 0; i < list.length; i += 2) rows.push(list.slice(i, i + 2));
+    return persistent(rows);
+  }
+
+  /**
+   * Вошли в раздел - внизу его кнопки. ВК не даёт одному сообщению и нижние кнопки, и кнопки под текстом:
+   * если под экраном есть действия, нижние кнопки приносит короткая строка перед ним.
+   * typed - экран открыт сообщением: тогда кнопки прикладываем всегда, вдруг они пропали.
+   */
+  private async bottom(u: number, at: Payload | null, v: View, typed: boolean): Promise<View> {
+    const p = await this.store.getPlayer(u);
+    if (!p || p.data.kbv !== KB_VER) return v;
+    const cur = p.data.kbs ?? "home";
+    const keep = (kbs: string) => cur === kbs ? null : this.mutate(u, (q) => { q.data.kbs = kbs; });
+    const own = [v, ...(v.lead ?? [])].map((x) => x.kb as Keyboard | undefined).find((k) => k && !k.inline);
+    if (own) {
+      await keep(JSON.stringify(own) === JSON.stringify(this.mainKeyboard()) ? "home" : "x");
+      return v;
+    }
+    const hub = at ? hubOf(at as Record<string, string | number>) : undefined;
+    if (!hub || p.data.battle || p.data.askName || p.banned || v.tpl) return v;
+    const key = hub === "home" ? "home" : `${hub}:${panel(p, hub).length}`, bare = !(v.kb as Keyboard | undefined)?.buttons.length;
+    if (cur === key && !(bare && typed)) return v;
+    await keep(key);
+    const kb = this.sectionKeyboard(p, hub);
+    if (bare) return { ...v, kb };
+    const x = TREE.find((b) => b.k === hub);
+    return { ...v, lead: [...(v.lead ?? []), { text: x ? `${x.e} ${PLACES[x.k].b}: кнопки раздела внизу` : "🏠 Все разделы внизу", kb }] };
   }
 
   /** Нижняя клавиатура обновилась: один раз присылаем новую тем, кто играет со старой. */
@@ -934,12 +985,13 @@ export class Bot {
     if (!p || p.banned || p.data.askName || p.data.kbv === KB_VER || p.data.battle) return;
     await this.mutate(u, (q) => {
       q.data.kbv = KB_VER;
+      delete q.data.kbs;
     });
     if (shown.kb && !(shown.kb as Keyboard).inline) return; // только что и показали
     await this.send(u, {
       text: [
-        "🏠 У игры появилась главная страница.", "", "На ней герой, важное дело на сейчас и двери во все разделы.", "",
-        "🗺 Карта", "      покажет, что в каком разделе лежит", "📍 Строка сверху", "      подскажет, где вы сейчас", "🏠 Кнопка снизу", "      вернёт на главную с любого экрана",
+        "🧭 Нижние кнопки теперь ведут по игре.", "", "Откройте раздел, и внизу появятся его кнопки.", "Под сообщением остались только действия.", "",
+        "🏠 Главная", "      вернёт все разделы вниз", "🗺 Карта", "      покажет, что в каком разделе лежит",
       ].join("\n"),
       kb: this.mainKeyboard(),
     });
@@ -971,7 +1023,7 @@ export class Bot {
         `❤ Здоровье: ${fmt(d.hp)}/${fmt(s.maxHp)}`, `⚡ Энергия: ${d.energy}/${BALANCE.energyMax}`, `🪙 Золото: ${fmt(p.gold)}`, `💎 Кристаллы: ${fmt(p.gems)}`, "",
         ...(d.battle ? [] : st ? [`🚀 Первые шаги: ${st.i + 1} из ${STEPS.length}`, ""] : goal ? [...chapterLines(p, bossProgress(p, goal)), ""] : []),
         ...(first ? ["👉 Сейчас важнее всего:", first.b, `      ${first.why}`] : [restText(p, this.now(), true)]),
-        ...(hot.size ? ["", "🟢 Зелёный раздел: там есть что забрать"] : []),
+        ...(hot.size ? ["", "❗ Есть что забрать:", ...TREE.filter((b) => hot.has(b.k)).map((b) => `      ${b.e} ${PLACES[b.k].b}`)] : []),
         ...(eventActive(this.now()) ? ["", `${EVENT.emoji} Идёт праздник: кнопка внизу`] : []),
       ].join("\n"),
       kb: inline([
@@ -1492,7 +1544,7 @@ export class Bot {
       case "start": {
         const h = await this.hero(player, o);
         if (inChat) return { ...h, fresh: true };
-        return { ...(await this.homeView(await this.look(player))), fresh: true, lead: [{ text: "📖 Летописец раскрывает книгу на вашей странице. Кнопки разделов всегда внизу.", kb: this.mainKeyboard() }] };
+        return { ...(await this.homeView(await this.look(player))), at: { a: "home" }, fresh: true, lead: [{ text: "📖 Летописец раскрывает книгу на вашей странице. Кнопки разделов всегда внизу.", kb: this.mainKeyboard() }] };
       }
       case "home": return this.homeView(await this.look(player));
       case "nx": return this.nextView(await this.look(player));
