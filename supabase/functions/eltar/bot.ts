@@ -2757,7 +2757,14 @@ export class Bot {
     const m = b.mob;
     const log = (fresh.length ? fresh : b.log).slice(-6);
     const trial = !!b.tw, rift = riftHint(b), own1 = loadout(p).length === 1;
-    const mixes = b.mk ? loadout(p).flatMap((_, i) => { const x = comboOf(b.mk!.e, skillEl(p, i)); return x ? [`🔗 ${skillName(p, i)}: связка «${x.n}»`] : []; }) : [];
+    // умения на кнопках значками, чтобы экран не рос; под боем - как зовут готовые и чем они сейчас хороши
+    const wait = (i: number) => i ? b.cx?.[i - 1] ?? 0 : b.cd;
+    const els = loadout(p).map((_, i) => skillEl(p, i));
+    const icon = (i: number) => `${ELS[els[i]].e}${els.filter((x) => x === els[i]).length > 1 ? skillName(p, i)[0] : ""}`;
+    const ready = own1 ? [] : els.flatMap((el, i) => {
+      const x = comboOf(b.mk?.e, el);
+      return wait(i) > 0 ? [] : [`${icon(i)} ${skillName(p, i)}${x ? `: связка «${x.n}»` : b.wk === el ? ": в слабое место" : ""}`];
+    });
     const text = [
       `${loc.emoji} ${loc.name}${b.hn ? ": охота на след" : ""}`,
       trial ? `🌊 Волна ${b.tw}   ⏱ Ход ${b.turn}` : `⏱ Ход ${b.turn}`,
@@ -2776,7 +2783,8 @@ export class Bot {
       "━━━━━━━━━━━━",
       ...log,
       ...(firstFight(p) ? ["", b.w ? "👉 Враг замахнулся! Жмите «🛡 Защита»." : b.ct ? "👉 Вы закрылись! Теперь «🗡 Удар»: он будет сильнее." : b.turn === 1 ? "👉 Ваш первый бой. Начните с «🗡 Удар»." : "👉 Добивайте: «🗡 Удар» или умение."]
-        : b.w ? ["", `❗ ${b.w.t}!`, WIND_HINT[b.w.k]] : mixes.length ? ["", ...mixes] : b.ct ? ["", "↩ Ответный удар готов: бейте!"] : []),
+        : b.w ? ["", `❗ ${b.w.t}!`, WIND_HINT[b.w.k]] : b.ct ? ["", "↩ Ответный удар готов: бейте!"] : []),
+      ...(ready.length ? ["", ...ready] : []),
     ].join("\n");
     if (b.gf) {
       const list = b.gf.map((id) => boonOf(id)!);
@@ -2792,27 +2800,24 @@ export class Bot {
         kb: inline([list.map((x) => btn.cb(`${x.e} ${x.n}`, this.pl({ a: "trG", k: x.id }, o), "positive")), [btn.cb("🏁 Забрать", this.pl({ a: "act", x: "leave" }, o), "negative")]]),
       };
     }
-    const wait = (i: number) => i ? b.cx?.[i - 1] ?? 0 : b.cd;
     const hit = btn.cb("🗡 Удар", this.pl({ a: "act", x: "hit" }, o), "primary");
     const guard = btn.cb("🛡 Защита", this.pl({ a: "act", x: "guard" }, o), b.w && b.w.k !== "heal" ? "positive" : "secondary");
     const own = loadout(p).map((_, i) => {
       const n = wait(i), el = skillEl(p, i);
       const hot = own1 || b.w?.k === "heal" || !!comboOf(b.mk?.e, el) || b.wk === el;
-      return btn.cb(n > 0 ? `⏳${n} ${skillName(p, i)}` : `${ELS[el].e} ${skillName(p, i)}`, this.pl({ a: "act", x: i ? `skill${i + 1}` : "skill" }, o), n > 0 ? "secondary" : hot ? "positive" : "primary");
+      return btn.cb(own1 ? (n > 0 ? `⏳${n} ${skillName(p, i)}` : `${ELS[el].e} ${skillName(p, i)}`) : `${icon(i)}${n > 0 ? ` ${n}` : ""}`, this.pl({ a: "act", x: i ? `skill${i + 1}` : "skill" }, o), n > 0 ? "secondary" : hot ? "positive" : "primary");
     });
     const pots = p.data.potions.small + p.data.potions.big;
     const potLeft = Math.max(0, potionLimit(b) - (b.pu ?? 0));
+    const potion = this.pl({ a: "act", x: "potion" }, o);
+    const cons = (full: boolean) => (Object.keys(CONSUMABLES) as ConsKind[]).filter((k) => (p.data.cons?.[k] ?? 0) > 0)
+      .map((k) => btn.cb(`${CONSUMABLES[k].e} ${full ? `${CONSUMABLES[k].name.split(" ")[0]} ` : ""}×${p.data.cons![k]}`, this.pl({ a: "act", x: k }, o)));
     return {
       text, turn: fresh,
       photo: (b.mob.boss ? this.attachment(`boss_${b.mob.key}`) : undefined) ?? this.attachment(`loc_${b.loc}`),
       kb: inline([
-        ...(own1 ? [[hit, own[0]]] : [[hit, guard], own.slice(0, 2)]),
-        [
-          own1 ? guard : own[2],
-          btn.cb(`🧪 Зелье ${Math.min(pots, potLeft)}/${potionLimit(b)}`, this.pl({ a: "act", x: "potion" }, o)),
-        ],
-        (Object.keys(CONSUMABLES) as ConsKind[]).filter((k) => (p.data.cons?.[k] ?? 0) > 0)
-          .map((k) => btn.cb(`${CONSUMABLES[k].e} ${CONSUMABLES[k].name.split(" ")[0]} ×${p.data.cons![k]}`, this.pl({ a: "act", x: k }, o))),
+        ...(own1 ? [[hit, own[0]], [guard, btn.cb(`🧪 Зелье ${Math.min(pots, potLeft)}/${potionLimit(b)}`, potion)]] : [[hit, guard], [...own, btn.cb(`🧪 ${Math.min(pots, potLeft)}`, potion)]]),
+        rowFits(cons(true)) ? cons(true) : cons(false),
         // автобой доводит обычные бои; боссов и башню проходят сами
         [
           ...(m.boss || trial || b.hn || (p.level < AUTO_FROM && !p.data.ab) ? [] : [btn.cb("🤖 Автобой", this.pl({ a: "ab" }, o))]),
