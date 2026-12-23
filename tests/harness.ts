@@ -168,7 +168,7 @@ export function localAssets(): () => void {
 }
 
 export function kbPayloads(params: Record<string, any>): Record<string, any>[] {
-  const kb = params.keyboard;
+  const kb = typeof params.keyboard === "string" ? JSON.parse(params.keyboard) : params.keyboard;
   if (!kb) return [];
   return kb.buttons.flat().map((b: any) => (b.action.payload ? JSON.parse(b.action.payload) : {}));
 }

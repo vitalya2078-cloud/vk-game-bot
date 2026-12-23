@@ -4,9 +4,10 @@
 import { CHAT_INVITE, SEASON_GEMS, seasonName } from "./meta.ts";
 import { GUILD_WAR } from "./meta2.ts";
 import { weekId } from "./event.ts";
-import { dueNotices, markNotices, mskDay, mskHour, noticeText, quietHours, seasonId } from "./progress.ts";
+import { dueNotices, markNotices, NOTICE_GO, mskDay, mskHour, noticeText, quietHours, seasonId } from "./progress.ts";
 import { weekLines, weekRoll } from "./bonds.ts";
 import type { Player } from "./engine.ts";
+import { btn, inline } from "./vk.ts";
 import { comebackDue, comebackMark, comebackView, longGone } from "./comeback.ts";
 import { drain, pool, sendChunk } from "./outbox.ts";
 import { finalizeBosses, maybeSpawn, sendTo, TickDeps } from "./world.ts";
@@ -73,7 +74,7 @@ export async function runTick(d: TickDeps): Promise<string> {
         const text = noticeText(p, kinds, now);
         markNotices(p, kinds, now);
         // сначала отметка (без гонок и повторов), потом сообщение
-        if (await d.store.playerMark(p)) sent += await sendChunk(d.vk, d.store, [p.id], `${text}\n\nОтключить напоминания: «уведомления выкл».`);
+        if (await d.store.playerMark(p)) sent += await sendChunk(d.vk, d.store, [p.id], `${text}\n\nОтключить напоминания: «уведомления выкл».`, inline(kinds.slice(0, 6).map((k) => [btn.cb(...NOTICE_GO[k], "positive")])));
         return;
       }
       if (!weekly) return;

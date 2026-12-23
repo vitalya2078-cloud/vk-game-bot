@@ -15,7 +15,7 @@ import {
 import { DbError, Store, TopBy } from "./store.ts";
 import { AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, PETS, REFERRAL, seasonName, TALENT_RESET_GEMS, WB } from "./meta.ts";
 import {
-  afterAction, arenaRating, mskDay, openTalentTier, selectPet, seasonId, seasonTitle, snapshot, titleOf, trialLeft, trialStart,
+  afterAction, ensureQuests, arenaRating, mskDay, openTalentTier, selectPet, seasonId, seasonTitle, snapshot, titleOf, trialLeft, trialStart,
 } from "./progress.ts";
 import { AutoModule } from "./auto.ts";
 import { recruitShare, ChatGames } from "./chatgames.ts";
@@ -34,7 +34,7 @@ import { ChatLife } from "./chatlife.ts";
 import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
-import { drain, OUT, sendTo } from "./outbox.ts";
+import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
 import { ChatSetup } from "./setup.ts";
 import { parseRef, sourceLines, sourceLink } from "./sources.ts";
 import { Cards, personalPress, personalText, slotOf, viewSlot } from "./cards.ts";
@@ -52,6 +52,7 @@ import { HORSE_WORDS, Stable } from "./horse.ts";
 import type { Ctx } from "./features.ts";
 import { Mir, MIR_WORDS } from "./mir.ts";
 import { mailSync } from "./letters.ts";
+import { readyClaim, readyDone, readyKeys, readyNote } from "./ready.ts";
 import { lgSync, Trakt, TRAKT_WORDS } from "./trakt.ts";
 import { colSync, Saga, SAGA_WORDS, waySync } from "./saga.ts";
 import { Build, BUILD_WORDS } from "./build.ts";
@@ -535,7 +536,7 @@ export class Bot {
 
   /** Автобой: шаг по расписанию (раз в минуту). */
   autoBattleSweep(): Promise<string> {
-    return this.auto.sweep();
+    return this.auto.sweep().finally(() => this.readyFlush());
   }
 
   /** Расписание (cron): мировой босс, сезон, напоминания. */
@@ -742,6 +743,7 @@ export class Bot {
       if (m.peer_id >= CHAT_PEER && m.conversation_message_id) {
         await this.cards.bump(m.peer_id, m.conversation_message_id).catch((e) => console.error("cards", e));
       }
+      await this.readyFlush();
     }
   }
 
@@ -771,6 +773,14 @@ export class Bot {
   }
 
   async onEvent(ev: IncomingEvent): Promise<void> {
+    try {
+      await this.handleEvent(ev);
+    } finally {
+      await this.readyFlush();
+    }
+  }
+
+  private async handleEvent(ev: IncomingEvent): Promise<void> {
     await this.loadMedia();
     await this.visit(ev.user_id, ev.peer_id < CHAT_PEER);
     let payload: Payload = {};
@@ -839,7 +849,9 @@ export class Bot {
     const notes: string[] = [];
     this.news.set(u, notes);
     try {
-      return { ...(await this.webRun(u, x, notes)), notes };
+      const r = await this.webRun(u, x, notes);
+      await this.readyFlush();
+      return { ...r, notes };
     } finally {
       if (this.news.get(u) === notes) this.news.delete(u);
     }
@@ -851,6 +863,23 @@ export class Bot {
     const n = this.news.get(u);
     if (n) n.push(text);
     else await sendTo(this.vk, this.store, [u], text);
+  }
+
+  /** Кто только что выполнил задание, контракт или поручение: весть уходит после ответа на само действие. */
+  private ready = new Map<number, string[]>();
+  private async readyFlush(): Promise<void> {
+    const list = [...this.ready];
+    this.ready.clear();
+    await pool(list, 5, async ([u, keys]) => {
+      try {
+        const p = await this.store.getPlayer(u), v = p && !p.banned ? readyNote(p, keys) : null;
+        if (!v) return;
+        if (this.news.has(u)) await this.tell(u, v.text);
+        else await sendChunk(this.vk, this.store, [u], v.text, v.kb);
+      } catch (e) {
+        console.error("ready", u, e);
+      }
+    });
   }
 
   private async webRun(u: number, x: { p: Payload } | { text: string }, notes: string[]): Promise<{ view: WebView | null; snack?: string }> {
@@ -1676,6 +1705,10 @@ export class Bot {
       case "gl": return { text: "Точно покинуть гильдию? Если вы лидер - лидерство перейдёт сильнейшему.", kb: inline([[btn.cb("🚪 Да, покинуть", this.pl({ a: "glc" }, o), "negative"), btn.cb("◀ Остаться", this.pl({ a: "guild" }, o))]]) };
       case "glc": return this.guildLeave(u, o);
       case "q": return this.features.quests(u, o);
+      case "rw": {
+        const { p: me, r, ach } = await this.mutate(u, (x) => readyClaim(x, this.now()));
+        return readyDone(me, r, ach, (x) => this.pl(x, o));
+      }
       case "qc": return this.features.questClaim(u, Number(p.i), o);
       case "ach": return this.features.achievements(player, o, Number(p.pg ?? 0));
       case "ttl": return this.features.titles(player, o);
@@ -1761,11 +1794,12 @@ export class Bot {
       bankSync(p, now);
       passTick(p, now);
       contracts(p, now);
+      ensureQuests(p, now); // дела засчитываются с первого шага дня, даже если задания не открывали
       weekRoll(p, now);
       lgSync(p, now);
       waySync(p, now);
       if (!bg) mailSync(p, now);
-      const before = snapshot(p);
+      const before = snapshot(p), had = readyKeys(p);
       const r = fn(p);
       const noWrite = p.data.nb;
       const post = afterAction(p, before, now);
@@ -1775,6 +1809,8 @@ export class Bot {
       stepSync(p);
       const saved = await this.store.savePlayer(p);
       if (saved) {
+        const got = readyKeys(p).filter((k) => !had.includes(k));
+        if (got.length && !(bg && (p.data.noN || p.data.nb !== undefined))) this.ready.set(id, [...(this.ready.get(id) ?? []), ...got]);
         if (post.refTrigger) await this.referralReward(id).catch((e) => console.error("ref", e));
         if (post.pts && saved.guild_id) await this.store.guildPoints(saved.guild_id, post.pts, weekId(now)).catch((e) => console.error("guildPoints", e));
         if (saved.level >= PIONEER.level && saved.data.pio === undefined) await this.pioneer(id).catch((e) => console.error("pioneer", e));

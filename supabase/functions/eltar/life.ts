@@ -220,7 +220,7 @@ export function span(ms: number): string {
   return m >= 60 ? `${Math.floor(m / 60)} ч${m % 60 ? ` ${m % 60} мин.` : ""}` : `${m} мин.`;
 }
 
-const mobOf = (key: string) => LOCATIONS.flatMap((l) => l.mobs.map((m) => ({ ...m, land: l }))).find((m) => m.key === key);
+export const mobOf = (key: string) => LOCATIONS.flatMap((l) => l.mobs.map((m) => ({ ...m, land: l }))).find((m) => m.key === key);
 
 const setLines = (l: SetStep[], n: number) => l.map((x) => `${n >= x.n ? "✅" : "⬜"} ${x.n} ${x.n < 5 ? "вещи" : "вещей"}: ${modText(x.mod)}`);
 

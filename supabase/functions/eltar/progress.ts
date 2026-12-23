@@ -403,6 +403,12 @@ export function noticeText(p: Player, kinds: NoticeKind[], now: number): string 
   return lines.join("\n");
 }
 
+/** Кнопки к напоминаниям: каждая сразу делает то, о чём речь. */
+export const NOTICE_GO: Record<NoticeKind, [string, { a: string }]> = {
+  gather: ["📦 Забрать добычу", { a: "gc" }], trip: ["🐾 Встретить питомца", { a: "exC" }], daily: ["🎁 Забрать дар", { a: "daily" }],
+  tax: ["🕯 Заплатить налог", { a: "hsT" }], home: ["🏡 В дом", { a: "hs" }], energy: ["⚔ В бой", { a: "map" }],
+};
+
 /** Тихие часы: 23:00-09:00 по Москве напоминания не шлём. */
 export function quietHours(now: number): boolean {
   const h = mskHour(now);

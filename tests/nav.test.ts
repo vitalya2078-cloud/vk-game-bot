@@ -98,7 +98,8 @@ Deno.test("готовые дела сверху; старый герой: нов
   assertEquals(kbPayloads(t.vk.last("messages.edit")).slice(0, 2).map((p) => p.a), ["gc", "daily"]);
   t.vk.reset();
   await t.press(B, { a: "gc" });
-  assert(acts(t).includes("cat"), "под итогом - дорога в «Дела»");
+  assert(t.vk.calls.flatMap((c) => kbPayloads(c.params)).some((p) => p.a === "cat"), "под итогом - дорога в «Дела»");
+  assertEquals(kbPayloads(t.vk.last("messages.send")), [{ a: "rw" }], "промысел закрыл задание дня: весть с наградой");
   assert(!t.vk.sent().some((x) => /Нижние кнопки теперь/.test(x)));
   await t.db.query("update eltar.players set data = jsonb_set(data, '{energy}', '0') where id = $1", [B]);
   await t.db.close();
