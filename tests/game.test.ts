@@ -417,7 +417,8 @@ Deno.test("беседа: меню с вкладками - своё у каждо
   assertMatch(m.message, /Меню беседы[\s\S]*Игры: /);
   const pl = kbPayloads(m);
   assertEquals(pl.filter((p) => p.a === "cm").map((p) => p.t), ["game", "fun", "mar", "more"]);
-  assert(pl.every((p) => p.o === undefined), "меню общее");
+  assert(pl.every((p) => p.o === U), "кнопки меню только для вызвавшего");
+  assertMatch(m.message, /👆 Кнопки для: /);
   // «+» ответом, затем топ репутации кнопкой - от другого участника
   await t.msg(U, "+", { peer_id: CHAT, reply_message: { from_id: V } });
   await t.msg(V, "/меню", { peer_id: CHAT });
@@ -426,7 +427,7 @@ Deno.test("беседа: меню с вкладками - своё у каждо
   await t.press(V, { a: "cmA", t: "act", k: "rep" }, CHAT, own);
   let e = t.vk.last("messages.edit");
   assertMatch(e.message, /Топ репутации[\s\S]*\+1/);
-  assertEquals(kbPayloads(e), [{ a: "cm", t: "act" }], "под ответом только «Назад»");
+  assertEquals(kbPayloads(e), [{ a: "cm", t: "act", o: V }], "под ответом только «Назад»");
   // вкладка «Игры»: набег, охота, клад, подземелье; ссылка в личку и герой - в «Ещё»
   await t.press(V, { a: "cm", t: "game" }, CHAT, own);
   e = t.vk.last("messages.edit");

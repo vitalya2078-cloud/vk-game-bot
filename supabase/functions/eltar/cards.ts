@@ -49,6 +49,12 @@ export function viewSlot(v: View): string | null {
 
 const PERSONAL_KEYS = new Set(["menu", "hero", "top", "fort", "prey", "build", "war", "me", "rep", "msgs", "week", "chats", "bans", "notes", "online", "trig", "staff", "pairs", "log", "mods", "rules", "union", "saga"]);
 
+/** Одни переходы между страницами: листает тот, кто открыл. */
+export function pagesOnly(v: View): boolean {
+  const l = payloads(v.kb);
+  return l.length > 0 && l.every((p) => p.a === "npG" || (p.a === "cgm" && /^(?:saga|ttl|wk)/.test(String(p.k))) || (p.a === "pt" && ["menu", "use", "sr", "ti"].includes(String(p.x))));
+}
+
 /** Личное сообщение держится внизу столько минут после последнего обращения. */
 export const OWN_MIN = 3;
 

@@ -106,3 +106,22 @@ Deno.test("сроки: напоминание, пропуск, все замол
   assertEquals(await st(t), undefined);
   await t.db.close();
 });
+
+Deno.test("меню игр нажимает только вызвавший, начатая игра приходит отдельно и доступна всем", async () => {
+  const t = await make();
+  await say(t, A, "Эль, компания");
+  const menu = last(t), who = shown(t).flatMap((c) => kbPayloads(c.params)).find((p) => p.a === "cf" && p.o === A);
+  assertMatch(menu, /Игры для компании[\s\S]*👆 Кнопки для: Игрок10$/);
+  assert(who);
+  const cmid = t.vk.cmid;
+  await t.press(B, who, CHAT, cmid);
+  assertMatch(snack(t), /не ваша кнопка/);
+  await t.press(A, who, CHAT, cmid);
+  const c = shown(t).at(-1)!;
+  assertEquals(c.method, "messages.send"); // меню не превратилось в игру
+  assertNotMatch(last(t), /Кнопки для/);
+  assert(kbPayloads(c.params).every((p) => p.o === undefined));
+  await say(t, A, "Эль, звания");
+  assertMatch(last(t), /Звания недели[\s\S]*Кнопки для: Игрок10/);
+  await t.db.close();
+});

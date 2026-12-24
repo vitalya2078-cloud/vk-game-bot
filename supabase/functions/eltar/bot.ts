@@ -74,7 +74,7 @@ import { Memes } from "./memes.ts";
 import { Music } from "./music.ts";
 import { Offers } from "./offers.ts";
 import { QuickPack } from "./quick.ts";
-import { Cards, personalPress, personalText, slotOf, viewSlot } from "./cards.ts";
+import { Cards, pagesOnly, personalPress, personalText, slotOf, viewSlot } from "./cards.ts";
 import { rpFind, rpView } from "./rp.ts";
 import { achLines, FEATURE_WORDS, Features, todayLabel } from "./features.ts";
 import { maybeSpawn } from "./world.ts";
@@ -940,7 +940,7 @@ export class Bot {
     }
     else if (!view.photo && !view.tpl && (view.priv || view.note || (payload?.a ? personalPress(payload) : personalText(said)))) {
       await this.personal(m.from_id, m.peer_id, view);
-    } else await this.publish(m.peer_id, { ...view, fresh: true });
+    } else await this.publish(m.peer_id, { ...view, fresh: true }, undefined, m.from_id);
   }
 
   /** Текст без обращения к боту: «Эль, стата», «эль мут 30м», «/меню». */
@@ -1018,8 +1018,10 @@ export class Bot {
   }
 
   /** Общее сообщение беседы. Карточки игр правим на месте, даже если нажали на старую копию. */
-  private async publish(chat: number, v: View, ev?: { cmid?: number; payload: Payload }): Promise<void> {
-    v = await this.owned(v);
+  private async publish(chat: number, v: View, ev?: { cmid?: number; payload: Payload }, u = 0): Promise<void> {
+    v = await this.owned(v, pagesOnly(v) ? u : 0);
+    // начали общее из личного меню: меню остаётся хозяину, общее приходит своим сообщением
+    if (u && !v.fresh && ev?.cmid && ev.payload.o !== undefined && (await this.cards.live(chat, `u:${u}`)) === ev.cmid) v = { ...v, fresh: true };
     const pressed = slotOf(ev?.payload), slot = v.tpl || (v.photo && !v.until) ? null : viewSlot(v);
     if (slot) {
       const live = !v.fresh && pressed === slot ? (await this.cards.update(chat, slot, v)) || ev?.cmid : 0;
@@ -1122,7 +1124,7 @@ export class Bot {
     if (packed) { /* уже отправлено */ } else if (ev.peer_id >= CHAT_PEER && !view.photo && !view.tpl && (view.priv || view.note || personalPress(payload))) {
       await this.personal(ev.user_id, ev.peer_id, view, ev.conversation_message_id);
     } else if (ev.peer_id >= CHAT_PEER) {
-      await this.publish(ev.peer_id, view, { cmid: ev.conversation_message_id, payload });
+      await this.publish(ev.peer_id, view, { cmid: ev.conversation_message_id, payload }, ev.user_id);
     } else if (view.fresh || view.tpl || !ev.conversation_message_id) {
       await this.send(ev.peer_id, view);
       if (gone) await this.cards.remove(ev.peer_id, [gone]);

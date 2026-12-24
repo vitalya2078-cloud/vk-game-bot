@@ -142,7 +142,7 @@ Deno.test("рп 18: включено сразу, выключает админ, 
   assertMatch(last(t), /Игрок603/);
   await say(t, B, "рп 18");
   assertMatch(last(t), /Только для взрослых/);
-  assertEquals(kbPayloads(t.vk.last()).at(-1), { a: "rpl", t: "" });
+  assertEquals(kbPayloads(t.vk.last()).at(-1), { a: "rpl", t: "", o: B });
   await say(t, B, "рп");
   assert(kbPayloads(t.vk.last()).some((p) => p.t === "hot"));
   await say(t, B, "рп засос всех");
