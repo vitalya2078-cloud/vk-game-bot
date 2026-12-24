@@ -21,7 +21,7 @@ import {
 } from "./progress.ts";
 import { AutoModule } from "./auto.ts";
 import { recruitShare, ChatGames } from "./chatgames.ts";
-import { bookBtn, chatCommands, guideChat, guideDm } from "./help.ts";
+import { bookBtn, chatCommands, guideChat, guideDm, tileView } from "./help.ts";
 import { ChatPanel } from "./chat4.ts";
 import { UnionModule } from "./union.ts";
 import { boonOf } from "./boons.ts";
@@ -758,7 +758,7 @@ export class Bot {
     try {
       if (!inChat && m.ref === "web" && (payload?.command === "start" || (!payload && /^(начать|старт|start|привет)?$/i.test(text)))) {
         view = { ...(await this.route(m.from_id, m.peer_id, { a: "web" })), at: { a: "web" } }; // пришёл с сайта за ссылкой
-      } else if ((come = !inChat && m.ref && (payload?.command === "start" || (!payload && /^(начать|старт|start|привет)?$/i.test(text))) ? await this.arrive(m.from_id, m.ref) : null)) {
+      } else if ((come = !inChat && m.ref && (payload?.command === "start" || (!payload && /^(начать|старт|start|привет|меню|\+|да|хай|ку|здравствуйте|добрый (день|вечер)|привет!)?[.!)]*$/i.test(text))) ? await this.arrive(m.from_id, m.ref) : null)) {
         view = come; // пришёл по вызову друга или под знамя группы
       } else if (payload?.command === "start") {
         view = await this.route(m.from_id, m.peer_id, { a: "start" });
@@ -2104,6 +2104,11 @@ export class Bot {
     if (x.game) return this.dosug.duels.join(u, await this.store.getPlayer(u), x.game);
     const say = { slovo: "wd", zvezdy: "hs", itogi: "yr", saga: "sg" }[x.src ?? ""];
     if (say) return this.route(u, u, { a: "zx", x: say });
+    // плитки меню группы: книга, досуг и беседа открыты всем, босс ждёт героя
+    const tile = tileView(x.src ?? "");
+    if (tile) return tile;
+    if (x.src === "dosug") return this.route(u, u, { a: "zz" });
+    if (x.src === "komandy" || x.src === "boss") return (await this.store.getPlayer(u)) ? this.route(u, u, { a: x.src === "boss" ? "wb" : "help" }) : null;
     return x.club && (await this.store.getPlayer(u)) ? this.mir.clubCome(u, x.club) : null;
   }
 

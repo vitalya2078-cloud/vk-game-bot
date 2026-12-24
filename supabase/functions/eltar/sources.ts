@@ -1,5 +1,6 @@
 // Метки рекламы: ссылка vk.me/club...?ref=indi показывает, с какого поста пришли люди и сколько осталось.
 
+import { TILE_REFS } from "./help.ts";
 import { GameError } from "./engine.ts";
 import { fmt } from "./vk.ts";
 
@@ -18,7 +19,7 @@ export function parseRef(ref: string): { num?: number; src?: string; dare?: true
   return { ...num, src: m[2]?.toLowerCase() ?? "friends" };
 }
 
-const name = (s: string) => ({ friends: "приглашения игроков", vyzov: "вызовы друзьям", gruppa: "битва групп", testy: "тесты", para: "проверка, насколько похожи", igra: "игры с другом", slovo: "слово дня", zvezdy: "гороскоп", itogi: "итоги года", saga: "сага" } as Record<string, string>)[s] ?? s;
+const name = (s: string) => ({ friends: "приглашения игроков", vyzov: "вызовы друзьям", gruppa: "битва групп", testy: "тесты", para: "проверка, насколько похожи", igra: "игры с другом", slovo: "слово дня", zvezdy: "гороскоп", itogi: "итоги года", saga: "сага", ...TILE_REFS } as Record<string, string>)[s] ?? s;
 const pct = (a: number, b: number) => (b ? ` (${Math.round((a / b) * 100)}%)` : "");
 
 export function sourceLines(rows: SrcRow[]): string[] {
