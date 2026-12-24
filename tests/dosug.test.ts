@@ -255,3 +255,26 @@ Deno.test("герою: монеты за слово, итоги года с ка
   assertMatch(await go(A, "yr"), /открываются 15 декабря/);
   await t.db.close();
 });
+
+Deno.test("ввод в досуге отменяется словом и не съедает следующие команды", async () => {
+  const t = await makeBot(), U = 7707;
+  await t.press(U, { a: "cls", c: "mage" });
+  await t.msg(U, "Мерлин");
+  const say = async (c: string) => { t.advance(5000); t.vk.reset(); await t.msg(U, c); return t.vk.sent().join("\n"); };
+  for (const [open, stop] of [["гороскоп", "отмена"], ["письмо себе", "стоп"], ["слово дня", "отмена"], ["гороскоп", "сумка"], ["гороскоп", ""]]) {
+    await say(open);
+    if (stop) assert(!/Вот что нашлось|Не понял/.test(await say(stop)), `${open}: ${stop}`);
+    assertMatch(await say("промокод НЕТТАКОГО"), /промокод/i, `${open}, ${stop}`);
+    if (stop === "сумка") assert(!/Не понял дату/.test(await say("ник Вася")));
+  }
+  // имя малыша: отмена и команда вместо имени
+  const kid = async () => { await say("малыш"); await t.press(U, kbPayloads(t.vk.last()).find((p) => p.x === "bbN")!); };
+  await kid();
+  assert(!/Вот что нашлось/.test(await say("отмена")));
+  assertMatch(await say("промокод НЕТТАКОГО"), /промокод/i);
+  // а дату бот по-прежнему ждёт и поправляет
+  await say("гороскоп");
+  assertMatch(await say("двенадцатое"), /Не понял дату/);
+  assert(!/Не понял/.test(await say("12.05")));
+  await t.db.close();
+});

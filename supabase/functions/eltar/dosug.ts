@@ -202,10 +202,14 @@ export class Dosug {
   async input(u: number, p: Player | null, raw: string, cmd = false): Promise<View | null> {
     const m = await this.me(u), w = m.w, t = raw.replace(/\s+/g, " ").trim();
     if (!w || this.c.now() - w.t > (w.k === "ls" ? HOUR : DS.waitMs)) return null;
+    const drop = () => this.edit(u, (m) => { delete m.w; });
+    if (/^(отмена|отменить|стоп)$/i.test(t)) { await drop(); return this.menu(u, p); }
     if (w.k === "wd") return /^[а-яё]{5}$/i.test(t) && (!cmd || FIVE.includes(norm(t))) ? this.guess(u, p, norm(t)) : null; // остальные слова - обычные команды
     // ушли в другое место и пишут название раздела: это команда, а не запись в дневник
-    if (cmd && w.k !== "ls") return null;
-    if (/^(отмена|отменить|стоп|меню|главная)$/i.test(t)) { await this.edit(u, (m) => { delete m.w; }); return this.menu(u, p); }
+    if (cmd && w.k !== "ls") { await drop(); return null; }
+    if (/^(меню|главная)$/i.test(t)) { await drop(); return this.menu(u, p); }
+    // ждём дату или имя, а пишут «промокод ЕЛЬ»: это тоже команда
+    if ((w.k === "hs" || w.k === "bn") && /^(ник|промокод|промо|уведомления) \S/i.test(t)) { await drop(); return null; }
     if (w.k === "di") return this.note(u, t);
     if (w.k === "hb") return this.habitNew(u, t);
     if (w.k === "ls") return this.letterSave(u, raw.trim(), w.n ?? 0);
