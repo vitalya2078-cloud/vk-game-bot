@@ -261,6 +261,6 @@ Deno.test("общее дело: улики личные, у вора больш�
   t.advance(4 * H);
   await t.bot.tick();
   assertEquals(await t.store.tblGet(CHAT, "case"), null);
-  assertMatch(last(t).message, /время вышло/);
+  assert(said(t).some((x) => /время вышло/.test(x.message)), "объявление о мировом боссе могло прийти следом");
   await t.db.close();
 });

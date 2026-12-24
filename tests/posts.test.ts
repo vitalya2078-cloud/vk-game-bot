@@ -6,11 +6,12 @@ Deno.test("посты: уходят с датой, ошибка оставляе
   const store = { kvGet: async (k: string) => kv.get(k), kvSet: async (k: string, v: string) => void kv.set(k, v) };
   let bad = 0;
   const vk = { call: async (_m: string, p: any) => { if (p.message === "три" && bad++ === 0) throw new Error("VK 214"); sent.push(p); return { post_id: sent.length } as any; } };
-  kv.set("post_queue", JSON.stringify([{ n: 1, at, text: "раз" }, { n: 2, at, text: "два" }, { n: 3, at, text: "три" }]));
+  kv.set("post_queue", JSON.stringify([{ n: 1, at, text: "раз" }, { n: 2, at, text: "два", link: "https://a.b/c" }, { n: 3, at, text: "три" }]));
   assertMatch(await queuePosts(vk, store, 5, now, 1), /отложено 1, осталось 2/);
   assertEquals([sent[0].owner_id, sent[0].publish_date, sent[0].from_group], [-5, at, 1]);
   assertMatch(await queuePosts(vk, store, 5, now), /отложено 1, на №3 ошибка: VK 214, осталось 1/);
   assertMatch(await queuePosts(vk, store, 5, now), /отложено 1, осталось 0/);
+  assertEquals([sent[0].attachments, sent[1].attachments], [undefined, "https://a.b/c"]);
   assertEquals([kv.get("post_queue"), kv.get("post_done"), sent.length], ["", "1:1 2:2 3:3 ", 3]);
   assertMatch(await queuePosts(vk, store, 5, now), /пуста/);
   kv.set("post_queue", JSON.stringify([{ n: 4, at: now / 1000 - 5, text: "поздно" }]));
