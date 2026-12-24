@@ -1,0 +1,77 @@
+<!DOCTYPE html><meta charset=utf-8><style>
+@font-face{font-family:C;src:url(../../assets/fonts/CormorantSC-Bold.ttf)}@font-face{font-family:P;src:url(../../assets/fonts/Philosopher-Regular.ttf)}@font-face{font-family:PB;src:url(../../assets/fonts/Philosopher-Bold.ttf)}
+body{margin:0;width:1080px;height:1920px;position:relative;overflow:hidden;background:#000}canvas{position:absolute;inset:0}
+.t{position:absolute;left:70px;right:70px;text-align:center;color:#f7ead0}
+.k{top:285px;font:40px P;color:#f0cf8e;text-shadow:0 2px 14px #04101a,0 0 30px #04101a}
+h1.t{top:335px;margin:0;font:bold 152px/.9 C;color:#ffe2a0;text-shadow:0 4px 0 #5b3510,0 6px 40px #020a12,0 0 80px #020a12}
+.q{top:1448px;font:52px/1.24 P;text-shadow:0 2px 6px #000,0 0 26px #000,0 0 50px #000}
+.a{top:1604px;font:40px PB;color:#ffd584;text-shadow:0 2px 6px #000,0 0 26px #000}
+</style><canvas width=1080 height=1920></canvas>
+<div class="t k">Сага «Сорок три фонаря», глава третья</div><h1 class=t>Город<br>без имён</h1>
+<div class="t q">«Добрый вечер. Я Четырнадцатый год. А&nbsp;вы какой будете?»</div><div class="t a">Уже в игре, напишите боту «сага»</div>
+<script>
+const c=document.querySelector('canvas').getContext('2d'),W=1080,H=1920,vx=540,vy=1010,F=620;let sd=7;const R=()=>(sd=(sd*16807)%2147483647)/2147483647,rr=(a,b)=>a+R()*(b-a);
+const P=(x,y,z)=>[vx+x/z*F,vy+y/z*F];
+const poly=(pts,f)=>{c.beginPath();pts.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.closePath();if(f){c.fillStyle=f;c.fill()}};
+const mix=(a,b,t)=>`rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*t))})`;const FOG=[104,92,112],fog=z=>Math.min(.94,1-Math.exp(-(z-1)*.17));
+const glow=(x,y,r,col,a)=>{const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(${col},${a})`);g.addColorStop(.35,`rgba(${col},${a*.35})`);g.addColorStop(1,`rgba(${col},0)`);c.globalCompositeOperation='lighter';c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r);c.globalCompositeOperation='source-over'};
+// воздух
+let g=c.createLinearGradient(0,0,0,H);[[0,'#0a2233'],[.35,'#2c3a50'],[.52,'#75667a'],[.56,'#75667a'],[.7,'#2b2436'],[1,'#0d0a14']].forEach(s=>g.addColorStop(...s));c.fillStyle=g;c.fillRect(0,0,W,H);
+// река над крышами
+const RY=-2.75;for(let z=30;z>.55;z*=.985){const [x1,y]=P(-3.2,RY,z),[x2]=P(3.2,RY,z),[,y2]=P(0,RY,z*.985);const f=fog(z);c.fillStyle=mix([14,58,82],FOG,f);c.fillRect(x1,y2-1,x2-x1,y-y2+2)}
+for(let i=0;i<5200;i++){const z=Math.pow(rr(.75,4.6),1.0)*(R()<.4?2:1),x=rr(-3.1,3.1)+Math.sin(z*2)*.1,[px,py]=P(x,RY,z),w=rr(.06,.42)/z*F,a=(1-fog(z))*rr(.15,.75);c.strokeStyle=R()<.75?`rgba(150,205,220,${a*.55})`:`rgba(3,20,34,${a})`;c.lineWidth=rr(1,5)/Math.sqrt(z);c.beginPath();c.moveTo(px-w/2,py);c.quadraticCurveTo(px,py+rr(-9,9)/z,px+w/2,py);c.stroke()}
+// мостовая
+const GY=1;for(let z=26;z>.6;z*=.94){const z2=z*.94,n=11;for(let k=0;k<n*2;k++){const x=-2.2+(k+(Math.round(Math.log(z)*50)%2)*.5)*.2,m=.012,b=rr(.75,1.15);const q=[P(x+m,GY,z*.995),P(x+.2-m,GY,z*.995),P(x+.2-m,GY,z2*1.008),P(x+m,GY,z2*1.008)];poly(q,mix([52*b,44*b,58*b],FOG,fog(z)))}}
+// дома
+const lamps=[];
+function house(s,z1,z2,h,roof,col){const X=1.75*s,f=(fog(z1)+fog(z2))/2,top=GY-h,bw=.9;
+ poly([P(X,GY,z1),P(X+bw*s,GY,z1),P(X+bw*s,top,z1),P(X,top,z1)],mix(col.map(v=>v*.55),FOG,fog(z1)));
+ const zm=(z1+z2)/2;
+ const a=P(X,GY,z1),b=P(X,GY,z2);let gr=c.createLinearGradient(a[0],0,b[0],0);gr.addColorStop(0,mix(col,FOG,fog(z1)));gr.addColorStop(1,mix(col,FOG,fog(z2)));
+ poly([a,b,P(X,top,z2),P(X,top-roof,zm),P(X,top,z1)],gr);
+ c.fillStyle=mix([22,17,26],FOG,f);poly([P(X-.13*s,top+.07,z1-.04),P(X-.13*s,top-roof-.02,zm),P(X+.5*s,top-roof-.02,zm),P(X+.5*s,top+.07,z1-.04)],mix([34,26,38],FOG,fog(z1)));
+ poly([P(X-.13*s,top+.07,z2+.04),P(X-.13*s,top-roof-.02,zm),P(X-.02*s,top-roof+.05,zm),P(X,top+.1,z2)],mix([20,15,24],FOG,fog(z2)));
+ // балки
+ c.strokeStyle=mix([30,20,20],FOG,f);const bl=(p,q,w)=>{c.lineWidth=w/zm;c.beginPath();c.moveTo(...p);c.lineTo(...q);c.stroke()};
+ const L=[GY-.02,GY-h*.48,top];L.forEach(y=>bl(P(X,y,z1),P(X,y,z2),22));for(let k=0;k<=4;k++){const z=1/(1/z1+(1/z2-1/z1)*k/4);bl(P(X,GY,z),P(X,top,z),18)}bl(P(X,top,z1),P(X,top-roof,zm),20);bl(P(X,top,z2),P(X,top-roof,zm),20);
+ // пустые окна
+ const win=(k1,k2,y1,y2)=>{const zz=k=>z1+(z2-z1)*k;const p=[P(X,y1,zz(k1)),P(X,y1,zz(k2)),P(X,y2,zz(k2)),P(X,y2,zz(k1))];poly(p,mix([7,6,12],FOG,f*.8));c.strokeStyle=mix([74,54,46],FOG,f);c.lineWidth=9/zm;c.stroke()};
+ win(.13,.34,top+.18,top+h*.36);win(.6,.82,top+.18,top+h*.36);win(.6,.85,GY-h*.38,GY-h*.15);win(.14,.4,GY-h*.4,GY);
+ // вывеска без букв
+ const zs=z1+(z2-z1)*.5,sy=GY-h*.52;bl(P(X,sy,zs),P(X-.52*s,sy,zs),14);const q=[P(X-.1*s,sy+.06,zs),P(X-.5*s,sy+.06,zs),P(X-.5*s,sy+.34,zs),P(X-.1*s,sy+.34,zs)];poly(q,mix([122,92,62],FOG,f));c.strokeStyle=mix([50,33,24],FOG,f);c.lineWidth=9/zs;c.stroke();
+}
+function man(x,z,h,o={}){const [px,py]=P(x,GY,z),u=h/z*F,d=o.d||1;c.save();c.translate(px,py);c.scale(d,1);const col=mix(o.col||[17,13,22],FOG,fog(z)*.9);
+ c.fillStyle='rgba(0,0,0,.35)';c.beginPath();c.ellipse(-u*.12,0,u*.3,u*.035,0,0,7);c.fill();c.fillStyle=col;
+ c.beginPath();c.moveTo(-u*.15,0);c.quadraticCurveTo(-u*.2,-u*.4,-u*.13,-u*.72);c.quadraticCurveTo(-u*.02,-u*.86,u*.09,-u*.72);c.quadraticCurveTo(u*.15,-u*.4,u*.14,0);c.closePath();c.fill();
+ c.beginPath();c.arc(u*.01,-u*.87,u*.082,0,7);c.fill();if(o.hat){c.beginPath();c.ellipse(u*.01,-u*.92,u*.15,u*.022,0,0,7);c.fill();c.fillRect(-u*.075,-u*1.03,u*.17,u*.11)}
+ c.strokeStyle=col;c.lineWidth=u*.05;c.lineCap=c.lineJoin='round';c.beginPath();c.moveTo(u*.04,-u*.69);c.quadraticCurveTo(u*.13,-u*.52,u*.27,-u*.63);c.stroke();c.beginPath();c.arc(u*.285,-u*.65,u*.03,0,7);c.fill();
+ c.strokeStyle=`rgba(255,184,92,${.85*(1-fog(z)*.7)})`;c.lineWidth=u*.014;c.beginPath();c.moveTo(u*.075,-u*.93);c.quadraticCurveTo(u*.11,-u*.86,u*.07,-u*.8);c.moveTo(u*.1,-u*.7);c.quadraticCurveTo(u*.15,-u*.35,u*.14,-u*.02);c.stroke();c.fillStyle=c.strokeStyle;c.beginPath();c.arc(u*.3,-u*.655,u*.017,0,7);c.fill();c.restore()}
+function lamp(x,z){const [px,py]=P(x,GY,z),u=F/z,ty=py-u*1.45,f=fog(z);c.fillStyle='rgba(0,0,0,0)';
+ c.save();c.translate(px,py);c.scale(1,.2);glow(0,0,u*1.15,'255,150,60',.5*(1-f*.6));c.restore();
+ c.fillStyle=mix([12,10,15],FOG,f*.8);c.fillRect(px-u*.025,ty,u*.05,u*1.45);poly([[px-u*.09,py],[px+u*.09,py],[px+u*.04,py-u*.16],[px-u*.04,py-u*.16]],c.fillStyle);
+ glow(px,ty-u*.12,u*1.5,'255,150,60',.55);poly([[px-u*.075,ty],[px+u*.075,ty],[px+u*.12,ty-u*.25],[px-u*.12,ty-u*.25]],'#ffd98a');glow(px,ty-u*.12,u*.32,'255,236,170',.95);
+ c.strokeStyle=mix([12,10,15],FOG,f*.7);c.lineWidth=u*.02;c.beginPath();c.moveTo(px-u*.075,ty);c.lineTo(px-u*.12,ty-u*.25);c.lineTo(px+u*.12,ty-u*.25);c.lineTo(px+u*.075,ty);c.closePath();c.moveTo(px,ty);c.lineTo(px,ty-u*.25);c.stroke();poly([[px-u*.16,ty-u*.25],[px+u*.16,ty-u*.25],[px+u*.03,ty-u*.38],[px-u*.03,ty-u*.38]],mix([12,10,15],FOG,f*.7));
+ // отражение в реке
+ const [rx,ry]=P(x*.95,RY,z*1.02);c.save();c.translate(rx,ry);for(let i=0;i<16;i++){c.globalCompositeOperation='lighter';c.fillStyle=`rgba(255,170,80,${(.62-i*.036)*(1-f*.7)})`;c.beginPath();c.ellipse(rr(-1,1)*u*.05,-i*u*.055,u*(.19-i*.008)*rr(.6,1.1),u*.013,0,0,7);c.fill()}c.restore();c.globalCompositeOperation='source-over'}
+const zs=[13,9.6,7.1,5.2,3.75,2.6,1.72];const cols=[[92,72,74],[78,70,88],[104,80,66],[70,74,86],[96,70,70],[84,76,82],[88,68,60]];
+for(let i=0;i<zs.length-1;i++)for(const s of[-1,1])house(s,zs[i+1],zs[i]*.985,[2.1,2.35,2,2.3,2.05,2.25][(i+(s>0?3:0))%6],.5,cols[(i+(s>0?2:0))%7]);
+[[-1,10],[1,8.6],[-1,6.9],[1,5.5],[-1,4.3],[1,3.35],[-1,2.55]].forEach(([s,z],i)=>{lamp(1.12*s,z);man((1.12-.42)*s,z*.99,[.92,.85,.97,.88,.93,.86,.95][i],{d:s});if(i%2==0&&i<6)man((1.12+.36)*s,z*1.01,.8,{d:-s});
+ c.globalCompositeOperation='screen';const[,y]=P(0,.5,z);const f=c.createLinearGradient(0,y-150,0,y+170);f.addColorStop(0,'rgba(120,105,125,0)');f.addColorStop(.5,`rgba(125,108,125,${.09})`);f.addColorStop(1,'rgba(120,105,125,0)');c.fillStyle=f;c.fillRect(0,y-150,W,320);c.globalCompositeOperation='source-over'});
+// старик с поклоном
+// лодка на верхней реке, днищем вверх
+(()=>{const [x,y]=P(.12,RY,4.9),k=1.15;for(let i=0;i<5;i++){c.strokeStyle=`rgba(190,230,235,${.5-i*.09})`;c.lineWidth=3;c.beginPath();c.ellipse(x,y-4,95+i*26,9+i*6,0,0,7);c.stroke()}
+c.save();c.translate(x,y);c.scale(k,k);c.fillStyle='#120e16';c.beginPath();c.moveTo(-84,-6);c.quadraticCurveTo(0,8,84,-6);c.quadraticCurveTo(82,18,98,36);c.quadraticCurveTo(0,20,-98,36);c.quadraticCurveTo(-82,18,-84,-6);c.fill();
+c.strokeStyle='#c98a4b';c.lineWidth=2.5;c.beginPath();c.moveTo(97,36);c.quadraticCurveTo(0,20,-97,36);c.stroke();
+c.fillStyle='#120e16';c.beginPath();c.moveTo(-34,24);c.quadraticCurveTo(-40,62,-22,82);c.quadraticCurveTo(-4,62,-8,24);c.fill();c.beginPath();c.arc(-21,90,11,0,7);c.fill();c.strokeStyle='#120e16';c.lineWidth=4;c.beginPath();c.moveTo(-14,60);c.lineTo(46,-20);c.moveTo(74,28);c.lineTo(74,58);c.stroke();c.fillStyle='#ffe0a0';c.fillRect(66,56,16,20);c.restore();glow(x+74*k,y+66*k,110,'255,180,90',.9)})();
+man(.62,2.3,1.0,{d:-1,hat:1,col:[26,18,26]});
+// дверь мелом
+const chalk=(pts,w)=>{for(let k=0;k<5;k++){c.strokeStyle=`rgba(240,236,224,${rr(.18,.42)})`;c.lineWidth=w*rr(.4,1);c.setLineDash([rr(12,50),rr(1,7)]);c.beginPath();pts.forEach((p,i)=>{const q=[p[0]+rr(-2.5,2.5),p[1]+rr(-2,2)];i?c.lineTo(...q):c.moveTo(...q)});c.stroke()}c.setLineDash([])};
+const dz=[1.52,1.98],q=(u,v)=>P(-.34+u*.5,GY,1/(1/dz[0]+(1/dz[1]-1/dz[0])*v));
+const [sx,sy]=q(.5,0);c.save();c.translate(sx,sy);c.scale(1,.22);glow(0,0,230,'255,196,100',.85);c.restore();
+chalk([q(0,0),q(0,1),q(1,1),q(1,0),q(0,0)],7);chalk([q(.15,.12),q(.15,.45),q(.85,.45),q(.85,.12),q(.15,.12)],4);chalk([q(.15,.55),q(.15,.88),q(.85,.88),q(.85,.55),q(.15,.55)],4);
+c.strokeStyle='#ffe3a0';c.lineWidth=5;c.shadowColor='#ffb74d';c.shadowBlur=22;c.beginPath();c.moveTo(...q(.02,0));c.lineTo(...q(.98,0));c.stroke();c.shadowBlur=0;
+// низ, верх, зерно
+g=c.createLinearGradient(0,1330,0,H);g.addColorStop(0,'rgba(8,6,14,0)');g.addColorStop(.3,'rgba(8,6,14,.8)');g.addColorStop(1,'rgba(6,4,10,.97)');c.fillStyle=g;c.fillRect(0,1330,W,H);
+g=c.createLinearGradient(0,0,0,760);g.addColorStop(0,'rgba(3,12,20,.8)');g.addColorStop(.75,'rgba(3,12,20,.45)');g.addColorStop(1,'rgba(3,12,20,0)');c.fillStyle=g;c.fillRect(0,0,W,760);
+const im=c.getImageData(0,0,W,H);for(let i=0;i<im.data.length;i+=4){const n=(R()-.5)*11;im.data[i]+=n;im.data[i+1]+=n;im.data[i+2]+=n}c.putImageData(im,0,0);
+</script>

@@ -1,6 +1,7 @@
 // Приложение бота: события ВК, расписания, настройка сообщества. Одинаково работает в Supabase (index.ts) и на своём сервере (server/main.ts).
 
 import postgres from "npm:postgres@3.4.5";
+import { sendStory } from "./stories.ts";
 import { loadPosts, queuePosts } from "./posts.ts";
 import { BatchVk } from "./batch.ts";
 import { Bot } from "./bot.ts";
@@ -271,7 +272,8 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
       if (url.searchParams.get("tick") === "1") {
         // расписание (pg_cron раз в 10 минут): мировой босс, сезон, напоминания
         try {
-          return text(await bot.tick());
+          const st = await sendStory(new VkClient(VK_TOKEN), store, await myGroupId(), Date.now()).catch((e) => (console.error("story", e), "история: ошибка"));
+          return text([st, await bot.tick()].filter(Boolean).join("\n"));
         } catch (e) {
           console.error("tick", e);
           return text(`расписание: ошибка - ${(e as Error).message}`, 500);
