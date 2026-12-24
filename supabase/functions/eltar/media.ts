@@ -17,6 +17,7 @@ export const MEDIA_KEYS: string[] = [
   ...WORLD_BOSSES.map((b) => b.img), ...LOCATIONS.map((l) => `boss_${l.boss.key}`), ...PETS.map((x) => `pet_${x.id}`),
   // Раскол: широкие картинки, в карусели не участвуют
   ...SHORE.flatMap((l) => [`loc_${l.id}`, `boss_${l.boss.key}`]), ...RAID_BOSSES.map((b) => b.key), ...SIDES.map((_, i) => `side_${i}`), "raskol", "sides", "warmap", "warfight",
+  "tree_0", "tree_1", "tree_2", "tree_3", "tree_4", // ёлка беседы
 ];
 
 export const MEDIA_BASE = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets/media";

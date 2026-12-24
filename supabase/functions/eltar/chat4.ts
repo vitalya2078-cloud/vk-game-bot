@@ -38,7 +38,7 @@ export class ChatPanel {
 
   /** Кнопка пульта ли это (в беседе такие остались только на старой клавиатуре). */
   static isKey(key: string): boolean {
-    return ["set", "txt", "acc", "more", "main", "w+", "w-", "mail", "kb"].includes(key) || /^(t|in|del|show|a|l|nw|kb):/.test(key);
+    return ["set", "txt", "acc", "more", "main", "w+", "w-", "mail", "kb", "anon"].includes(key) || /^(t|in|del|show|a|l|nw|kb):/.test(key);
   }
 
   /** Записать в кнопки, какой беседой они управляют. */
@@ -119,7 +119,7 @@ export class ChatPanel {
       [this.tg("Капча", "captcha", c.captcha), this.tg("Боты", "antibots", c.antibots), this.tg("Выход", "leave_kick", c.leave_kick)],
       [this.tg("Рейтинг", "rating", !c.hidden), this.k(`⚠ ${c.warn_limit} −`, "w-"), this.k(`⚠ ${c.warn_limit} +`, "w+")],
       [this.k("📝 Тексты", "txt", "primary"), this.k("🔐 Доступ", "acc", "primary"), this.k("🧰 Ещё", "more", "primary")],
-      [this.k("⌨ Кнопки", "kb"), this.k("✅ Готово", "main", "primary")],
+      [this.k("⌨ Кнопки", "kb"), this.tg("Записки", "anon", c.ext?.anon), this.k("✅ Готово", "main", "primary")],
     ]);
   }
 
@@ -241,6 +241,11 @@ export class ChatPanel {
       if (mode !== "four" && mode !== "all" && mode !== "off") throw new GameError("Кнопка устарела.");
       await this.say(peer, await this.c.setBottom(peer, mode));
       return this.short(peer, "set", `⌨ Кнопки беседы: ${{ four: "четыре", all: "все", off: "убраны" }[mode]}.`);
+    }
+    if (key === "anon") {
+      const on = !(await this.c.extra.ext(peer)).anon;
+      await this.c.extra.setExt(peer, { anon: on ? true : null });
+      return this.short(peer, "set", on ? "💌 Записки без подписи включены: участники пишут их мне в личку, а я передаю в беседу без имени. По жалобе записка исчезает." : "💌 Записки без подписи выключены.");
     }
     if (key === "mail") {
       const on = (await this.c.extra.ext(peer)).letters === false;

@@ -12,6 +12,7 @@ import { GameError, Rng } from "./engine.ts";
 import { ChatMember, ChatRatingRow, Store } from "./store.ts";
 import { btn, Button, fmt, HIDE_KB, inline, persistent, VkApi } from "./vk.ts";
 import { PhotoUploader, renderChart } from "./images.ts";
+import { messageMarks, type Sparks } from "./sparks.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import { ACCESS, ChatTools, norm, RANK_EMOJI, rankName } from "./chat2.ts";
 import { ChatExtra, wordHit } from "./chat3.ts";
@@ -85,7 +86,7 @@ export class ChatModule {
     private vk: VkApi,
     private rng: Rng,
     private groupId: () => Promise<number>,
-    private upload: PhotoUploader = () => Promise.reject(new Error("загрузка картинок не настроена")),
+    readonly upload: PhotoUploader = () => Promise.reject(new Error("загрузка картинок не настроена")),
   ) {
     this.tools = new ChatTools(this, store, vk, rng);
     this.extra = new ChatExtra(this, store, vk, rng);
@@ -100,6 +101,10 @@ export class ChatModule {
   }
 
   // ---------- имена ----------
+
+  /** искры и уровни: подключает бот */
+  sparks?: Sparks;
+  clock: () => number = () => Date.now();
 
   async names(ids: number[], nameCase: NameCase = "nom"): Promise<Map<number, string>> {
     const out = new Map<number, string>();
@@ -207,7 +212,7 @@ export class ChatModule {
 
   /** Вызывается для каждого сообщения в беседе. true - сообщение удалено/обработано, дальше не разбирать. */
   async guard(m: IncomingMessage & { conversation_message_id?: number }, text: string): Promise<boolean> {
-    const st = await this.store.chatOnMessage(m.peer_id, m.from_id);
+    const st = await this.store.chatOnMessage(m.peer_id, m.from_id, messageMarks(m, text, this.clock()));
     this.extra.remember(m.peer_id, st.cext);
     if (st.banned) {
       await this.kick(m.peer_id, m.from_id).catch(() => {});
@@ -253,6 +258,7 @@ export class ChatModule {
         return true;
       }
     }
+    if (st.sp || st.bg) await this.sparks?.news(m.peer_id, m.from_id, st, st.cext ?? {}).catch((e) => console.error("sparks", e));
     if (st.ignore) return true; // бот не слушает этого участника
     const about = st.aw ? await this.news.input(m.peer_id, m.from_id, st.aw, text).catch((e) => (console.error("anketa", e), null)) : null;
     if (about) {
@@ -835,6 +841,15 @@ export class ChatModule {
         "• викторина: первый верный ответ +1 к репутации",
         "• «кто …», «шанс …», «выбери A или B», «ролл 100»",
         "• «кости 100» - кости на золото героя"];
+      case "fun2": return [head, "", "🎇 Искры беседы",
+        "Общайтесь, и за сообщения капают искры. На них дарят подарки и спорят.", "",
+        "• 🏆 уровни: от «Гостя» до «Легенды беседы»",
+        "• 🎯 бинго: девять дел на неделю на всех",
+        "• 🤝 «спорим 50 завтра снег» - спор на искры",
+        "• 📰 газета: неделя беседы одной картинкой",
+        "• 🎄 ёлка: по игрушке в день, подарки в полночь",
+        "• 💌 записка без подписи, если админ разрешил",
+        "• 📦 «капсула 30д текст» - письмо в будущее"];
       case "game": return [head, "", "🎮 Игры беседы",
         "Быстрее всего собрать всех на набег: герой для него не нужен.", "",
         "• 👹 набег: общий враг, вместе ищите слабое место",
@@ -887,13 +902,15 @@ export class ChatModule {
     const body: Record<string, Button[][]> = {
       act: [[k("rep", "⭐ Топ реп"), k("msgs", "💬 Актив")], [k("week", "📅 За неделю"), k("chats", "🏆 Беседы")], [k("me", "📇 Моя стата")]],
       mar: [[k("pet", "🐾 Питомец", "positive"), k("saga", "📜 Летопись", "primary")], [btn.cb("💞 Отношения", { a: "gfR" }), btn.cb("🎁 Подарки", { a: "gfL" })], [btn.cb("🎭 РП", { a: "rpl", t: "" })]],
-      fun: [[k("quiz", "❓ Викторина", "positive"), k("rr", "🔫 Рулетка", "negative")], [k("fun", "🎉 Компания", "positive"), k("hd", "🌟 Герой дня")], [k("chart", "📊 График")]],
+      fun: [[k("quiz", "❓ Викторина", "positive"), k("rr", "🔫 Рулетка", "negative")], [k("fun", "🎉 Компания", "positive"), k("hd", "🌟 Герой дня")], [btn.cb("🎇 Искры беседы", { a: "cm", t: "fun2" }, "primary")]],
+      fun2: [[btn.cb("🎇 Мои искры", { a: "isM" }, "positive"), btn.cb("🏆 Топ уровней", { a: "isT" })], [btn.cb("🎯 Бинго", { a: "isB" }, "primary"), btn.cb("📰 Газета", { a: "npG" })],
+        [btn.cb("🎄 Ёлка", { a: "trV" }, "positive"), btn.cb("💌 Записка", { a: "whA" })], [k("chart", "📊 График")], [btn.cb("◀ Меню", { a: "cm", t: "fun" })]],
       game: [[k("raid", "👹 Набег", "negative"), k("hunt", "🏹 Охота", "positive")], [k("dig", "🗺 Клад", "primary"), k("dun", "🕳 Подземелье", "primary")], [btn.cb("🎮 Ещё игры", { a: "cm", t: "game2" })]],
       game2: [[k("prd", "🐲 Рейд", "negative"), k("tour", "🏅 Турнир")], [k("shadow", "🎭 Тень"), k("words", "🔤 Слова")], [k("war", "⚔ Земли"), k("fort", "🏰 Застава")],
         [k("race", "🏇 Забег", "positive"), k("pet", "🐾 Питомец", "positive")], [btn.cb("◀ Меню", { a: "cm", t: "game" })]],
       more: [[dmLink], [k("hero", "👤 Мой герой"), k("union", "🌐 Союз бесед")], [k("online", "🟢 Онлайн"), k("rules", "📜 Правила")]],
     };
-    return tab === "game2" ? body.game2 : [...tabs, ...(body[tab] ?? body.act)];
+    return tab === "game2" || tab === "fun2" ? body[tab] : [...tabs, ...(body[tab] ?? body.act)];
   }
 
   // ---------- рейтинг бесед ----------

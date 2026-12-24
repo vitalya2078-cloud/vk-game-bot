@@ -3,6 +3,7 @@
 // триггеры-автоответы, заметки, напоминания, опросы и голосование за исключение, монетка и шар.
 // Всё своими словами: команды похожи на привычные чат-менеджерам, тексты и оформление - Летописца.
 
+import { CAP_RE } from "./season.ts";
 import { GameError, Rng } from "./engine.ts";
 import { ChatListRow, ChatPoll, DbError, Store } from "./store.ts";
 import { btn, Button, inline, VkApi } from "./vk.ts";
@@ -631,7 +632,7 @@ export class ChatTools {
   private async remindList(peer: number, u: number): Promise<View> {
     const list = await this.store.remindList(peer, u);
     if (!list.length) return { text: "⏰ Напоминаний нет. Добавить: «напомни 30м проверить босса»." };
-    return { text: ["⏰ Ваши напоминания", "", ...list.map((r) => `${r.id}. ${msk(r.at)} - ${r.body}`), "", "Удалить: «-напоминание номер»."].join("\n") };
+    return { text: ["⏰ Ваши напоминания", "", ...list.map((r) => `${r.id}. ${msk(r.at)} - ${CAP_RE.test(r.body) ? "📦 капсула времени" : r.body}`), "", "Удалить: «-напоминание номер»."].join("\n") };
   }
 
   private async remindDel(peer: number, u: number, idRaw?: string): Promise<View> {
@@ -650,7 +651,8 @@ export class ChatTools {
   async remindSweep(): Promise<number> {
     const rows = await this.store.remindDue(50);
     for (const r of rows) {
-      const text = r.peer_id >= CHAT_PEER ? `⏰ ${await this.c.link(r.user_id)}, напоминание:\n${r.body}` : `⏰ Напоминание:\n${r.body}`;
+      const cap = r.body.match(CAP_RE);
+      const text = cap ? `📦 Капсула времени\n\n${cap[1].split("-").reverse().join(".")} ${await this.c.link(r.user_id)} оставляет послание:\n\n«${cap[2]}»` : r.peer_id >= CHAT_PEER ? `⏰ ${await this.c.link(r.user_id)}, напоминание:\n${r.body}` : `⏰ Напоминание:\n${r.body}`;
       await this.c.say(r.peer_id, text, true);
     }
     return rows.length + (await this.c.extra.autonoteSweep());

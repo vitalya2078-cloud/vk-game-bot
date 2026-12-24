@@ -162,6 +162,61 @@ export async function renderChart(days: { day: string; msgs: number }[], title: 
   return await img.encodeJPEG(88);
 }
 
+/** Разбить текст на строки не шире limit знаков. */
+export function wrapText(s: string, limit: number, max: number): string[] {
+  const out: string[] = [];
+  for (const w of s.split(" ")) {
+    const last = out.at(-1);
+    if (last !== undefined && last.length + w.length + 1 <= limit) out[out.length - 1] = `${last} ${w}`;
+    else out.push(w.slice(0, limit));
+  }
+  return out.length > max ? [...out.slice(0, max - 1), `${out[max - 1].slice(0, limit - 1)}…`] : out;
+}
+
+/** Газета беседы: шапка и до пяти заметок, первая крупная. */
+export interface Paper { title: string; dates: string; heads: { h: string; t: string }[]; foot: string }
+export async function renderPaper(p: Paper): Promise<Uint8Array> {
+  const W = 1000, INK = 0x2a2018ff, RED = 0x8c2f22ff, GREY = 0x6b5a48ff;
+  const [bold, regular] = await Promise.all([font("Philosopher-Bold.ttf"), font("Philosopher-Regular.ttf")]);
+  const [first, ...rest] = p.heads, half = Math.ceil(rest.length / 2), cols = [rest.slice(0, half), rest.slice(half)];
+  const wide = first ? wrapText(plain(first.t, 200), 56, 3) : [];
+  const note = (x: { t: string }) => wrapText(plain(x.t, 200), 31, 6);
+  const colH = Math.max(0, ...cols.map((c) => c.reduce((a, x) => a + 62 + note(x).length * 34 + 26, 0)));
+  const top = 250 + (first ? 66 + wide.length * 38 + 30 : 0), H = top + colH + 90;
+  const img = new Image(W, H).fill(0xf3e7cdff);
+  const line = (y: number, h = 3) => img.composite(new Image(W - 80, h).fill(INK), 40, y);
+  const put = (f: Uint8Array, size: number, t: string, color: number, x: number, y: number, mid = false) => {
+    const s = plain(t, 80);
+    if (!s) return;
+    const i = Image.renderText(f, size, s, color);
+    img.composite(i, mid ? Math.round((W - i.width) / 2) : x, y);
+  };
+  img.composite(frameOnly(W, H, INK, 5), 0, 0);
+  put(regular, 26, "Вести беседы", GREY, 0, 30, true);
+  const name = plain(p.title, 34);
+  put(bold, name.length > 24 ? 46 : name.length > 16 ? 60 : 74, name, INK, 0, name.length > 24 ? 86 : 70, true);
+  line(172);
+  put(regular, 26, `Неделя ${p.dates}`, GREY, 0, 184, true);
+  line(226);
+  if (first) {
+    put(bold, 44, first.h, RED, 40, 250);
+    wide.forEach((l, i) => put(regular, 30, l, INK, 40, 316 + i * 38));
+    line(top - 16, 2);
+  }
+  cols.forEach((c, k) => {
+    let y = top + 10;
+    for (const x of c) {
+      put(bold, 34, x.h, RED, k ? 520 : 40, y);
+      note(x).forEach((l, i) => put(regular, 27, l, INK, k ? 520 : 40, y + 52 + i * 34));
+      y += 62 + note(x).length * 34 + 26;
+    }
+  });
+  if (cols[1].length) img.composite(new Image(2, colH).fill(GREY), 499, top + 10);
+  line(H - 70);
+  put(regular, 26, p.foot, GREY, 0, H - 54, true);
+  return await img.encodeJPEG(86);
+}
+
 export type PhotoUploader = (peer: number, jpg: Uint8Array) => Promise<string>;
 
 /** Загрузить фото для сообщения: вернёт «photo<owner>_<id>[_<key>]». */

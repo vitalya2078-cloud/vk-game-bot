@@ -1,0 +1,277 @@
+import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { weekId } from "../supabase/functions/eltar/event.ts";
+import { wrapText } from "../supabase/functions/eltar/images.ts";
+import { capsuleTime, TREE, treeStage, treeYear } from "../supabase/functions/eltar/season.ts";
+import { bingoCard, levelOf, LEVELS, messageMarks, TASKS } from "../supabase/functions/eltar/sparks.ts";
+import { valentine } from "../supabase/functions/eltar/whisper.ts";
+import { kbPayloads, makeBot } from "./harness.ts";
+
+const CHAT = 2_000_000_091, A = 711, B = 712, C = 713, D = 714, DAY = 86_400_000;
+type T = Awaited<ReturnType<typeof makeBot>>;
+const say = (t: T, u: number, text: string, to?: number, x: Record<string, unknown> = {}) => t.msg(u, text, { peer_id: CHAT, ...(to ? { reply_message: { from_id: to } } : {}), ...x });
+const out = (t: T) => t.vk.out().at(-1)!;
+const snack = (t: T) => t.vk.last("messages.sendMessageEventAnswer")?.event_data?.text ?? "";
+const n = async (t: T, u: number) => (await t.store.sparkGet(CHAT, u, "2000-01-01")).n;
+/** прошла минута */
+const wait = (t: T) => t.db.query("update eltar.chat_sparks set at = at - interval '2 minutes'");
+const admin = (t: T, u: number) => (t.vk.chatAdmins = [u], t.db.query("update eltar.chats set admins = jsonb_build_array($1::bigint), bot_admin = true, admins_ts = now() where peer_id = $2", [u, CHAT]));
+
+Deno.test("искры: капают раз в минуту, команды не в счёт, предел дня, уровень объявлен", async () => {
+  const t = await makeBot();
+  await say(t, A, "привет всем");
+  assertEquals(await n(t, A), 1);
+  await say(t, A, "как дела");
+  assertEquals(await n(t, A), 1, "в ту же минуту вторая не капает");
+  await wait(t);
+  await say(t, A, "Эль, бинго");
+  await say(t, A, "ну");
+  assertEquals(await n(t, A), 1, "команда и две буквы не в счёт");
+  await say(t, A, "", undefined, { attachments: [{ type: "photo" }] });
+  assertEquals(await n(t, A), 2);
+  await wait(t);
+  await t.db.query("update eltar.chat_sparks set got = 50");
+  await say(t, A, "ещё одно сообщение");
+  assertEquals(await n(t, A), 2, "предел дня");
+  await t.db.query("update eltar.chat_sparks set got = 0, xp = 99");
+  await say(t, A, "ещё одно сообщение");
+  assertMatch(out(t).message, /теперь «Свой человек»/);
+  await say(t, A, "искры");
+  assertMatch(out(t).message, /Искры .*: 3[\s\S]*Свой человек, 1-е место[\s\S]*До «Завсегдатай» сообщений: 200/);
+  await say(t, A, "топ искр");
+  assertMatch(out(t).message, /🥇 .*id711/);
+  await t.db.close();
+});
+
+Deno.test("искры: мут не кормит, подарок за искры, за золото и когда не хватает", async () => {
+  const t = await makeBot();
+  await say(t, A, "привет всем");
+  await t.store.sparkAdd(CHAT, A, 29);
+  await say(t, A, "подарить розу с праздником", B);
+  assertMatch(out(t).message, /розу\n💬 «с праздником»[\s\S]*Потрачено искр: 25/);
+  assertEquals(await n(t, A), 5);
+  await say(t, A, "подарить розу за искры", B);
+  assertMatch(out(t).message, /золото героя или искры|Не хватает искр/);
+  assertEquals(await n(t, A), 5);
+  await t.press(A, { a: "cls", c: "warrior" });
+  await t.db.query("update eltar.players set gold = 1000 where id = $1", [A]);
+  await t.store.sparkAdd(CHAT, A, 100);
+  await say(t, A, "подарить розу за золото", B);
+  assertMatch(out(t).message, /дарит .*розу\n\n[\s\S]*🪙 Потрачено: 300/);
+  assertEquals(await n(t, A), 105);
+  await t.store.mute(CHAT, A, 30);
+  await wait(t);
+  await say(t, A, "можно слово сказать");
+  assertEquals(await n(t, A), 105);
+  await t.db.close();
+});
+
+Deno.test("бинго: карточка недели, ряд платит всем участникам один раз", async () => {
+  assertEquals(new Set(TASKS.map((x) => x.k)).size, TASKS.length);
+  assertEquals(bingoCard(CHAT, 5), bingoCard(CHAT, 5));
+  assert(JSON.stringify(bingoCard(CHAT, 5).map((x) => x.k)) !== JSON.stringify(bingoCard(CHAT, 6).map((x) => x.k)));
+  const hit = (text: string, x = {}) => {
+    const m = messageMarks({ from_id: A, peer_id: CHAT, text, ...x }, text, Date.UTC(2026, 11, 24, 0, 30)), c = bingoCard(CHAT, m.week);
+    return m.hits.map((i) => c[i].k);
+  };
+  const all = new Set(Array.from({ length: 30 }, (_, i) => bingoCard(CHAT + i, 7)).flat().map((x) => x.k));
+  assertEquals(all.size, TASKS.length, "встречаются все задания");
+  const is = (k: string, s: string) => TASKS.find((x) => x.k === k)!.is(s, new Set(), 12, false);
+  assert(is("morn", "всем доброе утро") && is("laugh", "ахаха") && is("cat", "мой кот спит") && is("food", "хочу пиццу"));
+  assert(!is("cat", "который час") && !is("laugh", "ах вот как") && !is("food", "победа"));
+  assertEquals(hit("обычные слова").includes("owl"), bingoCard(CHAT, weekId(Date.UTC(2026, 11, 24))).some((x) => x.k === "owl"), "03:30 по Москве");
+
+  const t = await makeBot(), need = Array(9).fill(1), who = Array(9).fill(false), w = weekId(t.now());
+  const go = (u: number, hits: number[]) => t.store.chatOnMessage(CHAT, u, { spark: false, week: w, hits, need, who });
+  assertEquals((await go(A, [0, 1])).bg, null);
+  const r = (await go(B, [2])).bg!;
+  assertEquals([r.fresh, r.rows, r.pay, r.who], [1, 1, 15, 2]);
+  assertEquals([await n(t, A), await n(t, B)], [15, 15]);
+  assertEquals((await go(B, [2, 0])).bg, null, "второй раз не платим");
+  const full = (await go(C, [3, 4, 5, 6, 7, 8])).bg!;
+  assertEquals([full.fresh, full.rows, full.pay], [7, 8, 7 * 15 + 50]);
+  assertEquals(await n(t, A), 15 + 155);
+  await say(t, A, "бинго");
+  assertMatch(out(t).message, /Бинго недели[\s\S]*Закрыто рядов: 8 из 8/);
+  await t.db.close();
+});
+
+Deno.test("спор: вызов, оба согласны, разногласие судит модератор, возврат по времени", async () => {
+  const t = await makeBot();
+  await say(t, C, "всем привет");
+  await admin(t, C);
+  for (const u of [A, B, D]) await t.store.sparkAdd(CHAT, u, 100);
+  await say(t, A, "спорим 50 завтра пойдёт снег", B);
+  assertMatch(out(t).message, /Спор на 50 искр[\s\S]*«завтра пойдёт снег»[\s\S]*принимаете вызов/);
+  const p = kbPayloads(out(t)), yes = p.find((x) => x.x === "y")!;
+  await t.press(D, yes, CHAT);
+  assertMatch(snack(t), /не вам/);
+  await t.press(B, yes, CHAT, t.vk.cmid);
+  assertEquals(await n(t, B), 50);
+  const v = { ...yes, x: "a" };
+  await t.press(D, v, CHAT);
+  assertMatch(snack(t), /сами спорщики/);
+  await t.press(A, v, CHAT, t.vk.cmid);
+  await t.press(B, { ...yes, x: "b" }, CHAT, t.vk.cmid);
+  assertMatch(JSON.stringify(t.vk.calls.at(-1)) + JSON.stringify(t.vk.calls.at(-2)), /разошлись/);
+  await t.press(C, { ...yes, x: "b" }, CHAT, t.vk.cmid);
+  assertEquals(await n(t, B), 150);
+  await t.press(C, { ...yes, x: "b" }, CHAT, t.vk.cmid);
+  assertEquals(await n(t, B), 150, "дважды не платим");
+  // открытый спор: никто не принял - искры назад
+  const was = await n(t, D);
+  await say(t, D, "спорим 40 что лето будет жарким");
+  const cut = await n(t, D);
+  assert(cut <= was - 39 && cut >= was - 40);
+  await say(t, D, "спорим 10 и зима тоже");
+  assertMatch(out(t).message, /уже есть открытый спор/);
+  t.advance(2 * DAY);
+  await t.bot.chatlife.tick();
+  assertEquals(await n(t, D), cut + 40);
+  await say(t, A, "спорим 9999 что получится");
+  assertMatch(out(t).message, /Ставка от 5 до 500/);
+  t.vk.reset();
+  await say(t, A, "спорим что ты не прав");
+  assertEquals(t.vk.out().length, 0, "обычный разговор");
+  await t.db.close();
+});
+
+Deno.test("записка: выключена, из лички в беседу без имени, угадайка, жалоба закрывает автору почту", async () => {
+  const t = await makeBot();
+  for (const u of [A, B, C, D]) await say(t, u, "всем привет");
+  await admin(t, C);
+  await t.msg(A, "записка");
+  assertMatch(out(t).message, /не включены/);
+  await say(t, A, "записки вкл");
+  assertEquals((await t.store.chat(CHAT)).ext?.anon, undefined);
+  await say(t, C, "записки вкл");
+  assertEquals((await t.store.chat(CHAT)).ext?.anon, true);
+  await t.msg(A, "записка");
+  assertMatch(out(t).message, /Напишите текст следующим/);
+  await t.msg(A, "пиши на vk.com/id1 скорее");
+  assertMatch(out(t).message, /Ссылки/);
+  await t.msg(A, "в этой беседе самые добрые люди");
+  const p = kbPayloads(out(t));
+  t.vk.reset();
+  await t.press(A, p.find((x) => x.x === "g")!);
+  const card = t.vk.out().find((x) => Number(x.peer_id) === CHAT)!;
+  assertMatch(card.message, /«в этой беседе самые добрые люди»[\s\S]*Кто это написал/);
+  assert(!card.message.includes(String(A)));
+  const k = kbPayloads(card), opts = k.filter((x) => String(x.x)[0] === "o");
+  assertEquals(opts.length, 4);
+  const row = (await t.db.query("select state from eltar.chat_tables where kind like 'whi%'")).rows[0] as { state: { o: number[]; u: number } };
+  const right = row.state.o.indexOf(A), wrong = row.state.o.findIndex((x) => x !== A);
+  await t.press(B, opts[wrong], CHAT);
+  assertMatch(snack(t), /Мимо/);
+  await t.press(B, opts[right], CHAT);
+  assertMatch(snack(t), /одна/);
+  await t.press(D, opts[right], CHAT, t.vk.cmid);
+  assertMatch(snack(t), /точку/);
+  // вторая: модератор снимает одной жалобой
+  await t.msg(A, "записка");
+  await t.msg(A, "ещё одно доброе слово вам");
+  await t.press(A, kbPayloads(out(t)).find((x) => x.x === "s")!);
+  const f = kbPayloads(t.vk.out().filter((x) => Number(x.peer_id) === CHAT).at(-1)!).find((x) => x.x === "f")!;
+  await t.press(B, f, CHAT);
+  assertMatch(snack(t), /Ещё две/);
+  await t.press(C, f, CHAT, t.vk.cmid);
+  assertMatch(snack(t), /убрана/);
+  await t.msg(A, "записка");
+  assertMatch(out(t).message, /пожаловались/);
+  await t.db.close();
+});
+
+Deno.test("валентинки: только в феврале, адресату, его жалоба снимает сразу", async () => {
+  assertEquals([valentine(Date.UTC(2027, 1, 6, 12)), valentine(Date.UTC(2027, 1, 7, 12)), valentine(Date.UTC(2027, 1, 14, 12)), valentine(Date.UTC(2027, 1, 15, 12))], [false, true, true, false]);
+  const t = await makeBot();
+  for (const u of [A, B]) await say(t, u, "всем привет");
+  await admin(t, B);
+  await say(t, B, "записки вкл");
+  await t.msg(A, "валентинка");
+  assertMatch(out(t).message, /с 7 по 14 февраля/);
+  t.advance(Date.UTC(2027, 1, 13, 12) - t.now());
+  await t.db.query("insert into eltar.chat_activity (peer_id, user_id, day, msgs) select $1::bigint, $2::bigint, ((now() at time zone 'UTC') + interval '3 hours')::date, 5 on conflict do nothing", [CHAT, B]);
+  await t.msg(A, "валентинка");
+  assertMatch(out(t).message, /Кому валентинка/);
+  await t.press(A, kbPayloads(out(t)).find((x) => x.t === B)!);
+  await t.msg(A, "ты самый лучший человек здесь");
+  const s = kbPayloads(t.vk.out().at(-1)!);
+  await t.press(A, s.find((x) => x.x === "s")!);
+  const card = t.vk.out().filter((x) => Number(x.peer_id) === CHAT).at(-1)!;
+  assertMatch(card.message, /Валентинка для .*id712[\s\S]*«ты самый лучший/);
+  await t.press(B, kbPayloads(card).find((x) => x.x === "f")!, CHAT, t.vk.cmid);
+  assertMatch(snack(t), /убрана/);
+  await t.db.close();
+});
+
+Deno.test("ёлка: игрушка в день, подарки в полночь один раз, потом конфеты", async () => {
+  assertEquals([treeYear(Date.UTC(2026, 11, 19, 12)), treeYear(Date.UTC(2026, 11, 24)), treeYear(Date.UTC(2027, 0, 10, 12)), treeYear(Date.UTC(2027, 0, 11, 12))], [null, 2027, 2027, null]);
+  assertEquals([0, 9, 10, 100, 5000].map(treeStage), [0, 0, 1, 4, 4]);
+  const t = await makeBot();
+  t.advance(Date.UTC(2026, 11, 24, 12) - t.now());
+  await say(t, A, "ёлка");
+  assertMatch(out(t).message, /Ёлочка из леса[\s\S]*Игрушек: 0[\s\S]*50 искр/);
+  const hang = kbPayloads(out(t))[0];
+  const was = await n(t, A);
+  await t.press(A, hang, CHAT, t.vk.cmid);
+  await t.press(A, hang, CHAT, t.vk.cmid);
+  assertMatch(snack(t), /Завтра ещё/);
+  t.advance(DAY);
+  await t.press(A, hang, CHAT, t.vk.cmid);
+  await t.press(B, hang, CHAT, t.vk.cmid);
+  t.advance(Date.UTC(2026, 11, 31, 20, 0) - t.now());
+  await t.bot.chatlife.tick();
+  assertEquals(await n(t, A), was, "до полуночи рано");
+  t.advance(Date.UTC(2026, 11, 31, 21, 5) - t.now());
+  t.vk.reset();
+  await t.bot.chatlife.tick();
+  assertMatch(out(t).message, /С Новым 2027 годом[\s\S]*Подарков: 2[\s\S]*70/);
+  assertEquals([await n(t, A), await n(t, B)], [was + TREE.gift + 20, 60]);
+  await t.bot.chatlife.tick();
+  assertEquals(await n(t, B), 60);
+  await t.press(B, { a: "trC" }, CHAT, t.vk.cmid);
+  await t.press(B, { a: "trC" }, CHAT, t.vk.cmid);
+  assertEquals(await n(t, B), 70);
+  t.advance(Date.UTC(2027, 0, 11, 12) - t.now());
+  await t.bot.chatlife.tick();
+  assertEquals(await t.store.tblGet(CHAT, "tree"), null);
+  await say(t, A, "ёлка");
+  assertMatch(out(t).message, /с 20 декабря/);
+  await t.db.close();
+});
+
+Deno.test("капсула: сроки, возвращается в беседу, в списке без текста; газета текстом и перенос строк", async () => {
+  const now = Date.UTC(2026, 11, 24, 12), d = (s: string) => { const x = capsuleTime(s, now); return x && [Math.round((x.at - now) / DAY), x.t]; };
+  assertEquals([d("30д привет"), d("2 недели и ещё"), d("год спустя"), d("на 6 месяцев ого"), d("привет")], [[30, "привет"], [14, "и ещё"], [365, "спустя"], [180, "ого"], null]);
+  assertEquals([d("31.12 ура"), d("01.02 ура"), d("31.02 ура")], [[7, "ура"], [39, "ура"], null]);
+  assertEquals(wrapText("раз два три четыре", 7, 2), ["раз два", "три…"]);
+  assert(LEVELS.every((x, i) => !i || x[0] > LEVELS[i - 1][0]));
+  assertEquals(levelOf(99), 1);
+  const t = await makeBot();
+  t.advance(Date.now() - t.now());
+  await say(t, A, "капсула 30д привет из прошлого");
+  assertMatch(out(t).message, /закапывает капсулу/);
+  await say(t, A, "напоминания");
+  assertMatch(out(t).message, /📦 капсула времени/);
+  assert(!out(t).message.includes("привет из прошлого"));
+  await t.db.query("update eltar.chat_reminders set at = now() - interval '1 minute'");
+  await t.bot.remindSweep();
+  assertMatch(out(t).message, /Капсула времени[\s\S]*оставляет послание:\n\n«привет из прошлого»/);
+  await say(t, A, "капсула 900д далеко");
+  assertMatch(out(t).message, /год вперёд/);
+  await say(t, A, "газета");
+  assertMatch(out(t).message, /Газета беседы/);
+  await t.db.close();
+});
+
+Deno.test("меню искр: все кнопки открываются, «◀ Меню» ведёт назад, ёлка вне сезона объясняет", async () => {
+  const t = await makeBot();
+  await say(t, A, "всем привет");
+  for (const p of [{ a: "cm", t: "fun2" }, { a: "isM" }, { a: "isT" }, { a: "isB" }, { a: "npG" }, { a: "trV" }, { a: "whA" }]) {
+    t.vk.reset();
+    await t.press(A, p, CHAT);
+    const said = t.vk.calls.filter((c) => /send$|edit$/.test(c.method)).at(-1);
+    assert(said && !/устарела|уронил/.test(said.params.message), JSON.stringify(p));
+  }
+  assertEquals((await t.db.query("select count(*)::int as n from eltar.errors")).rows, [{ n: 0 }]);
+  await t.db.close();
+});

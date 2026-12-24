@@ -120,23 +120,24 @@ export class Gifts {
 
   // ---------- подарок ----------
 
-  private async give(peer: number, u: number, to: number | null, x: Gift, words: string): Promise<View> {
+  private async give(peer: number, u: number, to: number | null, x: Gift, raw: string): Promise<View> {
+    const by = raw.match(/(?:^|\s)за (золото|искры)(?=\s|$)/i), words = by ? raw.replace(by[0], " ") : raw;
     to ??= (await this.db.chatMember(peer, u)).partner ?? await this.db.loveOf(peer, u);
     if (!to) throw new GameError(`Кому? Ответьте на сообщение: «подарить ${x.w[0]}».`);
     if (to === u) throw new GameError("Себя тоже надо баловать, но подарки здесь для других 😉");
     if (to < 0) throw new GameError("Сообщества подарков не берут. Дарите людям!");
-    const r = await this.db.bondGift(peer, u, to, x.k, x.c, x.x, mskDay(this.now()));
+    const r = await this.db.bondGift(peer, u, to, x.k, x.c, x.x, mskDay(this.now()), by ? (by[1].toLowerCase() === "искры" ? "spark" : "gold") : "auto", x.x);
     if (!r.ok) {
       if (r.reason === "day") return { text: "🌼 Бесплатный подарок этому человеку сегодня уже был. Завтра можно снова, а «роза» и другие подарки без ограничений.", snack: "Сегодня уже дарили, завтра снова", note: true };
-      if (r.reason === "hero") return { text: `🪙 Такие подарки покупают на золото героя.\n\nБесплатно каждый день: «подарить ромашку». Героя создают в личке, это минута.`, kb: inline([[await this.c.dmLink()]]), note: true };
-      return { text: `🪙 Не хватает золота.\n\n${x.e} ${x.list}: ${fmt(x.c)}\nУ вас: ${fmt(Number(r.gold ?? 0))}`, note: true };
+      if (r.reason === "hero") return { text: `🪙 Такие подарки покупают на золото героя или искры беседы.\n\nИскрами: ${fmt(x.x)}, у вас ${fmt(Number(r.sparks ?? 0))}. Они капают за общение.\nБесплатно каждый день: «подарить ромашку». Героя создают в личке, это минута.`, kb: inline([[await this.c.dmLink()]]), note: true };
+      return { text: `🪙 Не хватает ${by?.[1].toLowerCase() === "искры" ? "искр" : "золота"}.\n\n${x.e} ${x.list}: ${fmt(x.c)}\nУ вас: ${fmt(Number(r.gold ?? 0))}\n\nИли искры беседы: ${fmt(x.x)} 🎇\nУ вас: ${fmt(Number(r.sparks ?? 0))}`, note: true };
     }
     const was = Number(r.was), xp = Number(r.xp), love = !!r.love, up = stageOf(xp) > stageOf(was), next = STAGES[stageOf(xp) + 1];
     const said = words.replace(/^\+\s*/, "").replace(/[@*\[\]|]/g, "").trim().slice(0, 160);
     return {
       text: [
         `${x.e} ${await this.c.link(u)} дарит ${await this.c.link(to, "dat")} ${x.acc}`, ...(said ? [`💬 «${said}»`] : []), "",
-        `💗 Привязанность +${fmt(x.x)}`, ...(x.c ? [`🪙 Потрачено: ${fmt(x.c)}`] : []),
+        `💗 Привязанность +${fmt(x.x)}`, ...(x.c ? [r.paid === "spark" ? `🎇 Потрачено искр: ${fmt(x.x)}` : `🪙 Потрачено: ${fmt(x.c)}`] : []),
         ...(up ? ["", `🎉 Новая ступень: «${stageName(xp, love)}»!`] : next ? [`📈 «${stageName(xp, love)}», до следующей ступени: ${fmt(next[0] - xp)}`] : []),
       ].join("\n"),
       kb: inline([[btn.cb("🌼 В ответ", { a: "gfB", t: u, o: to }, "positive"), this.giftsBtn()]]),
@@ -152,8 +153,8 @@ export class Gifts {
       text: [
         "🎁 Подарки", "", "Ответьте на сообщение: «подарить розу». Своей паре можно без ответа.", "",
         ...(n ? [] : ["Бесплатно, раз в день каждому:", ...free.map((x) => `${x.e} ${x.list}`), ""]),
-        "На золото героя:", ...paid.slice(n * size, n * size + size).map((x) => `${x.e} ${x.list}: ${fmt(x.c)}`), "",
-        "Подарки растят привязанность, а с ней и отношения.",
+        "За золото героя или искры беседы:", ...paid.slice(n * size, n * size + size).map((x) => `${x.e} ${x.list}: ${fmt(x.c)} или ${fmt(x.x)} 🎇`), "",
+        "Искры капают за общение: «искры». Сначала трачу их, а если надо иначе, допишите «за золото».",
       ].join("\n"),
       kb: inline([
         [n < last ? btn.cb("▶ Дороже", { a: "gfL", n: n + 1 }) : btn.cb("◀ Проще", { a: "gfL", n: n - 1 })],

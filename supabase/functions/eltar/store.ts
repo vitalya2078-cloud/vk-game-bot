@@ -130,6 +130,8 @@ export interface ChatMember {
   ext?: MemberExt;
 }
 export interface MemberExt { no18?: boolean;
+  /** записки без подписи: до какого времени закрыты и сколько за день */
+  wb?: number; wd?: { d: string; n: number };
   immune?: number; badge?: string; quiet?: boolean; ignore_until?: string; allow?: string[]; deny?: string[];
   bd?: string; left_at?: string;
   /** новичок: когда вошёл и ещё молчит, когда предупредили; до какого времени ждём анкету */
@@ -153,6 +155,8 @@ export interface ChatExt {
   rpall?: boolean; rpnk?: boolean;
   /** внизу полный набор игровых кнопок; кто добавил бота */
   kbAll?: boolean; inv?: number;
+  /** записки без подписи включены; не сообщать об уровнях и бинго */
+  anon?: boolean; lv?: boolean; bg?: boolean;
 }
 export interface Ttt { id: number; peer_id: number; x: number; o: number; board: string; turn: number; status: string; winner: number | null }
 export interface ChatListRow {
@@ -1091,12 +1095,35 @@ export class Store {
 
   // ---------- беседы ----------
 
-  chatOnMessage(peer: number, user: number): Promise<{
+  chatOnMessage(peer: number, user: number, x?: { spark: boolean; week: number; hits: number[]; need: number[]; who: boolean[] }): Promise<{
     muted: boolean; muted_until: string | null; banned: boolean; role: number; antilink: boolean;
     antimat?: boolean; antiflood?: boolean; flood_n?: number; quiz?: boolean; captcha?: boolean; trig?: boolean;
     cext?: ChatExt; immune?: number; ignore?: boolean; aw?: string;
+    /** искра за сообщение: опыт стал и был; закрылись ряды бинго */
+    sp?: { xp: number; was: number } | null; bg?: { fresh: number; rows: number; pay: number; who: number } | null;
   }> {
-    return this.rpc("c_on_message", { p_peer: peer, p_user: user });
+    return this.rpc("c_on_message", { p_peer: peer, p_user: user, ...(x ? { p_x: x } : {}) });
+  }
+  async sparkGet(peer: number, user: number, day: string): Promise<{ n: number; xp: number; got: number; place: number }> {
+    const r = await this.rpc("c_spark_get", { p_peer: peer, p_user: user, p_day: day });
+    return { n: Number(r.n), xp: Number(r.xp), got: Number(r.got), place: Number(r.place) };
+  }
+  /** Начислить или снять искры; null - не хватает. */
+  async sparkAdd(peer: number, user: number, n: number): Promise<number | null> {
+    const r = await this.rpc("c_spark_add", { p_peer: peer, p_user: user, p_n: n });
+    return r === null ? null : Number(r);
+  }
+  sparkMany(peer: number, list: { u: number; n: number }[]): Promise<unknown> {
+    return this.rpc("c_spark_many", { p_peer: peer, p_list: list });
+  }
+  async sparkTop(peer: number, limit: number): Promise<{ u: number; xp: number }[]> {
+    return ((await this.rpc("c_spark_top", { p_peer: peer, p_limit: limit })) ?? []).map((r: any) => ({ u: Number(r.u), xp: Number(r.xp) }));
+  }
+  async bingoGet(peer: number, week: number): Promise<{ got: Record<string, { n: number; u: number[] }>; rows: number[] } | null> {
+    return (await this.rpc("c_bingo_get", { p_peer: peer, p_week: week })) ?? null;
+  }
+  async whisperChats(user: number): Promise<{ peer: number; title: string | null }[]> {
+    return ((await this.rpc("c_whisper_chats", { p_user: user })) ?? []).map((r: any) => ({ peer: Number(r.peer), title: r.title }));
   }
   async chatMember(peer: number, user: number): Promise<ChatMember> {
     const m = await this.rpc("c_member", { p_peer: peer, p_user: user });
@@ -1291,8 +1318,8 @@ export class Store {
     return { partner: Number(r.partner), days: Number(r.days ?? 0) };
   }
   // ---------- подарки и отношения ----------
-  async bondGift(peer: number, from: number, to: number, gift: string, cost: number, xp: number, day: string): Promise<{ ok: boolean; reason?: string; gold?: number; was?: number; xp?: number; love?: string | null }> {
-    return await this.rpc("c_bond_gift", { p_peer: peer, p_from: from, p_to: to, p_gift: gift, p_cost: cost, p_xp: xp, p_day: day });
+  async bondGift(peer: number, from: number, to: number, gift: string, cost: number, xp: number, day: string, pay: "auto" | "spark" | "gold" = "auto", sparks = 0): Promise<{ ok: boolean; reason?: string; paid?: string; sparks?: number; gold?: number; was?: number; xp?: number; love?: string | null }> {
+    return await this.rpc("c_bond_gift", { p_peer: peer, p_from: from, p_to: to, p_gift: gift, p_cost: cost, p_xp: xp, p_day: day, p_pay: pay, p_sparks: sparks });
   }
   async bondGet(peer: number, u: number, v: number): Promise<BondRow | null> {
     return (await this.rpc("c_bond_get", { p_peer: peer, p_u: u, p_v: v })) ?? null;

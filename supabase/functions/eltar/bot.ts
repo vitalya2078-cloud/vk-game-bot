@@ -50,6 +50,8 @@ import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
 import { ChatSetup } from "./setup.ts";
 import { Gifts } from "./gifts.ts";
 import { parseRef, sourceLines, sourceLink } from "./sources.ts";
+import { Sparks } from "./sparks.ts";
+import { Whispers } from "./whisper.ts";
 import { Cards, personalPress, personalText, slotOf, viewSlot } from "./cards.ts";
 import { rpView } from "./rp.ts";
 import { achLines, FEATURE_WORDS, Features, todayLabel } from "./features.ts";
@@ -170,6 +172,7 @@ export interface IncomingMessage {
   payload?: string;
   reply_message?: { from_id: number; conversation_message_id?: number; text?: string };
   fwd_messages?: { from_id: number }[];
+  attachments?: { type: string }[];
   conversation_message_id?: number;
   action?: { type: string; member_id?: number };
   /** метка из ссылки vk.me/...?ref=... (приглашения) */
@@ -366,6 +369,8 @@ export class Bot {
   private upload: PhotoUploader;
   private setup: ChatSetup;
   private gifts: Gifts;
+  sparks: Sparks;
+  whispers: Whispers;
   private webUrl: string;
   private miniApp: number;
   private npc: boolean;
@@ -513,6 +518,16 @@ export class Bot {
       },
     });
     this.gifts = new Gifts(this.chat, this.store, this.now);
+    this.sparks = new Sparks(this.chat, this.store, this.now);
+    this.chat.sparks = this.sparks;
+    this.chat.clock = this.now;
+    this.whispers = new Whispers({
+      chat: this.chat, store: this.store, rng: this.rng, now: this.now, send: (peer, v) => this.send(peer, v),
+      dm: async (ref) => {
+        const gid = await this.groupIdFn().catch(() => 0);
+        return btn.link("💌 Написать", gid ? `https://vk.me/club${gid}?ref=${ref}` : "https://vk.com");
+      },
+    });
     this.chat.panel.say = (peer, v) => this.send(peer, v);
     this.uevents = new UnionEvents({
       store: this.store, chat: this.chat, union: this.union, games: this.games, cards: this.cards, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn),
@@ -521,6 +536,7 @@ export class Bot {
     this.chatlife = new ChatLife({
       store: this.store, chat: this.chat, union: this.union, games: this.games, cards: this.cards, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn),
     });
+    this.chatlife.pic = (k) => this.attachment(k);
     this.auto = new AutoModule({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
       mutate: (id, fn) => this.mutate(id, fn),
@@ -734,6 +750,8 @@ export class Bot {
       }
     }
     if (!inChat && !m.payload && raw) {
+      const w = await this.whispers.input(m.from_id, raw).catch((e) => ({ text: this.errorText(e) }));
+      if (w) return this.send(m.peer_id, w);
       // пульт настроек беседы (в личке админа) ждёт текст: приветствие, правила, запретное слово…
       const v = await this.chat.panel.input(m.from_id, raw).catch((e) => ({ text: this.errorText(e) }));
       if (v) {
@@ -835,6 +853,7 @@ export class Bot {
     const me = await this.store.getPlayer(u);
     if (me?.banned) return null;
     const k = text.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
+    if (k === "записка" || k === "анонимка" || k === "валентинка") return this.whispers.menu(u, k === "валентинка");
     const own = await this.dosug.input(u, me, text, Object.hasOwn(DOSUG_WORDS, k) || SCREEN_WORDS.has(k));
     if (own) return own;
     if (!Object.hasOwn(DOSUG_WORDS, k)) return null;
@@ -849,7 +868,7 @@ export class Bot {
 
   /** Команды между беседами: союз, мир, почта, казна, ивенты. */
   private async chatNet(m: IncomingMessage, text: string, addressed: boolean): Promise<View | null> {
-    return (await this.gifts.command(m, text, addressed)) ?? (await this.union.command(m, text, addressed)) ?? (await this.bank.command(m, text, addressed)) ?? (await this.uevents.command(m, text, addressed)) ?? (await this.chatlife.command(m, text, addressed));
+    return (await this.gifts.command(m, text, addressed)) ?? (await this.sparks.command(m, text, addressed)) ?? (await this.whispers.command(m, text)) ?? (await this.union.command(m, text, addressed)) ?? (await this.bank.command(m, text, addressed)) ?? (await this.uevents.command(m, text, addressed)) ?? (await this.chatlife.command(m, text, addressed));
   }
 
   /** Сообщение участника; в беседе заодно держим живые карточки внизу чата. */
@@ -1656,6 +1675,12 @@ export class Bot {
     if (a === "cc" || (inChat && a === "help")) return chatCommands(String(p.t ?? "game"));
     if (a === "rpl") return inChat ? this.chat.rp.view(peer, String(p.t ?? ""), Number(p.n) || 0) : rpView();
     if (/^gf[LRSTBYN]$/.test(String(a)) && inChat) return this.gifts.press(peer, u, p);
+    if (/^is[MTBS]$/.test(String(a)) && inChat) return this.sparks.press(peer, u, p);
+    if (a === "wh") return this.whispers.press(u, peer, p);
+    if (a === "whA" && inChat) return (await this.whispers.command({ from_id: u, peer_id: peer }, "записка"))!;
+    if (a === "trV" && inChat) return { ...(await this.chatlife.season.tree(peer)), fresh: true };
+    if ((a === "trH" || a === "trC") && inChat) return this.chatlife.season.press(peer, u, a);
+    if (a === "npG" && inChat) return { ...(await this.chatlife.season.paper(peer, true)), fresh: true };
     if (a === "rpb" && inChat) return this.chat.rp.back(u, peer, p);
     if (a === "cm") return this.chatMenu(peer, String(p.t ?? "game"));
     if (a === "cw") {
@@ -2129,6 +2154,7 @@ export class Bot {
     if (x.dare) return this.mir.dareCome(u, x.num!);
     if (x.quiz || x.match) return this.route(u, u, x.quiz ? { a: "qzQ", t: x.quiz, s: "" } : { a: "mtQ", k: x.match!, s: "" });
     if (x.setup) return this.setup.press(u, x.setup, "start");
+    if (x.src === "zapiska") return this.whispers.menu(u);
     if (x.game) return this.dosug.duels.join(u, await this.store.getPlayer(u), x.game);
     const say = { slovo: "wd", zvezdy: "hs", itogi: "yr", saga: "sg" }[x.src ?? ""];
     if (say) return this.route(u, u, { a: "zx", x: say });

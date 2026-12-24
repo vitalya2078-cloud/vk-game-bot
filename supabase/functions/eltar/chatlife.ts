@@ -1,6 +1,7 @@
 // Жизнь беседы: постройки заставы, игра в слова и города, «Тень» (кто среди нас), война за земли, итоги недели.
 // Правила игр с ходами живут здесь, в базе только состояние (chat_tables) с номером версии: ход, который опоздал, повторяется.
 
+import { Season } from "./season.ts";
 import { ChatRace, RaceState } from "./chatrace.ts";
 import { CASE, CaseState, Casework } from "./casework.ts";
 import { CROC, CrocState, Croc } from "./croc.ts";
@@ -192,6 +193,9 @@ export interface WeekReport {
 export interface TableRow<S> { id: number; peer_id: number; kind: string; state: S; version: number; until: string; started?: boolean }
 
 export class ChatLife {
+  season: Season;
+  /** картинка бота по ключу - вложение ВК: подключает бот */
+  pic: (key: string) => string | undefined = () => undefined;
   constructor(private d: {
     store: Store; chat: ChatModule; union: UnionModule; games: ChatGames; cards: Cards; rng: Rng; now: () => number;
     mutate<R>(id: number, fn: (p: Player) => R): Promise<{ p: Player; r: R }>;
@@ -199,6 +203,9 @@ export class ChatLife {
     this.race = new ChatRace({
       store: d.store, games: d.games, rng: d.rng, now: d.now, mutate: (id, fn) => d.mutate(id, fn),
       turn: (peer, fn) => this.turn(peer, "race", fn), drop: (peer, slot) => this.dropCard(peer, slot),
+    });
+    this.season = new Season({
+      chat: d.chat, store: d.store, rng: d.rng, now: d.now, turn: (peer, fn) => this.turn(peer, "tree", fn), week: (back) => this.weekRange(back), title: (peer) => this.title(peer), pic: (k) => this.pic(k),
     });
     this.pet = new ChatPet({ store: d.store, games: d.games, rng: d.rng, now: d.now, mutate: (id, fn) => d.mutate(id, fn), title: (peer) => this.title(peer) });
     this.company = new Company({
@@ -264,6 +271,8 @@ export class ChatLife {
 
   async command(m: IncomingMessage, text: string, addressed: boolean): Promise<View | null> {
     const t = text.toLowerCase().replace(/ё/g, "е").trim();
+    const season = await this.season.command(m, text);
+    if (season) return season;
     const party = await this.party.command(m, text, addressed);
     if (party) return party;
     if (addressed || t.includes(" ")) {
@@ -658,6 +667,12 @@ export class ChatLife {
       if (v) await this.d.union.post(t.peer_id, v.text, { keyboard: v.kb });
       return;
     }
+    if (t.kind.startsWith("whi")) return void (await this.d.store.tblSave(t.id, t.version, t.state, true, Date.parse(t.until))); // записка отжила неделю
+    if (t.kind.startsWith("bet") || t.kind === "tree") {
+      const v = t.kind === "tree" ? await this.season.treeEnd(t as TableRow<never>) : await this.d.chat.sparks!.betEnd(t as TableRow<never>);
+      if (v) await this.d.union.post(t.peer_id, v.text, { ...(v.kb ? { keyboard: v.kb } : {}), ...(v.photo ? { attachment: v.photo } : {}) });
+      return;
+    }
     if (["party", "santa", "raf", "meet"].includes(t.kind)) {
       const v = await this.party.finish(t);
       if (v) await this.d.union.post(t.peer_id, v.text, { keyboard: v.kb });
@@ -686,7 +701,11 @@ export class ChatLife {
   /** Раз в 10 минут: затихшие игры, доход с земель, итоги недели по понедельникам. */
   async tick(): Promise<string[]> {
     const log: string[] = await this.party.tick().catch((e) => (console.error("party tick", e), [] as string[])), now = this.d.now();
-    for (const t of await this.d.store.tblDue(now)) await this.finish(t).catch((e) => console.error("table", t.id, e));
+    for (let i = 0; i < 5; i++) { // в полночь под ёлками подарки сразу у многих бесед
+      const due = await this.d.store.tblDue(now);
+      for (const t of due) await this.finish(t).catch((e) => console.error("table", t.id, e));
+      if (due.length < 20) break;
+    }
     const paid = await this.d.store.landPay(LAND.income, mskDay(now), now);
     if (paid) log.push(`земли: доход бесед ${paid}`);
     const msk = new Date(now + 3 * 3_600_000);
@@ -696,7 +715,9 @@ export class ChatLife {
       for (const peer of await this.d.store.weekDue(w.from, w.to, 30)) {
         if (!(await this.d.store.claimEvent(`week:${peer}:${weekId(now)}`))) continue;
         const v = await this.saga(peer, false), ti = await this.party.titleLines(peer, w.from, w.to).catch((e) => (console.error("titles", peer, e), [] as string[]));
-        await this.d.union.post(peer, [v.text, ...(ti.length ? ["", "🏅 Звания недели", ...ti] : [])].join("\n"), { keyboard: v.kb }).catch((e) => console.error("week", peer, e));
+        // картинку рисуем только первым на круге: дальше письмо уходит без неё, чтобы не упереться в предел сервера
+        const pv = sent < 3 ? await this.season.paper(peer, false).catch((e) => (console.error("paper", peer, e), null)) : null, np = pv?.photo;
+        await this.d.union.post(peer, [v.text, ...(ti.length ? ["", "🏅 Звания недели", ...ti] : [])].join("\n"), { keyboard: v.kb, ...(np ? { attachment: np } : {}) }).catch((e) => console.error("week", peer, e));
         if (++sent >= 25) break; // остальные на следующем круге
       }
       if (sent) log.push(`итоги недели: ${sent}`);
