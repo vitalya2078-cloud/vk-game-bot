@@ -110,3 +110,22 @@ Deno.test("после «Готово»: перемены и полный спи�
   console.log(a);
   await t.db.close();
 });
+
+Deno.test("репутация и РП с сообществом: имя вместо номера, Эль отвечает сам", async () => {
+  const t = await make();
+  await say(t, A, "+", -777);
+  assertMatch(last(t), /^😊 /);
+  await say(t, A, "-", -777);
+  assertMatch(last(t), /^😔 /);
+  await say(t, A, "+", -555);
+  assertMatch(last(t), /только у людей, а \[club555\|Группа club555 555\] сообщество/);
+  await say(t, A, "рп обнять", -555);
+  assertMatch(last(t), /\[club555\|Группа/);
+  await say(t, A, "рп обнять", -777);
+  assertMatch(last(t), /Летопис/);
+  await say(t, A, "+", B);
+  assertMatch(last(t), /повышает репутацию \[id11\|Игрок11\]\. Теперь: \+1/);
+  await say(t, A, "топ реп");
+  for (const p of at(t, CHAT)) assertNotMatch(String(p.message), /id-\d/);
+  await t.db.close();
+});

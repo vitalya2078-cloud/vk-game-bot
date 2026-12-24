@@ -1294,7 +1294,7 @@ export class Store {
     return Number((await this.rpc("c_rep", { p_peer: peer, p_giver: giver, p_target: target, p_delta: delta, p_cooldown_min: cooldownMin })).rep);
   }
   async chatTop(peer: number, by: "rep" | "msgs", limit = 10): Promise<{ user_id: number; rep: number; msgs: number }[]> {
-    return ((await this.rpc("c_top", { p_peer: peer, p_by: by, p_limit: limit })) ?? []).map((r: any) => ({ ...r, user_id: Number(r.user_id) }));
+    return ((await this.rpc("c_top", { p_peer: peer, p_by: by, p_limit: limit })) ?? []).map((r: any) => ({ ...r, user_id: Number(r.user_id) })).filter((r: { user_id: number }) => r.user_id > 0);
   }
   mute(peer: number, user: number, minutes: number): Promise<{ until: string | null }> {
     return this.rpc("c_mute", { p_peer: peer, p_user: user, p_minutes: minutes });

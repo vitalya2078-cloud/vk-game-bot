@@ -441,6 +441,8 @@ export class RolePlay {
   private async list(ids: number[], me: number, c: string): Promise<string> {
     const gid = ids.some((x) => x < 0) ? await this.groupId().catch(() => 0) : 0;
     const n = await this.c.names(ids.filter((x) => x > 0 && x !== me), CASES[c]);
-    return join(ids.map((x) => x === me ? SELF[c] : x > 0 ? `[id${x}|${(n.get(x) ?? `id${x}`).replace(/[\[\]|]/g, "")}]` : -x === gid ? BOT[c] : `[club${-x}|сообщество]`));
+    const other = new Map<number, string>();
+    for (const x of ids) if (x < 0 && -x !== gid) other.set(x, await this.c.club(x));
+    return join(ids.map((x) => x === me ? SELF[c] : x > 0 ? `[id${x}|${(n.get(x) ?? `id${x}`).replace(/[\[\]|]/g, "")}]` : -x === gid ? BOT[c] : other.get(x)!));
   }
 }

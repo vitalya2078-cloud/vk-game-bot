@@ -41,6 +41,9 @@ import { Person, roleKeys, rolesOf, tail } from "./person.ts";
 
 export const CHAT_PEER = 2_000_000_000;
 const REP_COOLDOWN_MIN = 60;
+const EL: Record<string, string> = { nom: "Эль", gen: "Эля", dat: "Элю", acc: "Эля", ins: "Элем", abl: "Эле" };
+const EL_PLUS = ["Приятно! Записал на первой странице летописи.", "Спасибо. Буду стараться и дальше.", "Ох, перо чуть не выронил. Благодарю!", "Тёплое слово и летописцу приятно."];
+const EL_MINUS = ["Учту. Чернила, видно, были не те.", "Понял, исправлюсь. Скажите, что не так?", "Обидно, но справедливо. Записал."];
 const MAX_MUTE_MIN = 30 * 24 * 60;
 const LINK_RE = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(ru|com|net|org|io|me|su|рф|info|xyz|gg|tk)\b|t\.me\/|vk\.cc\/)/i;
 /** Антифлуд: столько сообщений за 10 секунд - мут. */
@@ -175,7 +178,22 @@ export class ChatModule {
     return out;
   }
 
+  /** Имя сообщества: своё - Эль, у чужого - название из ВК. */
+  private clubs = new Map<number, string>();
+  async club(id: number, nameCase: NameCase = "nom"): Promise<string> {
+    const g = Math.abs(id);
+    if (g === (await this.groupId().catch(() => 0))) return `[club${g}|${EL[nameCase]}]`;
+    if (!this.clubs.has(g)) {
+      const r = await this.vk.call<{ groups?: { name: string }[] } | { name: string }[]>("groups.getById", { group_id: g }).catch(() => null);
+      const n = (Array.isArray(r) ? r[0] : r?.groups?.[0])?.name;
+      if (!n) return `[club${g}|сообщество]`;
+      this.clubs.set(g, n.replace(/[\[\]|@*#\n]/g, " ").replace(/https?:\S+/g, "").replace(/\s+/g, " ").trim().slice(0, 40) || "сообщество");
+    }
+    return `[club${g}|${this.clubs.get(g)}]`;
+  }
+
   async link(id: number, nameCase: NameCase = "nom"): Promise<string> {
+    if (id < 0) return this.club(id, nameCase);
     const n = (await this.names([id], nameCase)).get(id) ?? `id${id}`;
     return `[id${id}|${n.replace(/[\[\]|]/g, "")}]`;
   }
@@ -523,6 +541,11 @@ export class ChatModule {
     if (REP_PLUS.has(lower) || REP_MINUS.has(lower)) {
       if (!target) return REP_PLUS.has(lower) && lower.length > 2 ? { text: "" } : null; // «спасибо» без ответа - просто слово
       const delta = REP_PLUS.has(lower) ? 1 : -1;
+      if (target < 0) { // репутация только у людей; Эль отвечает сам
+        if (-target !== (await this.groupId().catch(() => 0))) return { text: `Репутация бывает только у людей, а ${await this.club(target)} сообщество.`, note: true };
+        const l = delta > 0 ? EL_PLUS : EL_MINUS;
+        return { text: `${delta > 0 ? "😊" : "😔"} ${l[Math.floor(Math.random() * l.length)]}`, note: true };
+      }
       try {
         const rep = await this.store.rep(peer, u, target, delta, REP_COOLDOWN_MIN);
         if (delta > 0 && target > 0) {
