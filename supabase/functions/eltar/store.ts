@@ -136,7 +136,9 @@ export interface Offer { id: number; kind: "act" | "pic" | "show"; word: string;
 export interface KinRow { par: number[]; kid: number[]; gp: number[]; gk: number[]; sib: number[] }
 export interface MemberExt {
   /** «не трогать меня»: все, от кого, что именно; линейка из шуток 18+ (guests.ts) */
-  nt?: { all?: 1; u?: number[]; w?: string[] }; pn?: { n: number; at: number };
+  nt?: { all?: 1; u?: number[]; w?: string[] }; pn?: { n: number; at: number }; br?: { n: number; at: number };
+  /** шуточная свадьба на день */
+  dw?: { u: number; at: number };
   /** роли в беседе (person.ts) */
   rl?: string[]; no18?: boolean; motto?: string; ttl?: string;
   /** записки без подписи: до какого времени закрыты и сколько за день */
@@ -171,6 +173,8 @@ export interface ChatExt {
   /** вопрос на скорость раз в столько сообщений; false - без полки музыки, без картинок из фото, без картинок к РП; беседа на витрине; кто-то просил не трогать */
   /** болтливый Эль говорит раз в столько сообщений; идёт «Найди дома» */
   say?: number; fd?: number;
+  /** идёт марафон; начинать его могут все; срок брака в днях */
+  mr?: number; mra?: boolean; mt?: number;
   qq?: number; mus?: boolean; mem?: boolean; rpic?: boolean; show?: boolean; nt?: boolean;
   /** false - администратор выключил РП-действия 18+ */
   rp18?: boolean;
@@ -1463,9 +1467,30 @@ export class Store {
   async offerDrop(kind: string, word: string): Promise<boolean> {
     return !!(await this.rpc("c_offer_drop", { p_kind: kind, p_word: word }));
   }
-  async showPick(peer: number, skip: number): Promise<{ id: number; peer: number; title: string; about: string; people: number; msgs: number } | null> {
+  async chatLvl(peer: number): Promise<{ all: number; people: number; msgs: number }> {
+    const r = await this.rpc("c_chat_lvl", { p_peer: peer });
+    return { all: Number(r.all), people: Number(r.people), msgs: Number(r.msgs) };
+  }
+  /** Сроки браков: 0 - навсегда. */
+  wedTerm(peer: number, days: number): Promise<unknown> {
+    return this.rpc("c_wed_term", { p_peer: peer, p_days: days });
+  }
+  wedExt(peer: number, user: number, cost: number): Promise<{ ok: boolean; reason?: "none" | "free" | "max" | "poor"; until?: string; a?: number; b?: number; back?: boolean; n?: number }> {
+    return this.rpc("c_wed_ext", { p_peer: peer, p_user: user, p_cost: cost });
+  }
+  async wedDue(now: number): Promise<{ peer: number; a: number; b: number; end: boolean }[]> {
+    return ((await this.rpc("c_wed_due", { p_now: new Date(now).toISOString() })) ?? []).map((r: any) => ({ peer: Number(r.peer), a: Number(r.a), b: Number(r.b), end: !!r.end }));
+  }
+  maraAdd(peer: number, user: number, day: string, pts: number): Promise<unknown> {
+    return this.rpc("c_mara_add", { p_peer: peer, p_user: user, p_day: day, p_pts: pts });
+  }
+  async maraTop(peer: number, from: string): Promise<{ top: { id: number; pts: number; n: number }[]; place: number; of: number }> {
+    const r = await this.rpc("c_mara_top", { p_peer: peer, p_from: from });
+    return { top: (r.top ?? []).map((x: any) => ({ id: Number(x.id), pts: Number(x.pts), n: Number(x.n) })), place: Number(r.place), of: Number(r.of) };
+  }
+  async showPick(peer: number, skip: number): Promise<{ id: number; peer: number; title: string; about: string; people: number; msgs: number; all: number } | null> {
     const r = await this.rpc("c_show_pick", { p_peer: peer, p_skip: skip });
-    return r ? { ...r, id: Number(r.id), peer: Number(r.peer), people: Number(r.people), msgs: Number(r.msgs) } : null;
+    return r ? { ...r, id: Number(r.id), peer: Number(r.peer), people: Number(r.people), msgs: Number(r.msgs), all: Number(r.all ?? 0) } : null;
   }
   async awardMove(peer: number, rows: { id: number; aw: { n: string; d: number }[] }[], by: number, mark: string): Promise<number> {
     return Number(await this.rpc("c_award_move", { p_peer: peer, p_rows: rows, p_by: by, p_mark: mark }));
@@ -1587,8 +1612,8 @@ export class Store {
   async loveOff(peer: number, user: number): Promise<{ partner: number; since: string } | null> {
     return (await this.rpc("c_love_off", { p_peer: peer, p_user: user })) ?? null;
   }
-  async marriages(peer: number): Promise<{ a: number; b: number; since: string }[]> {
-    return ((await this.rpc("c_marriages", { p_peer: peer })) ?? []).map((m: any) => ({ a: Number(m.a), b: Number(m.b), since: m.since }));
+  async marriages(peer: number): Promise<{ a: number; b: number; since: string; until?: string | null }[]> {
+    return ((await this.rpc("c_marriages", { p_peer: peer })) ?? []).map((m: any) => ({ a: Number(m.a), b: Number(m.b), since: m.since, until: m.until ?? null }));
   }
   async randomMember(peer: number): Promise<number | null> {
     const r = await this.rpc("c_random_member", { p_peer: peer });

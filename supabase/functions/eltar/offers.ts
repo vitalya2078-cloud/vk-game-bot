@@ -14,6 +14,9 @@ const TTL = 60_000, MAX_WAIT = 5, ABOUT = 200;
 const key = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
 const KIND: Record<string, string> = { act: "РП-действие в общую копилку", pic: "Картинка к действию", show: "Беседа на витрину" };
 
+/** Уровень беседы: 100, 400, 900 сообщений и так далее. Купить нельзя, только наговорить. */
+export const chatLevel = (all: number): { lvl: number; left: number } => { const lvl = Math.floor(Math.sqrt(all / 100)) + 1; return { lvl, left: 100 * lvl * lvl - all }; };
+
 export class Offers implements Pack {
   readonly id = "off";
   owner: () => Promise<number> = () => Promise.resolve(0);
@@ -97,6 +100,10 @@ export class Offers implements Pack {
   async command(x: Ask): Promise<View | null> {
     if (/^(?:витрина|витрина бесед|найти беседу|куда зайти)$/.test(x.t)) return this.pick(x.inChat ? x.peer : 0, 0);
     if (!x.inChat) return null;
+    if (/^(?:уровень беседы|беседа уровень)$/.test(x.t)) {
+      const l = await this.st.chatLvl(x.peer), v = chatLevel(l.all);
+      return { text: [`🏅 Уровень беседы: ${v.lvl}`, "", `До следующего: ${v.left} ${plural(v.left, "сообщение", "сообщения", "сообщений")}`, `За неделю: ${l.people} ${plural(l.people, "человек", "человека", "человек")}, ${l.msgs} ${plural(l.msgs, "сообщение", "сообщения", "сообщений")}`, "", "Чем живее беседа, тем чаще её показывает «витрина»."].join("\n") };
+    }
     const r = x.raw.match(/^витрина (вкл|выкл)(?:\s+([\s\S]+))?$/i);
     if (!r) return null;
     await this.c.need(x.peer, x.u, "settings");
@@ -127,7 +134,7 @@ export class Offers implements Pack {
     const url = await this.link(s.peer).catch(() => "");
     if (!url) return { text: "🚪 Эта беседа сейчас закрыта для гостей.", kb: inline([[btn.cb("🎲 Другая", { a: "pk", m: this.id, k: "s", i: s.id }, "primary")]]), priv: true };
     return {
-      text: [`🚪 «${s.title}»`, ...(s.about ? ["", s.about] : []), "", `За неделю: ${s.people} ${plural(s.people, "человек", "человека", "человек")}, ${s.msgs} ${plural(s.msgs, "сообщение", "сообщения", "сообщений")}`, "", "Правила там свои, начните с «привет»."].join("\n"),
+      text: [`🚪 «${s.title}»${s.all ? `, ${chatLevel(s.all).lvl} уровень` : ""}`, ...(s.about ? ["", s.about] : []), "", `За неделю: ${s.people} ${plural(s.people, "человек", "человека", "человек")}, ${s.msgs} ${plural(s.msgs, "сообщение", "сообщения", "сообщений")}`, "", "Правила там свои, начните с «привет»."].join("\n"),
       kb: inline([[btn.link("🚪 Зайти", url), btn.cb("🎲 Другая", { a: "pk", m: this.id, k: "s", i: s.id }, "primary")], [btn.cb("🚩 Пожаловаться", { a: "pk", m: this.id, k: "bad", i: s.id })]]), priv: true,
     };
   }

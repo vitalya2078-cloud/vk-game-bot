@@ -686,8 +686,8 @@ export class ChatLife {
       if (v) await this.d.union.post(t.peer_id, v.text, { ...(v.kb ? { keyboard: v.kb } : {}), ...(v.photo ? { attachment: v.photo } : {}) });
       return;
     }
-    if (t.kind === "chair" || t.kind === "find") {
-      const v = await this.d.chat.halls!.end(t);
+    if (t.kind === "chair" || t.kind === "find" || t.kind === "mara") {
+      const v = t.kind === "mara" ? await this.d.chat.mara!.end(t) : await this.d.chat.halls!.end(t);
       if (v) await this.d.union.post(t.peer_id, v.text, v.kb ? { keyboard: v.kb } : {});
       return;
     }
@@ -724,6 +724,7 @@ export class ChatLife {
       for (const t of due) await this.finish(t).catch((e) => console.error("table", t.id, e));
       if (due.length < 20) break;
     }
+    await this.d.chat.wed?.tick().catch((e) => console.error("wed tick", e));
     const paid = await this.d.store.landPay(LAND.income, mskDay(now), now);
     if (paid) log.push(`земли: доход бесед ${paid}`);
     const msk = new Date(now + 3 * 3_600_000);

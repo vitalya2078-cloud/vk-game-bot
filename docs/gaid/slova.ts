@@ -30,7 +30,7 @@ export function words() {
   ]);
   const chat = uniq([
     ...dict("chatgames.ts", "static WORDS"), ...dict("salon.ts", "const g: Record<string, string>"),
-    ...["chat.ts", "chat2.ts", "chat3.ts", "chatlife.ts", "union.ts", "newcomer.ts", "uevents.ts", "salon.ts", "gifts.ts", "sparks.ts", "whisper.ts", "season.ts", "shield.ts", "hub.ts", "order.ts", "circle.ts", "warden.ts", "durak.ts", "guests.ts", "kin.ts", "quick.ts", "music.ts", "offers.ts", "memes.ts", "halls.ts", "babble.ts", "jokes.ts"].flatMap(ifs),
+    ...["chat.ts", "chat2.ts", "chat3.ts", "chatlife.ts", "union.ts", "newcomer.ts", "uevents.ts", "salon.ts", "gifts.ts", "sparks.ts", "whisper.ts", "season.ts", "shield.ts", "hub.ts", "order.ts", "circle.ts", "warden.ts", "durak.ts", "guests.ts", "kin.ts", "quick.ts", "music.ts", "offers.ts", "memes.ts", "halls.ts", "babble.ts", "jokes.ts", "mara.ts", "wed.ts", "yarns.ts"].flatMap(ifs),
   ]);
   const own = (a: typeof RP_LIST[number]) => [a.emoji, ...a.words.filter((w, i) => a.words.findIndex((y) => norm(y) === norm(w)) === i)];
   return { game, chat, rp: RP_GROUPS.map(([k, , title]) => ({ title, acts: RP_LIST.filter((a) => a.group === k).map(own) })), hot: RP_HOT_LIST.map(own) };

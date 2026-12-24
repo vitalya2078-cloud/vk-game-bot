@@ -63,6 +63,9 @@ import { Babble } from "./babble.ts";
 import { Guests } from "./guests.ts";
 import { Halls } from "./halls.ts";
 import { Jokes } from "./jokes.ts";
+import { Marathon } from "./mara.ts";
+import { Yarns } from "./yarns.ts";
+import { Weddings } from "./wed.ts";
 import { Kin } from "./kin.ts";
 import { Memes } from "./memes.ts";
 import { Music } from "./music.ts";
@@ -548,8 +551,11 @@ export class Bot {
     const memes = new Memes(this.chat, this.store, this.vk, this.now);
     this.chat.halls = new Halls(this.chat, this.store, this.rng, this.now);
     this.chat.halls.send = (peer, v) => this.send(peer, v);
+    this.chat.mara = new Marathon(this.chat, this.store, this.rng, this.now);
+    this.chat.mara.send = (peer, v) => this.publish(peer, v);
+    this.chat.wed = new Weddings(this.chat, this.store, this.now);
     this.chat.babble = new Babble(this.chat, this.store, this.rng, this.now, memes);
-    this.chat.packs = [new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, this.chat.music, this.chat.offers, this.chat.babble, memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes)];
+    this.chat.packs = [new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, this.chat.music, this.chat.offers, this.chat.babble, memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
     this.gifts = new Gifts(this.chat, this.store, this.now);
     this.sparks = new Sparks(this.chat, this.store, this.now);
     this.chat.hub = new Hub(this.chat, this.store, this.now);
@@ -574,6 +580,8 @@ export class Bot {
     this.chatlife = new ChatLife({
       store: this.store, chat: this.chat, union: this.union, games: this.games, cards: this.cards, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn),
     });
+    this.chat.mara.sync = (peer, slot, v) => this.cards.sync(peer, slot, v);
+    this.chat.mara.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
     this.chat.halls.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
     this.chatlife.pic = (k) => this.attachment(k);
     this.auto = new AutoModule({

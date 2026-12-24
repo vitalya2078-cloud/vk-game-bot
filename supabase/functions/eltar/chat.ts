@@ -14,6 +14,8 @@ import type { QuickPack } from "./quick.ts";
 import type { Music } from "./music.ts";
 import type { Babble } from "./babble.ts";
 import type { Halls } from "./halls.ts";
+import type { Marathon } from "./mara.ts";
+import type { Weddings } from "./wed.ts";
 import type { Offers } from "./offers.ts";
 import { closer, NEAR, WIN, winSparks } from "./glue.ts";
 import { Shield, term } from "./shield.ts";
@@ -110,6 +112,8 @@ export class ChatModule {
   music?: Music;
   babble?: Babble;
   halls?: Halls;
+  mara?: Marathon;
+  wed?: Weddings;
   offers?: Offers;
 
   constructor(
@@ -334,8 +338,9 @@ export class ChatModule {
     }
     if (m.attachments?.some((x) => x.type === "audio") && st.cext?.mus !== false) await this.music?.take(m.peer_id, m.from_id, m.attachments).catch((e) => console.error("songs", e));
     if (st.quick && (await this.quick?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("quick", e), false)))) return true;
-    if (st.ask) await this.quick?.due(m.peer_id).catch((e) => console.error("quick", e));
-    else if (st.say) await this.babble?.due(m.peer_id).catch((e) => console.error("babble", e));
+    if (st.cext?.mr && (await this.mara?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("mara", e), false)))) return true;
+    if (st.ask && !st.cext?.mr) await this.quick?.due(m.peer_id).catch((e) => console.error("quick", e));
+    else if (st.say && !st.cext?.mr) await this.babble?.due(m.peer_id).catch((e) => console.error("babble", e));
     if (st.quiz && text.length <= 60) {
       const r = await this.store.quizAnswer(m.peer_id, m.from_id, normAnswer(text), QUIZ_SECONDS);
       if (r) {
@@ -546,15 +551,15 @@ export class ChatModule {
       return { text: `💔 ${await this.link(u)} и ${await this.link(r.partner)} больше не вместе. Брак продлился ${r.days} дн.` };
     }
     if (w0 === "браки") {
-      const list = await this.store.marriages(peer);
-      if (!list.length) return { text: "💍 В этой беседе пока нет пар." };
+      const list = await this.store.marriages(peer), joke = (await this.wed?.today(peer)) ?? [];
+      if (!list.length) return { text: ["💍 В этой беседе пока нет пар.", ...joke].join("\n") };
       const n = await this.names(list.flatMap((x) => [x.a, x.b]));
       const now = Date.now();
       return {
         text: ["💞 Пары беседы", "", ...list.map((x, i) => {
           const days = Math.floor((now - Date.parse(x.since)) / 86_400_000);
-          return `${i + 1}. [id${x.a}|${n.get(x.a)}] + [id${x.b}|${n.get(x.b)}] - ${days} дн.`;
-        })].join("\n"),
+          return `${i + 1}. [id${x.a}|${n.get(x.a)}] + [id${x.b}|${n.get(x.b)}] - ${days} дн.${x.until ? `, до ${new Date(Date.parse(x.until) + 3 * 3_600_000).toISOString().slice(5, 10).split("-").reverse().join(".")}` : ""}`;
+        }), ...joke].join("\n"),
       };
     }
 

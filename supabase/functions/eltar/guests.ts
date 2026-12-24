@@ -116,6 +116,10 @@ export class Guests implements Pack {
     if (/^(?:мои запреты|кого не трогать|не трогать список)$/.test(t)) return this.fenceList(peer, u);
     r = t.match(/^(не трогать|не трогайте|не трожь|можно трогать|трогайте) меня(?: (.+))?$/);
     if (r) return this.fence(peer, u, !/^(?:можно|трогайте)/.test(r[1]), r[2] ?? "", to && to !== u ? to : null);
+    if (/^(?:кто меня закрыл|кто запретил меня|у кого я в запретах)$/.test(t)) {
+      const l = (await this.st.extList(peer, "nt", 200)).filter((x) => x.v?.u?.includes(u)).map((x) => x.user_id), n = await this.c.names(l);
+      return { text: l.length ? ["🙅 Вас просили не трогать лично:", "", ...l.slice(0, 25).map((x) => `• ${n.get(x)}`), "", "Обижаться не стоит: у каждого свои причины."].join("\n") : "🤗 Лично вам никто ничего не запрещал.", note: true };
+    }
     // --- совместимость ---
     if (/^(?:совместимость|насколько мы подходим|подходим ли мы)$/.test(t)) {
       const ids = [...new Set([...(x.m.text ?? "").matchAll(/\[id(\d+)\|/g)].map((y) => Number(y[1])))].slice(0, 2);
@@ -125,8 +129,10 @@ export class Guests implements Pack {
       return { text: [`💞 ${await this.c.link(a)} и ${await this.c.link(b)}`, "", `${"❤".repeat(full)}${"🤍".repeat(10 - full)} ${n}%`, "", l[(a + b) % l.length]].join("\n"), plain: true };
     }
     // --- шутка 18+ ---
-    r = t.match(/^(улучшить|мой|сбросить|топ) (член|членов)$/);
+    r = t.match(/^(улучшить|мой|сбросить|топ) (член|членов)$/) ?? t.match(/^(обрезание)$/);
     if (r) return this.joke(peer, u, r[1]);
+    r = t.match(/^(увеличить|моя|сбросить|убрать|удалить|топ) (?:грудь|груди|сиськи|сисек)$/);
+    if (r) return this.bust(peer, u, r[1]);
     return null;
   }
 
@@ -250,6 +256,11 @@ export class Guests implements Pack {
       return { text: "📏 Забыли, начинаем с чистого листа. В «топ членов» вас больше нет.", note: true };
     }
     const cur = e.pn;
+    if (op === "обрезание") {
+      if (!cur?.n) return { text: "✂ Обрезать нечего. Начать: «улучшить член».", note: true };
+      await this.st.memberExt(peer, u, { pn: { n: 0, at: cur.at } }); // время прошлого зелья остаётся, иначе это обход ожидания
+      return { text: `✂ ${await this.c.link(u)} решается на обрезание. Было ${cur.n} см, стало 0.\n\nЛетописец снял шляпу и записал дату.`, plain: true };
+    }
     if (op === "мой") return { text: cur ? `📏 ${await this.c.link(u)}: ${cur.n} см. Летописец мерил сам и больше не хочет.` : "📏 Ещё не мерили. Начать: «улучшить член».", note: true };
     const wait = cur ? cur.at + JOKE_H * 3_600_000 - this.now() : 0;
     if (wait > 0) return { text: `📏 Зелье ещё действует. Следующая попытка через ${wait > 3_600_000 ? `${Math.ceil(wait / 3_600_000)} ч` : `${Math.ceil(wait / 60_000)} мин`}.`, note: true };
@@ -258,6 +269,29 @@ export class Guests implements Pack {
     await this.st.memberExt(peer, u, { pn: { n, at: this.now() } });
     return {
       text: [`📏 ${await this.c.link(u)} пьёт подозрительное зелье роста.`, "", `${n > was ? `Плюс ${n - was}` : n < was ? `Минус ${was - n}` : "Без перемен"}, теперь ${n} см. ${l[Math.floor(this.rng() * l.length)]}`, "", `Повторить можно через ${JOKE_H} ч. Кто впереди: «топ членов».`].join("\n"), plain: true,
+    };
+  }
+
+  /** Вторая шутка 18+: каждый участвует только сам. */
+  private async bust(peer: number, u: number, op: string): Promise<View> {
+    if ((await this.c.extra.ext(peer)).rp18 === false) return { text: "🔞 Шутки 18+ в этой беседе выключены.", note: true };
+    if (op === "топ") {
+      const l = (await this.st.extList(peer, "br", 200)).map((x) => ({ id: x.user_id, n: Number(x.v?.n ?? 0) })).sort((a, b) => b.n - a.n).slice(0, 10), n = await this.c.names(l.map((x) => x.id));
+      return { text: ["🍈 Топ груди", "", ...(l.length ? l.map((x, i) => `${MEDALS(i)} ${n.get(x.id)}: ${x.n} размер`) : ["Пока пусто. «увеличить грудь» начнёт счёт."])].join("\n"), note: true };
+    }
+    const e = (await this.st.chatMember(peer, u)).ext ?? {}, cur = e.br;
+    if (e.no18) return { text: "🙅 Вы просили не звать вас в шутки 18+. Вернуться: «рп 18 со мной».", note: true };
+    if (op === "моя") return { text: cur ? `🍈 ${await this.c.link(u)}: ${cur.n} размер.` : "🍈 Ещё не считали. Начать: «увеличить грудь».", note: true };
+    if (/^(?:сбросить|убрать|удалить)$/.test(op)) {
+      await this.st.memberExt(peer, u, { br: null });
+      return { text: "🍈 Забыли. В «топ груди» вас больше нет.", note: true };
+    }
+    const wait = cur ? cur.at + JOKE_H * 3_600_000 - this.now() : 0;
+    if (wait > 0) return { text: `🍈 Зелье ещё действует. Следующая попытка через ${wait > 3_600_000 ? `${Math.ceil(wait / 3_600_000)} ч` : `${Math.ceil(wait / 60_000)} мин`}.`, note: true };
+    const roll = this.rng(), was = cur?.n ?? 1, n = Math.max(0, was + (roll < 0.6 ? 1 : roll < 0.65 ? 3 : roll < 0.8 ? 0 : -1));
+    await this.st.memberExt(peer, u, { br: { n, at: this.now() } });
+    return {
+      text: `🍈 ${await this.c.link(u)} пьёт пышное зелье.\n\n${n > was ? "Подействовало! " : n < was ? "Кажется, флакон перепутали. " : "Ничего не изменилось. "}Теперь ${n} размер.\n\nПовторить можно через ${JOKE_H} ч. Кто впереди: «топ груди».`, plain: true,
     };
   }
 }

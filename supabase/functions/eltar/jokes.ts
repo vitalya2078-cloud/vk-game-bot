@@ -31,9 +31,10 @@ const STARS = {
     "ставить пятый будильник", "верить прогнозу погоды", "читать комментарии", "мерить джинсы после обеда"],
   luck: ["чужой зонт", "тёплые носки", "третья чашка чая", "слово «внезапно»", "пакет с пакетами", "мандарин", "случайный попутчик", "синяя ручка", "собака на прогулке", "забытая песня", "первый снег на варежке", "кнопка лифта"],
 };
-export function horoscope(sign: number, now: number): string {
-  const r = seedRng(dayNo(now) * 31 + sign * 7 + 5), pick = (l: string[]) => l[Math.floor(r() * l.length)], [n, e] = ZODIAC[sign];
-  return [`${e} ${n}, гороскоп на сегодня`, "", pick(STARS.day), pick(STARS.love), pick(STARS.money), "", `🚫 Не стоит: ${pick(STARS.no)}`, `🍀 К удаче: ${pick(STARS.luck)}`, "", "Составил Эль. Звёзды он видел из окна."].join("\n");
+const WHEN = { "-1": "вчера", "0": "сегодня", "1": "завтра" } as Record<string, string>;
+export function horoscope(sign: number, now: number, shift = 0): string {
+  const r = seedRng((dayNo(now) + shift) * 31 + sign * 7 + 5), pick = (l: string[]) => l[Math.floor(r() * l.length)], [n, e] = ZODIAC[sign];
+  return [`${e} ${n}, гороскоп на ${shift < 0 ? "вчера: сверьте, сбылось ли" : WHEN[String(shift)]}`, "", pick(STARS.day), pick(STARS.love), pick(STARS.money), "", `🚫 Не стоит: ${pick(STARS.no)}`, `🍀 К удаче: ${pick(STARS.luck)}`, "", "Составил Эль. Звёзды он видел из окна."].join("\n");
 }
 
 // ---------------- статья дня ----------------
@@ -105,7 +106,8 @@ export class Jokes implements Pack {
     if (!x.inChat) return null;
     const { t, peer, u, raw } = x, to = x.to && x.to > 0 && x.to !== u ? x.to : null;
     if (/^(?:гороскоп|мой гороскоп)(?: |$)/.test(t)) {
-      const w = t.replace(/^(?:мой )?гороскоп\s*/, "");
+      const shift = /(?:^| )вчера(?: |$)/.test(t) ? -1 : /(?:^| )завтра(?: |$)/.test(t) ? 1 : 0;
+      const w = t.replace(/^(?:мой )?гороскоп\s*/, "").replace(/(?:^| )(?:на )?(?:вчера|завтра|сегодня)(?= |$)/, "").trim();
       let k = w ? SIGN_RE.findIndex((re) => re.test(w)) : -1;
       if (w && k < 0) return null;
       if (k < 0) {
@@ -113,7 +115,7 @@ export class Jokes implements Pack {
         if (!bd) throw new GameError(to ? "Этот человек не говорил, когда у него день рождения. Можно по знаку: «гороскоп телец»." : "Назовите знак: «гороскоп телец». Или запишите день рождения: «мой др 12.05», и я запомню.");
         k = signOf(bd);
       }
-      return { text: horoscope(k, this.now()) };
+      return { text: horoscope(k, this.now(), shift) };
     }
     if (/^(?:статья дня|моя статья)$/.test(t)) {
       const a = article(to ?? u, this.now());
