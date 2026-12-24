@@ -1,10 +1,27 @@
 // Записи на стену группы по графику: отдаём ВК с датой выхода, дальше он публикует сам.
 interface Vk { call<T>(method: string, params: Record<string, unknown>): Promise<T> }
 interface Kv { kvGet(k: string): Promise<string | null | undefined>; kvSet(k: string, v: string): Promise<unknown> }
-export interface QueuedPost { n: number; at: number; text: string; /** карточка со ссылкой под записью */ link?: string }
+export interface QueuedPost { n: number; at: number; text: string; /** картинки: имена файлов из assets/wall, до 10 */ pics?: string[] }
+
+const BASE = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets/wall";
+
+/** Ключу сообщества загрузка на стену закрыта (ошибка 27), поэтому берём картинку, загруженную для сообщений. */
+async function photo(vk: Vk, name: string, get: typeof fetch): Promise<string> {
+  if (!/^[a-z0-9_-]+\.jpg$/.test(name)) throw new Error(`странное имя файла ${name}`);
+  const img = await get(`${BASE}/${name}`);
+  if (!img.ok) throw new Error(`файл ${name}: HTTP ${img.status}`);
+  const server = await vk.call<{ upload_url: string }>("photos.getMessagesUploadServer", { peer_id: 0 });
+  const form = new FormData();
+  form.append("photo", new Blob([await img.arrayBuffer()], { type: "image/jpeg" }), name);
+  const up = await (await get(server.upload_url, { method: "POST", body: form })).json();
+  if (!up?.photo || up.photo === "[]") throw new Error(`ВК не принял ${name}`);
+  const ph = (await vk.call<{ id: number; owner_id: number; access_key?: string }[]>("photos.saveMessagesPhoto", { photo: up.photo, server: up.server, hash: up.hash }))?.[0];
+  if (!ph?.id) throw new Error(`ВК не сохранил ${name}`);
+  return `photo${ph.owner_id}_${ph.id}${ph.access_key ? `_${ph.access_key}` : ""}`;
+}
 
 /** За один вызов до limit записей. Запись уходит из очереди только после ответа ВК, первая же ошибка останавливает очередь. */
-export async function queuePosts(vk: Vk, kv: Kv, gid: number, now: number, limit = 10): Promise<string> {
+export async function queuePosts(vk: Vk, kv: Kv, gid: number, now: number, limit = 10, get: typeof fetch = fetch): Promise<string> {
   const raw = (await kv.kvGet("post_queue")) ?? "";
   if (!raw.trim()) return "посты: очередь пуста";
   const list = JSON.parse(raw) as QueuedPost[];
@@ -14,8 +31,10 @@ export async function queuePosts(vk: Vk, kv: Kv, gid: number, now: number, limit
     if (!p.text?.trim() || p.at * 1000 < now + 120_000) return `посты: отложено ${done}, №${p.n} пропущен по времени или пустой, осталось ${list.length}`;
     let id: number;
     try {
+      const pics: string[] = [];
+      for (const x of p.pics ?? []) pics.push(await photo(vk, x, get));
       // guid не даёт ВК создать вторую такую же запись при повторе
-      id = (await vk.call<{ post_id: number }>("wall.post", { owner_id: -gid, from_group: 1, message: p.text, publish_date: p.at, attachments: p.link, guid: `eltar-post-${p.n}` })).post_id;
+      id = (await vk.call<{ post_id: number }>("wall.post", { owner_id: -gid, from_group: 1, message: p.text, publish_date: p.at, attachments: pics.join(",") || undefined, guid: `eltar-post-${p.n}` })).post_id;
     } catch (e) {
       return `посты: отложено ${done}, на №${p.n} ошибка: ${(e as Error).message}, осталось ${list.length}`;
     }
@@ -33,7 +52,7 @@ export async function loadPosts(kv: Kv, key: string, body: string): Promise<stri
   const got = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))), (b) => b.toString(16).padStart(2, "0")).join("");
   if (key.length < 32 || want.length !== 64 || got !== want) return "нет доступа";
   const list = JSON.parse(body) as QueuedPost[];
-  if (!Array.isArray(list) || list.length > 200 || list.some((p) => !(p.n > 0) || !(p.at > 0) || typeof p.text !== "string" || (p.link !== undefined && !/^https:\/\/\S+$/.test(p.link)) || !p.text.trim())) return "посты: список не похож на график";
+  if (!Array.isArray(list) || list.length > 200 || list.some((p) => !(p.n > 0) || !(p.at > 0) || typeof p.text !== "string" || (p.pics !== undefined && (!Array.isArray(p.pics) || p.pics.length > 10)) || !p.text.trim())) return "посты: список не похож на график";
   await kv.kvSet("post_key", "");
   await kv.kvSet("post_queue", JSON.stringify(list));
   return `посты: в очереди ${list.length}`;

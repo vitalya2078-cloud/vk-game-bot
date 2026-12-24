@@ -55,5 +55,5 @@ for l in open('text.md').read().split('\n'):
     t.append(l)
 t=re.sub(r'\n{3,}','\n\n','\n'.join(t)).strip()
 t=t.replace('Это одна страничка','Это одна запись').replace(': vitalya2078-cloud.github.io/vk-game-bot/gaid',f': {U}').replace('vk.me/club244347792','https://vk.me/club244347792?ref=statya')
-t=title+'\n\n'+t.replace('ищите нужный заголовок.','ищите нужный заголовок. Та же статья с картинками открывается по карточке под записью.')
+t=title+'\n\n'+t.replace('ищите нужный заголовок.','ищите нужный заголовок. Отдельной страницей она тоже есть: '+U+'statya/')
 open('post.txt','w').write(t); print(len(t)); print(t[:1500]); print('...'); print(t[-900:])

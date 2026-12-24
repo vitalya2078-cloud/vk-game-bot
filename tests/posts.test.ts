@@ -5,17 +5,21 @@ Deno.test("посты: уходят с датой, ошибка оставляе
   const kv = new Map<string, string>(), sent: any[] = [], now = 1_800_000_000_000, at = now / 1000 + 3600;
   const store = { kvGet: async (k: string) => kv.get(k), kvSet: async (k: string, v: string) => void kv.set(k, v) };
   let bad = 0;
-  const vk = { call: async (_m: string, p: any) => { if (p.message === "три" && bad++ === 0) throw new Error("VK 214"); sent.push(p); return { post_id: sent.length } as any; } };
-  kv.set("post_queue", JSON.stringify([{ n: 1, at, text: "раз" }, { n: 2, at, text: "два", link: "https://a.b/c" }, { n: 3, at, text: "три" }]));
+  const get = (async (u: string) => u === "https://up" ? Response.json({ photo: "x", server: 1, hash: "h" }) : new Response("jpg")) as unknown as typeof fetch;
+  const vk = { call: async (m: string, p: any) => {
+    if (m === "photos.getMessagesUploadServer") return { upload_url: "https://up" } as any;
+    if (m === "photos.saveMessagesPhoto") return [{ id: 9, owner_id: -5, access_key: "k" }] as any;
+    if (p.message === "три" && bad++ === 0) throw new Error("VK 214"); sent.push(p); return { post_id: sent.length } as any; } };
+  kv.set("post_queue", JSON.stringify([{ n: 1, at, text: "раз" }, { n: 2, at, text: "два", pics: ["a.jpg", "b.jpg"] }, { n: 3, at, text: "три" }]));
   assertMatch(await queuePosts(vk, store, 5, now, 1), /отложено 1, осталось 2/);
   assertEquals([sent[0].owner_id, sent[0].publish_date, sent[0].from_group], [-5, at, 1]);
-  assertMatch(await queuePosts(vk, store, 5, now), /отложено 1, на №3 ошибка: VK 214, осталось 1/);
-  assertMatch(await queuePosts(vk, store, 5, now), /отложено 1, осталось 0/);
-  assertEquals([sent[0].attachments, sent[1].attachments], [undefined, "https://a.b/c"]);
+  assertMatch(await queuePosts(vk, store, 5, now, 10, get), /отложено 1, на №3 ошибка: VK 214, осталось 1/);
+  assertMatch(await queuePosts(vk, store, 5, now, 10, get), /отложено 1, осталось 0/);
+  assertEquals([sent[0].attachments, sent[1].attachments], [undefined, "photo-5_9_k,photo-5_9_k"]);
   assertEquals([kv.get("post_queue"), kv.get("post_done"), sent.length], ["", "1:1 2:2 3:3 ", 3]);
-  assertMatch(await queuePosts(vk, store, 5, now), /пуста/);
+  assertMatch(await queuePosts(vk, store, 5, now, 10, get), /пуста/);
   kv.set("post_queue", JSON.stringify([{ n: 4, at: now / 1000 - 5, text: "поздно" }]));
-  assertMatch(await queuePosts(vk, store, 5, now), /пропущен/);
+  assertMatch(await queuePosts(vk, store, 5, now, 10, get), /пропущен/);
   assertEquals(sent.length, 3);
 });
 
