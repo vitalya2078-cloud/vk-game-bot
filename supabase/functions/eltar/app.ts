@@ -4,7 +4,7 @@ import { blog } from "./blog.ts";
 import { refreshWidget, widgetConnect, type WidgetCtx } from "./widget.ts";
 import postgres from "npm:postgres@3.4.5";
 import { sendStory } from "./stories.ts";
-import { nearDates, pageDays } from "./newpage.ts";
+import { nearSeen } from "./newpage.ts";
 import { channelPost, keyOk, loadPosts, queuePosts } from "./posts.ts";
 import { BatchVk } from "./batch.ts";
 import { Bot } from "./bot.ts";
@@ -375,11 +375,10 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
       await store.kvSet("post_key", "");
       const vk = new VkClient(VK_TOKEN), out: string[] = [];
       for (const id of url.searchParams.get("pages")!.split(",").map(Number).slice(0, 12)) {
-        const ids = Array.from({ length: 1000 }, (_, i) => id - 500 + i).filter((x) => x > 0).join(",");
-        const r = await vk.call<any[]>("users.get", { user_ids: ids, fields: "last_seen,photo_id,has_photo,crop_photo" }).catch((e) => (e as Error).message);
-        if (typeof r === "string") { out.push(`${id}: ошибка ${r}`); continue; }
-        const l = r.map((x) => Number(x.last_seen?.time)).filter((x) => x > 0).sort((a, b) => a - b);
-        out.push(`${id}: ответов ${r.length}, закрыто ${r.filter((x) => x.deactivated).length}, фото ${r.filter((x) => x.has_photo).length}, дат фото ${r.filter((x) => x.crop_photo?.photo?.date).length}, заходов ${l.length}: ${[0, 0.01, 0.02, 0.05, 0.1, 0.25, 0.5].map((q) => new Date((l[Math.floor(l.length * q)] ?? 0) * 1000).toISOString().slice(0, 16)).join(" ")}`);
+        const at = Date.now(), l = await nearSeen(vk, id).catch((e) => (e as Error).message);
+        if (typeof l === "string") { out.push(`${id}: ошибка ${l}`); continue; }
+        const q = (x: number) => ((at / 1000 - (l[Math.floor(l.length * x)] ?? 0)) / 86400).toFixed(1);
+        out.push(`${id}: заходов ${l.length}, дней назад: ${[0, 0.005, 0.01, 0.02, 0.03, 0.05, 0.1, 0.25, 0.5].map(q).join(" ")}, ${Date.now() - at} мс`);
       }
       return text(out.join("\n"));
     }

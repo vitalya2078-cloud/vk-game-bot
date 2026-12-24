@@ -11,16 +11,14 @@ import { btn, inline, type Payload, type VkApi } from "./vk.ts";
 const DAY = 86_400_000;
 /** near - сколько соседей с каждой стороны; few - меньше фото не хватает для оценки; mute - мут до решения, минут; known - после стольких сообщений человек уже свой */
 export const NP_ACT = { t: "сказать админам", m: "мут до решения", k: "исключить" };
-export const NP = { near: 250, few: 8, mute: 3 * 1440, known: 10 };
+export const NP = { calls: 25, few: 8, mute: 3 * 1440, known: 10 };
 
-/** Когда поставили фото соседи по номеру, секунды по возрастанию. own - фото самого человека. */
-export async function nearDates(vk: VkApi, id: number): Promise<{ l: number[]; own: number }> {
-  const ids = [id, ...Array.from({ length: NP.near }, (_, i) => [id - i - 1, id + i + 1]).flat()].filter((x) => x > 0);
-  const r = await vk.call<{ response: (number | null)[] | null; errors: unknown[] }>("execute", {
-    code: `var r=API.users.get({"user_ids":"${ids.join(",")}","fields":"crop_photo"});return {"i":r@.id,"d":r@.crop_photo@.photo@.date};`,
-  }) as { response: { i: number[]; d: (number | null)[] } | null };
-  const i = r.response?.i ?? [], d = r.response?.d ?? [];
-  return { l: d.filter((x): x is number => Number(x) > 0).sort((a, b) => a - b), own: Number(d[i.indexOf(id)] ?? 0) };
+/** Когда соседи по номеру заходили в последний раз, секунды по возрастанию. ВК показывает только заходы за месяц. */
+export async function nearSeen(vk: VkApi, id: number): Promise<number[]> {
+  const from = Math.max(1, id - NP.calls * 50), get = Array.from({ length: NP.calls }, (_, k) =>
+    `API.users.get({"user_ids":"${Array.from({ length: 100 }, (_, i) => from + k * 100 + i).join(",")}","fields":"last_seen"})@.last_seen@.time`);
+  const r = await vk.call<unknown>("execute", { code: `return [${get.join(",")}];` }) as { response: (number | null)[][] | null };
+  return (r.response ?? []).flat().filter((x): x is number => Number(x) > 0).sort((a, b) => a - b);
 }
 /** Сколько дней странице, примерно. null - не понять. */
 export function pageDays(x: { l: number[]; own: number }, now: number): number | null {
