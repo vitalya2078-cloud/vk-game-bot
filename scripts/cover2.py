@@ -48,7 +48,7 @@ def bands(ax):
             s = None
     return r
 xs, ys = bands(1), bands(0); print(xs, ys); assert len(xs) == len(ys) == 3
-CAP = {'kak-igrat': 'Как играть', 'saga': 'Сага', 'beseda': 'Бот для беседы', 'komandy': 'Команды', 'boss': 'Мировой босс', 'bez-boev': 'Игры без боёв', 'rp': 'РП-действия'}
+CAP = {'kak-igrat': 'Как играть', 'saga': 'Сага', 'beseda': 'Добавить в беседу', 'komandy': 'Команды', 'boss': 'Мировой босс', 'bez-boev': 'Игры без боёв', 'rp': 'РП-действия'}
 BUB = [(118, 162, 'Эль, привет!', 35), (548, 92, 'рп обнять', 40), (650, 230, 'Кто в бой?', 34)]
 for i, n in enumerate(names):
     (x0, x1), (y0, y1) = xs[i % 3], ys[i // 3]
