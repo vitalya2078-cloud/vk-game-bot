@@ -130,7 +130,7 @@ export class Gifts {
     if (!r.ok) {
       if (r.reason === "day") return { text: "🌼 Бесплатный подарок этому человеку сегодня уже был. Завтра можно снова, а «роза» и другие подарки без ограничений.", snack: "Сегодня уже дарили, завтра снова", note: true };
       if (r.reason === "hero") return { text: `🪙 Такие подарки покупают на золото героя или искры беседы.\n\nИскрами: ${fmt(x.x)}, у вас ${fmt(Number(r.sparks ?? 0))}. Они капают за общение.\nБесплатно каждый день: «подарить ромашку». Героя создают в личке, это минута.`, kb: inline([[await this.c.dmLink()]]), note: true };
-      return { text: `🪙 Не хватает ${by?.[1].toLowerCase() === "искры" ? "искр" : "золота"}.\n\n${x.e} ${x.list}: ${fmt(x.c)}\nУ вас: ${fmt(Number(r.gold ?? 0))}\n\nИли искры беседы: ${fmt(x.x)} 🎇\nУ вас: ${fmt(Number(r.sparks ?? 0))}`, note: true };
+      return { text: `🪙 Не хватает ${by?.[1].toLowerCase() === "искры" ? "искр" : "золота"}.\n\n${x.e} ${x.list}: ${fmt(x.c)} 🪙\nУ вас: ${fmt(Number(r.gold ?? 0))} 🪙\n\nИли искры беседы: ${fmt(x.x)} 🎇\nУ вас: ${fmt(Number(r.sparks ?? 0))} 🎇`, note: true };
     }
     const was = Number(r.was), xp = Number(r.xp), love = !!r.love, up = stageOf(xp) > stageOf(was), next = STAGES[stageOf(xp) + 1];
     const said = words.replace(/^\+\s*/, "").replace(/[@*\[\]|]/g, "").trim().slice(0, 160);
@@ -153,7 +153,7 @@ export class Gifts {
       text: [
         "🎁 Подарки", "", "Ответьте на сообщение: «подарить розу». Своей паре можно без ответа.", "",
         ...(n ? [] : ["Бесплатно, раз в день каждому:", ...free.map((x) => `${x.e} ${x.list}`), ""]),
-        "За золото героя или искры беседы:", ...paid.slice(n * size, n * size + size).map((x) => `${x.e} ${x.list}: ${fmt(x.c)} или ${fmt(x.x)} 🎇`), "",
+        "За золото героя или искры беседы:", ...paid.slice(n * size, n * size + size).map((x) => `${x.e} ${x.list}: ${fmt(x.c)} 🪙 или ${fmt(x.x)} 🎇`), "",
         "Искры капают за общение: «искры». Сначала трачу их, а если надо иначе, допишите «за золото».",
       ].join("\n"),
       kb: inline([

@@ -36,7 +36,7 @@ Deno.test("подарок: бесплатный раз в день и без г�
   await t.press(A, { a: "cls", c: "warrior" });
   await t.db.query("update eltar.players set gold = 1000 where id = $1", [A]);
   await say(t, A, "Подарить айфон+", B);
-  assertMatch(out(t).message, /Не хватает золота[\s\S]*айфон: 100 000\nУ вас: 1 000/);
+  assertMatch(out(t).message, /Не хватает золота[\s\S]*айфон: 100 000 🪙\nУ вас: 1 000 🪙/);
   await say(t, A, "подарить розу ты лучшая @all", B);
   assertMatch(out(t).message, /дарит .*розу\n💬 «ты лучшая all»[\s\S]*\+25\n🪙 Потрачено: 300[\s\S]*Новая ступень: «Приятели»/);
   assertEquals(Number((await t.store.getPlayer(A))!.gold), 700);
