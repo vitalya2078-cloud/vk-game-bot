@@ -13,7 +13,7 @@ async function photo(vk: Vk, name: string, get: typeof fetch): Promise<string> {
   const server = await vk.call<{ upload_url: string }>("photos.getMessagesUploadServer", { peer_id: 0 });
   const form = new FormData();
   form.append("photo", new Blob([await img.arrayBuffer()], { type: "image/jpeg" }), name);
-  const up = await (await get(server.upload_url, { method: "POST", body: form })).json();
+  const up = await (await get(server.upload_url, { method: "POST", body: form })).json().catch(() => null);
   if (!up?.photo || up.photo === "[]") throw new Error(`ВК не принял ${name}`);
   const ph = (await vk.call<{ id: number; owner_id: number; access_key?: string }[]>("photos.saveMessagesPhoto", { photo: up.photo, server: up.server, hash: up.hash }))?.[0];
   if (!ph?.id) throw new Error(`ВК не сохранил ${name}`);
@@ -31,8 +31,19 @@ export async function queuePosts(vk: Vk, kv: Kv, gid: number, now: number, limit
     if (!p.text?.trim() || p.at * 1000 < now + 120_000) return `посты: отложено ${done}, №${p.n} пропущен по времени или пустой, осталось ${list.length}`;
     let id: number;
     try {
-      const pics: string[] = [];
-      for (const x of p.pics ?? []) pics.push(await photo(vk, x, get));
+      // ВК через раз отвечает пустотой: пробуем каждую картинку до 4 раз, загруженные сразу запоминаем в очереди
+      const pics = p.pics ?? [];
+      for (let i = 0; i < pics.length; i++) {
+        for (let k = 1; !pics[i].startsWith("photo-"); k++) {
+          try {
+            pics[i] = await photo(vk, pics[i], get);
+          } catch (e) {
+            if (k >= 4) throw e;
+            await new Promise((ok) => setTimeout(ok, 500 * k));
+          }
+        }
+        await kv.kvSet("post_queue", JSON.stringify(list));
+      }
       // guid не даёт ВК создать вторую такую же запись при повторе
       id = (await vk.call<{ post_id: number }>("wall.post", { owner_id: -gid, from_group: 1, message: p.text, publish_date: p.at, attachments: pics.join(",") || undefined, guid: `eltar-post-${p.n}` })).post_id;
     } catch (e) {

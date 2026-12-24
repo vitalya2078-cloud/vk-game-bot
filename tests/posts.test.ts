@@ -5,7 +5,8 @@ Deno.test("посты: уходят с датой, ошибка оставляе
   const kv = new Map<string, string>(), sent: any[] = [], now = 1_800_000_000_000, at = now / 1000 + 3600;
   const store = { kvGet: async (k: string) => kv.get(k), kvSet: async (k: string, v: string) => void kv.set(k, v) };
   let bad = 0;
-  const get = (async (u: string) => u === "https://up" ? Response.json({ photo: "x", server: 1, hash: "h" }) : new Response("jpg")) as unknown as typeof fetch;
+  let up = 0;
+  const get = (async (u: string) => u === "https://up" ? (up++ % 2 ? Response.json({ photo: "x", server: 1, hash: "h" }) : new Response("<!DOCTYPE")) : new Response("jpg")) as unknown as typeof fetch;
   const vk = { call: async (m: string, p: any) => {
     if (m === "photos.getMessagesUploadServer") return { upload_url: "https://up" } as any;
     if (m === "photos.saveMessagesPhoto") return [{ id: 9, owner_id: -5, access_key: "k" }] as any;
