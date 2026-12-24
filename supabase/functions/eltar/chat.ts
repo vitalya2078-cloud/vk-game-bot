@@ -37,7 +37,7 @@ import { ChatPanel } from "./chat4.ts";
 import { FLOOD } from "./options.ts";
 import { Warden } from "./warden.ts";
 import { RolePlay } from "./rp.ts";
-import { Person, roleKeys, ROLES, tail } from "./person.ts";
+import { Person, roleKeys, rolesOf, tail } from "./person.ts";
 
 export const CHAT_PEER = 2_000_000_000;
 const REP_COOLDOWN_MIN = 60;
@@ -236,7 +236,7 @@ export class ChatModule {
     const rank = vkAdmin ? 5 : Math.max(0, Math.min(4, member.role));
     const ext = member.ext ?? {};
     this.extra.remember(peer, chat.ext);
-    const roles = (ext.rl ?? []).filter((r) => ROLES[r]);
+    const known = rolesOf(chat.ext), roles = (ext.rl ?? []).filter((r) => known[r]);
     return {
       vkAdmin, moder: rank >= 1, botAdmin: chat.bot_admin, rank, access: chat.access ?? {},
       immune: Number(ext.immune ?? 0), roles, allow: [...new Set([...(ext.allow ?? []), ...roles.flatMap((r) => roleKeys(r, chat.ext?.roles))])],
@@ -513,6 +513,7 @@ export class ChatModule {
     if (rp) return rp;
     const isChatCmd = REP_PLUS.has(lower) || REP_MINUS.has(lower) || CHAT_WORDS.has(w0) || CHAT_WORDS.has(w01);
     if (!isChatCmd || (!inChat && lower === "настройки")) return null; // в личке это настройки игры
+    if (inChat && lower === "все настройки") return { text: await this.panel.all(m.peer_id), priv: true };
     if (!inChat) {
       return { text: "Эта команда работает в беседах. Добавьте меня в беседу с друзьями - там и репутация, и браки, и модерация 🙂" };
     }
@@ -1216,7 +1217,7 @@ export const CHAT_WORDS = new Set([
   "брак", "пожениться", "сделать предложение", "развод", "развестись", "браки",
   "кто", "шанс", "вероятность", "выбери", "ролл", "roll",
   "викторина", "пара дня", "герой дня", "рулетка",
-  "анкета", "знакомство", "роль", "роли", "снять роль", "мои команды", "закладка", "закладки", "+закладка", "мои закладки", "мои награды", "прощание", "автокик новичков", "карточка новичка", "правила", "приветствие", "антиссылки", "антимат", "антифлуд", "лимит варнов", "модеры", "команды беседы",
+  "анкета", "знакомство", "роль", "роли", "снять роль", "создать роль", "новая роль", "все настройки", "мои команды", "закладка", "закладки", "+закладка", "мои закладки", "мои награды", "прощание", "автокик новичков", "карточка новичка", "правила", "приветствие", "антиссылки", "антимат", "антифлуд", "лимит варнов", "модеры", "команды беседы",
   "настройки", "возраст", "возраст голосом", "возраст текстом", "возраст спрашивать", "возраст выкл", "автокик молчунов", "жалобы вкл", "жалобы выкл", "лестница", "журнал", "капча", "график", "график активности", "команды модерации",
   "ранг", "снять ранг",
 

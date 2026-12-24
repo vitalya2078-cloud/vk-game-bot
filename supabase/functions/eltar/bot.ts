@@ -579,6 +579,7 @@ export class Bot {
       },
     });
     this.chat.panel.say = (peer, v) => this.send(peer, v);
+    this.chat.panel.post = (peer, v) => this.publish(peer, v);
     this.chat.warden.send = (peer, v) => this.send(peer, v);
     this.chat.warden.link = async (ref) => `https://vk.me/club${await this.groupIdFn()}?ref=${ref}`;
     this.chat.warden.owner = () => this.ownerIdFn();

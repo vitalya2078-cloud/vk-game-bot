@@ -417,7 +417,9 @@ Deno.test("пульт настроек на нижних кнопках: пер�
   assertEquals(t.vk.last().peer_id, ADMIN);
   const sum = t.vk.out().filter((x) => x.peer_id === CHAT).at(-1)!;
   assertMatch(sum.message, /Настройки беседы обновлены\n\n🤬 Мат: удаляю\n⚠ Варнов до исключения: 4/);
-  assertNotMatch(sum.message, /кот|Ссылки/, "только перемены, без запретных слов");
+  assertNotMatch(sum.message, /кот/i, "запретные слова не называем");
+  assertMatch(sum.message, /Всё, что сейчас настроено[\s\S]*Защита[\s\S]*Запретных слов: 1/);
+  assertNotMatch(sum.message.split("━")[0], /Ссылки/, "сверху только перемены");
   await say(t, ADMIN, "Эль, настройки");
   await press(ADMIN, "kb:all");
   assertEquals(kbPayloads(t.vk.out().filter((x) => x.peer_id === CHAT).at(-1)!).length, 13);

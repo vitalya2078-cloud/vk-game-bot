@@ -8,8 +8,8 @@ import { btn, Button, HIDE_KB, Keyboard, persistent } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import { ChatModule } from "./chat.ts";
 import { ACCESS, RANK_EMOJI } from "./chat2.ts";
-import { Opt, optNow, optOn, OPTS, optsOf, PRESETS, SECTIONS } from "./options.ts";
-import { ROLE_KEYS, roleKeys, ROLES } from "./person.ts";
+import { Opt, optAll, optNow, optOpen, optOn, OPTS, optsOf, PRESETS, SECTIONS } from "./options.ts";
+import { findRole, OWN_ROLES, parseRole, ROLE_KEYS, roleKeys, ROLES, rolesOf } from "./person.ts";
 
 const INPUT_MS = 5 * 60_000;
 type Color = "secondary" | "positive" | "negative" | "primary";
@@ -48,15 +48,19 @@ const ROLE_LABEL: Record<string, string> = {
   text: "Тексты", notes: "Заметки", trig: "Триггеры", pin: "Закреп", call: "Созыв", event: "Ивенты", award: "Награды", bank: "Казна", invite: "Ссылка", rename: "Название", announce: "Объявления", clean: "Чистка",
 };
 
+const ownNames = (c: ChatRow) => Object.values(c.ext?.ro ?? {}).map((r) => r.n).join(", ");
+
 export class ChatPanel {
   /** Сообщение в саму беседу: только им меняются её нижние кнопки. */
   say: (peer: number, v: View) => Promise<unknown> = () => Promise.resolve();
+  /** Итог настройки: новый заменяет прошлый. */
+  post: (peer: number, v: View) => Promise<unknown> = (peer, v) => this.say(peer, v);
 
   constructor(private c: ChatModule, private store: Store) {}
 
   /** Кнопка пульта ли это (в беседе такие остались только на старой клавиатуре). */
   static isKey(key: string): boolean {
-    return ["set", "txt", "acc", "more", "main", "w+", "w-", "mail", "kb", "anon", "sR", "sQ", "rl", "pr"].includes(key) || /^(t|in|del|show|a|l|nw|kb|rl|rk|s|o|v|p):/.test(key);
+    return ["set", "txt", "acc", "more", "main", "w+", "w-", "mail", "kb", "anon", "sR", "sQ", "rl", "pr"].includes(key) || /^(re|rd|t|in|del|show|a|l|nw|kb|rl|rk|s|o|v|p):/.test(key);
   }
 
   /** Записать в кнопки, какой беседой они управляют. */
@@ -78,6 +82,7 @@ export class ChatPanel {
       hi: c.ext?.hi === false ? "👋 Новичков больше не встречаю" : "👋 Встречаю новичков",
       bye: c.ext?.bye === false ? "🚪 С вышедшими больше не прощаюсь" : "🚪 Прощаюсь с теми, кто вышел",
       rulesText: c.rules ?? "",
+      roles: `🎭 Свои роли: ${ownNames(c) || "нет"}`,
     };
   }
 
@@ -94,18 +99,30 @@ export class ChatPanel {
     const x = JSON.parse(raw) as { peer: number; was: Record<string, string> };
     if (x.peer !== peer) return false;
     await this.c.need(peer, u, "settings");
-    const now = await this.state(peer);
-    const lines = Object.keys(now).filter((k) => k !== "rulesText" && (now[k] !== x.was[k] || (k === "rules" && now.rulesText !== x.was.rulesText))).map((k) => now[k]);
+    const now = await this.state(peer), c = await this.store.chat(peer);
+    const lines = Object.keys(now).filter((k) => k !== "rulesText" && (now[k] !== x.was[k] || (k === "rules" && now.rulesText !== x.was.rulesText)) && !(k === "roles" && x.was.roles === undefined)).map((k) => OPTS[k] ? `${OPTS[k].e} ${OPTS[k].n}: ${optOpen(k, c)}` : now[k]);
     if (!lines.length) return false;
-    await this.say(peer, { text: ["⚙ Настройки беседы обновлены", "", ...lines].join("\n") });
+    await this.post(peer, { text: ["⚙ Настройки беседы обновлены", "", ...lines, "", "━━━━━━━━━━━━", "📋 Всё, что сейчас настроено", ...this.list(c)].join("\n"), card: "opts", fresh: true });
     return true;
   }
 
-  private setInput(u: number, v: { peer: number; k: string; at: number } | null): Promise<unknown> {
+  private list(c: ChatRow): string[] {
+    const own = ownNames(c), off = c.ext?.off?.length ?? 0, words = c.ext?.words?.length ?? 0;
+    return [
+      ...optAll(c), "", "📝 Тексты и доступ", `📜 Правила: ${c.rules ? "есть, «Эль, правила»" : "не заданы"}`, `👋 Приветствие: ${c.ext?.hi === false ? "выключено" : c.welcome ? "своё" : "обычное"}`,
+      `🚪 Прощание: ${c.ext?.bye === false ? "выключено" : c.ext?.bt ? "своё" : "обычное"}`, ...(words ? [`🚫 Запретных слов: ${words}`] : []), ...(off ? [`⛔ Отключённых команд: ${off}`] : []), ...(own ? [`🎭 Свои роли: ${own}`] : []),
+    ];
+  }
+  /** «все настройки»: то же самое в любой момент. */
+  async all(peer: number): Promise<string> {
+    return ["📋 Настройки беседы", ...this.list(await this.store.chat(peer)), "", "Меняют админы: «Эль, настройки»."].join("\n");
+  }
+
+  private setInput(u: number, v: { peer: number; k: string; at: number; r?: string } | null): Promise<unknown> {
     return this.store.kvSet(`panel:${u}`, v ? JSON.stringify(v) : "");
   }
 
-  private async getInput(u: number): Promise<{ peer: number; k: string; at: number; i?: number } | null> {
+  private async getInput(u: number): Promise<{ peer: number; k: string; at: number; i?: number; r?: string } | null> {
     const raw = await this.store.kvGet(`panel:${u}`);
     return raw ? JSON.parse(raw) : null;
   }
@@ -200,17 +217,39 @@ export class ChatPanel {
   }
 
   /** Роли: что входит в каждую. Наказаний среди прав нет. */
-  private async rolePage(peer: number, id: string, note = ""): Promise<View> {
-    const own = (await this.store.chat(peer)).ext?.roles, r = ROLES[id];
+  private async rolePage(peer: number, id: string, note = "", edit = false): Promise<View> {
+    const ext = (await this.store.chat(peer)).ext, own = ext?.roles, all = rolesOf(ext), r = all[id], mine = Object.keys(all).filter((k) => !ROLES[k]);
     if (!r) {
+      const line = (k: string, i = 0) => [`${i ? `${i}. ` : ""}${all[k].b} ${all[k].n}`, ...(roleKeys(k, own).map((y) => `      ${ACCESS[y]?.what ?? y}`)), ...(roleKeys(k, own).length ? [] : ["      прав нет, просто звание"]), ""];
+      const nums = mine.map((k, i) => this.k(`${i + 1}`, `rl:${k}`));
       return {
-        text: ["🎭 Роли беседы", "", ...Object.entries(ROLES).flatMap(([k, x]) => [`${x.b} ${x.n}`, ...roleKeys(k, own).map((y) => `      ${ACCESS[y]?.what ?? y}`), ""]), "Назначают в беседе ответом: «роль редактор».", "Нажмите роль, чтобы поменять её права."].join("\n"),
-        kb: persistent([Object.entries(ROLES).map(([k, x]) => this.k(`${x.b} ${x.n}`, `rl:${k}`)), [this.k("⬅ Назад", "acc"), this.k("✅ Готово", "main", "primary")]]),
+        text: [...(note ? [note, ""] : []), "🎭 Роли беседы", "", ...Object.keys(ROLES).flatMap((k) => line(k)), ...(mine.length ? ["Свои:", "", ...mine.flatMap((k, i) => line(k, i + 1))] : []), "Выдать в беседе ответом: «роль редактор».", `Нажмите роль${mine.length ? " или номер своей" : ""}, чтобы поменять права.`].join("\n"),
+        kb: persistent([Object.keys(ROLES).map((k) => this.k(all[k].n.length > 8 ? all[k].b : all[k].n, `rl:${k}`)), ...(nums.length ? [nums.slice(0, 5)] : []), ...(nums.length > 5 ? [nums.slice(5)] : []),
+          ...(mine.length < OWN_ROLES ? [[this.k("➕ Новая роль", "in:role", "positive")]] : []), [this.k("⬅ Назад", "acc"), this.k("✅ Готово", "main", "primary")]]),
+      };
+    }
+    if (edit) {
+      return {
+        text: note || `${r.b} ${r.n}\n\n${ROLES[id] ? "Обычную роль можно назвать по-своему." : "Удалите роль, и она пропадёт у всех, кому её дали."}`,
+        kb: persistent([[this.k("✏ Название и значок", `in:role:${id}`, "positive")], [ROLES[id] ? this.k("↩ Обычное имя", `rd:${id}`) : this.k("🗑 Удалить роль", `rd:${id}`, "negative")], [this.k("⬅ Назад", `rl:${id}`), this.k("✅ Готово", "main", "primary")]]),
       };
     }
     const has = roleKeys(id, own), rows: Button[][] = [];
     for (let i = 0; i < ROLE_KEYS.length; i += 3) rows.push(ROLE_KEYS.slice(i, i + 3).map((k) => this.k(`${has.includes(k) ? "✅" : "❌"} ${ROLE_LABEL[k]}`, `rk:${id}:${k}`, has.includes(k) ? "positive" : "secondary")));
-    return { text: note || `${r.b} ${r.n}\n\n✅ может, ❌ не может. Нажмите, чтобы поменять.`, kb: persistent([...rows, [this.k("⬅ Назад", "rl"), this.k("✅ Готово", "main", "primary")]]) };
+    return { text: note || `${r.b} ${r.n}\n\n✅ может, ❌ не может. Нажмите, чтобы поменять.`, kb: persistent([...rows, [this.k("⬅", "rl"), this.k("✏ Имя", `re:${id}`), this.k("✅ Готово", "main", "primary")]]) };
+  }
+
+  /** Новая роль или новое имя: права отмечают кнопками на следующем экране. */
+  private async saveRole(u: number, peer: number, id: string, text: string): Promise<View> {
+    await this.c.need(peer, u, "ranks");
+    const x = (await this.store.chat(peer)).ext, all = rolesOf(x), r = parseRole(text), same = findRole(all, r.n);
+    if (same && same !== id) throw new GameError(`Роль «${all[same].n}» уже есть.`);
+    if (id && !all[id]) throw new GameError("Такой роли уже нет.");
+    if (!id && Object.keys(all).filter((k) => !ROLES[k]).length >= OWN_ROLES) throw new GameError(`Своих ролей может быть до ${OWN_ROLES}. Удалите лишнюю.`);
+    const key = id || `c${Date.now().toString(36)}`; // номер не повторяется: старая роль не вернётся людям под новым именем
+    await this.c.extra.setExt(peer, { ro: { ...(x?.ro ?? {}), [key]: r } });
+    this.c.log(peer, u, 0, "access", `роль «${r.n}»: ${id ? "новое имя" : "создана"}`);
+    return this.rolePage(peer, key, id ? `✅ Теперь это ${r.b} ${r.n}.` : `✅ Роль ${r.b} ${r.n} создана.\n\nОтметьте, что ей можно. Выдать в беседе: ответом «роль ${r.n.toLowerCase()}».`);
   }
 
   private moreKb(c: ChatRow, u: number): Keyboard {
@@ -334,16 +373,32 @@ export class ChatPanel {
     }
     if (key.startsWith("nw:")) return this.short(peer, u, "s:door", await this.c.news.press(peer, key.slice(3)));
     if (key === "rl" || key.startsWith("rl:")) return this.rolePage(peer, key.slice(3));
+    if (key.startsWith("re:")) return this.rolePage(peer, key.slice(3), "", true);
+    if (key.startsWith("rd:")) {
+      const id = key.slice(3).replace(/!$/, ""), r = rolesOf(c0.ext)[id];
+      if (!r) return this.rolePage(peer, "");
+      await this.c.need(peer, u, "ranks");
+      if (!ROLES[id] && !key.endsWith("!")) {
+        return { text: `🗑 Удалить роль «${r.n}»? Она пропадёт у всех, кому её дали.`, kb: persistent([[this.k("🗑 Да, удалить", `rd:${id}!`, "negative")], [this.k("⬅ Назад", `re:${id}`)]]) };
+      }
+      const ro = { ...(c0.ext?.ro ?? {}) }, roles = { ...(c0.ext?.roles ?? {}) };
+      delete ro[id];
+      if (!ROLES[id]) delete roles[id];
+      await this.c.extra.setExt(peer, { ro: Object.keys(ro).length ? ro : null, roles: Object.keys(roles).length ? roles : null });
+      this.c.log(peer, u, 0, "access", `роль «${r.n}»: ${ROLES[id] ? "обычное имя" : "удалена"}`);
+      return this.rolePage(peer, ROLES[id] ? id : "", ROLES[id] ? "" : `🗑 Роль «${r.n}» удалена.`);
+    }
     if (key.startsWith("rk:")) {
       const [, id, k] = key.split(":");
-      if (!ROLES[id] || !ROLE_KEYS.includes(k)) throw new GameError("Кнопка устарела.");
+      const R = rolesOf(c0.ext)[id];
+      if (!R || !ROLE_KEYS.includes(k)) throw new GameError("Кнопка устарела.");
       await this.c.need(peer, u, "ranks");
       if ((c0.access?.[k] ?? ACCESS[k].d) > me.rank) throw new GameError("Это право выше вашего ранга.");
       const has = new Set(roleKeys(id, c0.ext?.roles)), on = !has.has(k);
       if (on) has.add(k); else has.delete(k);
       await this.c.extra.setExt(peer, { roles: { ...(c0.ext?.roles ?? {}), [id]: [...has] } });
-      this.c.log(peer, u, 0, "access", `${ROLES[id].n}: ${on ? "+" : "-"} ${ACCESS[k].name}`);
-      return this.rolePage(peer, id, `${ROLES[id].b} ${ROLES[id].n} ${on ? "теперь может" : "больше не может"}: ${ACCESS[k].what}`);
+      this.c.log(peer, u, 0, "access", `${R.n}: ${on ? "+" : "-"} ${ACCESS[k].name}`);
+      return this.rolePage(peer, id, `${R.b} ${R.n} ${on ? "теперь может" : "больше не может"}: ${ACCESS[k].what}`);
     }
     if (key.startsWith("show:")) {
       const what = key.slice(5);
@@ -362,6 +417,13 @@ export class ChatPanel {
     }
     if (key.startsWith("in:")) {
       const what = key.slice(3);
+      if (what.startsWith("role")) {
+        const id = what.slice(5);
+        await this.c.need(peer, u, "ranks");
+        if (id && !rolesOf(c0.ext)[id]) throw new GameError("Такой роли уже нет.");
+        await this.setInput(u, { peer, k: "role", r: id, at: Date.now() });
+        return { text: "🎭 Напишите название следующим сообщением. Можно со значком впереди:\n🎧 Диджей\n\nЖду 5 минут. Передумали: «отмена».", kb: persistent([[this.k("✖ Отмена", id ? `rl:${id}` : "rl", "negative")]]) };
+      }
       const inp = INPUTS[what];
       if (!inp) throw new GameError("Кнопка устарела.");
       await this.setInput(u, { peer, k: what, at: Date.now() });
@@ -404,6 +466,12 @@ export class ChatPanel {
     const text = raw.trim();
     const done = async (note: string) => this.bind(await this.short(peer, u, page, note), peer);
     if (!text || /^(отмена|отменить|стоп)$/i.test(text)) return done("✖ Отменено.");
+    if (inp.k === "role") {
+      return this.bind(await this.saveRole(u, peer, inp.r ?? "", text).catch((e) => {
+        if (e instanceof GameError) return this.rolePage(peer, inp.r ?? "", `⚠ ${e.message}`);
+        throw e;
+      }), peer);
+    }
     const spec = INPUTS[inp.k];
     if (!spec) return null;
     const cmd = spec.cmd(text);

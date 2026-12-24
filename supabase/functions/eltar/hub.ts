@@ -2,7 +2,7 @@
 
 import { ChatModule } from "./chat.ts";
 import { rankName } from "./chat2.ts";
-import { alive, awardIcon, ROLES } from "./person.ts";
+import { alive, awardIcon, rolesOf } from "./person.ts";
 import { ChatGames, fortLevel } from "./chatgames.ts";
 import { fedToday, petNew, petPic } from "./chatpet.ts";
 import { CLASSES } from "./content.ts";
@@ -29,7 +29,7 @@ export class Hub {
     ]);
     const rank = c.admins.includes(who) ? 5 : Math.max(0, Math.min(4, m.role)), lvl = levelOf(s.xp), next = LEVELS[lvl + 1], e = m.ext ?? {}, own = who === me;
     const date = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" }), cap = (x: string) => x[0].toUpperCase() + x.slice(1);
-    const roles = (e.rl ?? []).filter((r) => ROLES[r]).map((r) => `${ROLES[r].b} ${ROLES[r].n}`);
+    const all = rolesOf(c.ext), roles = (e.rl ?? []).filter((r) => all[r]).map((r) => `${all[r].b} ${all[r].n}`);
     const pair: string[] = [];
     if (m.partner) pair.push(`💍 В браке с ${await this.c.link(m.partner, "ins")}: ${Math.floor((this.now() - Date.parse(m.since!)) / 86_400_000)} дн.`);
     const b = near[0], mate = b ? (Number(b.a) === who ? Number(b.b) : Number(b.a)) : 0;

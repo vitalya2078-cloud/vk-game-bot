@@ -7,7 +7,7 @@ import { ACCESS, RANK_EMOJI, rankName } from "./chat2.ts";
 import { GameError } from "./engine.ts";
 import { plural } from "./foes.ts";
 import { SWEAR_RE } from "./meta.ts";
-import { type Award, DbError, type Store } from "./store.ts";
+import { type Award, type ChatExt, DbError, type Store } from "./store.ts";
 import { btn, Button, inline, type Payload } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 
@@ -27,6 +27,27 @@ export const ROLES: Record<string, Role> = {
 /** Что можно доверить роли. Наказаний здесь нет: они только по рангу. */
 export const ROLE_KEYS = ["text", "notes", "trig", "pin", "call", "event", "award", "bank", "invite", "rename", "announce", "clean"];
 export const roleKeys = (r: string, own?: Record<string, string[]> | null): string[] => own?.[r] ?? ROLES[r]?.keys ?? [];
+/** Сколько своих ролей можно завести. */
+export const OWN_ROLES = 10;
+/** Все роли беседы: три обычные (может быть, под своим именем) и свои. */
+export function rolesOf(x: ChatExt | null | undefined): Record<string, Role> {
+  const out: Record<string, Role> = { ...ROLES };
+  for (const [id, r] of Object.entries(x?.ro ?? {})) out[id] = { ...(ROLES[id] ?? { what: "", keys: [] }), ...r };
+  return out;
+}
+/** «🎧 Диджей» → значок и название. */
+export function parseRole(raw: string): { b: string; n: string } {
+  const s = raw.replace(/\s+/g, " ").trim(), e = s.match(/^\p{Extended_Pictographic}[\p{Emoji_Modifier}\u200d\ufe0f\p{Extended_Pictographic}]{0,6}/u)?.[0] ?? "";
+  const n = s.slice(e.length).replace(/[^\p{L}\p{N} \-]/gu, "").replace(/ - /g, " ").trim();
+  if (n.length < 2 || n.length > 20) throw new GameError("Название роли от 2 до 20 букв. Например: 🎧 Диджей");
+  if (SWEAR_RE.test(n)) throw new GameError("Придумайте название без грубых слов.");
+  return { b: e || "🎭", n: n[0].toUpperCase() + n.slice(1) };
+}
+const plainRole = (s: string) => s.toLowerCase().replace(/ё/g, "е").trim();
+export function findRole(all: Record<string, Role>, s: string): string | null {
+  const w = plainRole(s);
+  return Object.keys(all).find((id) => plainRole(all[id].n) === w) ?? roleId(w);
+}
 const roleId = (s: string): string | null =>
   /^редактор/.test(s) ? "ed" : /^ведущ/.test(s) ? "ho" : /^казначе/.test(s) ? "tr" : null;
 
@@ -99,8 +120,15 @@ export class Person {
     // --- роли ---
     if (/^(?:роли|роль)$/.test(low)) return this.roles(peer);
     if (low === "мои команды") return this.mineCan(peer, u);
-    r = low.match(/^(снять роль|роль) ?(\S*)$/);
-    if (r) return this.setRole(peer, u, t, r[2], r[1] === "роль");
+    if (/^(?:создать|новая|добавить|удалить|переименовать) роль(?: |$)/.test(low)) return { text: "🎭 Роли создают в личке: «Эль, настройки», там «🔐 Доступ» и «🎭 Роли».", note: true };
+    r = low.match(/^(снять роль|роль) ?(.*)$/);
+    if (r) {
+      const give = r[1] === "роль", x = (await this.st.chat(peer)).ext, id = findRole(rolesOf(x), r[2]);
+      // без такой роли это фраза разговора, а во время «Сцены» - имя героя
+      if (give && !id && (x?.sc || r[2].includes(" "))) return null;
+      if (give && x?.sc && !(t && t > 0)) return null;
+      return this.setRole(peer, u, t, r[2], give);
+    }
     return null;
   }
 
@@ -205,36 +233,38 @@ export class Person {
   // ---------------- роли ----------------
 
   private async roles(peer: number): Promise<View> {
-    const own = (await this.st.chat(peer)).ext?.roles;
+    const x = (await this.st.chat(peer)).ext, own = x?.roles;
     return {
       text: [
-        "🎭 Роли беседы", "", ...Object.entries(ROLES).flatMap(([id, r]) => [`${r.b} ${r.n}`, ...roleKeys(id, own).map((k) => `      ${ACCESS[k]?.what ?? k}`), ""]),
-        "Назначить: ответом «роль редактор».", "Снять: ответом «снять роль».", "Что входит в роль, админ меняет в «Эль, настройки», раздел «Доступ».", "", "Мут, кик и бан идут только по рангу: «ранги».",
+        "🎭 Роли беседы", "", ...Object.entries(rolesOf(x)).flatMap(([id, r]) => [`${r.b} ${r.n}`, ...roleKeys(id, own).map((k) => `      ${ACCESS[k]?.what ?? k}`), ""]),
+        "Назначить: ответом «роль редактор».", "Снять: ответом «снять роль».", "Создать свою роль и поменять права: «Эль, настройки», раздел «Доступ».", "", "Мут, кик и бан идут только по рангу: «ранги».",
       ].join("\n"), priv: true,
     };
   }
 
   private async setRole(peer: number, u: number, t: number | null, name: string, give: boolean): Promise<View> {
-    const id = roleId(name);
-    if (!id && (give || name)) throw new GameError("Есть роли: редактор, ведущий, казначей. Подробнее: «роли».");
+    const chat = await this.st.chat(peer), all = rolesOf(chat.ext), id = findRole(all, name);
+    if (!id && (give || name)) throw new GameError(`Есть роли: ${Object.values(all).map((r) => r.n.toLowerCase()).join(", ")}. Подробнее: «роли».`);
     if (!t || t < 0) throw new GameError(give ? "Кому? Ответьте на сообщение: «роль редактор»." : "С кого? Ответьте на сообщение: «снять роль».");
-    const me = await this.c.need(peer, u, "ranks"), them = await this.c.perms(peer, t), chat = await this.st.chat(peer);
+    const me = await this.c.need(peer, u, "ranks"), them = await this.c.perms(peer, t);
     if (t !== u && them.rank >= me.rank) throw new GameError("Роли выдают тем, чей ранг ниже вашего.");
     if (give && id && roleKeys(id, chat.ext?.roles).some((k) => (chat.access?.[k] ?? ACCESS[k]?.d ?? 2) > me.rank)) throw new GameError("В этой роли есть права выше вашего ранга.");
-    const has = new Set((await this.st.chatMember(peer, t)).ext?.rl ?? []);
+    const has = new Set((await this.st.chatMember(peer, t)).ext?.rl ?? []), keys = id ? roleKeys(id, chat.ext?.roles) : [];
+    for (const r of has) if (!all[r]) has.delete(r); // роль удалили
     if (give) has.add(id!); else if (id) has.delete(id); else has.clear();
     await this.st.memberExt(peer, t, { rl: has.size ? [...has] : null });
-    this.c.log(peer, u, t, give ? "role" : "unrole", id ? ROLES[id].n : "все");
-    if (!give) return { text: `🎭 С ${await this.c.link(t, "gen")} ${id ? `снята роль «${ROLES[id].n}»` : "сняты роли"}.` };
-    return { text: [`${ROLES[id!].b} ${await this.c.link(t)}: новая роль «${ROLES[id!].n}»`, "", "Теперь доступно:", ...roleKeys(id!, chat.ext?.roles).map((k) => `• ${ACCESS[k]?.what ?? k}`), "", "Все свои права: «Эль, мои команды»."].join("\n") };
+    this.c.log(peer, u, t, give ? "role" : "unrole", id ? all[id].n : "все");
+    if (!give) return { text: `🎭 С ${await this.c.link(t, "gen")} ${id ? `снята роль «${all[id].n}»` : "сняты роли"}.` };
+    return { text: [`${all[id!].b} ${await this.c.link(t)}: новая роль «${all[id!].n}»`, "", ...(keys.length ? ["Теперь доступно:", ...keys.map((k) => `• ${ACCESS[k]?.what ?? k}`)] : ["Почётная: прав эта роль не даёт."]), "", "Все свои права: «Эль, мои команды»."].join("\n") };
   }
 
   /** Только то, что доступно спросившему. */
   private async mineCan(peer: number, u: number): Promise<View> {
     const p = await this.c.perms(peer, u), can = Object.entries(ACCESS).filter(([k]) => this.c.can(p, k)).map(([, v]) => v.what);
+    const all = rolesOf((await this.st.chat(peer)).ext);
     return {
       text: [
-        "🔐 Что вам доступно", "", `${RANK_EMOJI[p.rank]} ${rankName(p.rank, p.rnames)}`, ...p.roles.map((r) => `${ROLES[r].b} ${ROLES[r].n}`), "",
+        "🔐 Что вам доступно", "", `${RANK_EMOJI[p.rank]} ${rankName(p.rank, p.rnames)}`, ...p.roles.map((r) => `${all[r].b} ${all[r].n}`), "",
         ...can.map((x) => `• ${x}`), "", p.rank ? "Все команды: «Эль, команды модерации»." : "Игры и общение доступны всем: «Эль, помощь».",
       ].join("\n"), priv: true,
     };
@@ -243,9 +273,10 @@ export class Person {
   /** Строки ролей для «состава». */
   async roleLines(peer: number): Promise<string[]> {
     const rows = await this.st.extList(peer, "rl", 100), n = await this.c.names(rows.map((r) => r.user_id));
-    return Object.entries(ROLES).flatMap(([id, r]) => {
+    const x = (await this.st.chat(peer)).ext;
+    return Object.entries(rolesOf(x)).flatMap(([id, r]) => {
       const l = rows.filter((x) => (x.v as string[]).includes(id));
-      return l.length ? ["", `${r.b} ${r.n}: ${r.what}`, ...l.map((x) => `      [id${x.user_id}|${n.get(x.user_id)}]`)] : [];
+      return l.length ? ["", `${r.b} ${r.n}${r.what ? `: ${r.what}` : ""}`, ...l.map((x) => `      [id${x.user_id}|${n.get(x.user_id)}]`)] : [];
     });
   }
 }

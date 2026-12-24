@@ -232,6 +232,20 @@ export function optNow(o: Opt, c: ChatRow): string {
   const on = o.v.filter(([v]) => o.is(c, v)).map(([, l]) => l);
   return on.length ? on.join(", ") : o.now?.(c) ?? "своё";
 }
+/** Пороги защиты: в беседе их не называем, чтобы нарушитель не подстроился. */
+const SECRET = new Set(["flood", "raid", "newp"]);
+/** Как сказать о настройке всей беседе. */
+export const optOpen = (id: string, c: ChatRow) => SECRET.has(id) && optOn(OPTS[id], c) ? "включено" : optNow(OPTS[id], c);
+/** Полный список по разделам: включённое строками, выключенное одной строкой. */
+export function optAll(c: ChatRow): string[] {
+  const on = (id: string) => id === "mara" || optOn(OPTS[id], c), skip: Record<string, boolean> = {
+    actl: !on("links"), actm: !on("mat"), actw: !c.ext?.words?.length, flmin: !on("flood"), wdays: false, agev: !on("age"), agek: !on("age"),
+  };
+  return Object.entries(SECTIONS).flatMap(([s, x]) => {
+    const l = optsOf(s).filter(([id]) => !skip[id]), off = l.filter(([id]) => !on(id));
+    return ["", x.t, ...l.filter(([id]) => on(id)).map(([id, o]) => `${o.e} ${o.n}: ${optOpen(id, c)}`), ...(off.length ? [`▫ ${s === "def" ? "Не слежу" : "Выключено"}: ${off.map(([, o]) => o.n[0].toLowerCase() + o.n.slice(1)).join(", ")}`] : [])];
+  });
+}
 export const optOn = (o: Opt, c: ChatRow) => !!o.always || !o.is(c, o.v[0][0]);
 
 /** Готовые наборы: одно нажатие вместо десяти. Тексты, баны, ранги и слова не трогают. */

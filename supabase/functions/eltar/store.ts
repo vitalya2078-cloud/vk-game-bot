@@ -195,6 +195,8 @@ export interface ChatExt {
   raid?: number; ub?: string; wmin?: number; quiet?: boolean;
   /** false - новичков не встречаем, с вышедшими не прощаемся; свой текст прощания; админу уже рассказали; что входит в роли */
   hi?: boolean; bye?: boolean; bt?: string; hh?: boolean; roles?: Record<string, string[]>;
+  /** свои роли беседы и свои имена обычных: значок и название */
+  ro?: Record<string, { b: string; n: string }>;
   /** лимиты команд; запреты ссылок (сайты, группы, беседы); свой знак и имя бота; когда смотрели график онлайна */
   /** бот наказывает сам: варн или мут за ссылку, мат, слово; порог и мут за флуд; ступени варнов; false - без обжалования */
   act?: { l?: "w" | "m"; m?: "w" | "m"; w?: "w" | "m" }; fl?: { n: number; m: number }; ld?: string[]; apl?: boolean;
