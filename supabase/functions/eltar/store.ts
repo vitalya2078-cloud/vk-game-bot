@@ -140,6 +140,8 @@ export interface MemberExt {
   bd?: string; left_at?: string;
   /** новичок: когда вошёл и ещё молчит, когда предупредили; до какого времени ждём анкету */
   jn?: string; jw?: string; aw?: string;
+  /** ждём возраст голосовым с этого времени («!» в начале - уже напомнили); голосовое пришло, админ ещё не решил */
+  ag?: string; av?: boolean;
 }
 /** Доп. настройки беседы: алиасы, отключённые команды, запретные слова, названия рангов, привязки, переписка. */
 export interface RpRow { id: number; word: string; emoji: string; body: string; hot: boolean; off: boolean; author: number }
@@ -172,8 +174,13 @@ export interface ChatExt {
   /** false - новичков не встречаем, с вышедшими не прощаемся; свой текст прощания; админу уже рассказали; что входит в роли */
   hi?: boolean; bye?: boolean; bt?: string; hh?: boolean; roles?: Record<string, string[]>;
   /** лимиты команд; запреты ссылок (сайты, группы, беседы); свой знак и имя бота; когда смотрели график онлайна */
+  /** бот наказывает сам: варн или мут за ссылку, мат, слово; порог и мут за флуд; ступени варнов; false - без обжалования */
+  act?: { l?: "w" | "m"; m?: "w" | "m"; w?: "w" | "m" }; fl?: { n: number; m: number }; ld?: string[]; apl?: boolean;
+  /** возраст голосовым: часов и исключать ли; чистка молчунов: раз в d дней, отсчёт, когда предупредили; кнопок внизу нет; бота убрали */
+  age?: { h: number; k?: number }; sl?: { d: number; at: string; w?: string }; kbNo?: boolean; gone?: boolean;
   lim?: Record<string, { n?: number; g?: number }>; lb?: { s?: 1; g?: 1; c?: 1 }; rpb?: boolean; pfx?: string; nm?: string; onl?: string;
 }
+export interface Appeal { id: number; peer_id: number; user_id: number; by_id: number; kind: "mute" | "warn" | "kick" | "ban"; why: string; body: string | null; state: string }
 export interface Ttt { id: number; peer_id: number; x: number; o: number; board: string; turn: number; status: string; winner: number | null }
 export interface ChatListRow {
   user_id: number; role: number; msgs: number; first_seen: string | null; last_msg_at: string | null;
@@ -1355,6 +1362,30 @@ export class Store {
     return this.rpc("c_ban", { p_peer: peer, p_user: user, p_banned: banned });
   }
   // инструменты бесед: баны на срок, профиль, списки, триггеры, заметки, напоминания, опросы
+  // ---------------- обжалование и расписания бесед ----------------
+  private apl(r: any): Appeal | null {
+    return r ? { ...r, id: Number(r.id), peer_id: Number(r.peer_id), user_id: Number(r.user_id), by_id: Number(r.by_id) } : null;
+  }
+  async aplNew(peer: number, user: number, by: number, kind: string, why: string): Promise<number> {
+    return Number(await this.rpc("c_apl_new", { p_peer: peer, p_user: user, p_by: by, p_kind: kind, p_why: why }));
+  }
+  async aplGet(id: number): Promise<Appeal | null> {
+    return this.apl(await this.rpc("c_apl_get", { p_id: id }));
+  }
+  async aplSend(id: number, user: number, body: string): Promise<Appeal | null> {
+    return this.apl(await this.rpc("c_apl_send", { p_id: id, p_user: user, p_body: body }));
+  }
+  async aplDone(id: number, by: number, ok: boolean): Promise<Appeal | null> {
+    return this.apl(await this.rpc("c_apl_done", { p_id: id, p_by: by, p_ok: ok }));
+  }
+  async wardChats(): Promise<{ peer: number; ext: Pick<ChatExt, "sl" | "age"> }[]> {
+    return ((await this.rpc("c_ward_chats", {})) ?? []).map((r: any) => ({ peer: Number(r.peer), ext: { sl: r.ext.sl ?? undefined, age: r.ext.age ?? undefined } }));
+  }
+  async awardTop(peer: number, from: string): Promise<{ n: string; c: number } | null> {
+    const r = await this.rpc("c_award_top", { p_peer: peer, p_from: from });
+    return r ? { n: r.n, c: Number(r.c) } : null;
+  }
+
   banSet(peer: number, user: number, banned: boolean, minutes: number, reason: string, by: number): Promise<unknown> {
     return this.rpc("c_ban_set", { p_peer: peer, p_user: user, p_banned: banned, p_minutes: minutes, p_reason: reason, p_by: by });
   }

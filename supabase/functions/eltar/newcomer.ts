@@ -22,11 +22,11 @@ export class Newcomers {
   private on = (c: ChatRow) => c.ext?.card !== false;
 
   /** Вошёл участник. null - админ выключил приветствие. */
-  async greet(peer: number, user: number, by: number, captchaMin: number): Promise<View | null> {
+  async greet(peer: number, user: number, by: number, captchaMin: number, ask: string | null = null): Promise<View | null> {
     const chat = await this.store.chat(peer), nk = chat.ext?.nk;
     await this.store.memberExt(peer, user, { jn: new Date(this.now()).toISOString(), jw: null }).catch((e) => console.error("jn", e));
     const hi = chat.ext?.hi !== false;
-    if (!hi && !chat.captcha && !nk) return null;
+    if (!hi && !chat.captcha && !nk && !ask) return null;
     if (hi) await this.hint(peer, chat);
     const [who, me] = await Promise.all([this.c.link(user), this.store.chatMember(peer, user)]), own = hi ? chat.welcome : null;
     const hello = own ? own.replace(/\{имя\}|\{name\}/gi, who) + (/\{имя\}|\{name\}/i.test(own) ? "" : `\n\n👋 ${who}`) : `👋 ${who}, ${me.msgs ? "с возвращением" : "добро пожаловать"}!`;
@@ -38,6 +38,7 @@ export class Newcomers {
       else lines.push("", "Расскажите о себе: как зовут, откуда, чем увлекаетесь.", "Нажмите «📝 О себе», анкету увидят все в беседе.");
       rows.push([btn.cb("📝 О себе", { a: "anq" }, "primary"), ...(chat.rules ? [rules] : f && !f.hero ? [await this.c.dmLink()] : [])]);
     }
+    if (ask) lines.push("", ask);
     if (nk) lines.push("", `⏳ Напишите в беседу хотя бы одно сообщение за ${days(nk.d)}, иначе место освободится.`);
     if (chat.captcha) {
       lines.push("", `🤖 Подтвердите, что вы человек: нажмите кнопку в течение ${captchaMin} мин., иначе я исключу вас из беседы.`);

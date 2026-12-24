@@ -24,6 +24,8 @@ import { ACCESS, ChatTools, norm, RANK_EMOJI, rankName } from "./chat2.ts";
 import { ChatExtra, wordHit } from "./chat3.ts";
 import { Newcomers } from "./newcomer.ts";
 import { ChatPanel } from "./chat4.ts";
+import { FLOOD } from "./options.ts";
+import { Warden } from "./warden.ts";
 import { RolePlay } from "./rp.ts";
 import { Person, roleKeys, ROLES, tail } from "./person.ts";
 
@@ -32,8 +34,6 @@ const REP_COOLDOWN_MIN = 60;
 const MAX_MUTE_MIN = 30 * 24 * 60;
 const LINK_RE = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(ru|com|net|org|io|me|su|рф|info|xyz|gg|tk)\b|t\.me\/|vk\.cc\/)/i;
 /** Антифлуд: столько сообщений за 10 секунд - мут. */
-const FLOOD_N = 6;
-const FLOOD_MUTE_MIN = 10;
 /** Капча для новичков: минут на нажатие кнопки. */
 export const CAPTCHA_MIN = 3;
 
@@ -97,6 +97,7 @@ export class ChatModule {
   readonly news: Newcomers;
   readonly rp: RolePlay;
   readonly person: Person;
+  readonly warden: Warden;
 
   constructor(
     readonly store: Store,
@@ -114,6 +115,7 @@ export class ChatModule {
     this.news = new Newcomers(this, store);
     this.rp = new RolePlay(this, rng, groupId);
     this.person = new Person(this, store);
+    this.warden = new Warden(this, store);
   }
 
   log(peer: number, actor: number, target: number, action: string, detail = ""): void {
@@ -254,14 +256,16 @@ export class ChatModule {
       return true;
     }
     const staff = st.role >= 1;
-    if (st.antiflood && !staff && (st.flood_n ?? 0) >= FLOOD_N) {
+    const fl = st.cext?.fl ?? FLOOD;
+    if (st.antiflood && !staff && (st.flood_n ?? 0) >= fl.n) {
       const p = await this.perms(m.peer_id, m.from_id);
       if (!p.vkAdmin) {
         if (p.botAdmin) await this.deleteMsg(m.peer_id, m.conversation_message_id);
-        if (st.flood_n === FLOOD_N) {
-          await this.store.mute(m.peer_id, m.from_id, FLOOD_MUTE_MIN);
-          this.log(m.peer_id, 0, m.from_id, "flood", `${FLOOD_MUTE_MIN} мин`);
-          await this.say(m.peer_id, `🔇 ${await this.link(m.from_id)}: слишком много сообщений подряд. Мут на ${FLOOD_MUTE_MIN} мин.`);
+        if (st.flood_n === fl.n) {
+          const term = humanMinutes(fl.m);
+          await this.store.mute(m.peer_id, m.from_id, fl.m);
+          this.log(m.peer_id, 0, m.from_id, "flood", term);
+          await this.warden.send(m.peer_id, await this.warden.appealable(m.peer_id, 0, m.from_id, "mute", "флуд", `🔇 ${await this.link(m.from_id)}: слишком много сообщений подряд. Мут на ${term}.`));
         }
         return true;
       }
@@ -270,6 +274,7 @@ export class ChatModule {
       const p = await this.perms(m.peer_id, m.from_id);
       if (!p.vkAdmin && p.botAdmin) {
         await this.deleteMsg(m.peer_id, m.conversation_message_id);
+        await this.warden.hit(m, st.cext, "m");
         return true;
       }
     }
@@ -277,6 +282,7 @@ export class ChatModule {
       const p = await this.perms(m.peer_id, m.from_id);
       if (!p.vkAdmin && p.botAdmin) {
         await this.deleteMsg(m.peer_id, m.conversation_message_id);
+        await this.warden.hit(m, st.cext, "l");
         return true;
       }
     }
@@ -284,6 +290,7 @@ export class ChatModule {
       const p = await this.perms(m.peer_id, m.from_id);
       if (!p.vkAdmin && p.botAdmin) {
         await this.deleteMsg(m.peer_id, m.conversation_message_id);
+        await this.warden.hit(m, st.cext, "l");
         return true;
       }
     }
@@ -293,9 +300,11 @@ export class ChatModule {
       if (!p.vkAdmin && p.botAdmin && !p.allow.includes("settings")) {
         await this.deleteMsg(m.peer_id, m.conversation_message_id);
         this.log(m.peer_id, 0, m.from_id, "word", wordHit(text, words) ?? "");
+        await this.warden.hit(m, st.cext, "w");
         return true;
       }
     }
+    if (st.cext?.age && !text) await this.warden.voice(m).catch((e) => console.error("voice", e));
     if (st.sp || st.bg) await this.sparks?.news(m.peer_id, m.from_id, st, st.cext ?? {}).catch((e) => console.error("sparks", e));
     if (st.ignore) return true; // бот не слушает этого участника
     const about = st.aw ? await this.news.input(m.peer_id, m.from_id, st.aw, text).catch((e) => (console.error("anketa", e), null)) : null;
@@ -321,11 +330,19 @@ export class ChatModule {
     return false;
   }
 
+  /** ВК ответил «нет доступа» на сообщение в беседу: бота оттуда убрали. */
+  lost(peer: number, e: unknown): void {
+    if (peer >= CHAT_PEER && /\b7\b[\s\S]*kick/i.test(String((e as Error)?.message))) this.warden.gone(peer).catch((x) => console.error("gone", x));
+  }
+
   /** mention - упоминания с уведомлением (созыв, напоминания). */
   async say(peer: number, text: string, mention = false): Promise<void> {
     await this.vk.call("messages.send", {
       peer_id: peer, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: mention ? 0 : 1,
-    }).catch((e) => console.error("say", e));
+    }).catch((e) => {
+      console.error("say", e);
+      this.lost(peer, e);
+    });
   }
 
   /** Подсказка админу в личку: сначала тому, кто добавил бота. Кому ВК не даёт писать, пропускаем. */
@@ -359,8 +376,12 @@ export class ChatModule {
     if (a.type === "chat_kick_user") {
       // вышел сам: при «автокике вышедших» исключаем, чтобы вернуться можно было только по приглашению
       const member = Number(a.member_id ?? 0);
+      if (member < 0 && member === -(await this.groupId())) {
+        await this.warden.gone(m.peer_id, m.from_id);
+        return null;
+      }
       if (member <= 0 || member !== m.from_id) return null;
-      await this.store.memberExt(m.peer_id, member, { left_at: new Date().toISOString() }).catch((e) => console.error("left_at", e));
+      await this.store.memberExt(m.peer_id, member, { left_at: new Date().toISOString(), ag: null, av: null }).catch((e) => console.error("left_at", e));
       const chat = await this.store.chat(m.peer_id);
       if (chat.ext?.quiet) return null; // за входом и выходом смотрит другой бот
       const out = !!chat.leave_kick && await this.kick(m.peer_id, member).then(() => true).catch(() => false);
@@ -400,9 +421,10 @@ export class ChatModule {
     }
     const stop = await this.shield.join(m, member);
     if (stop) return stop;
-    if ((await this.extra.ext(m.peer_id)).quiet) return null; // новичков встречает другой бот
-    if ((await this.store.chat(m.peer_id)).captcha) await this.store.captchaAdd(m.peer_id, member, CAPTCHA_MIN);
-    return this.news.greet(m.peer_id, member, m.from_id, CAPTCHA_MIN);
+    const chat = await this.store.chat(m.peer_id), age = await this.warden.ageStart(m.peer_id, member, chat.ext);
+    if (chat.ext?.quiet) return age ? { text: `${age}\n\n👋 ${await this.link(member)}`, fresh: true } : null; // новичков встречает другой бот
+    if (chat.captcha) await this.store.captchaAdd(m.peer_id, member, CAPTCHA_MIN);
+    return this.news.greet(m.peer_id, member, m.from_id, CAPTCHA_MIN, age);
   }
 
   // ---------- команды ----------
@@ -432,6 +454,8 @@ export class ChatModule {
     if (pn) return pn;
     const nc = inChat ? await this.news.command(m, text, target) : null;
     if (nc) return nc;
+    const wd = inChat ? await this.warden.command(m, text) : null;
+    if (wd) return wd;
     const ex = await this.extra.command(m, text);
     if (ex) return ex;
     const tool = await this.tools.command(m, text);
@@ -599,7 +623,7 @@ export class ChatModule {
       const on = words[1] === "вкл";
       if (words[1] !== "вкл" && words[1] !== "выкл") throw new GameError(`«${w0} вкл» или «${w0} выкл».`);
       await this.store.chatSet(peer, w0 === "антимат" ? "antimat" : "antiflood", on ? "on" : "off");
-      const what = w0 === "антимат" ? (on ? "🧼 Сообщения с матом теперь удаляются." : "🧼 Антимат выключен.") : (on ? `🌊 Антифлуд включён: ${FLOOD_N} сообщений за 10 секунд - мут на ${FLOOD_MUTE_MIN} мин.` : "🌊 Антифлуд выключен.");
+      const what = w0 === "антимат" ? (on ? "🧼 Сообщения с матом теперь удаляются." : "🧼 Антимат выключен.") : (on ? `🌊 Антифлуд включён: ${((await this.extra.ext(peer)).fl ?? FLOOD).n} сообщений за 10 секунд - мут на ${humanMinutes(((await this.extra.ext(peer)).fl ?? FLOOD).m)}.` : "🌊 Антифлуд выключен.");
       return { text: `${what}${on && !me.botAdmin ? "\n⚠ Сделайте бота администратором, иначе он не сможет удалять сообщения." : ""}` };
     }
     if (w01 === "лимит варнов") {
@@ -647,7 +671,7 @@ export class ChatModule {
       const minutes = d.minutes ?? 60;
       await this.store.mute(peer, target, minutes);
       this.log(peer, u, target, "mute", `${humanMinutes(minutes)} ${d.rest}`.trim());
-      return { text: `🔇 ${who} в муте на ${humanMinutes(minutes)}.${reason(d.rest)}${me.botAdmin ? "" : "\n⚠ Бот не администратор беседы - удалять сообщения он не сможет."}` };
+      return this.warden.appealable(peer, u, target, "mute", d.rest, `🔇 ${who} в муте на ${humanMinutes(minutes)}.${reason(d.rest)}${me.botAdmin ? "" : "\n⚠ Бот не администратор беседы - удалять сообщения он не сможет."}`);
     }
     if (w0 === "размут") {
       await this.store.mute(peer, target, 0);
@@ -656,13 +680,7 @@ export class ChatModule {
     }
     if (w0 === "варн" || w0 === "пред") {
       const t = term(this.cleanReason(text).split(/\s+/).slice(1));
-      const r = await this.store.warn(peer, target, 1, u, t.rest, t.minutes);
-      this.log(peer, u, target, r.kick ? "warnkick" : "warn", t.rest);
-      if (r.kick) {
-        const kicked = await this.kick(peer, target).then(() => true).catch(() => false);
-        return { text: `⛔ ${who} получил ${r.limit}/${r.limit} варнов${kicked ? " и исключён из беседы." : ". Исключить не вышло - сделайте бота администратором."}` };
-      }
-      return { text: `⚠ ${who}: варн ${r.warns}/${r.limit}${r.minutes ? `, сгорит через ${humanMinutes(r.minutes)}` : ""}.${reason(t.rest)}` };
+      return this.warden.warn(peer, u, target, t.rest, t.minutes);
     }
     if (w01 === "снять варн" || w0 === "разварн") {
       const r = await this.store.warn(peer, target, -1);
@@ -678,7 +696,7 @@ export class ChatModule {
       if (!me.botAdmin) throw new GameError("Чтобы исключать, сделайте бота администратором беседы.");
       await this.kick(peer, target);
       this.log(peer, u, target, "kick", this.cleanReason(argRaw(1)));
-      return { text: `👢 ${who} исключён из беседы.${reason(this.cleanReason(argRaw(1)))}` };
+      return this.warden.appealable(peer, u, target, "kick", this.cleanReason(argRaw(1)), `👢 ${who} исключён из беседы.${reason(this.cleanReason(argRaw(1)))}`);
     }
     if (w0 === "бан") {
       // «бан 3д причина» - на срок, «бан причина» - навсегда
@@ -687,7 +705,7 @@ export class ChatModule {
       const term = d.minutes ? `на ${humanMinutes(d.minutes)}` : "навсегда";
       this.log(peer, u, target, "ban", `${term} ${d.rest}`.trim());
       const kicked = me.botAdmin ? await this.kick(peer, target).then(() => true).catch(() => false) : false;
-      return { text: `⛔ ${who} забанен в беседе ${term}${kicked ? " и исключён" : ""}. При возвращении бот исключит снова.${reason(d.rest)}${me.botAdmin ? "" : "\n⚠ Бот не администратор - исключить не может."}` };
+      return this.warden.appealable(peer, u, target, "ban", d.rest, `⛔ ${who} забанен в беседе ${term}${kicked ? " и исключён" : ""}. При возвращении бот исключит снова.${reason(d.rest)}${me.botAdmin ? "" : "\n⚠ Бот не администратор - исключить не может."}`);
     }
     if (w0 === "разбан") {
       await this.store.banSet(peer, target, false, 0, "", u);
@@ -866,7 +884,7 @@ export class ChatModule {
 
   /** Сменить нижние кнопки беседы: четыре, все или убрать. */
   async setBottom(peer: number, mode: "four" | "all" | "off"): Promise<View> {
-    await this.extra.setExt(peer, { kbAll: mode === "all" ? true : null, kb: ChatModule.KB_VER });
+    await this.extra.setExt(peer, { kbAll: mode === "all" ? true : null, kbNo: mode === "off" ? true : null, kb: ChatModule.KB_VER });
     if (mode === "off") return { text: "⌨ Кнопки внизу убраны. Вернуть: «Эль, кнопки».", kb: HIDE_KB };
     return {
       text: mode === "all" ? "🎮 Внизу теперь все игры беседы." : "🎮 Внизу четыре кнопки. Остальные игры: «📋 Меню».",
@@ -1097,6 +1115,11 @@ export class ChatModule {
         "• антиссылки, антимат, антифлуд, капча - вкл/выкл",
         "• антиботы, автокик (вышедших) - вкл/выкл",
         "• антирейд вкл - закрыть вход, если вошла толпа",
+        "• возраст голосом 24 - новичок называет возраст голосовым за сутки",
+        "• возраст - ответом: возраст подтверждён, награда «18+»",
+        "• лестница 1ч 1д бан - что будет на каждом варне",
+        "• жалобы вкл / выкл - кнопка «Не согласен» под наказанием",
+        "• автокик молчунов 7 - раз в неделю предупредить и прислать вам список",
         "• переезд - перенести баны, варны и ранги из другого бота",
         "• тихий режим вкл - отвечать только на «Эль, …»",
         "• автокик новичков 7 - исключать, кто вошёл и молчит",
@@ -1145,7 +1168,7 @@ export const CHAT_WORDS = new Set([
   "кто", "шанс", "вероятность", "выбери", "ролл", "roll",
   "викторина", "пара дня", "герой дня", "рулетка",
   "анкета", "знакомство", "роль", "роли", "снять роль", "мои команды", "закладка", "закладки", "+закладка", "мои закладки", "мои награды", "прощание", "автокик новичков", "карточка новичка", "правила", "приветствие", "антиссылки", "антимат", "антифлуд", "лимит варнов", "модеры", "команды беседы",
-  "настройки", "журнал", "капча", "график", "график активности", "команды модерации",
+  "настройки", "возраст", "возраст голосом", "автокик молчунов", "жалобы вкл", "жалобы выкл", "лестница", "журнал", "капча", "график", "график активности", "команды модерации",
   "ранг", "снять ранг",
 
   "модер", "снять модер", "размодер", "мут", "размут", "варн", "пред", "снять варн", "разварн", "варны", "кик", "бан", "разбан",

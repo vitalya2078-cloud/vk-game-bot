@@ -371,12 +371,13 @@ Deno.test("пульт настроек на нижних кнопках: пер�
   assertMatch(lastText(t), /Настройки беседы/);
   const rows = JSON.parse(JSON.stringify(t.vk.last().keyboard)).buttons;
   assert(rows.every((r: any[]) => r.length <= 3), "не больше трёх кнопок в ряд");
+  await press(ADMIN, "s:def");
   assert(keys().some((x: any) => x.label === "❌ Мат"));
-  await press(ADMIN, "t:antimat");
-  assertEquals(lastText(t), "⚙ Антимат: включено", "короткий ответ");
+  await press(ADMIN, "t:antimat"); // кнопка прежнего пульта ещё работает
+  assertEquals(lastText(t), "🤬 Мат: удаляю", "короткий ответ");
   assert(keys().some((x: any) => x.label === "✅ Мат"), "состояние видно на кнопке");
-  await press(ADMIN, "w+");
-  assert(keys().some((x: any) => x.label === "⚠ 4 +"));
+  await press(ADMIN, "v:warns:4");
+  assertMatch(lastText(t), /Варнов до исключения: 4/);
   t.vk.reset();
   await press(B, "t:antimat");
   assertMatch(snack(t), /для администраторов/);
@@ -404,8 +405,8 @@ Deno.test("пульт настроек на нижних кнопках: пер�
   assertMatch(lastText(t), /Отменено/);
   await press(ADMIN, "l:банлист");
   assertMatch(lastText(t), /Банлист пуст/);
-  await press(ADMIN, "mail");
-  assertMatch(lastText(t), /Почта закрыта/);
+  await press(ADMIN, "o:mail");
+  assertMatch(lastText(t), /Письма из других бесед: закрыты/);
   // доступ по кругу
   await press(ADMIN, "acc");
   assert(keys().some((x: any) => x.label === "👢 Кик: 2"));
@@ -415,7 +416,7 @@ Deno.test("пульт настроек на нижних кнопках: пер�
   assertMatch(lastText(t), /Итог отправил в беседу/);
   assertEquals(t.vk.last().peer_id, ADMIN);
   const sum = t.vk.out().filter((x) => x.peer_id === CHAT).at(-1)!;
-  assertMatch(sum.message, /Настройки беседы обновлены\n\n🤬 Мат удаляю\n⚠ Предупреждений до исключения: 4/);
+  assertMatch(sum.message, /Настройки беседы обновлены\n\n🤬 Мат: удаляю\n⚠ Варнов до исключения: 4/);
   assertNotMatch(sum.message, /кот|Ссылки/, "только перемены, без запретных слов");
   await say(t, ADMIN, "Эль, настройки");
   await press(ADMIN, "kb:all");

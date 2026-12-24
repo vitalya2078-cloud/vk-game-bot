@@ -21,6 +21,7 @@ import { DbError, Store, TopBy } from "./store.ts";
 import { AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, PETS, REFERRAL, seasonName, TALENT_RESET_GEMS, WB } from "./meta.ts";
 import {
   afterAction, ensureQuests, arenaRating, mskDay, openTalentTier, selectPet, seasonId, seasonTitle, snapshot, titleOf, trialLeft, trialStart,
+  mskHour,
 } from "./progress.ts";
 import { AutoModule } from "./auto.ts";
 import { recruitShare, ChatGames } from "./chatgames.ts";
@@ -543,6 +544,9 @@ export class Bot {
       },
     });
     this.chat.panel.say = (peer, v) => this.send(peer, v);
+    this.chat.warden.send = (peer, v) => this.send(peer, v);
+    this.chat.warden.link = async (ref) => `https://vk.me/club${await this.groupIdFn()}?ref=${ref}`;
+    this.chat.warden.owner = () => this.ownerIdFn();
     this.uevents = new UnionEvents({
       store: this.store, chat: this.chat, union: this.union, games: this.games, cards: this.cards, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn),
       attachment: (k) => this.attachment(k),
@@ -683,6 +687,8 @@ export class Bot {
     const life = await this.chatlife.tick().catch((e) => (console.error("chatlife", e), [] as string[]));
     const ds = await this.dosug.tick().catch((e) => (console.error("dosug", e), [] as string[]));
     const quiet = await this.chat.news.sweep().catch((e) => (console.error("quiet", e), 0));
+    const h = mskHour(this.now());
+    if (h >= 9 && h < 22) await this.chat.warden.sweep().catch((e) => console.error("ward", e)); // ночью людей не тревожим
     const trk = await this.trakt.sweep().catch((e) => (console.error("trakt", e), [] as string[]));
     await this.store.warnsExpire().catch((e) => console.error("warns", e));
     await this.chat.order.sweepOnline().catch((e) => console.error("online", e));
@@ -1759,6 +1765,7 @@ export class Bot {
       return inChat && v.text ? this.toAdmin(u, peer, v) : v;
     }
     if (a === "cmA") return this.chatMenuAction(u, peer, String(p.t ?? "act"), String(p.k ?? ""));
+    if (a === "ap" || a === "apy" || a === "why" || (a === "ag" && inChat)) return this.chat.warden.press(u, peer, p);
     if (a === "ck" && !inChat) {
       // пульт настроек беседы в личке админа
       if (!(Number(p.c) >= CHAT_PEER)) throw new GameError("Кнопка устарела.");
@@ -2225,6 +2232,7 @@ export class Bot {
     if (x.dare) return this.mir.dareCome(u, x.num!);
     if (x.quiz || x.match) return this.route(u, u, x.quiz ? { a: "qzQ", t: x.quiz, s: "" } : { a: "mtQ", k: x.match!, s: "" });
     if (x.setup) return this.setup.press(u, x.setup, "start");
+    if (x.appeal) return this.chat.warden.open(u, x.appeal);
     if (x.src === "zapiska") return this.whispers.menu(u);
     if (x.game) return this.dosug.duels.join(u, await this.store.getPlayer(u), x.game);
     const say = { slovo: "wd", zvezdy: "hs", itogi: "yr", saga: "sg" }[x.src ?? ""];
@@ -4915,6 +4923,9 @@ export class Bot {
       ...base, random_id: base.random_id + 7, ...(v.plain ? {} : rich(base.message)),
       ...(v.photo ? { attachment: v.photo } : {}),
       ...(v.kb ? { keyboard: v.kb } : {}),
+    }).catch((e) => {
+      this.chat.lost(peer, e);
+      throw e;
     });
   }
 

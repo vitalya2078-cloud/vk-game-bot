@@ -174,7 +174,7 @@ export function wrapText(s: string, limit: number, max: number): string[] {
 }
 
 /** Газета беседы: шапка и до пяти заметок, первая крупная. */
-export interface Paper { title: string; dates: string; heads: { h: string; t: string }[]; foot: string }
+export interface Paper { title: string; dates: string; year?: boolean; heads: { h: string; t: string }[]; foot: string }
 export async function renderPaper(p: Paper): Promise<Uint8Array> {
   const W = 1000, INK = 0x2a2018ff, RED = 0x8c2f22ff, GREY = 0x6b5a48ff;
   const [bold, regular] = await Promise.all([font("Philosopher-Bold.ttf"), font("Philosopher-Regular.ttf")]);
@@ -192,11 +192,11 @@ export async function renderPaper(p: Paper): Promise<Uint8Array> {
     img.composite(i, mid ? Math.round((W - i.width) / 2) : x, y);
   };
   img.composite(frameOnly(W, H, INK, 5), 0, 0);
-  put(regular, 26, "Вести беседы", GREY, 0, 30, true);
+  put(regular, 26, p.year ? "Главное за год" : "Вести беседы", GREY, 0, 30, true);
   const name = plain(p.title, 34);
   put(bold, name.length > 24 ? 46 : name.length > 16 ? 60 : 74, name, INK, 0, name.length > 24 ? 86 : 70, true);
   line(172);
-  put(regular, 26, `Неделя ${p.dates}`, GREY, 0, 184, true);
+  put(regular, 26, p.year ? p.dates : `Неделя ${p.dates}`, GREY, 0, 184, true);
   line(226);
   if (first) {
     put(bold, 44, first.h, RED, 40, 250);

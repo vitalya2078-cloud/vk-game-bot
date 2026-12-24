@@ -542,7 +542,7 @@ export class ChatTools {
 
   // ---------- массовый кик ----------
 
-  private async massList(peer: number, kind: string, days: number): Promise<VkMember[]> {
+  async massList(peer: number, kind: string, days: number): Promise<VkMember[]> {
     if (kind === "left") { // вышли сами: из беседы их не видно, но вернуться они могут, пока не исключены
       return (await this.store.extList(peer, "left_at", 200)).filter((r) => r.role < 1).slice(0, MASS_MAX)
         .map((r) => ({ id: Number(r.user_id), admin: false, join: 0, online: false, deact: false, name: "", last: "" }));

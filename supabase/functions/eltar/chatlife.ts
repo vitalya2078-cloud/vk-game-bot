@@ -735,6 +735,19 @@ export class ChatLife {
       }
       if (sent) log.push(`итоги недели: ${sent}`);
     }
+    // 31 декабря с полудня: год беседы картинкой, по нескольку бесед за круг
+    if (mskDay(now).slice(5) === "12-31" && mskHour(now) >= 12 && mskHour(now) < 22) {
+      const y = mskDay(now).slice(0, 4);
+      let sent = 0;
+      for (const peer of await this.d.store.weekDue(`${y}-01-01`, `${Number(y) + 1}-01-01`, 100)) {
+        if (sent >= 4) break; // картинки тяжёлые: остальные на следующем круге
+        if (!(await this.d.store.claimEvent(`year:${peer}:${y}`))) continue;
+        const v = await this.season.year(peer).catch((e) => (console.error("year", peer, e), null));
+        if (v) await this.d.union.post(peer, v.text, v.photo ? { attachment: v.photo } : {});
+        sent++;
+      }
+      if (sent) log.push(`итоги года: ${sent}`);
+    }
     return log;
   }
 }

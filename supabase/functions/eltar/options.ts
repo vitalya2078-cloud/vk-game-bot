@@ -1,0 +1,196 @@
+// Настройки беседы одним списком: раздел, название, варианты и как их применить.
+// Из него пульт сам рисует разделы и кнопки. Новая настройка - новая строка здесь, пульт трогать не нужно.
+
+import type { ChatModule } from "./chat.ts";
+import type { ChatExt, ChatRow, Store } from "./store.ts";
+import type { View } from "./bot.ts";
+import { humanMinutes } from "./chat.ts";
+import { LADDERS, stepName, stepOf } from "./warden.ts";
+
+export interface OptCtx { peer: number; c: ChatRow; chat: ChatModule; store: Store; say: (peer: number, v: View) => Promise<unknown> }
+export interface Opt {
+  /** раздел; значок; короткое имя для кнопки; полное имя */
+  s: string; e: string; b: string; n: string;
+  /** зачем это: одна строка на странице выбора */
+  why: string;
+  /** варианты «значение, что будет»; первый - «выключено» (кроме always) */
+  v: [string, string][];
+  /** что включать одним нажатием */
+  def?: string;
+  /** выключить нельзя, только выбрать */
+  always?: boolean;
+  /** можно выбрать несколько */
+  many?: boolean;
+  /** свой вариант текстом: ключ ввода */
+  own?: string;
+  is: (c: ChatRow, v: string) => boolean;
+  /** подпись, когда значение задали командой и среди вариантов его нет */
+  now?: (c: ChatRow) => string;
+  set: (x: OptCtx, v: string) => Promise<unknown>;
+}
+
+const ext = (x: OptCtx, p: Record<string, unknown>) => x.chat.extra.setExt(x.peer, p as Partial<ChatExt>);
+const flag = (k: keyof ChatExt, onIs: boolean) => ({
+  is: (c: ChatRow, v: string) => (onIs ? c.ext?.[k] === true : c.ext?.[k] !== false) === (v === "1"),
+  set: (x: OptCtx, v: string) => ext(x, { [k]: onIs ? (v === "1" ? true : null) : (v === "1" ? null : false) }),
+});
+const col = (k: "antimat" | "captcha" | "antibots" | "leave_kick" | "antiflood") => ({
+  is: (c: ChatRow, v: string) => !!c[k] === (v === "1"),
+  set: (x: OptCtx, v: string) => x.store.chatSet(x.peer, k, v === "1" ? "on" : "off"),
+});
+const act = (k: "l" | "m" | "w") => ({
+  is: (c: ChatRow, v: string) => (c.ext?.act?.[k] ?? "d") === v,
+  set: (x: OptCtx, v: string) => {
+    const a = { ...(x.c.ext?.act ?? {}) };
+    if (v === "d") delete a[k]; else a[k] = v as "w" | "m";
+    return ext(x, { act: Object.keys(a).length ? a : null });
+  },
+});
+const ACT: [string, string][] = [["d", "удаляю"], ["w", "удаляю и варн"], ["m", "удаляю и мут 30 минут"]];
+const yes = (off: string, on: string): [string, string][] => [["0", off], ["1", on]];
+/** Порог и срок мута за флуд, пока админ не поменял. */
+export const FLOOD = { n: 6, m: 10 };
+const same = (a: string[] | undefined, b: string[]) => !!a && a.join() === b.join();
+
+export const SECTIONS: Record<string, { b: string; t: string; about: string }> = {
+  def: { b: "🛡 Защита", t: "🛡 Защита", about: "Что убирать самому и что делать с нарушителем. Админов и модераторов не трогаю." },
+  pun: { b: "⚖ Наказания", t: "⚖ Наказания", about: "Варны, сроки и право возразить." },
+  door: { b: "👋 Вход", t: "👋 Вход и выход", about: "Кого пускать и что просить у новичков. Свои слова встречи: раздел «Тексты»." },
+  fun: { b: "💬 Общение", t: "💬 Общение", about: "Что присылать в беседу и что можно участникам." },
+  rp: { b: "💞 РП", t: "💞 РП-действия", about: "«обнять», «поцеловать» и ещё сотни действий." },
+};
+
+export const OPTS: Record<string, Opt> = {
+  // ---------- защита ----------
+  links: {
+    s: "def", e: "🔗", b: "Ссылки", n: "Ссылки", why: "Какие ссылки нельзя присылать участникам. Можно отметить несколько видов.", def: "all", many: true,
+    v: [["0", "можно"], ["all", "любые нельзя"], ["s", "нельзя на сайты"], ["g", "нельзя на группы ВК"], ["c", "нельзя в чужие беседы"]],
+    is: (c, v) => v === "0" ? !c.antilink && !Object.keys(c.ext?.lb ?? {}).length : v === "all" ? c.antilink : !c.antilink && !!c.ext?.lb?.[v as "s"],
+    set: async (x, v) => {
+      const lb = { ...(x.c.ext?.lb ?? {}) } as Record<string, 1>;
+      if (v === "s" || v === "g" || v === "c") { if (lb[v] && !x.c.antilink) delete lb[v]; else lb[v] = 1; }
+      await x.store.chatSet(x.peer, "antilink", v === "all" ? "on" : "off");
+      await ext(x, { lb: v === "0" || v === "all" || !Object.keys(lb).length ? null : lb });
+    },
+  },
+  actl: { s: "def", e: "🔗", b: "За ссылку", n: "За ссылку", why: "Что делать, когда поймал запретную ссылку.", always: true, v: ACT, ...act("l") },
+  mat: { s: "def", e: "🤬", b: "Мат", n: "Мат", why: "Сообщение с матом удаляю сразу.", def: "1", v: yes("можно", "удаляю"), ...col("antimat") },
+  actm: { s: "def", e: "🤬", b: "За мат", n: "За мат", why: "Что делать с автором, если мат запрещён.", always: true, v: ACT, ...act("m") },
+  actw: { s: "def", e: "🚫", b: "За слово", n: "За запретное слово", why: "Сами слова добавляют в разделе «Ещё».", always: true, v: ACT, ...act("w") },
+  flood: {
+    s: "def", e: "🌊", b: "Флуд", n: "Флуд", why: "Сколько сообщений за 10 секунд считать флудом.", def: "6",
+    v: [["0", "не ловлю"], ["10", "мягко, от 10 сообщений"], ["6", "обычно, от 6 сообщений"], ["4", "строго, от 4 сообщений"]],
+    is: (c, v) => v === "0" ? !c.antiflood : !!c.antiflood && (c.ext?.fl?.n ?? FLOOD.n) === Number(v),
+    set: async (x, v) => {
+      await x.store.chatSet(x.peer, "antiflood", v === "0" ? "off" : "on");
+      if (v !== "0") await ext(x, { fl: { n: Number(v), m: x.c.ext?.fl?.m ?? FLOOD.m } });
+    },
+  },
+  flmin: {
+    s: "def", e: "🔇", b: "За флуд", n: "Мут за флуд", why: "На сколько замолчит тот, кто сыплет сообщениями.", always: true,
+    v: [["10", "10 минут"], ["30", "30 минут"], ["60", "1 час"], ["1440", "1 день"]],
+    is: (c, v) => (c.ext?.fl?.m ?? FLOOD.m) === Number(v),
+    set: (x, v) => ext(x, { fl: { n: x.c.ext?.fl?.n ?? FLOOD.n, m: Number(v) } }),
+  },
+  bots: { s: "def", e: "🚷", b: "Чужие боты", n: "Чужие боты", why: "Бота, которого добавил не модератор, сразу исключаю.", def: "1", v: yes("пускаю", "не пускаю"), ...col("antibots") },
+
+  // ---------- наказания ----------
+  warns: {
+    s: "pun", e: "⚠", b: "Варны", n: "Варнов до исключения", why: "На последнем варне человек вылетает. С лестницей решает её ступень.", always: true,
+    v: ["2", "3", "4", "5", "7", "10"].map((n) => [n, n] as [string, string]),
+    is: (c, v) => c.warn_limit === Number(v), now: (c) => String(c.warn_limit),
+    set: (x, v) => x.store.chatSet(x.peer, "warn_limit", v),
+  },
+  wdays: {
+    s: "pun", e: "⏳", b: "Сгорают", n: "Варны сгорают", why: "Через сколько варн спишется сам.", def: "43200",
+    v: [["0", "никогда"], ["10080", "через 7 дней"], ["43200", "через 30 дней"], ["129600", "через 90 дней"]],
+    is: (c, v) => (c.ext?.wmin ?? 0) === Number(v), now: (c) => `через ${humanMinutes(c.ext?.wmin ?? 0)}`,
+    set: (x, v) => ext(x, { wmin: Number(v) || null }),
+  },
+  ladder: {
+    s: "pun", e: "📶", b: "Лестница", n: "Лестница", why: "За каждый следующий варн наказание строже. Сколько ступеней, столько и варнов.", def: "mid", own: "ladder",
+    v: [["0", "только считаю варны, на последнем исключаю"], ...Object.entries(LADDERS).map(([k, l]) => [k, l.map(stepName).join(", ")] as [string, string])],
+    is: (c, v) => v === "0" ? !c.ext?.ld : same(c.ext?.ld, LADDERS[v] ?? []),
+    now: (c) => Array.from({ length: c.warn_limit }, (_, i) => stepName(stepOf(c.ext?.ld, i + 1, c.warn_limit))).join(", "),
+    set: (x, v) => x.chat.warden.setLadder(x.peer, LADDERS[v] ?? null),
+  },
+  apl: { s: "pun", e: "⚖", b: "Возражения", n: "Кнопка «Не согласен»", why: "Наказанный пишет одно объяснение, вы решаете кнопкой в личке.", def: "1", v: yes("нет", "есть под наказанием"), ...flag("apl", false) },
+  silent: {
+    s: "pun", e: "⏳", b: "Молчуны", n: "Чистка молчунов", why: "Предупрежу молчунов, а через сутки пришлю вам список с кнопкой. Сам никого не исключу.", def: "7", own: "silent",
+    v: [["0", "выключена"], ["7", "раз в 7 дней"], ["14", "раз в 14 дней"], ["30", "раз в 30 дней"]],
+    is: (c, v) => (c.ext?.sl?.d ?? 0) === Number(v), now: (c) => `раз в ${c.ext?.sl?.d} дн.`,
+    set: (x, v) => x.chat.warden.setSilent(x.peer, Number(v)),
+  },
+
+  // ---------- вход ----------
+  captcha: { s: "door", e: "🤖", b: "Капча", n: "Проверка кнопкой", why: "Новичок за 3 минуты нажимает кнопку, иначе исключаю.", def: "1", v: yes("нет", "нажать за 3 минуты"), ...col("captcha") },
+  age: {
+    s: "door", e: "🎙", b: "Возраст", n: "Возраст голосовым", why: "Прошу новичка назвать возраст голосовым. Слушаете и решаете вы: кнопка «Есть 18» даёт награду «18+».", def: "24", own: "age",
+    v: [["0", "не спрашиваю"], ["12", "за 12 часов"], ["24", "за сутки"], ["48", "за двое суток"]],
+    is: (c, v) => (c.ext?.age?.h ?? 0) === Number(v), now: (c) => `за ${c.ext?.age?.h} ч.`,
+    set: (x, v) => x.chat.warden.setAge(x.peer, Number(v)),
+  },
+  agek: {
+    s: "door", e: "🎙", b: "Без голоса", n: "Кто не назвал возраст", why: "Что делать через 12 часов после напоминания.", always: true,
+    v: [["0", "зову админов"], ["1", "исключаю"]],
+    is: (c, v) => !!c.ext?.age?.k === (v === "1"),
+    set: (x, v) => ext(x, { age: { h: x.c.ext?.age?.h ?? 24, ...(v === "1" ? { k: 1 } : {}) } }),
+  },
+  quiet: {
+    s: "door", e: "⏳", b: "Тихие", n: "Молчит с входа", why: "Вошёл и ничего не написал: предупреждаю и исключаю.", def: "3",
+    v: [["0", "не трогаю"], ["3", "исключаю через 3 дня"], ["7", "исключаю через 7 дней"], ["14", "исключаю через 14 дней"], ["30", "исключаю через 30 дней"]],
+    is: (c, v) => (c.ext?.nk?.d ?? 0) === Number(v), now: (c) => `исключаю через ${c.ext?.nk?.d} дн.`,
+    set: (x, v) => x.chat.news.setQuiet(x.peer, Number(v)),
+  },
+  card: { s: "door", e: "📇", b: "Карточка", n: "Карточка новичка", why: "Кто пригласил и какой у новичка герой.", def: "1", v: yes("не показываю", "показываю"), ...flag("card", false) },
+  leave: { s: "door", e: "🚪", b: "Вышедшие", n: "Кто вышел сам", why: "Исключённый вернётся только по приглашению.", def: "1", v: yes("может вернуться сам", "только по приглашению"), ...col("leave_kick") },
+  raid: {
+    s: "door", e: "🚨", b: "Антирейд", n: "Антирейд", why: "Если за минуту входит толпа, на время закрываю вход.", def: "10",
+    v: [["0", "выключен"], ["5", "от 5 входов в минуту"], ["10", "от 10 входов в минуту"], ["20", "от 20 входов в минуту"]],
+    is: (c, v) => (c.ext?.raid ?? 0) === Number(v), now: (c) => `от ${c.ext?.raid} входов в минуту`,
+    set: (x, v) => ext(x, { raid: Number(v) || null }),
+  },
+
+  // ---------- общение ----------
+  kb: {
+    s: "fun", e: "⌨", b: "Кнопки", n: "Кнопки внизу беседы", why: "ВК меняет их только сообщением, поэтому в беседу придёт одна строка.", def: "four",
+    v: [["off", "нет"], ["four", "четыре"], ["all", "все игры, пол-экрана"]],
+    is: (c, v) => v === (c.ext?.kbAll ? "all" : c.ext?.kbNo || !c.ext?.kb ? "off" : "four"),
+    set: async (x, v) => x.say(x.peer, await x.chat.setBottom(x.peer, v as "off" | "four" | "all")),
+  },
+  weekly: { s: "fun", e: "📅", b: "Итоги", n: "Итоги недели и года", why: "По понедельникам газета беседы, 31 декабря итоги года.", def: "1", v: yes("не присылаю", "присылаю"), ...flag("weekly", false) },
+  lv: { s: "fun", e: "🎇", b: "Уровни", n: "Новые уровни", why: "Поздравляю, когда участник получил уровень за общение.", def: "1", v: yes("молчу", "поздравляю"), ...flag("lv", false) },
+  bg: { s: "fun", e: "🎯", b: "Бинго", n: "Бинго недели", why: "Рассказываю, когда беседа закрыла строку карточки.", def: "1", v: yes("молчу", "рассказываю"), ...flag("bg", false) },
+  anon: { s: "fun", e: "💌", b: "Записки", n: "Записки без подписи", why: "Участник пишет мне в личку, я передаю в беседу без имени. По жалобе записка исчезает.", def: "1", v: yes("выключены", "включены"), ...flag("anon", true) },
+  mail: { s: "fun", e: "📮", b: "Почта", n: "Письма из других бесед", why: "Беседы могут писать друг другу.", def: "1", v: yes("закрыты", "принимаю"), ...flag("letters", false) },
+  rating: {
+    s: "fun", e: "🏆", b: "Рейтинг", n: "Рейтинг бесед", why: "Показывать ли вас в общем списке бесед.", def: "1", v: yes("скрыта", "участвует"),
+    is: (c, v) => !c.hidden === (v === "1"), set: (x, v) => x.store.chatSet(x.peer, "hidden", v === "1" ? "off" : "on"),
+  },
+  calm: { s: "fun", e: "🤫", b: "Тихий", n: "Тихий режим", why: "Рядом другой бот: отвечаю только на «Эль», новичков не встречаю.", def: "1", v: yes("выключен", "отвечаю только на «Эль»"), ...flag("quiet", true) },
+
+  // ---------- РП ----------
+  hot: { s: "rp", e: "🔞", b: "Раздел 18+", n: "Раздел 18+", why: "Откровенные действия и их кнопка в списке.", def: "1", v: yes("закрыт", "открыт"), ...flag("rp18", false) },
+  bare: { s: "rp", e: "💬", b: "Без «Эль»", n: "Действия без «Эль»", why: "Достаточно ответить на сообщение словом «обнять».", def: "1", v: yes("нужно «Эль»", "хватает ответа"), ...flag("rpb", false) },
+  rpkb: {
+    s: "rp", e: "🔘", b: "Кнопки", n: "Кнопки под действием", why: "«Ответить тем же» под каждым действием.", def: "1", v: yes("нет", "есть"),
+    is: (c, v) => !c.ext?.rpnk === (v === "1"), set: (x, v) => ext(x, { rpnk: v === "1" ? null : true }),
+  },
+  rpall: { s: "rp", e: "✏", b: "Свои всем", n: "Свои действия", why: "Кто может придумывать новые действия.", def: "1", v: yes("создают админы", "создают все"), ...flag("rpall", true) },
+};
+
+export const optsOf = (s: string) => Object.entries(OPTS).filter(([, o]) => o.s === s);
+/** Как настроено сейчас, словами. */
+export function optNow(o: Opt, c: ChatRow): string {
+  const on = o.v.filter(([v]) => o.is(c, v)).map(([, l]) => l);
+  return on.length ? on.join(", ") : o.now?.(c) ?? "своё";
+}
+export const optOn = (o: Opt, c: ChatRow) => !!o.always || !o.is(c, o.v[0][0]);
+
+/** Готовые наборы: одно нажатие вместо десяти. Тексты, баны, ранги и слова не трогают. */
+export const PRESETS: Record<string, { b: string; what: string[]; set: Record<string, string> }> = {
+  ord: { b: "🛡 Порядок", what: ["ссылки, мат и флуд убираю", "чужих ботов не пускаю", "варны: мут, мут на день, бан"], set: { links: "all", mat: "1", flood: "6", bots: "1", ladder: "mid", apl: "1", leave: "1" } },
+  fun: { b: "🎮 Игры", what: ["сообщения не удаляю", "внизу четыре кнопки с играми"], set: { links: "0", mat: "0", flood: "0", bots: "0", captcha: "0", kb: "four" } },
+  talk: { b: "🔞 Общение", what: ["возраст голосовым за сутки", "молчунам напоминаю раз в 7 дней", "ссылки, флуд и чужих ботов убираю"], set: { links: "all", mat: "0", flood: "6", bots: "1", age: "24", silent: "7", leave: "1", hot: "1", bare: "1" } },
+  all: { b: "✨ Всё сразу", what: ["ссылки и флуд убираю", "чужих ботов не пускаю", "внизу четыре кнопки с играми"], set: { links: "all", mat: "0", flood: "6", bots: "1", kb: "four", weekly: "1" } },
+};

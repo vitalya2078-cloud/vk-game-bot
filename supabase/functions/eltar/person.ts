@@ -1,6 +1,7 @@
 // Человек в беседе: награды со степенями, закладки, роли (редактор, ведущий, казначей) и «мои команды».
 // Экраны открываются из карточки «кто я»: w в кнопке - чьи данные показать, кто бы ни нажал.
 
+import { AGE_AWARD } from "./warden.ts";
 import type { ChatModule, Perms } from "./chat.ts";
 import { ACCESS, RANK_EMOJI, rankName } from "./chat2.ts";
 import { GameError } from "./engine.ts";
@@ -125,6 +126,7 @@ export class Person {
     if (!t || t < 0) throw new GameError("Кого? Ответьте на сообщение: «наградить Душа компании».");
     const me = await this.c.need(peer, u, "award"), a = parseAward(body);
     if (!a.n) throw new GameError("За что награда? Название придумайте сами: «наградить Душа компании» или «наградить 5 Душа компании 30д».");
+    if (a.n.replace(/\s/g, "") === AGE_AWARD) throw new GameError("Эту награду дают после проверки возраста: ответьте человеку словом «возраст».");
     if (SWEAR_RE.test(`${a.n} ${a.why}`)) throw new GameError("Давайте без ругани: награду увидят все.");
     const top = Math.max(BY_RANK[me.rank], me.allow.includes("award") ? BY_ROLE : 0);
     if (a.d > top) throw new GameError(`Вам доступны награды до ${top} степени.`);

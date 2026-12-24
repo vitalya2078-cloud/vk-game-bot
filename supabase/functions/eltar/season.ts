@@ -5,6 +5,7 @@ import type { ChatModule } from "./chat.ts";
 import type { TableRow } from "./chatlife.ts";
 import { GameError, type Rng } from "./engine.ts";
 import { renderPaper } from "./images.ts";
+import { plural } from "./foes.ts";
 import { STAGES, stageOf } from "./gifts.ts";
 import { SWEAR_RE } from "./meta.ts";
 import { mskDay } from "./progress.ts";
@@ -61,6 +62,7 @@ export class Season {
     const low = text.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim(), peer = m.peer_id, u = m.from_id;
     if (/^(?:елка|наша елка|елка беседы|повесить игрушку|игрушка на елку)$/.test(low)) return this.tree(peer);
     if (/^(?:газета|газета беседы|свежая газета)$/.test(low)) return { ...(await this.paper(peer, true)), fresh: true };
+    if (/^(?:итоги года|год беседы|наш год|итоги года беседы)$/.test(low)) return { ...(await this.year(peer)), fresh: true };
     if (/^капсула(?: времени)?$/.test(low)) return { text: "📦 Капсула времени\n\nНапишите: «капсула 30д привет из прошлого». Верну её сюда в назначенный день.\n\nМожно «2 недели», «6 месяцев», «год» или дату: «капсула 31.12 как мы встретим Новый год». Самое дальнее: год вперёд.", note: true };
     if (low.startsWith("капсула ")) return this.capsule(peer, u, text.trim().replace(/^\S+(?:\s+времени)?\s+/i, ""));
     return null;
@@ -190,6 +192,33 @@ export class Season {
     } catch (e) {
       console.error("paper", e);
       return { kb: weekTabs("np", cur), text: [...text, "", ...heads.flatMap((x) => [`▪ ${x.h}`, x.t, ""]), foot].join("\n") };
+    }
+  }
+
+  // ---------------- итоги года беседы ----------------
+
+  /** Год беседы одной картинкой: с какого дня бот с вами, с того и считаем. */
+  async year(peer: number): Promise<View> {
+    const now = this.d.now(), today = mskDay(now), y = Number(today.slice(0, 4)) - (today.slice(5) <= "01-31" ? 1 : 0), st = this.d.store, from = `${y}-01-01`, to = `${y + 1}-01-01`;
+    const [r, s, pair, q, title, aw, rep] = await Promise.all([st.weekReport(peer, from, to), st.weekSaga(peer, from, to), st.bondList(peer, null, 1), st.quoteGet(peer), this.d.title(peer), st.awardTop(peer, `${from}T00:00:00Z`), st.chatTop(peer, "rep", 1)]);
+    if (!r.msgs) return { text: "🎆 Итоги года подводить пока не по чему: сообщений ещё нет." };
+    const p = pair[0], best = rep[0], n = await this.d.chat.names([...new Set([...r.top.map((t) => t.u), ...(p ? [Number(p.a), Number(p.b)] : []), ...(q ? [q.who] : []), ...(best ? [best.user_id] : [])])]);
+    const nm = (id: number) => n.get(id) ?? "Участник", top = r.top[0];
+    const heads: { h: string; t: string }[] = [
+      { h: "Голос года", t: `${nm(top.u)}: ${fmt(top.n)} сообщений.${r.top[1] ? ` Следом ${r.top.slice(1).map((t) => `${nm(t.u)} (${fmt(t.n)})`).join(" и ")}.` : ""}` },
+      ...(p && Number(p.xp) > 0 ? [{ h: p.love ? "Пара года" : "Дружба года", t: `${nm(Number(p.a))} и ${nm(Number(p.b))}. ${STAGES[stageOf(Number(p.xp))][p.love ? 2 : 1]}.` }] : []),
+      ...(aw ? [{ h: "Награда года", t: `«${aw.n}»: вручили ${aw.c} ${plural(aw.c, "раз", "раза", "раз")}.` }] : []),
+      ...(best && best.rep > 0 ? [{ h: "Больше всех уважения", t: `${nm(best.user_id)}: репутация ${fmt(best.rep)}.` }] : []),
+      ...(q ? [{ h: "Цитата года", t: `«${q.body.slice(0, 140)}» ${nm(q.who)}` }] : []),
+      ...(s.loud ? [{ h: "Самый шумный день", t: `${dmy(s.loud.day)}: ${fmt(s.loud.n)} сообщений.` }] : []),
+      ...(r.raids ? [{ h: "На заставе", t: `Отбито набегов: ${fmt(r.raids)}.` }] : []),
+    ].slice(0, 7);
+    const foot = `Сообщений: ${fmt(r.msgs)}, участников: ${r.users}`, text = [`🎆 ${y} год в нашей беседе`, "", "Считаю с того дня, как пришёл к вам."];
+    try {
+      return { text: text.join("\n"), photo: await this.d.chat.upload(peer, await renderPaper({ title, dates: `${y} год`, year: true, heads, foot })) };
+    } catch (e) {
+      console.error("year", e);
+      return { text: [...text, "", ...heads.flatMap((x) => [`▪ ${x.h}`, x.t, ""]), foot].join("\n") };
     }
   }
 }

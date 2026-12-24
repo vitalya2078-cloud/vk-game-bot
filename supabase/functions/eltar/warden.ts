@@ -1,0 +1,344 @@
+// Порядок без ручной работы: лестница наказаний, обжалование, возраст голосовым, чистка молчунов, «почему убрали».
+// Всё выключено, пока админ не настроит (кроме кнопки «Не согласен»: её можно убрать в настройках).
+
+import { CHAT_PEER, type ChatModule, humanMinutes, parseDuration } from "./chat.ts";
+import { GameError } from "./engine.ts";
+import { plural } from "./foes.ts";
+import type { Appeal, ChatExt, Store } from "./store.ts";
+import { btn, inline, type Payload } from "./vk.ts";
+import type { IncomingMessage, View } from "./bot.ts";
+
+const H = 3_600_000, DAY = 24 * H;
+/** Мут за нарушение, минут; сколько ждём голосовое после напоминания; сколько ждём молчунов; срок на объяснение. */
+export const WARD = { mute: 30, ageMore: 12 * H, wait: DAY, explain: H };
+export const AGE_AWARD = "18+";
+/** Ступени лестницы: число - мут в минутах. */
+export const STEPS = ["0", "60", "360", "1440", "4320", "10080", "kick", "ban"];
+export const stepName = (s: string) => (s === "0" ? "без мута" : s === "kick" ? "исключить" : s === "ban" ? "бан" : `мут ${humanMinutes(Number(s))}`);
+export const LADDERS: Record<string, string[]> = { soft: ["0", "60", "kick"], mid: ["60", "1440", "ban"], hard: ["1440", "10080", "ban"] };
+/** Что сделать на варне №n. Последний варн без лестницы - исключение, как было всегда. */
+export const stepOf = (ld: string[] | undefined, n: number, limit: number) => ld?.[n - 1] ?? (n >= limit ? (ld ? ld.at(-1)! : "kick") : "0");
+const PUNISH: Record<string, string> = { mute: "мут", warn: "варн", kick: "исключение", ban: "бан" };
+const WHY: Record<string, string> = { many: "много сообщений", hard: "непонятно, как пользоваться", other: "нужен был другой бот", test: "просто пробовали" };
+const days = (n: number) => `${n} ${plural(n, "день", "дня", "дней")}`;
+
+export class Warden {
+  /** Отправка с кнопками, ссылка в личку с меткой и номер владельца: подключает bot.ts. */
+  send: (peer: number, v: View) => Promise<unknown> = () => Promise.resolve();
+  link: (ref: string) => Promise<string> = () => Promise.resolve("");
+  owner: () => Promise<number> = () => Promise.resolve(0);
+  constructor(private c: ChatModule, private st: Store) {}
+  private now = () => this.c.clock();
+
+  // ---------------- варны и лестница ----------------
+
+  /** Варн со всеми последствиями. by = 0 - выдал бот. */
+  async warn(peer: number, by: number, target: number, why: string, minutes: number | null = null): Promise<View> {
+    const r = await this.st.warn(peer, target, 1, by, why, minutes), ld = (await this.st.chat(peer)).ext?.ld;
+    const who = await this.c.link(target), n = r.kick ? r.limit : r.warns, s = stepOf(ld, n, r.limit), out = s === "kick" || s === "ban";
+    this.c.log(peer, by, target, r.kick ? "warnkick" : "warn", why);
+    let tail = "";
+    if (s === "ban") await this.st.banSet(peer, target, true, 0, why || "варны", by);
+    if (out) {
+      const ok = await this.c.kick(peer, target).then(() => true).catch(() => false);
+      tail = ok ? (s === "ban" ? " и получает бан" : " и исключён из беседы") : ". Исключить не вышло: сделайте бота администратором";
+    } else if (Number(s)) {
+      await this.st.mute(peer, target, Number(s));
+      tail = `, мут на ${humanMinutes(Number(s))}`;
+    }
+    const text = r.kick
+      ? `⛔ ${who} получил ${r.limit}/${r.limit} варнов${tail}.${out ? "" : " Счёт варнов начинается заново."}`
+      : `⚠ ${who}: варн ${r.warns}/${r.limit}${tail}${r.minutes ? `, сгорит через ${humanMinutes(r.minutes)}` : ""}.`;
+    return this.appealable(peer, by, target, s === "ban" ? "ban" : s === "kick" ? "kick" : "warn", why, `${text}${why ? `\n📝 Причина: ${why}` : ""}`);
+  }
+
+  /** Нарушение поймал бот: сообщение уже удалено, теперь варн или мут, если админ так настроил. l - ссылка, m - мат, w - запретное слово. */
+  async hit(m: IncomingMessage, ext: ChatExt | undefined, k: "l" | "m" | "w"): Promise<void> {
+    const a = ext?.act?.[k], why = { l: "ссылка", m: "мат", w: "запретное слово" }[k];
+    if (a === "w") await this.send(m.peer_id, await this.warn(m.peer_id, 0, m.from_id, why));
+    if (a === "m") {
+      await this.st.mute(m.peer_id, m.from_id, WARD.mute);
+      this.c.log(m.peer_id, 0, m.from_id, "mute", `${humanMinutes(WARD.mute)} ${why}`);
+      await this.send(m.peer_id, await this.appealable(m.peer_id, 0, m.from_id, "mute", why, `🔇 ${await this.c.link(m.from_id)} в муте на ${humanMinutes(WARD.mute)}.\n📝 Причина: ${why}`));
+    }
+  }
+
+  // ---------------- обжалование ----------------
+
+  /** Под наказанием кнопка «Не согласен»; исключённому она приходит в личку, если он открыл её боту. */
+  async appealable(peer: number, by: number, target: number, kind: Appeal["kind"], why: string, text: string): Promise<View> {
+    if ((await this.st.chat(peer)).ext?.apl === false) return { text };
+    const i = await this.st.aplNew(peer, target, by, kind, why).catch((e) => (console.error("appeal", e), 0));
+    if (!i) return { text };
+    const kb = inline([[btn.cb("⚖ Не согласен", { a: "ap", i })]]);
+    if (kind === "kick" || kind === "ban") {
+      await this.send(target, { text: `⚖ Вас исключили из беседы${await this.title(peer)}.${why ? `\nПричина: ${why}` : ""}\n\nСчитаете, что это ошибка? Объясните админам, как было.`, kb }).catch(() => {});
+      return { text };
+    }
+    return { text, kb };
+  }
+
+  private async title(peer: number): Promise<string> {
+    const t = (await this.st.chat(peer)).title;
+    return t ? ` «${t.replace(/[\[\]|@*]/g, "")}»` : "";
+  }
+
+  async press(u: number, peer: number, p: Payload): Promise<View> {
+    if (p.a === "why") return this.whyAnswer(u, Number(p.p), String(p.k));
+    if (p.a === "ag") return this.ageAnswer(u, peer, Number(p.w), !!Number(p.y));
+    const a = await this.st.aplGet(Number(p.i));
+    if (!a) throw new GameError("Прошло больше недели: обжаловать уже нельзя.");
+    if (p.a === "apy") return this.decide(u, a, !!Number(p.y));
+    if (a.user_id !== u) return { text: "", snack: "Эта кнопка для того, кого наказали" };
+    if (a.state !== "new") return { text: "", snack: a.state === "sent" ? "Объяснение уже у админов" : "Решение уже принято" };
+    const v = await this.ask(u, a);
+    if (peer < CHAT_PEER) return v;
+    try {
+      await this.send(u, v);
+      return { text: "", snack: "⚖ Напишите мне в личку, как всё было" };
+    } catch {
+      return { text: "⚖ Объяснение принимаю в личке. Откройте её кнопкой и напишите, как всё было.", note: true, kb: inline([[btn.link("⚖ Написать объяснение", await this.link(`apel_${a.id}`))]]) };
+    }
+  }
+
+  /** Ждём объяснение следующим сообщением в личке. */
+  async ask(u: number, a: Appeal): Promise<View> {
+    await this.st.kvSet(`panel:${u}`, JSON.stringify({ peer: a.peer_id, k: "apl", i: a.id, at: this.now() }));
+    return { text: [`⚖ Обжалование: ${PUNISH[a.kind]}${await this.title(a.peer_id)}`, ...(a.why ? [`Причина: ${a.why}`] : []), "", "Напишите одним сообщением, как всё было. Его прочтут админы беседы и решат.", "", "Жду час. Передумали: «отмена»."].join("\n") };
+  }
+  /** Пришли в личку по ссылке из беседы. */
+  async open(u: number, id: number): Promise<View> {
+    const a = await this.st.aplGet(id);
+    if (!a || a.user_id !== u || a.state !== "new") throw new GameError("Обжаловать здесь нечего: ссылка чужая или решение уже принято.");
+    return this.ask(u, a);
+  }
+
+  /** Текст в личке, которого ждали. null - ждали слишком давно, это обычное сообщение. */
+  async explain(u: number, x: { i?: number; at: number }, raw: string): Promise<View | null> {
+    if (this.now() - x.at > WARD.explain) return null;
+    const t = raw.replace(/[\[\]|@*]/g, " ").trim();
+    if (/^(отмена|отменить|стоп)$/i.test(t)) return { text: "✖ Хорошо, без обжалования. Передумаете: кнопка под наказанием работает неделю." };
+    const a = await this.st.aplSend(Number(x.i), u, t.slice(0, 1000));
+    if (!a) return { text: "⚖ Объяснение уже отправлено или решение принято." };
+    const who = await this.c.link(u), by = a.by_id ? await this.c.link(a.by_id) : "бот";
+    const n = await this.toAdmins(a.peer_id, () => ({
+      text: [`⚖ ${who} не согласен с наказанием`, "", `Что: ${PUNISH[a.kind]}`, `Кто выдал: ${by}`, ...(a.why ? [`Причина: ${a.why}`] : []), "", `💬 ${a.body}`].join("\n"),
+      kb: inline([[btn.cb("✅ Снять", { a: "apy", i: a.id, y: 1 }, "positive"), btn.cb("❌ Оставить", { a: "apy", i: a.id, y: 0 }, "negative")]]),
+    }), u);
+    return { text: n ? "⚖ Передал админам беседы. О решении напишу сюда." : "⚖ Записал, но админам этой беседы я пока писать не могу: они не открыли мне личку. Напишите им сами." };
+  }
+
+  private async decide(u: number, a: Appeal, yes: boolean): Promise<View> {
+    if (u === a.user_id) throw new GameError("Своё наказание судить нельзя.");
+    await this.c.need(a.peer_id, u, a.kind);
+    const d = await this.st.aplDone(a.id, u, yes);
+    if (!d) return { text: "⚖ Решение по этому случаю уже принято." };
+    const who = await this.c.link(a.user_id);
+    if (yes) {
+      if (a.kind === "mute" || a.kind === "warn") await this.st.mute(a.peer_id, a.user_id, 0);
+      if (a.kind === "warn") await this.st.warn(a.peer_id, a.user_id, -1);
+      if (a.kind === "ban") await this.st.banSet(a.peer_id, a.user_id, false, 0, "", u);
+      this.c.log(a.peer_id, u, a.user_id, a.kind === "ban" ? "unban" : a.kind === "warn" ? "unwarn" : "unmute", "обжалование");
+    }
+    const back = a.kind === "ban" || a.kind === "kick";
+    await this.send(a.user_id, { text: yes ? `⚖ Админы согласились с вами: ${PUNISH[a.kind]} снят${a.kind === "kick" ? "о" : ""}.${back ? " Попросите пригласить вас обратно." : ""}` : `⚖ Админы оставили наказание в силе: ${PUNISH[a.kind]}.` }).catch(() => {});
+    if (yes) await this.c.say(a.peer_id, `⚖ Обжалование принято. ${who}: ${PUNISH[a.kind]} снят${a.kind === "kick" ? "о, можно пригласить обратно" : ""}.`);
+    return { text: yes ? `✅ Снято: ${PUNISH[a.kind]}, ${who}.${back ? " Пригласите человека обратно." : ""}` : `❌ Оставили: ${PUNISH[a.kind]}, ${who}.` };
+  }
+
+  /** Одно сообщение всем админам беседы, кому можно писать. Возвращает, скольким дошло. */
+  async toAdmins(peer: number, make: (admin: number) => View, except = 0): Promise<number> {
+    const c = await this.st.chat(peer), ids = [...new Set([...c.admins, ...(c.ext?.linked ?? [])])].filter((x) => x !== except && x > 0).slice(0, 10), t = await this.title(peer);
+    const r = await Promise.all(ids.map((id) => {
+      const v = make(id);
+      return this.send(id, { ...v, text: `🔒 Беседа${t}\n\n${v.text}` }).then(() => 1).catch(() => 0);
+    }));
+    return r.reduce((a: number, b) => a + b, 0);
+  }
+
+  // ---------------- возраст голосовым ----------------
+
+  /** Новичок: ждём голосовое. Строка уйдёт в приветствие. */
+  async ageStart(peer: number, user: number, ext: ChatExt | undefined): Promise<string | null> {
+    if (!ext?.age) return null;
+    const m = await this.st.chatMember(peer, user);
+    if (m.awards?.some((a) => a.n === AGE_AWARD) || (await this.c.perms(peer, user)).rank >= 1) return null;
+    await this.st.memberExt(peer, user, { ag: new Date(this.now()).toISOString() });
+    return `🎙 Назовите свой возраст голосовым сообщением за ${ext.age.h} ч.`;
+  }
+
+  /** Голосовое от того, кого ждём: зовём админа послушать. */
+  async voice(m: IncomingMessage): Promise<void> {
+    if (!m.attachments?.some((a) => a.type === "audio_message")) return;
+    const x = await this.st.chatMember(m.peer_id, m.from_id);
+    if (!x.ext?.ag) return;
+    await this.st.memberExt(m.peer_id, m.from_id, { ag: null, av: true });
+    await this.send(m.peer_id, {
+      text: `🎙 ${await this.c.link(m.from_id)}: возраст голосовым получен.\n\nАдмины, послушайте и решите.`,
+      kb: inline([[btn.cb("✅ Есть 18", { a: "ag", w: m.from_id, y: 1 }, "positive"), btn.cb("❌ Исключить", { a: "ag", w: m.from_id, y: 0 }, "negative")]]),
+    });
+  }
+
+  private async ageAnswer(u: number, peer: number, who: number, yes: boolean): Promise<View> {
+    await this.c.need(peer, u, "kick");
+    if (!(await this.st.chatMember(peer, who)).ext?.av) return { text: "🎙 По этому голосовому уже решили." };
+    await this.st.memberExt(peer, who, { av: null });
+    if (yes) return { text: await this.ageOk(peer, u, who) };
+    const ok = await this.c.kick(peer, who).then(() => true).catch(() => false);
+    this.c.log(peer, u, who, "kick", "возраст");
+    return { text: ok ? `👢 ${await this.c.link(who)}: исключение по возрасту.` : "Исключить не вышло: сделайте бота администратором." };
+  }
+
+  private async ageOk(peer: number, u: number, who: number): Promise<string> {
+    await this.st.memberExt(peer, who, { ag: null, av: null });
+    if (!(await this.st.chatMember(peer, who)).awards?.some((a) => a.n === AGE_AWARD)) await this.st.awardPut(peer, who, { n: AGE_AWARD, d: 1, by: u, w: "возраст подтверждён" }, 0, this.now());
+    return `🔞 ${await this.c.link(who)}: возраст подтверждён, в карточке награда «${AGE_AWARD}».`;
+  }
+
+  // ---------------- по расписанию ----------------
+
+  async sweep(): Promise<number> {
+    let n = 0;
+    for (const { peer, ext } of await this.st.wardChats()) {
+      if (ext.age) n += await this.ageSweep(peer, ext.age).catch((e) => (console.error("age", peer, e), 0));
+      if (ext.sl) n += await this.silentSweep(peer, ext.sl).catch((e) => (console.error("silent", peer, e), 0));
+    }
+    return n;
+  }
+
+  /** ag: время входа; «!время» - уже напомнили. */
+  private async ageSweep(peer: number, age: { h: number; k?: number }): Promise<number> {
+    const now = this.now(), late: number[] = [], out: number[] = [];
+    for (const r of await this.st.extList(peer, "ag", 200)) {
+      const v = String(r.v), told = v[0] === "!", t = Date.parse(told ? v.slice(1) : v);
+      if (!told && now >= t + age.h * H) late.push(r.user_id);
+      if (told && now >= t + WARD.ageMore) out.push(r.user_id);
+    }
+    const names = async (ids: number[]) => (await Promise.all(ids.map((x) => this.c.link(x)))).join(", ");
+    for (const x of late) await this.st.memberExt(peer, x, { ag: `!${new Date(now).toISOString()}` });
+    if (late.length) await this.c.say(peer, `🎙 ${await names(late)}\n\nЖдём ваш возраст голосовым сообщением. ${age.k ? "Через 12 часов без него придётся попрощаться." : "Через 12 часов позову админов."}`, true);
+    if (!out.length) return late.length;
+    for (const x of out) await this.st.memberExt(peer, x, { ag: null });
+    if (age.k) {
+      const gone: number[] = [];
+      for (const x of out) if (await this.c.kick(peer, x).then(() => true).catch(() => false)) gone.push(x), this.c.log(peer, 0, x, "kick", "без возраста");
+      if (gone.length) await this.c.say(peer, `🚪 Не назвали возраст и покинули беседу: ${await names(gone)}`);
+    } else {
+      const list = await names(out);
+      await this.toAdmins(peer, () => ({ text: `🎙 Не назвали возраст голосовым: ${list}\n\nРешать вам: «кик» ответом или «возраст» ответом, если всё в порядке.` }));
+    }
+    return late.length + out.length;
+  }
+
+  /** Раз в d дней: предупредить молчунов, через сутки прислать админам список с кнопкой. Сам бот никого не исключает. */
+  private async silentSweep(peer: number, sl: { d: number; at: string; w?: string }): Promise<number> {
+    const now = this.now(), iso = new Date(now).toISOString();
+    if (!sl.w) {
+      if (now < Date.parse(sl.at) + sl.d * DAY) return 0;
+      const l = await this.c.tools.massList(peer, "silent", sl.d);
+      await this.c.extra.setExt(peer, { sl: { d: sl.d, at: iso, ...(l.length ? { w: iso } : {}) } });
+      if (l.length) await this.c.say(peer, `⏳ ${(await Promise.all(l.slice(0, 30).map((x) => this.c.link(x.id)))).join(", ")}\n\nВас не слышно ${days(sl.d)}. Напишите хоть слово за сутки: потом список молчунов уйдёт админам.`, true);
+      return l.length;
+    }
+    if (now < Date.parse(sl.w) + WARD.wait) return 0;
+    await this.c.extra.setExt(peer, { sl: { d: sl.d, at: iso } });
+    const l = await this.c.tools.massList(peer, "silent", sl.d);
+    if (!l.length) return 0;
+    const names = (await Promise.all(l.slice(0, 30).map((x) => this.c.link(x.id)))).join("\n");
+    const sent = await this.toAdmins(peer, (id) => ({
+      text: `⏳ Молчат дольше ${days(sl.d)} и не ответили на предупреждение: ${l.length}\n\n${names}`,
+      kb: inline([[btn.cb("👢 Исключить всех", { a: "mk", k: "silent", d: sl.d, o: id, c: peer }, "negative")], [btn.cb("Пусть остаются", { a: "mkN", o: id })]]),
+    }));
+    if (!sent) await this.c.say(peer, `⏳ Молчунов осталось: ${l.length}. Админы, решайте: «Эль, кик молчунов ${sl.d}».`);
+    return l.length;
+  }
+
+  // ---------------- бота убрали ----------------
+
+  /** Спросить того, кто звал: один раз на уход. */
+  async gone(peer: number, by = 0): Promise<void> {
+    const ext = await this.c.extra.ext(peer), who = ext.inv ?? by;
+    if (ext.gone || !(who > 0)) return;
+    await this.c.extra.setExt(peer, { gone: true });
+    const b = (k: string, l: string) => btn.cb(l, { a: "why", k, p: peer });
+    await this.send(who, {
+      text: `👋 Меня убрали из беседы${await this.title(peer)}. Без обид, но подскажите, что было не так? Одно нажатие поможет мне стать лучше.`,
+      kb: inline([[b("many", "💬 Много сообщений")], [b("hard", "🤔 Непонятно, как пользоваться")], [b("other", "🔁 Нужен был другой бот")], [b("test", "🙂 Просто пробовали")]]),
+    }).catch(() => {});
+  }
+
+  private async whyAnswer(u: number, peer: number, k: string): Promise<View> {
+    if (!WHY[k]) throw new GameError("Кнопка устарела.");
+    const x = await this.c.extra.ext(peer);
+    if (x.inv && x.inv !== u) throw new GameError("Кнопка устарела.");
+    const o = await this.owner();
+    if (o && o !== u) await this.send(o, { text: `📮 Бота убрали из беседы${await this.title(peer)} №${peer - CHAT_PEER}.\nПричина: ${WHY[k]}.` }).catch(() => {});
+    return { text: `Спасибо, учту: ${WHY[k]}.\n\nЗахотите вернуть: настройки и награды беседы сохранились.${k === "many" ? "\nЛишнее убирается: «Эль, настройки», раздел «Общение»." : ""}` };
+  }
+
+  // ---------------- команды ----------------
+
+  /** null - это не про порядок. */
+  async command(m: IncomingMessage, text: string): Promise<View | null> {
+    const s = this.c.cleanReason(text).toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim(), peer = m.peer_id, u = m.from_id;
+    if (s === "возраст") {
+      const t = this.c.target(m, text);
+      if (!t || t < 0) throw new GameError("Ответьте на сообщение человека: «возраст». Он получит награду «18+».");
+      await this.c.need(peer, u, "kick");
+      return { text: await this.ageOk(peer, u, t) };
+    }
+    let r = s.match(/^возраст голосом (выкл|\d{1,2})$/);
+    if (r) {
+      await this.c.need(peer, u, "settings");
+      return { text: await this.setAge(peer, r[1] === "выкл" ? 0 : Number(r[1])) };
+    }
+    r = s.match(/^автокик молчунов (выкл|\d{1,3})$/);
+    if (r) {
+      await this.c.need(peer, u, "settings");
+      return { text: await this.setSilent(peer, r[1] === "выкл" ? 0 : Number(r[1])) };
+    }
+    r = s.match(/^жалобы (вкл|выкл)$/);
+    if (r) {
+      await this.c.need(peer, u, "settings");
+      await this.c.extra.setExt(peer, { apl: r[1] === "выкл" ? false : null });
+      return { text: r[1] === "вкл" ? "⚖ Под наказаниями кнопка «Не согласен»: объяснение придёт админам в личку." : "⚖ Кнопки «Не согласен» под наказаниями больше нет." };
+    }
+    r = s.match(/^лестница(?: (.+))?$/);
+    if (r) {
+      await this.c.need(peer, u, "settings");
+      if (!r[1]) return { text: this.ladderText((await this.st.chat(peer)).ext?.ld, (await this.st.chat(peer)).warn_limit) };
+      if (r[1] === "выкл") {
+        await this.setLadder(peer, null);
+        return { text: "⚖ Лестница выключена: на последнем варне исключаю, до него только считаю." };
+      }
+      const ld = r[1].split(" ").slice(0, 10).map((x) => /^(кик|исключить)$/.test(x) ? "kick" : x === "бан" ? "ban" : /^(нет|0|-)$/.test(x) ? "0" : String(parseDuration(x) ?? "?"));
+      if (ld.includes("?")) throw new GameError("По слову на каждый варн: «лестница 1ч 1д бан». Можно: срок мута, «нет», «кик», «бан».");
+      await this.setLadder(peer, ld);
+      return { text: this.ladderText(ld, (await this.st.chat(peer)).warn_limit) };
+    }
+    return null;
+  }
+
+  ladderText(ld: string[] | undefined, limit: number): string {
+    return ["⚖ Лестница наказаний", "", ...Array.from({ length: limit }, (_, i) => `      варн ${i + 1}: ${stepName(stepOf(ld, i + 1, limit))}`), "", "Своя: «лестница 1ч 1д бан», по слову на каждый варн."].join("\n");
+  }
+  /** Лестница задаёт и лимит варнов: сколько ступеней, столько и варнов. */
+  async setLadder(peer: number, ld: string[] | null): Promise<void> {
+    if (ld) await this.st.chatSet(peer, "warn_limit", String(Math.max(1, Math.min(10, ld.length))));
+    await this.c.extra.setExt(peer, { ld });
+  }
+  async setAge(peer: number, h: number): Promise<string> {
+    if (!h) {
+      await this.c.extra.setExt(peer, { age: null });
+      return "🎙 Возраст голосовым больше не спрашиваю.";
+    }
+    const k = (await this.c.extra.ext(peer)).age?.k;
+    await this.c.extra.setExt(peer, { age: { h, ...(k ? { k } : {}) } });
+    return `🎙 Новичок называет возраст голосовым за ${h} ч. Потом напомню и ${k ? "через 12 часов исключу" : "через 12 часов позову админов"}. Тех, кто уже в беседе, не трогаю.`;
+  }
+  async setSilent(peer: number, d: number): Promise<string> {
+    if (d > 365) throw new GameError("Срок до 365 дней.");
+    await this.c.extra.setExt(peer, { sl: d ? { d, at: new Date(this.now()).toISOString() } : null });
+    return d ? `⏳ Раз в ${days(d)} предупрежу тех, кто всё это время молчал, а через сутки пришлю админам список с кнопкой. Сам никого не исключу.` : "⏳ Чистку молчунов по расписанию выключил.";
+  }
+}

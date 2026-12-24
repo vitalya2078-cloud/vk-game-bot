@@ -279,6 +279,7 @@ export class UnionModule {
       return Number(x?.conversation_message_id ?? 0);
     } catch (e) {
       console.error("union post", peer, (e as Error).message);
+      this.d.chat.lost(peer, e);
       return null;
     }
   }
