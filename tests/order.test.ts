@@ -317,3 +317,17 @@ Deno.test("короткие слова: созыв, модерация, откл
   assert(!t.vk.calls.slice(n).some((c) => c.method === "messages.removeChatUser"), "того, кому ответили, не трогаем");
   await t.db.close();
 });
+
+Deno.test("переезд: закончить в тихом режиме, кнопка возвращает полный", async () => {
+  const t = await makeBot();
+  await admin(t, A);
+  await t.press(A, { a: "mv", k: "quiet", c: CHAT });
+  assertEquals((await t.store.chat(CHAT)).ext?.quiet, true);
+  await t.press(A, { a: "mv", k: "end", c: CHAT });
+  const loud = kbPayloads(out(t)).find((p) => p.k === "loud")!;
+  await t.press(A, loud);
+  assert(!(await t.store.chat(CHAT)).ext?.quiet);
+  await t.press(A, { a: "mv", k: "end", c: CHAT });
+  assert(!/тихом режиме/.test(out(t).message));
+  await t.db.close();
+});

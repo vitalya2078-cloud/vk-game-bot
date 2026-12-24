@@ -58,7 +58,7 @@ import { parseRef, sourceLines, sourceLink } from "./sources.ts";
 import { Sparks } from "./sparks.ts";
 import { Whispers } from "./whisper.ts";
 import { Cards, personalPress, personalText, slotOf, viewSlot } from "./cards.ts";
-import { rpView } from "./rp.ts";
+import { rpFind, rpView } from "./rp.ts";
 import { achLines, FEATURE_WORDS, Features, todayLabel } from "./features.ts";
 import { maybeSpawn } from "./world.ts";
 import { runTick } from "./notify.ts";
@@ -1703,6 +1703,8 @@ export class Bot {
     if (action?.startsWith("cat:")) return go("cat", { c: action.slice(4) });
     if (action) return go(action);
     if (inChat) {
+      const act = addressed ? rpFind(text) : null; // действия работают только с припиской «рп»
+      if (act) return { text: `🎭 Действия пишутся с «рп»: «рп ${act.act.words[0]}».`, note: true };
       // в беседе подсказываем, только если обратились к боту и слово очень похоже на команду
       const near = addressed && clean.length >= 4 ? closest(clean, CHAT_VOCAB) : null;
       return near && near !== clean ? { text: `🔎 Не знаю «${clean.slice(0, 30)}». Может быть, «Эль, ${near}»?`, note: true } : { text: "" };

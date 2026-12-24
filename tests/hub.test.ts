@@ -32,7 +32,7 @@ Deno.test("искры за игры и общая шкала отношений:
   await say(t, A, "спасибо", B);
   assertEquals(await sp(t, B), 1 + WIN.thanks);
   assertEquals(await near(t), NEAR.thanks);
-  await say(t, A, "обнять", B);
+  await say(t, A, "рп обнять", B);
   await new Promise((r) => setTimeout(r, 200));
   assertEquals(await near(t), NEAR.thanks + NEAR.rp);
   assertEquals(await t.store.bondAct(CHAT, B, A, 100, "2030-01-01", 30), 30);

@@ -24,8 +24,6 @@ export const RP_LIST: RpAct[] = RP_GROUPS.flatMap(([group, , , rows]) => parse(g
 /** Раздел 18+: работает, пока администратор его не выключил. Его слова важнее обычных: «раздеть» станет другим. */
 export const RP_HOT_LIST: RpAct[] = parse("hot", `${RP_HOT.trim()}\n${RP_MORE_HOT.trim()}`);
 const BY_WORD = index(RP_LIST), HOT_WORD = index(RP_HOT_LIST);
-/** Слова, которые работают и без «рп»: они были раньше. */
-export const RP_BARE = new Set(["обнять", "поцеловать", "погладить", "ударить", "укусить", "пнуть", "похвалить", "пожать", "угостить", "вызвать"]);
 const ownAct = (r: RpRow): RpAct => ({ words: [r.word], emoji: r.emoji, to: r.body.includes("#") ? [r.body] : [], solo: r.body.includes("#") ? [] : [r.body], group: r.hot ? "hot" : "own" });
 const OFF_18 = "🔞 Раздел 18+ в этой беседе выключен. Администратор может включить: «рп 18 вкл».";
 const MAX_TARGETS = 5, MAX_WORDS = 160;
@@ -164,23 +162,19 @@ export class RolePlay {
   /** null - это не РП. */
   async command(m: IncomingMessage, text: string, inChat: boolean): Promise<View | null> {
     const low = key(text), first = low.split(" ")[0];
-    const bare = RP_BARE.has(first);
-    if (first !== "рп" && !bare) return null;
+    if (first !== "рп") return null; // без приписки «рп» это обычный разговор
     if (!inChat) return { text: "🎭 РП-действия работают в беседах. Добавьте меня к друзьям и напишите там «рп»." };
     const hot = (await this.c.extra.ext(m.peer_id)).rp18 !== false;
     if (/^рп(?: (?:команды|действия|список|помощь))?$/.test(low)) return this.view(m.peer_id, "");
     if (/^рп (?:18\+?|пошлое|пошлые)(?: (?:вкл|выкл|включить|выключить|без меня|со мной))?$/.test(low)) return this.adult(m, low, hot);
-    if (!bare) {
-      const s = await this.service(m, text, low.slice(3), hot);
-      if (s) return s;
-    }
+    const s = await this.service(m, text, low.slice(3), hot);
+    if (s) return s;
     // упоминания и ссылки - это адресат, а не слова
     const body = text.replace(/\[(?:id|club|public)\d+\|[^\]]*\]/g, " ").replace(/(?:https?:\/\/)?vk\.(?:com|ru)\/id\d+/g, " ").replace(/\s+/g, " ").trim();
-    const tail = bare ? body : body.split(" ").slice(1).join(" ");
+    const tail = body.split(" ").slice(1).join(" ");
     const said = tail.replace(/^18\+?\s+/, ""), only = said !== tail; // «рп 18 случайно»
     if (only && !hot) return { text: OFF_18, note: true };
     const ids = this.targets(m, text);
-    if (bare && !ids.length && body.includes(" ")) return null; // просто разговор
     const luck = /^(?:случайно|случайное|рандом)(?: |$)/.test(key(said));
     let hit = rpFind(said, hot);
     if (luck) {
@@ -200,7 +194,7 @@ export class RolePlay {
     }
     const { act } = hit;
     if (act.group === "hot" && !hot) return { text: OFF_18, note: true };
-    if (await this.isOff(m.peer_id, act)) return luck || !bare ? { text: "🎭 Это действие в беседе отключили.", note: true } : { text: "" };
+    if (await this.isOff(m.peer_id, act)) return { text: "🎭 Это действие в беседе отключили.", note: true };
     let extra = hit.rest, all = false;
     if (/^(?:всех|всем|всеми)(?=$|[\s,.!])/i.test(extra)) { // «всех» важнее того, на чьё сообщение ответили
       [all, extra] = [true, extra.replace(/^\S+\s*/, "")];
