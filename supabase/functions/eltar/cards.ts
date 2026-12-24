@@ -53,7 +53,7 @@ export const OWN_MIN = 3;
 
 /** Кнопка с личным ответом? */
 export function personalPress(p: P): boolean {
-  if (["cm", "cc", "rpl", "hlp", "help", "top", "start", "hero", "bld", "lnd", "fam", "faC", "gfL", "gfR", "gfS", "gfT", "isM", "isT", "isB", "whA", "hb", "crl", "crm", "anV", "awV", "bkV", "bkO", "anq"].includes(String(p.a))) return true;
+  if (["cm", "cc", "rpl", "hlp", "help", "top", "start", "hero", "bld", "lnd", "fam", "faC", "gfL", "gfR", "gfS", "gfT", "isM", "isT", "isB", "whA", "hb", "crl", "crm", "anV", "awV", "bkV", "bkO", "anq", "knT"].includes(String(p.a))) return true;
   if (p.a === "ue") return ["bank", "event", "world"].includes(String(p.k));
   return ["cmA", "ck", "cgm"].includes(String(p.a)) && PERSONAL_KEYS.has(String(p.k));
 }

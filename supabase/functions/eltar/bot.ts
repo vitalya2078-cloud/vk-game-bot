@@ -53,6 +53,7 @@ import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
 import { habit, shortList } from "./habit.ts";
 import { Moving } from "./moving.ts";
 import { ChatSetup } from "./setup.ts";
+import { Hello } from "./hello.ts";
 import { Gifts } from "./gifts.ts";
 import { parseRef, sourceLines, sourceLink } from "./sources.ts";
 import { Sparks } from "./sparks.ts";
@@ -373,6 +374,7 @@ export class Bot {
   readonly auction: Auction;
   private upload: PhotoUploader;
   private setup: ChatSetup;
+  private hello: Hello;
   private gifts: Gifts;
   sparks: Sparks;
   durak: Durak;
@@ -517,6 +519,8 @@ export class Bot {
     this.promo = new Promo({ store: this.store, now: this.now, owner: (u) => this.treasury.isOwner(u) });
     this.bank = new ChatBank({ store: this.store, chat: this.chat, union: this.union, now: this.now });
     this.moving = new Moving({ store: this.store, chat: this.chat, vk: this.vk, now: () => this.now() });
+    this.hello = new Hello({ chat: this.chat, admin: (u, peer) => this.forAdmins(u, peer) });
+    this.chat.greeting = (again) => this.hello.greet(again);
     this.setup = new ChatSetup({
       store: this.store, chat: this.chat, say: (peer, v) => this.send(peer, v),
       raid: async (u, peer) => {
@@ -757,9 +761,10 @@ export class Bot {
       if (v?.text) await this.send(m.peer_id, v);
       if (v && "joined" in v && v.joined) {
         // бота добавили: запоминаем, кто позвал, и помогаем настроить беседу
+        const again = !!(await this.chat.extra.ext(m.peer_id)).inv;
         await this.store.chatInvite(m.peer_id, Number(v.joined)).catch((e) => console.error("invite", e));
         await this.chat.extra.setExt(m.peer_id, { inv: Number(v.joined) }).catch((e) => console.error("inv", e));
-        await this.offerSetup(Number(v.joined), m.peer_id);
+        if (!again) await this.offerSetup(Number(v.joined), m.peer_id); // вернули - настройки прежние
       }
       return;
     }
@@ -1744,6 +1749,7 @@ export class Bot {
     if (a === "npG" && inChat) return { ...(await this.chatlife.season.paper(peer, !p.n)), fresh: true };
     if (a === "rpb" && inChat) return this.chat.rp.back(u, peer, p);
     if (a === "cm") return this.chatMenu(peer, String(p.t ?? "game"));
+    if (a === "knT" || a === "knA") return this.hello.press(u, peer, p);
     if (a === "cw") {
       const v = await this.setup.press(u, Number(p.c) || peer, String(p.k ?? "start"));
       return inChat && v.text ? this.toAdmin(u, peer, v) : v; // мастер прежних версий жил в беседе
@@ -2989,11 +2995,28 @@ export class Bot {
     const v = await this.setup.first(peer, await this.chat.refreshAdmins(peer).catch(() => false));
     try {
       await this.send(u, v);
+      await this.chat.extra.setExt(peer, { hh: true }); // про встречу и прощание админ уже прочёл
     } catch (e) {
       console.warn("setup dm", (e as Error).message);
       const gid = await this.groupIdFn();
       await this.send(peer, { text: "⚙ Настройка беседы для админов: одна минута, в личке.", kb: inline([[btn.link("⚙ Настроить беседу", `https://vk.me/club${gid}?ref=nast_${peer - CHAT_PEER}`)]]) });
     }
+  }
+
+  /** «⚙ Админам» под приветствием: вводная и настройка приходят в личку любому админу беседы. */
+  private async forAdmins(u: number, peer: number): Promise<View> {
+    const v = await this.setup.press(u, peer, "start");
+    if (!v.text) return v;
+    try {
+      await this.send(u, v);
+    } catch (e) {
+      if (!CLOSED_DM.test(String((e as Error).message))) throw e;
+      return {
+        text: "⚙ Всё для админов присылаю в личку, а писать вам пока не могу. Откройте её кнопкой, там всё и придёт.", note: true,
+        kb: inline([[btn.link("⚙ Настроить беседу", `https://vk.me/club${await this.groupIdFn()}?ref=nast_${peer - CHAT_PEER}`)]]),
+      };
+    }
+    return { text: "⚙ Отправил вам в личку, как всё устроено.", snack: "⚙ Всё для админов у вас в личке", note: true };
   }
 
   /** Экран открылся на месте меню: даём вернуться, если кнопка помещается. */

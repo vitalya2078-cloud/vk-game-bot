@@ -6,6 +6,7 @@ import { GameError } from "./engine.ts";
 import type { Store } from "./store.ts";
 import { btn, inline } from "./vk.ts";
 import type { View } from "./bot.ts";
+import { already, memo } from "./hello.ts";
 
 type Mode = "ord" | "fun" | "all";
 const MODES: Record<Mode, { b: string; t: string; what: string[]; mod: boolean; play: boolean }> = {
@@ -24,27 +25,30 @@ export class ChatSetup {
 
   /** Шаг 1: права. */
   async first(peer: number, admin: boolean): Promise<View> {
-    if (admin) return this.modes(peer, "✅ Права администратора есть.");
+    const on = already(await this.d.store.chat(peer));
+    if (admin) return this.modes(peer, "✅ Права администратора есть.", on);
     return {
       text: [
         `⚙ Настроим ${await this.name(peer)} за минуту`, "",
-        "Шаг 1 из 3. Права", "",
+        ...on, "Шаг 1 из 3. Права", "",
         "Чтобы убирать спам и видеть, кто в беседе админ, мне нужны права администратора:",
         "Настройки беседы → Участники → Хроники Эльтара → Назначить администратором.", "",
         "Для одних игр права не нужны.",
       ].join("\n"),
-      kb: inline([[btn.cb("✅ Готово, проверить", { a: "cw", k: "chk", c: peer }, "positive")], [btn.cb("🎮 Только игры", { a: "cw", k: "fun", c: peer })]]),
+      kb: inline([[btn.cb("✅ Готово, проверить", { a: "cw", k: "chk", c: peer }, "positive")], [btn.cb("🎮 Только игры", { a: "cw", k: "fun", c: peer }), this.memoBtn(peer)]]),
     };
   }
 
-  private async modes(peer: number, top: string): Promise<View> {
+  private memoBtn = (peer: number) => btn.cb("📘 Памятка", { a: "cw", k: "mem", c: peer });
+
+  private async modes(peer: number, top: string, on: string[] = []): Promise<View> {
     return {
       text: [
-        `⚙ Настраиваем ${await this.name(peer)}`, "", top, "", "Шаг 2 из 3. Чем мне заняться?", "",
+        `⚙ Настраиваем ${await this.name(peer)}`, "", top, "", ...on, "Шаг 2 из 3. Чем мне заняться?", "",
         ...(Object.values(MODES)).flatMap((m) => [m.b, ...m.what.map((w) => `      ${w}`), ""]),
         "Любую мелочь потом можно поменять: напишите в беседе «Эль, настройки».",
       ].join("\n"),
-      kb: inline([(["ord", "fun"] as const).map((k) => btn.cb(MODES[k].b, { a: "cw", k, c: peer })), [btn.cb(MODES.all.b, { a: "cw", k: "all", c: peer }, "positive")]]),
+      kb: inline([(["ord", "fun"] as const).map((k) => btn.cb(MODES[k].b, { a: "cw", k, c: peer })), [btn.cb(MODES.all.b, { a: "cw", k: "all", c: peer }, "positive"), this.memoBtn(peer)]]),
     };
   }
 
@@ -60,6 +64,7 @@ export class ChatSetup {
 
   async press(u: number, peer: number, k: string): Promise<View> {
     if (peer < CHAT_PEER) throw new GameError("Это настройка беседы.");
+    if (k === "mem") return memo(peer);
     if (k === "chk" || k === "start") {
       const admin = await this.d.chat.refreshAdmins(peer);
       if (!admin && k === "chk") return { text: "", snack: "Прав пока нет: назначьте меня администратором" };
@@ -89,7 +94,7 @@ export class ChatSetup {
         "", "Шаг 3 из 3. Проверим вместе?", "Набег: враг у ворот, бьют все участники. Герой для этого не нужен.",
         "", "Переходите с другого бота? Напишите в беседе «Эль, переезд».",
       ].join("\n"),
-      kb: inline([[btn.cb("👹 Начать набег", { a: "cw", k: "raid", c: peer }, "negative")], ...(m.play ? [[btn.cb("🚫 Убрать кнопки", { a: "cw", k: "nokb", c: peer })]] : [])]),
+      kb: inline([[btn.cb("👹 Начать набег", { a: "cw", k: "raid", c: peer }, "negative")], [this.memoBtn(peer), ...(m.play ? [btn.cb("🚫 Убрать", { a: "cw", k: "nokb", c: peer })] : [])]]),
       snack: "Готово!",
     };
   }

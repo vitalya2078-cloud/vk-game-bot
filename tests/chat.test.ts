@@ -144,7 +144,7 @@ Deno.test("приветствие, правила, антиссылки, бот 
   const t = await makeBot();
   t.vk.chatAdmins = [ADMIN];
   await t.msg(ADMIN, "", { peer_id: CHAT, action: { type: "chat_invite_user", member_id: -777 } });
-  assertMatch(t.vk.sent().at(-2)!, /Летописец у ваших ворот/);
+  assertMatch(t.vk.sent().at(-2)!, /Всем привет! Я Эль, летописец этой беседы/);
   assertMatch(lastText(t), /Чем мне заняться/);
   await say(t, ADMIN, "приветствие Добро пожаловать в таверну, {имя}!");
   await say(t, ADMIN, "правила 1. Не ругаться. 2. Не спамить.");
