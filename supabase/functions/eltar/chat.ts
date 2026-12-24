@@ -475,7 +475,7 @@ export class ChatModule {
         throw e;
       }
     }
-    if ((w0 === "реп" || w0 === "репутация") && (words.length === 1 || target)) return this.stats(peer, target ?? u, u);
+    if ((w0 === "реп" || w0 === "репутация") && (words.length === 1 || target)) return this.hub.card(peer, target ?? u, u, true);
     if (w01 === "топ реп" || w01 === "топ репутации") return this.top(peer, "rep");
     if ((w0 === "актив" || w01 === "топ актив") && /^(день|сегодня|неделя|неделю)$/.test(words[w0 === "актив" ? 1 : 2] ?? "")) {
       const week = /^нед/.test(words[w0 === "актив" ? 1 : 2]);

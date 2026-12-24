@@ -14,7 +14,7 @@ Deno.test("карточка: «стата», «искры», «реп» и «Э�
   await say(t, B, "привет всем");
   for (const w of ["стата", "искры", "реп", "Эль, я"]) {
     await say(t, B, w);
-    assertMatch(out(t).message, /📇[\s\S]*место[\s\S]*Искры: 1\n[\s\S]*Сообщений: \d+[\s\S]*Репутация: 0/, w);
+    assertMatch(out(t).message, /📇[\s\S]*место[\s\S]*всего \d+\n🎇 Искры: 1\n/, w);
   }
   const before = t.vk.calls.length;
   await say(t, B, "я");

@@ -22,7 +22,7 @@ export class Hub {
   constructor(private c: ChatModule, private st: Store, private now: () => number) {}
 
   /** Карточка участника: всё о нём в этой беседе на одном экране. */
-  async card(peer: number, who: number, me: number): Promise<View> {
+  async card(peer: number, who: number, me: number, rep = false): Promise<View> {
     const day = mskDay(this.now());
     const [m, c, hero, s, near, cir, n] = await Promise.all([
       this.st.chatMember(peer, who), this.st.chat(peer), this.st.getPlayer(who), this.st.sparkGet(peer, who, day), this.st.bondList(peer, who, 1), this.st.circleOf(peer, who), this.st.userCounts(peer, who),
@@ -52,7 +52,7 @@ export class Hub {
         `${levelLine(s.xp)}, ${s.place}-е место`,
         `💬 Сегодня ${fmt(n.d)}, неделя ${fmt(n.w)}, месяц ${fmt(n.m)}, всего ${fmt(m.msgs)}`,
         `🎇 Искры: ${fmt(s.n)}`,
-        ...(m.rep ? [`⭐ Репутация: ${m.rep > 0 ? "+" : ""}${m.rep}`] : []),
+        ...(m.rep || rep ? [`⭐ Репутация: ${m.rep > 0 ? "+" : ""}${m.rep}`] : []),
         ...(m.warns ? [`⚠ Варны: ${m.warns}/${c.warn_limit}`] : []), ...(mute ? [`🔇 Мут до ${mute}`] : []), ...(e.immune ? [`🛡 Иммунитет до ранга ${e.immune}`] : []),
         ...(pair.length ? ["", ...pair] : []),
         "",
