@@ -8,7 +8,7 @@ type T = Awaited<ReturnType<typeof makeBot>>;
 const say = (t: T, from: number, text: string, extra: Record<string, unknown> = {}) =>
   t.msg(from, text, { peer_id: CHAT, conversation_message_id: Math.floor(Math.random() * 1e6) + 100, ...extra });
 const reply = (to: number, cmid = 50) => ({ reply_message: { from_id: to, conversation_message_id: cmid } });
-const lastText = (t: T) => t.vk.last().message as string;
+const lastText = (t: T) => t.vk.answer();
 const snack = (t: T) => t.vk.last("messages.sendMessageEventAnswer").event_data.text as string;
 
 Deno.test("время напоминания: срок, «в 18:30», «завтра в 9:00»", () => {
@@ -252,15 +252,16 @@ Deno.test("участники из ВК: онлайн, созыв, массов�
   assertMatch(lastText(t), /не чаще раза в 10 минут/);
   // собачки: только удалённые
   await say(t, ADMIN, "кик собачек");
-  let m = t.vk.last();
+  let m = t.vk.out().filter((x) => x.peer_id === ADMIN).at(-1)!;
   assertMatch(m.message, /удалённых и заблокированных страниц: 1/);
   t.vk.reset();
-  await t.press(ADMIN, kbPayloads(m).find((p) => p.a === "mk")!, CHAT);
+  await t.press(ADMIN, kbPayloads(m).find((p) => p.a === "mk")!);
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.removeChatUser").map((c) => c.params.member_id), [C]);
+  assert(t.vk.out().some((x) => x.peer_id === CHAT && /Исключено: 1/.test(x.message)), "итог видит беседа");
   // молчуны: B не писал, D только вошёл, A писал, модерация не трогается
   await say(t, ADMIN, "ранг 1", reply(C));
   await say(t, ADMIN, "кик молчунов 30");
-  m = t.vk.last();
+  m = t.vk.out().filter((x) => x.peer_id === ADMIN).at(-1)!;
   assertMatch(m.message, /Молчат дольше 30 дн\.: 1/);
   t.vk.reset();
   await t.press(ADMIN, kbPayloads(m).find((p) => p.a === "mk")!, CHAT);

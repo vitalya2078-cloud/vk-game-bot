@@ -31,11 +31,14 @@ const ACC_LABEL: Record<string, string> = {
 };
 
 export class ChatPanel {
+  /** Сообщение в саму беседу: только им меняются её нижние кнопки. */
+  say: (peer: number, v: View) => Promise<unknown> = () => Promise.resolve();
+
   constructor(private c: ChatModule, private store: Store) {}
 
   /** Кнопка пульта ли это (в беседе такие остались только на старой клавиатуре). */
   static isKey(key: string): boolean {
-    return ["set", "txt", "acc", "more", "main", "w+", "w-", "mail"].includes(key) || /^(t|in|del|show|a|l|nw):/.test(key);
+    return ["set", "txt", "acc", "more", "main", "w+", "w-", "mail", "kb"].includes(key) || /^(t|in|del|show|a|l|nw|kb):/.test(key);
   }
 
   /** Записать в кнопки, какой беседой они управляют. */
@@ -46,6 +49,43 @@ export class ChatPanel {
       if (a.payload) a.payload = JSON.stringify({ ...JSON.parse(a.payload), c: peer });
     }
     return v;
+  }
+
+  /** Что из настроек касается всех участников: по строке на каждую. */
+  private async state(peer: number): Promise<Record<string, string>> {
+    const c = await this.store.chat(peer), nk = c.ext?.nk, on = (x: boolean | undefined, yes: string, no: string) => (x ? yes : no);
+    return {
+      antilink: on(c.antilink, "🔗 Ссылки удаляю", "🔗 Ссылки снова можно"),
+      antimat: on(c.antimat, "🤬 Мат удаляю", "🤬 За мат больше не удаляю"),
+      antiflood: on(c.antiflood, "🌊 За флуд даю мут", "🌊 Флуд больше не ловлю"),
+      captcha: on(c.captcha, "🤖 Новички проходят проверку кнопкой", "🤖 Проверки новичков больше нет"),
+      antibots: on(c.antibots, "🚷 Чужих ботов не пускаю", "🚷 Чужих ботов больше не трогаю"),
+      leave_kick: on(c.leave_kick, "🚪 Кто вышел сам, вернётся по приглашению", "🚪 Вышедшие могут вернуться сами"),
+      warn: `⚠ Предупреждений до исключения: ${c.warn_limit}`,
+      rules: c.rules ? "📜 Обновились правила: «Эль, правила»" : "📜 Правил больше нет",
+      rulesText: c.rules ?? "",
+      nk: nk ? `⏳ Новичкам нужно написать за ${nk.d} дн.` : "⏳ Срока для тихих новичков больше нет",
+    };
+  }
+
+  /** Пульт открыли: запоминаем, как было, чтобы в конце рассказать беседе только о переменах. */
+  async begin(u: number, peer: number): Promise<void> {
+    await this.store.kvSet(`panel0:${u}`, JSON.stringify({ peer, was: await this.state(peer) }));
+  }
+
+  /** Настройка закончена: в беседу уходит один итог. true - было о чём сказать. */
+  private async report(u: number, peer: number): Promise<boolean> {
+    const raw = await this.store.kvGet(`panel0:${u}`);
+    if (!raw) return false;
+    await this.store.kvSet(`panel0:${u}`, "");
+    const x = JSON.parse(raw) as { peer: number; was: Record<string, string> };
+    if (x.peer !== peer) return false;
+    await this.c.need(peer, u, "settings");
+    const now = await this.state(peer);
+    const lines = Object.keys(now).filter((k) => k !== "rulesText" && (now[k] !== x.was[k] || (k === "rules" && now.rulesText !== x.was.rulesText))).map((k) => now[k]);
+    if (!lines.length) return false;
+    await this.say(peer, { text: ["⚙ Настройки беседы обновлены", "", ...lines].join("\n") });
+    return true;
   }
 
   private setInput(u: number, v: { peer: number; k: string; at: number } | null): Promise<unknown> {
@@ -67,8 +107,8 @@ export class ChatPanel {
 
   private back(to = "set"): Button[] {
     return to === "set"
-      ? [this.k("⬅ Назад", "set"), this.k("🏠 Выйти", "main", "primary")]
-      : [this.k("🏠 Выйти из настроек", "main", "primary")];
+      ? [this.k("⬅ Назад", "set"), this.k("✅ Готово", "main", "primary")]
+      : [this.k("✅ Готово", "main", "primary")];
   }
 
   // ---------- пульты ----------
@@ -79,7 +119,7 @@ export class ChatPanel {
       [this.tg("Капча", "captcha", c.captcha), this.tg("Боты", "antibots", c.antibots), this.tg("Выход", "leave_kick", c.leave_kick)],
       [this.tg("Рейтинг", "rating", !c.hidden), this.k(`⚠ ${c.warn_limit} −`, "w-"), this.k(`⚠ ${c.warn_limit} +`, "w+")],
       [this.k("📝 Тексты", "txt", "primary"), this.k("🔐 Доступ", "acc", "primary"), this.k("🧰 Ещё", "more", "primary")],
-      this.back("main"),
+      [this.k("⌨ Кнопки", "kb"), this.k("✅ Готово", "main", "primary")],
     ]);
   }
 
@@ -157,7 +197,7 @@ export class ChatPanel {
     }
     const v = await this.c.settingsView(peer, u);
     const title = c.title ? `«${ChatModule.safeTitle(c.title)}»\n\n` : "";
-    return { text: `${head}${title}${v.text}\n\nНажимайте кнопки внизу: ✅ включено, ❌ выключено.\nВ беседе их никто не видит.`, kb: this.mainKb(c) };
+    return { text: `${head}${title}${v.text}\n\nНажимайте кнопки внизу: ✅ включено, ❌ выключено.\nВ беседе этого никто не видит. Закончите: «✅ Готово», и туда уйдёт одно сообщение с итогом.`, kb: this.mainKb(c) };
   }
 
   // ---------- нажатия ----------
@@ -166,7 +206,8 @@ export class ChatPanel {
   async press(u: number, peer: number, key: string): Promise<View & { exit?: boolean }> {
     if (key === "main") {
       await this.setInput(u, null);
-      return { text: "🏠 Настройки закрыты.", kb: HIDE_KB, exit: true };
+      const told = await this.report(u, peer).catch((e) => (console.error("panel report", e), false));
+      return { text: told ? "✅ Готово. Итог отправил в беседу." : "🏠 Настройки закрыты.", kb: HIDE_KB, exit: true };
     }
     if (!ChatPanel.isKey(key)) throw new GameError("Кнопка устарела.");
     return this.bind(await this.act(u, peer, key), peer);
@@ -188,6 +229,18 @@ export class ChatPanel {
       };
       const kk = key.startsWith("t:") ? key.slice(2) : key;
       return this.short(peer, "set", `⚙ ${names[kk] ?? "Настройка"}: ${(r.snack ?? "готово").toLowerCase()}`);
+    }
+    if (key === "kb") {
+      return {
+        text: "⌨ Кнопки внизу беседы\n\n🎮 Четыре: набег, досуг, РП и меню\n🎲 Все: полный набор игр, занимает пол-экрана\n🚫 Убрать: игры останутся по командам\n\nВ беседу придёт одно короткое сообщение: без него ВК кнопки не меняет.",
+        kb: persistent([[this.k("🎮 Четыре", "kb:four", "positive"), this.k("🎲 Все", "kb:all")], [this.k("🚫 Убрать", "kb:off", "negative")], this.back()]),
+      };
+    }
+    if (key.startsWith("kb:")) {
+      const mode = key.slice(3);
+      if (mode !== "four" && mode !== "all" && mode !== "off") throw new GameError("Кнопка устарела.");
+      await this.say(peer, await this.c.setBottom(peer, mode));
+      return this.short(peer, "set", `⌨ Кнопки беседы: ${{ four: "четыре", all: "все", off: "убраны" }[mode]}.`);
     }
     if (key === "mail") {
       const on = (await this.c.extra.ext(peer)).letters === false;

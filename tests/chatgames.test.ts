@@ -154,8 +154,8 @@ Deno.test("застава, слова-команды, отключение иг�
   await bottom(t, A, "raid");
   assertMatch(snack(t), /отключили/);
   await t.bot.onMessage({ from_id: A, peer_id: CHAT + 1, text: "", action: { type: "chat_invite_user", member_id: -777 } } as any);
-  const hello = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
-  assertEquals(kbPayloads(hello).map((p) => p.k), ["raid", "hunt", "race", "dig", "dun", "shadow", "words", "war", "pet", "fort", "hero", "prd", "menu"]);
+  const hello = t.vk.calls.filter((c) => c.method === "messages.send").find((c) => c.params.peer_id === CHAT + 1)!.params;
+  assertEquals(kbPayloads(hello).map((p) => p.k), ["raid", "dosug", "rp", "menu"]);
   assertEquals(hello.keyboard.inline, false);
   await new Promise((r) => setTimeout(r, 100));
   await t.db.close();

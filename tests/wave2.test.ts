@@ -36,7 +36,7 @@ function geared(cls: ClassId, level: number, rng: () => number, aw?: string): Pl
 }
 type T = Awaited<ReturnType<typeof makeBot>>;
 const snackOf = (t: T) => String(t.vk.last("messages.sendMessageEventAnswer").event_data?.text ?? "");
-const lastMsg = (t: T) => String(t.vk.last().message);
+const lastMsg = (t: T) => t.vk.answer();
 const sends = (t: T) => t.vk.calls.filter((c) => c.method === "messages.send").map((c) => c.params);
 const say = (t: T, from: number, text: string, extra: Record<string, unknown> = {}) => t.msg(from, text, { peer_id: CHAT, ...extra });
 

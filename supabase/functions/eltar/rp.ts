@@ -50,7 +50,7 @@ export const RP_TABS: [key: string, label: string, groups: string[]][] = [
   ["warm", "🤗 Тепло", ["warm"]], ["food", "🍰 Угощения", ["food"]],
   ["love", "💞 Нежное", ["love"]], ["funny", "😜 Шалости", ["funny"]],
   ["fight", "👊 Драки", ["fight"]], ["talk", "🏠 Общение и быт", ["polite", "life"]],
-  ["elt", "⚔ Эльтар и магия", ["elt", "mage"]], ["snow", "🎉 Праздники", ["snow"]],
+  ["elt", "⚔ Магия", ["elt", "mage"]], ["snow", "🎉 Праздники", ["snow"]],
 ];
 const PAGE = 25, MAX_OWN = 50;
 /** Есть ли в тексте слово, которое начинается с q: «кот» находит «котик», но не «скотч» */

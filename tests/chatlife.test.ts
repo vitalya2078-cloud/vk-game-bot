@@ -229,7 +229,7 @@ Deno.test("итоги недели: по запросу, по понедельн
 Deno.test("нижняя клавиатура беседы: по старой кнопке новая приходит один раз", async () => {
   const t = await makeBot();
   await heroes(t, 1);
-  const n = () => t.vk.calls.filter((c) => /нов(ые|ая) кноп/.test(c.params.message ?? "")).length;
+  const n = () => t.vk.calls.filter((c) => /меньше кнопок/.test(c.params.message ?? "")).length;
   await t.press(1, { a: "ck", k: "fort" }, X);
   await t.press(1, { a: "ck", k: "fort" }, X);
   assertEquals(n(), 1);

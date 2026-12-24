@@ -151,12 +151,15 @@ export interface ChatExt {
   rp18?: boolean;
   /** свои РП-команды создают все; под действиями нет кнопок */
   rpall?: boolean; rpnk?: boolean;
+  /** внизу полный набор игровых кнопок; кто добавил бота */
+  kbAll?: boolean; inv?: number;
 }
 export interface Ttt { id: number; peer_id: number; x: number; o: number; board: string; turn: number; status: string; winner: number | null }
 export interface ChatListRow {
   user_id: number; role: number; msgs: number; first_seen: string | null; last_msg_at: string | null;
   ban_until: string | null; ban_reason: string | null; ban_by: number | null; muted_until: string | null;
 }
+export interface BondRow { peer_id: number; a: number; b: number; xp: number; love: string | null }
 export interface ChatPoll {
   id: number; peer_id: number; author: number; kind: "poll" | "kick"; question: string; options: string[];
   votes: Record<string, number>; target: number | null; need: number | null; closed: boolean; created_at: string;
@@ -1279,13 +1282,35 @@ export class Store {
     const r = await this.rpc("c_propose", { p_peer: peer, p_from: from, p_to: to });
     return { id: Number(r.id) };
   }
-  async proposeAnswer(id: number, user: number, accept: boolean): Promise<{ from_id: number; to_id: number; status: string }> {
+  async proposeAnswer(id: number, user: number, accept: boolean): Promise<{ peer_id: number; from_id: number; to_id: number; status: string }> {
     const r = await this.rpc("c_propose_answer", { p_id: id, p_user: user, p_accept: accept });
-    return { from_id: Number(r.from_id), to_id: Number(r.to_id), status: r.status };
+    return { peer_id: Number(r.peer_id), from_id: Number(r.from_id), to_id: Number(r.to_id), status: r.status };
   }
   async divorce(peer: number, user: number): Promise<{ partner: number; days: number }> {
     const r = await this.rpc("c_divorce", { p_peer: peer, p_user: user });
     return { partner: Number(r.partner), days: Number(r.days ?? 0) };
+  }
+  // ---------- подарки и отношения ----------
+  async bondGift(peer: number, from: number, to: number, gift: string, cost: number, xp: number, day: string): Promise<{ ok: boolean; reason?: string; gold?: number; was?: number; xp?: number; love?: string | null }> {
+    return await this.rpc("c_bond_gift", { p_peer: peer, p_from: from, p_to: to, p_gift: gift, p_cost: cost, p_xp: xp, p_day: day });
+  }
+  async bondGet(peer: number, u: number, v: number): Promise<BondRow | null> {
+    return (await this.rpc("c_bond_get", { p_peer: peer, p_u: u, p_v: v })) ?? null;
+  }
+  async bondList(peer: number, user: number | null, limit: number): Promise<BondRow[]> {
+    return (await this.rpc("c_bond_list", { p_peer: peer, p_user: user, p_limit: limit })) ?? [];
+  }
+  async giftShelf(peer: number, user: number): Promise<Record<string, number>> {
+    return (await this.rpc("c_gift_shelf", { p_peer: peer, p_user: user })) ?? {};
+  }
+  async loveOf(peer: number, user: number): Promise<number | null> {
+    return Number((await this.rpc("c_love_of", { p_peer: peer, p_user: user })) ?? 0) || null;
+  }
+  async loveOn(peer: number, u: number, v: number, wed: boolean): Promise<{ ok: boolean; who?: number; with?: number }> {
+    return await this.rpc("c_love_on", { p_peer: peer, p_u: u, p_v: v, p_wed: wed });
+  }
+  async loveOff(peer: number, user: number): Promise<{ partner: number; since: string } | null> {
+    return (await this.rpc("c_love_off", { p_peer: peer, p_user: user })) ?? null;
   }
   async marriages(peer: number): Promise<{ a: number; b: number; since: string }[]> {
     return ((await this.rpc("c_marriages", { p_peer: peer })) ?? []).map((m: any) => ({ a: Number(m.a), b: Number(m.b), since: m.since }));

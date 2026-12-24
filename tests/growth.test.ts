@@ -170,26 +170,78 @@ Deno.test("первые минуты: замах в первом бою, поб�
   await t.db.close();
 });
 
-Deno.test("мастер беседы: права, режим, первая игра; чужим нельзя", async () => {
+Deno.test("мастер беседы: всё в личке, беседа видит только итог; чужим нельзя", async () => {
   const t = await makeBot();
+  const to = (peer: number) => t.vk.out().filter((x) => x.peer_id === peer);
   t.vk.botIsAdmin = false;
   await t.msg(A, "", { peer_id: CHAT, action: { type: "chat_invite_user", member_id: -777 } });
-  assertMatch(shown(t).message, /Шаг 1 из 3/);
+  assertMatch(to(A).at(-1)!.message, /Шаг 1 из 3/);
+  assert(!to(CHAT).some((x) => /Шаг|права/i.test(x.message)), "в беседе настройки не видно");
   t.vk.botIsAdmin = true;
   t.vk.chatAdmins = [A];
-  await t.press(B, { a: "cw", k: "all" }, CHAT);
+  await t.press(B, { a: "cw", k: "all", c: CHAT });
   assertEquals((await t.store.chat(CHAT)).antilink, false);
-  await t.press(A, { a: "cw", k: "chk" }, CHAT);
+  await t.press(A, { a: "cw", k: "chk", c: CHAT });
   assertMatch(shown(t).message, /Шаг 2 из 3/);
-  await t.press(A, { a: "cw", k: "ord" }, CHAT);
+  await t.press(A, { a: "cw", k: "ord", c: CHAT });
   assertMatch(shown(t).message, /«Порядок» включён[\s\S]*Шаг 3/);
+  assertMatch(to(CHAT).at(-1)!.message, /^✅ Беседа настроена/);
   let c = await t.store.chat(CHAT);
   assertEquals([c.antilink, c.antimat, c.antiflood, c.antibots], [true, true, true, true]);
-  await t.press(A, { a: "cw", k: "fun" }, CHAT);
+  await t.press(A, { a: "cw", k: "fun", c: CHAT });
   c = await t.store.chat(CHAT);
   assertEquals([c.antilink, c.antimat, c.antiflood, c.antibots], [false, false, false, false]);
-  await t.press(A, kbPayloads(shown(t))[0], CHAT);
-  assertMatch(shown(t).message, /Набег на беседу/);
+  assertEquals(kbPayloads(to(CHAT).at(-1)!).length, 4, "вместе с итогом пришли кнопки");
+  await t.press(A, kbPayloads(shown(t))[0]);
+  assertMatch(to(CHAT).at(-1)!.message, /Набег на беседу/);
+  assertMatch(shown(t).message, /Набег начался/);
+  // кнопка мастера прошлых версий осталась в беседе
+  await t.press(A, { a: "cw", k: "chk" }, CHAT);
+  assertMatch(to(A).at(-1)!.message, /Шаг 2 из 3/);
+  await t.db.close();
+});
+
+Deno.test("мастер беседы: личка закрыта - ссылка в беседе; без прав игры включает только позвавший", async () => {
+  const t = await makeBot();
+  t.vk.botIsAdmin = false;
+  t.vk.blocked.add(A);
+  await t.msg(A, "", { peer_id: CHAT, action: { type: "chat_invite_user", member_id: -777 } });
+  assertMatch(JSON.stringify(t.vk.last().keyboard), new RegExp(`ref=nast_${CHAT - 2_000_000_000}`));
+  t.vk.blocked.clear();
+  await t.msg(A, "Начать", { ref: `nast_${CHAT - 2_000_000_000}` });
+  assertMatch(t.vk.out().filter((x) => x.peer_id === A).map((x) => x.message).join("\n"), /Шаг 1 из 3/);
+  await t.msg(B, "Начать", { ref: `nast_${CHAT - 2_000_000_000}` });
+  assert(!t.vk.out().some((x) => x.peer_id === B && /Настроим/.test(x.message)), "чужому по номеру беседы ничего не видно");
+  const n = () => t.vk.out().filter((x) => x.peer_id === CHAT && /Беседа настроена/.test(x.message)).length;
+  await t.press(B, { a: "cw", k: "fun", c: CHAT });
+  assertEquals(n(), 0);
+  await t.press(A, { a: "cw", k: "ord", c: CHAT });
+  assertEquals(n(), 0, "для модерации нужны права");
+  await t.press(A, { a: "cw", k: "fun", c: CHAT });
+  assertEquals(n(), 1);
+  await t.db.close();
+});
+
+Deno.test("админ беседы: назначенного только что бот узнаёт сразу, ответы для админов в личке", async () => {
+  const t = await makeBot();
+  t.vk.chatAdmins = [A];
+  const say = (u: number, x: string) => t.msg(u, `Эль, ${x}`, { peer_id: CHAT });
+  const to = (peer: number) => t.vk.out().filter((x) => x.peer_id === peer).at(-1)!.message;
+  await say(B, "журнал");
+  assertMatch(to(CHAT), /для администраторов/);
+  t.vk.chatAdmins = [A, B];
+  const now = Date.now;
+  Date.now = () => now() + 20_000;
+  try {
+    await say(B, "журнал");
+  } finally {
+    Date.now = now;
+  }
+  assertEquals(to(CHAT), "🔒 Ответил вам в личку.");
+  assertMatch(to(B), /^🔒 Беседа/);
+  t.vk.blocked.add(A);
+  await say(A, "банлист");
+  assertMatch(to(CHAT), /напишите «начать»/);
   await t.db.close();
 });
 

@@ -416,7 +416,7 @@ Deno.test("беседа: меню с вкладками - своё у каждо
   let m = t.vk.last();
   assertMatch(m.message, /Меню беседы[\s\S]*Игры беседы/);
   const pl = kbPayloads(m);
-  assertEquals(pl.filter((p) => p.a === "cm").map((p) => p.t), ["act", "mar", "fun", "game", "more"]);
+  assertEquals(pl.filter((p) => p.a === "cm").map((p) => p.t), ["act", "mar", "fun", "game", "more", "game2"]);
   assert(pl.every((p) => p.o === undefined), "меню общее");
   // «+» ответом, затем топ репутации кнопкой - от другого участника
   await t.msg(U, "+", { peer_id: CHAT, reply_message: { from_id: V } });

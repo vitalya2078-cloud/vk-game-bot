@@ -48,6 +48,7 @@ import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
 import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
 import { ChatSetup } from "./setup.ts";
+import { Gifts } from "./gifts.ts";
 import { parseRef, sourceLines, sourceLink } from "./sources.ts";
 import { Cards, personalPress, personalText, slotOf, viewSlot } from "./cards.ts";
 import { rpView } from "./rp.ts";
@@ -306,6 +307,9 @@ const ERRORS: Record<string, string> = {
   GB_DEAD: "Страж этой недели уже повержен.",
 };
 
+/** Человек не разрешал сообществу писать ему. */
+const CLOSED_DM = /VK (901|902|7)\b/;
+
 export class Bot {
   private store: Store;
   private vk: VkApi;
@@ -361,6 +365,7 @@ export class Bot {
   readonly auction: Auction;
   private upload: PhotoUploader;
   private setup: ChatSetup;
+  private gifts: Gifts;
   private webUrl: string;
   private miniApp: number;
   private npc: boolean;
@@ -499,7 +504,16 @@ export class Bot {
     this.games = new ChatGames({ store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn) });
     this.promo = new Promo({ store: this.store, now: this.now, owner: (u) => this.treasury.isOwner(u) });
     this.bank = new ChatBank({ store: this.store, chat: this.chat, union: this.union, now: this.now });
-    this.setup = new ChatSetup({ store: this.store, chat: this.chat, keyboard: () => ChatModule.bottomKeyboard(), say: (peer, v) => this.send(peer, v) });
+    this.setup = new ChatSetup({
+      store: this.store, chat: this.chat, say: (peer, v) => this.send(peer, v),
+      raid: async (u, peer) => {
+        const v = await this.chatGame(u, peer, "raid");
+        if (v.text) await this.publish(peer, v);
+        return v;
+      },
+    });
+    this.gifts = new Gifts(this.chat, this.store, this.now);
+    this.chat.panel.say = (peer, v) => this.send(peer, v);
     this.uevents = new UnionEvents({
       store: this.store, chat: this.chat, union: this.union, games: this.games, cards: this.cards, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn),
       attachment: (k) => this.attachment(k),
@@ -697,7 +711,8 @@ export class Bot {
       if (v && "joined" in v && v.joined) {
         // бота добавили: запоминаем, кто позвал, и помогаем настроить беседу
         await this.store.chatInvite(m.peer_id, Number(v.joined)).catch((e) => console.error("invite", e));
-        await this.send(m.peer_id, this.setup.first(await this.chat.refreshAdmins(m.peer_id).catch(() => false)));
+        await this.chat.extra.setExt(m.peer_id, { inv: Number(v.joined) }).catch((e) => console.error("inv", e));
+        await this.offerSetup(Number(v.joined), m.peer_id);
       }
       return;
     }
@@ -755,6 +770,7 @@ export class Bot {
 
     let view: View, come: View | null = null;
     let said = text;
+    if (inChat) this.chat.forget(m.peer_id, m.from_id);
     try {
       if (!inChat && m.ref === "web" && (payload?.command === "start" || (!payload && /^(начать|старт|start|привет)?$/i.test(text)))) {
         view = { ...(await this.route(m.from_id, m.peer_id, { a: "web" })), at: { a: "web" } }; // пришёл с сайта за ссылкой
@@ -781,6 +797,8 @@ export class Bot {
         else if (game) view = { ...(await this.playGame(m.from_id, m.peer_id, game)), fresh: true };
         else view = (inChat ? await this.chatNet(m, text, addressed) : await this.dosugText(m.from_id, text)) ?? (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
       }
+      if (inChat && !payload && view.text && this.chat.forAdmin(m.peer_id, m.from_id, text, view)) view = await this.toAdmin(m.from_id, m.peer_id, view);
+      else if (inChat && !payload && view.text) view = await this.hint(m.from_id, m.peer_id, view);
     } catch (e) {
       view = { text: this.errorText(e), note: true };
     }
@@ -831,7 +849,7 @@ export class Bot {
 
   /** Команды между беседами: союз, мир, почта, казна, ивенты. */
   private async chatNet(m: IncomingMessage, text: string, addressed: boolean): Promise<View | null> {
-    return (await this.union.command(m, text, addressed)) ?? (await this.bank.command(m, text, addressed)) ?? (await this.uevents.command(m, text, addressed)) ?? (await this.chatlife.command(m, text, addressed));
+    return (await this.gifts.command(m, text, addressed)) ?? (await this.union.command(m, text, addressed)) ?? (await this.bank.command(m, text, addressed)) ?? (await this.uevents.command(m, text, addressed)) ?? (await this.chatlife.command(m, text, addressed));
   }
 
   /** Сообщение участника; в беседе заодно держим живые карточки внизу чата. */
@@ -1637,9 +1655,13 @@ export class Bot {
     if (a === "hlp") return inChat ? guideChat(await this.dmLink()) : guideDm(String(p.t ?? "start"));
     if (a === "cc" || (inChat && a === "help")) return chatCommands(String(p.t ?? "game"));
     if (a === "rpl") return inChat ? this.chat.rp.view(peer, String(p.t ?? ""), Number(p.n) || 0) : rpView();
+    if (/^gf[LRSTBYN]$/.test(String(a)) && inChat) return this.gifts.press(peer, u, p);
     if (a === "rpb" && inChat) return this.chat.rp.back(u, peer, p);
     if (a === "cm") return this.chatMenu(peer, String(p.t ?? "game"));
-    if (a === "cw") return this.setup.press(u, peer, String(p.k ?? "start"));
+    if (a === "cw") {
+      const v = await this.setup.press(u, Number(p.c) || peer, String(p.k ?? "start"));
+      return inChat && v.text ? this.toAdmin(u, peer, v) : v; // мастер прежних версий жил в беседе
+    }
     if (a === "cmA") return this.chatMenuAction(u, peer, String(p.t ?? "act"), String(p.k ?? ""));
     if (a === "ck" && !inChat) {
       // пульт настроек беседы в личке админа
@@ -1653,14 +1675,15 @@ export class Bot {
       const k = String(p.k ?? "");
       if (Number(p.v ?? 1) < ChatModule.KB_VER && !ChatPanel.isKey(k) && ((await this.chat.extra.ext(peer)).kb ?? 1) < ChatModule.KB_VER) {
         await this.chat.extra.setExt(peer, { kb: ChatModule.KB_VER });
-        await this.send(peer, { text: "🆕 Внизу новая кнопка:\n\n🐲 Рейд: соберите отряд до десяти героев на врага недели", kb: ChatModule.bottomKeyboard() })
+        await this.send(peer, { text: "⌨ Внизу стало меньше кнопок. Остальные игры: «📋 Меню».", kb: await this.chat.bottomFor(peer) })
           .catch((e) => console.error("chat keyboard", e));
       }
-      if (k === "menu") return { ...(await this.chatMenu(peer, "game")), fresh: true };
+      if (k === "menu" || k === "dosug") return { ...(await this.chatMenu(peer, k === "menu" ? "game" : "fun")), fresh: true };
+      if (k === "rp") return { ...(await this.chat.rp.view(peer, "", 0)), fresh: true };
       if (ChatPanel.isKey(k)) {
         // старая клавиатура с настройками: заменяем игровой, админу пульт уходит в личку
         const v = await this.openPanel(u, peer).catch(() => null);
-        return { text: v ? v.text : "🎮 Внизу теперь игры беседы.", kb: ChatModule.bottomKeyboard(), fresh: true };
+        return { text: v ? v.text : "🎮 Внизу теперь игры беседы.", kb: await this.chat.bottomFor(peer), fresh: true };
       }
       if (ChatGames.LABEL[k]) return this.chatGame(u, peer, k);
       const cmd = ChatModule.MENU_CMD[k];
@@ -1668,7 +1691,7 @@ export class Bot {
       if (!r) return { text: "" };
       if (r.snack && !r.text) return r;
       // «Стата», «Актив» и «Онлайн» были на старой клавиатуре: заодно обновляем её
-      if (cmd) await this.send(peer, { text: "🎮 Внизу теперь игры беседы.", kb: ChatModule.bottomKeyboard() });
+      if (cmd) await this.send(peer, { text: "🎮 Внизу теперь игры беседы.", kb: await this.chat.bottomFor(peer) });
       return { ...r, fresh: true };
     }
     if (a === "cgm" || a === "rh" || a === "dg") {
@@ -1713,7 +1736,11 @@ export class Bot {
     if (a === "cs") return this.chat.settingsToggle(u, peer, String(p.k));
     if (a === "pv") return this.chat.tools.vote(u, peer, Number(p.i), Number(p.v));
     if (a === "pc") return this.chat.tools.closePoll(u, peer, Number(p.i));
-    if (a === "mk") return this.chat.tools.massKickRun(u, peer, String(p.k), Number(p.d ?? 0));
+    if (a === "mk") {
+      const chat = Number(p.c) || peer, v = await this.chat.tools.massKickRun(u, chat, String(p.k), Number(p.d ?? 0));
+      if (chat !== peer && v.text) await this.send(chat, { text: v.text }); // подтвердили в личке - итог видит беседа
+      return v;
+    }
     if (a === "mkN") return { text: "Массовый кик отменён." };
     if (a === "tA") return this.chat.extra.tttAction(u, peer, "accept", Number(p.i));
     if (a === "tM") return this.chat.extra.tttAction(u, peer, "move", Number(p.i), Number(p.c));
@@ -2101,6 +2128,7 @@ export class Bot {
     const x = parseRef(ref);
     if (x.dare) return this.mir.dareCome(u, x.num!);
     if (x.quiz || x.match) return this.route(u, u, x.quiz ? { a: "qzQ", t: x.quiz, s: "" } : { a: "mtQ", k: x.match!, s: "" });
+    if (x.setup) return this.setup.press(u, x.setup, "start");
     if (x.game) return this.dosug.duels.join(u, await this.store.getPlayer(u), x.game);
     const say = { slovo: "wd", zvezdy: "hs", itogi: "yr", saga: "sg" }[x.src ?? ""];
     if (say) return this.route(u, u, { a: "zx", x: say });
@@ -2829,6 +2857,7 @@ export class Bot {
   /** Пульт настроек уходит админу в личку: нижние кнопки беседы видят все. */
   private async openPanel(u: number, peer: number): Promise<View> {
     await this.chat.need(peer, u, "settings");
+    await this.chat.panel.begin(u, peer);
     const v = await this.chat.panel.press(u, peer, "set");
     try {
       await this.send(u, v);
@@ -2837,6 +2866,41 @@ export class Bot {
       return { text: "⚙ Настройки приходят в личку, а писать вам я пока не могу. Откройте личку с ботом, напишите «начать» и повторите: «Эль, настройки».", note: true, kb: inline([[await this.dmLink()]]) };
     }
     return { text: "⚙ Настройки беседы отправил вам в личку.", snack: "⚙ Настройки у вас в личке", note: true };
+  }
+
+  /** Ответ для админа беседы: в личку, в беседе остаётся короткая пометка. ВК не умеет показать сообщение только части участников. */
+  private async toAdmin(u: number, peer: number, v: View): Promise<View> {
+    // нижние кнопки беседы меняются только сообщением в ней самой
+    const kb = v.kb as (Keyboard & { inline?: boolean }) | undefined;
+    if ((kb && !kb.inline) || v.note || v.photo) return v;
+    const title = (await this.store.chat(peer)).title;
+    try {
+      await this.send(u, { ...v, text: `🔒 Беседа${title ? ` «${ChatModule.safeTitle(title)}»` : ""}\n\n${v.text}` });
+    } catch (e) {
+      if (!CLOSED_DM.test(String((e as Error).message))) throw e;
+      return { text: "🔒 Готово. Ответы для админов присылаю в личку, а писать вам пока не могу: откройте её и напишите «начать».", note: true, kb: inline([[await this.dmLink()]]) };
+    }
+    return { text: "🔒 Ответил вам в личку.", snack: "🔒 Ответ у вас в личке", note: true };
+  }
+
+  /** «⚠ Сделайте бота администратором» касается только админа: из общего ответа убираем и говорим в личке. */
+  private async hint(u: number, peer: number, v: View): Promise<View> {
+    const x = v.text.match(/\n\(?⚠? ?(?:Сделайте бота администратором|Бот не администратор беседы|Мут не сработает: бот)[^\n]*/);
+    if (!x) return v;
+    const sent = await this.send(u, { text: x[0].trim() }).then(() => true, () => false);
+    return sent ? { ...v, text: v.text.replace(x[0], "") } : v;
+  }
+
+  /** Бота добавили: мастер уходит в личку позвавшему. Личка закрыта - в беседе одна строка со ссылкой туда же. */
+  private async offerSetup(u: number, peer: number): Promise<void> {
+    const v = await this.setup.first(peer, await this.chat.refreshAdmins(peer).catch(() => false));
+    try {
+      await this.send(u, v);
+    } catch (e) {
+      console.warn("setup dm", (e as Error).message);
+      const gid = await this.groupIdFn();
+      await this.send(peer, { text: "⚙ Настройка беседы для админов: одна минута, в личке.", kb: inline([[btn.link("⚙ Настроить беседу", `https://vk.me/club${gid}?ref=nast_${peer - CHAT_PEER}`)]]) });
+    }
   }
 
   /** Экран открылся на месте меню: даём вернуться, если кнопка помещается. */

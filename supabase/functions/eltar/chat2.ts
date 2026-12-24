@@ -597,7 +597,7 @@ export class ChatTools {
     };
     return {
       text: ask[kind],
-      kb: inline([[btn.cb("✅ Исключить", { a: "mk", k: kind, d: days, o: u }, "negative"), btn.cb("❌ Отмена", { a: "mkN", o: u })]]),
+      kb: inline([[btn.cb("✅ Исключить", { a: "mk", k: kind, d: days, o: u, c: peer }, "negative"), btn.cb("❌ Отмена", { a: "mkN", o: u })]]),
     };
   }
 

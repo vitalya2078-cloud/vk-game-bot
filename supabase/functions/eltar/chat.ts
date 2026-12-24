@@ -124,8 +124,28 @@ export class ChatModule {
 
   // ---------- права ----------
 
+  /** Когда список админов беседы читали из ВК. */
+  private seenAdmins = new Map<number, number>();
+  /** Какой доступ спрашивала последняя команда: по нему видно, что ответ только для админов. */
+  private asked = new Map<string, string>();
+
+  forget(peer: number, user: number): void {
+    this.asked.delete(`${peer}:${user}`);
+  }
+
+  /**
+   * Ответ нужен только тому, кто управляет беседой: журнал, списки, запретные слова, вопрос перед чисткой.
+   * Итог («Ссылки теперь удаляются», «в муте на 30 мин.») остаётся в беседе: он касается всех.
+   */
+  forAdmin(peer: number, user: number, text: string, v: View): boolean {
+    const key = this.asked.get(`${peer}:${user}`);
+    return key === "log" || (key === "masskick" && /"a\\?":\\?"mk/.test(JSON.stringify(v.kb ?? ""))) ||
+      /^(доступ|команды модерации|запретить слово|разрешить слово|запреты|запретные слова|алиас|алиасы|удалить алиас|отключ[её]нные команды|привязать|отвязать)(\s|$)/i.test(text);
+  }
+
   /** Перечитать админов беседы из ВК. true - бот сам администратор. */
   async refreshAdmins(peer: number): Promise<boolean> {
+    this.seenAdmins.set(peer, Date.now());
     let admins: number[] = [];
     let botAdmin = false;
     try {
@@ -166,7 +186,13 @@ export class ChatModule {
 
   /** Проверка доступа к команде по рангу (см. «доступ»). */
   async need(peer: number, user: number, key: string): Promise<Perms> {
-    const p = await this.perms(peer, user);
+    this.asked.set(`${peer}:${user}`, key);
+    let p = await this.perms(peer, user);
+    // человека могли назначить админом только что: прежде чем отказать, перечитываем список из ВК
+    if (p.rank === 0 && !p.allow.includes(key) && Date.now() - (this.seenAdmins.get(peer) ?? 0) > 15_000) {
+      await this.refreshAdmins(peer);
+      p = await this.perms(peer, user);
+    }
     const n = p.access[key] ?? ACCESS[key]?.d ?? 2;
     if (!p.vkAdmin && p.deny.includes(key)) throw new GameError("Вам эта команда в беседе запрещена отдельно.");
     if (p.rank >= n || p.allow.includes(key)) return p;
@@ -296,7 +322,7 @@ export class ChatModule {
           "А ещё я храню порядок, считаю репутацию, играю свадьбы и загадываю загадки.",
           "Зовите по имени: «Эль, помощь».",
         ].join("\n"),
-        kb: ChatModule.bottomKeyboard(),
+        kb: await this.bottomFor(m.peer_id),
         joined: m.from_id,
       };
     }
@@ -343,12 +369,9 @@ export class ChatModule {
     if (w01 === "команды беседы") return this.help();
     if (w01 === "команды модерации") return this.helpMod();
     if (w01 === "команды еще" || w01 === "команды ещё") return this.helpMore();
-    if (inChat && (lower === "кнопки" || lower === "клавиатура" || lower === "кнопки вкл" || lower === "убрать кнопки" || lower === "кнопки выкл")) {
+    if (inChat && /^(кнопки( все| вкл| выкл)?|все кнопки|клавиатура|убрать кнопки)$/.test(lower)) {
       await this.need(m.peer_id, m.from_id, "settings");
-      const off = /убрать|выкл/.test(lower);
-      return off
-        ? { text: "⌨ Кнопки внизу убраны. Вернуть: «кнопки».", kb: HIDE_KB }
-        : { text: "🎮 Игры беседы теперь внизу экрана у всех участников.\n\n👹 Набег: бьёте врага вместе\n🏹 Охота: у кого добыча крупнее\n🗺 Клад: ищете по подсказкам\n🕳 Подземелье: поход группой\n🏰 Застава: растёт от общих побед\n\nНаграды идут вашему герою.\nУбрать: «убрать кнопки». Настройки для админов: «Эль, настройки».", kb: ChatModule.bottomKeyboard() };
+      return this.setBottom(m.peer_id, /убрать|выкл/.test(lower) ? "off" : /все/.test(lower) ? "all" : "four");
     }
     const nc = inChat ? await this.news.command(m, text, target) : null;
     if (nc) return nc;
@@ -407,6 +430,7 @@ export class ChatModule {
     }
     if (w0 === "развод" || w0 === "развестись") {
       const r = await this.store.divorce(peer, u);
+      await this.store.loveOff(peer, u).catch((e) => console.error("love", e));
       return { text: `💔 ${await this.link(u)} и ${await this.link(r.partner)} больше не вместе. Брак продлился ${r.days} дн.` };
     }
     if (w0 === "браки") {
@@ -738,6 +762,7 @@ export class ChatModule {
     if (r.status !== "accepted") {
       return { text: `💔 ${await this.link(r.to_id)} отказывает ${await this.link(r.from_id, "dat")}. Бывает…`, snack: "Предложение отклонено" };
     }
+    await this.store.loveOn(r.peer_id, r.from_id, r.to_id, true).catch((e) => console.error("love", e));
     return {
       text: `💒 Летописец торжественно записывает: ${await this.link(r.from_id)} и ${await this.link(r.to_id)} теперь в браке! 🎉\nГорько! 🥂`,
       snack: "Поздравляем!",
@@ -759,18 +784,35 @@ export class ChatModule {
 
   /** Нижние кнопки беседы: их видят все участники, поэтому здесь только игры. */
   /** Версия нижней клавиатуры беседы: по старой кнопке бот один раз пришлёт новую. */
-  static readonly KB_VER = 5;
+  static readonly KB_VER = 6;
 
-  static bottomKeyboard() {
+  static bottomKeyboard(all = false) {
     // callback-кнопки: нажатие не пишет в беседу «@сообщество подпись», ответ приходит от бота
     const k = (label: string, key: string, color: "secondary" | "positive" | "primary" | "negative" = "secondary") => btn.cb(label, { a: "ck", k: key, v: ChatModule.KB_VER }, color);
+    // большинство в беседе общается, а не играет: внизу только четыре кнопки, остальное в меню
+    if (!all) return persistent([[k("👹 Набег", "raid", "negative"), k("🎲 Досуг", "dosug", "positive")], [k("🎭 РП", "rp"), k("📋 Меню", "menu")]]);
     return persistent([
       [k("👹 Набег", "raid", "negative"), k("🏹 Охота", "hunt", "positive"), k("🏇 Забег", "race", "primary")],
       [k("🗺 Клад", "dig", "primary"), k("🕳 Подземелье", "dun", "primary")],
       [k("🎭 Тень", "shadow"), k("🔤 Слова", "words"), k("⚔ Земли", "war")],
       [k("🐾 Питомец", "pet", "positive"), k("🏰 Застава", "fort")],
-      [k("👤 Герой", "hero"), k("🐲 Рейд", "prd", "negative"), k("📋 Ещё", "menu")],
+      [k("👤 Герой", "hero"), k("🐲 Рейд", "prd", "negative"), k("📋 Меню", "menu")],
     ]);
+  }
+
+  /** Нижние кнопки этой беседы: четыре или полный набор, если его включил админ. */
+  async bottomFor(peer: number) {
+    return ChatModule.bottomKeyboard(!!(await this.extra.ext(peer)).kbAll);
+  }
+
+  /** Сменить нижние кнопки беседы: четыре, все или убрать. */
+  async setBottom(peer: number, mode: "four" | "all" | "off"): Promise<View> {
+    await this.extra.setExt(peer, { kbAll: mode === "all" ? true : null, kb: ChatModule.KB_VER });
+    if (mode === "off") return { text: "⌨ Кнопки внизу убраны. Вернуть: «Эль, кнопки».", kb: HIDE_KB };
+    return {
+      text: mode === "all" ? "🎮 Внизу теперь все игры беседы." : "🎮 Внизу четыре кнопки. Остальные игры: «📋 Меню».",
+      kb: ChatModule.bottomKeyboard(mode === "all"),
+    };
   }
 
   async dmLink(): Promise<Button> {
@@ -784,6 +826,8 @@ export class ChatModule {
       case "mar": return [head, "", "💞 Вместе",
         "• 🐾 питомец беседы: кормите сообща и выпускайте в бой",
         "• 📜 летопись: шуточная хроника недели", "",
+        "• «подарить розу» ответом, подарки растят отношения",
+        "• «встречаться» ответом - стать парой",
         "• «брак» ответом на сообщение - предложение",
         "• «развод» - расстаться",
         "• 🎭 РП: «рп обнять», «рп торт» и ещё много действий - ответом"];
@@ -796,13 +840,21 @@ export class ChatModule {
         "• 👹 набег: общий враг, вместе ищите слабое место",
         "• 🏹 охота: крупнейшая добыча дня берёт приз",
         "• 🗺 клад: карта с подсказками, найти может любой",
-        "• 🏇 забег: скачите сами или ставьте на друзей",
         "• 🕳 подземелье: группой 2-4 героя",
-        "• 🐲 рейд: до 10 героев на врага недели, слово «рейд»",
         "• 🏅 «/турнир 100»: сетка дуэлей на 4-8 героев",
+        "• ещё игры: забег, тень, слова, земли, застава, рейд",
         "• «/дуэль 100» ответом на сообщение",
         "",
         "Награды идут вашему герою. Походы, лавка и боссы - в личке сообщества."];
+      case "game2": return [head, "", "🎮 Ещё игры",
+        "• 🐲 рейд: до 10 героев на врага недели",
+        "• 🏅 турнир: сетка дуэлей на 4-8 героев",
+        "• 🎭 тень: найдите предателя среди своих",
+        "• 🔤 слова: цепочка из последней буквы",
+        "• ⚔ земли: война бесед за карту",
+        "• 🏰 застава: общий дом беседы, растёт от игр",
+        "• 🏇 забег: скачите сами или ставьте на друзей",
+        "• 🐾 питомец: кормите сообща"];
       case "mod": return [head, "", "🛡 Модерация (ответом или @упоминанием)",
         "• мут 30м [причина], варн, кик",
         "• бан 3д [причина] или бан навсегда, разбан",
@@ -834,12 +886,14 @@ export class ChatModule {
     ];
     const body: Record<string, Button[][]> = {
       act: [[k("rep", "⭐ Топ реп"), k("msgs", "💬 Актив")], [k("week", "📅 За неделю"), k("chats", "🏆 Беседы")], [k("me", "📇 Моя стата")]],
-      mar: [[k("pet", "🐾 Питомец", "positive"), k("saga", "📜 Летопись", "primary")], [k("pairs", "💍 Пары"), k("pd", "💞 Пара дня")], [k("hd", "🌟 Герой дня"), btn.cb("🎭 РП", { a: "rpl", t: "" })]],
-      fun: [[k("quiz", "❓ Викторина", "positive"), k("rr", "🔫 Рулетка", "negative")], [k("fun", "🎉 Компания", "positive"), k("race", "🏇 Забег", "positive")], [k("chart", "📊 График")]],
-      game: [[k("raid", "👹 Набег", "negative"), k("hunt", "🏹 Охота", "positive")], [k("dig", "🗺 Клад", "primary"), k("dun", "🕳 Подземелье", "primary")], [k("tour", "🏅 Турнир")]],
+      mar: [[k("pet", "🐾 Питомец", "positive"), k("saga", "📜 Летопись", "primary")], [btn.cb("💞 Отношения", { a: "gfR" }), btn.cb("🎁 Подарки", { a: "gfL" })], [btn.cb("🎭 РП", { a: "rpl", t: "" })]],
+      fun: [[k("quiz", "❓ Викторина", "positive"), k("rr", "🔫 Рулетка", "negative")], [k("fun", "🎉 Компания", "positive"), k("hd", "🌟 Герой дня")], [k("chart", "📊 График")]],
+      game: [[k("raid", "👹 Набег", "negative"), k("hunt", "🏹 Охота", "positive")], [k("dig", "🗺 Клад", "primary"), k("dun", "🕳 Подземелье", "primary")], [btn.cb("🎮 Ещё игры", { a: "cm", t: "game2" })]],
+      game2: [[k("prd", "🐲 Рейд", "negative"), k("tour", "🏅 Турнир")], [k("shadow", "🎭 Тень"), k("words", "🔤 Слова")], [k("war", "⚔ Земли"), k("fort", "🏰 Застава")],
+        [k("race", "🏇 Забег", "positive"), k("pet", "🐾 Питомец", "positive")], [btn.cb("◀ Меню", { a: "cm", t: "game" })]],
       more: [[dmLink], [k("hero", "👤 Мой герой"), k("union", "🌐 Союз бесед")], [k("online", "🟢 Онлайн"), k("rules", "📜 Правила")]],
     };
-    return [...tabs, ...(body[tab] ?? body.act)];
+    return tab === "game2" ? body.game2 : [...tabs, ...(body[tab] ?? body.act)];
   }
 
   // ---------- рейтинг бесед ----------

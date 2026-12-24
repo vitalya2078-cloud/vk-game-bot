@@ -122,6 +122,16 @@ export class FakeVk implements VkApi {
     return this.calls.filter((c) => c.method === "messages.send" || c.method === "messages.edit").map((c) => String(c.params.message));
   }
 
+  /** отправленные сообщения целиком: кому, текст, кнопки */
+  out(): any[] {
+    return this.calls.filter((c) => c.method === "messages.send").map((c) => c.params);
+  }
+  /** текст последнего сообщения; если в беседе только пометка «ответил в личку» - сам ответ */
+  answer(): string {
+    const m = this.out().map((p) => String(p.message));
+    return (m.at(-1) === "🔒 Ответил вам в личку." ? m.at(-2) : m.at(-1)) ?? "";
+  }
+
   reset() {
     this.calls = [];
   }

@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { assert, assertEquals, assertMatch, assertNotMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
 import { daysUntil, parseBd, wordHit } from "../supabase/functions/eltar/chat3.ts";
 
@@ -9,7 +9,7 @@ type T = Awaited<ReturnType<typeof makeBot>>;
 const say = (t: T, from: number, text: string, extra: Record<string, unknown> = {}, peer = CHAT) =>
   t.msg(from, text, { peer_id: peer, conversation_message_id: Math.floor(Math.random() * 1e6) + 100, ...extra });
 const reply = (to: number, cmid = 50) => ({ reply_message: { from_id: to, conversation_message_id: cmid } });
-const lastText = (t: T) => t.vk.last().message as string;
+const lastText = (t: T) => t.vk.answer();
 const snack = (t: T) => t.vk.last("messages.sendMessageEventAnswer").event_data.text as string;
 
 Deno.test("помощники: слова, дни рождения", () => {
@@ -145,7 +145,7 @@ Deno.test("рандом-наказания, масскик, кик новых и
   t.vk.members = [{ id: B, join: now - 600 }, { id: C, join: now - 86_400 * 5 }];
   await say(t, ADMIN, "кик новых 1ч");
   assertMatch(lastText(t), /Вошли за последние 1 ч\.?: 1/);
-  const p = kbPayloads(t.vk.last()).find((x) => x.a === "mk")!;
+  const p = kbPayloads(t.vk.out().filter((x) => x.peer_id === ADMIN).at(-1)!).find((x) => x.a === "mk")!;
   t.vk.reset();
   await t.press(ADMIN, p, CHAT);
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.removeChatUser").map((c) => c.params.member_id), [B]);
@@ -314,9 +314,18 @@ Deno.test("кнопки беседы внизу экрана: callback, без �
   const kb = JSON.parse(JSON.stringify(t.vk.last().keyboard));
   assertEquals(kb.inline, false);
   assert(kb.buttons.flat().every((b: any) => b.action.type === "callback"), "callback: нажатие не пишет сообщение от участника");
-  assertEquals(kb.buttons.length, 5);
+  assertEquals(kb.buttons.map((r: any) => r.length), [2, 2]);
   const keys = kb.buttons.flat().map((b: any) => JSON.parse(b.action.payload));
-  assertEquals(keys.map((p: any) => p.k), ["raid", "hunt", "race", "dig", "dun", "shadow", "words", "war", "pet", "fort", "hero", "prd", "menu"], "только игры, без админских");
+  assertEquals(keys.map((p: any) => p.k), ["raid", "dosug", "rp", "menu"], "четыре кнопки, без админских");
+  await t.press(B, { a: "ck", k: "dosug", v: 6 }, CHAT);
+  assertMatch(lastText(t), /🎲 Досуг/);
+  await t.press(B, { a: "ck", k: "rp", v: 6 }, CHAT);
+  assertMatch(lastText(t), /РП/);
+  await say(t, ADMIN, "кнопки все");
+  assertEquals(kbPayloads(t.vk.last()).length, 13);
+  assertEquals(kbPayloads({ keyboard: await t.bot.chat.bottomFor(CHAT) }).length, 13, "полный набор запомнен");
+  await say(t, ADMIN, "кнопки");
+  assertEquals(kbPayloads(t.vk.last()).length, 4);
   await t.press(B, { a: "ck", k: "me" }, CHAT);
   assertMatch(lastText(t), /📇 \[id602/);
   await t.press(B, { a: "ck", k: "menu" }, CHAT);
@@ -403,8 +412,16 @@ Deno.test("пульт настроек на нижних кнопках: пер�
   await press(ADMIN, "a:kick");
   assert(keys().some((x: any) => x.label === "👢 Кик: 3"));
   await press(ADMIN, "main");
-  assertMatch(lastText(t), /Настройки закрыты/);
+  assertMatch(lastText(t), /Итог отправил в беседу/);
   assertEquals(t.vk.last().peer_id, ADMIN);
+  const sum = t.vk.out().filter((x) => x.peer_id === CHAT).at(-1)!;
+  assertMatch(sum.message, /Настройки беседы обновлены\n\n🤬 Мат удаляю\n⚠ Предупреждений до исключения: 4/);
+  assertNotMatch(sum.message, /кот|Ссылки/, "только перемены, без запретных слов");
+  await say(t, ADMIN, "Эль, настройки");
+  await press(ADMIN, "kb:all");
+  assertEquals(kbPayloads(t.vk.out().filter((x) => x.peer_id === CHAT).at(-1)!).length, 13);
+  await press(ADMIN, "main");
+  assertMatch(lastText(t), /Настройки закрыты/, "перемен нет - беседу не тревожим");
   // личка закрыта: подсказка вместо пульта
   t.vk.blocked.add(ADMIN);
   await say(t, ADMIN, "настройки");
