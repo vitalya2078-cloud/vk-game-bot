@@ -1,0 +1,53 @@
+/* Ночь у костра. Общее для всех страниц. Палитра: сине-фиолетовая ночь, акценты оранжевый и золото. */
+@font-face{font-family:Rubik;font-weight:300 900;font-display:swap;src:url(fonts/rubik-cyrillic.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+2116}
+@font-face{font-family:Rubik;font-weight:300 900;font-display:swap;src:url(fonts/rubik-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:AlSC;font-weight:800;font-display:swap;src:url(fonts/alegreya-sc-cyrillic-800-normal.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+2116}
+@font-face{font-family:AlSC;font-weight:800;font-display:swap;src:url(fonts/alegreya-sc-latin-800-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}
+:root{--fon:#211566;--panel:#1A1054;--pole:#170D4C;--t:#FFF4E3;--t2:#CDC2F2;--lin:#43358F;--lin2:#7B6AD0;--zol:#FFC56B;--kn:#FF9F45;--knt:#2A0F1E;--ok:#8FE8B4;--fok:#FFD9A0;--r:12px;--zag:AlSC,Georgia,serif;--bez:env(safe-area-inset-bottom,0px);--niz:calc(60px + var(--bez));--pol:18px}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;background:var(--fon);scroll-padding:70px 0 calc(var(--niz) + 14px)}
+body{margin:0;padding-bottom:var(--niz);background:radial-gradient(90% 220px at 85% 0,#6B2F63 0,rgba(107,47,99,0) 100%) no-repeat,var(--fon);color:var(--t);font:400 16px/1.5 Rubik,system-ui,sans-serif;overflow-wrap:break-word;min-height:100vh}
+h1,h2,h3,p,ul,ol,figure,blockquote{margin:0;padding:0;font-weight:inherit}ul,ol{list-style:none}img{display:block;max-width:100%;height:auto}button,input{font:inherit;color:inherit;margin:0}button{cursor:pointer;touch-action:manipulation}a{color:inherit;touch-action:manipulation}
+h1,h2{font:800 25px/1.1 var(--zag)}
+[hidden]{display:none!important}.vn{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:focus{outline:2px solid var(--fok);outline-offset:2px}:focus:not(:focus-visible){outline:0}main:focus,.spisok:focus{outline:0}
+.k-delu{position:fixed;left:12px;top:8px;z-index:50;padding:12px 18px;background:var(--kn);color:var(--knt);border-radius:var(--r);font-weight:600}.k-delu:not(:focus){clip-path:inset(50%);pointer-events:none}
+.ik{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+/* кнопки и ссылки */
+.kn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:8px 22px;border:1px solid transparent;border-radius:var(--r);font-weight:600;font-size:16.5px;line-height:1.15;text-decoration:none;text-align:center;background:var(--kn);color:var(--knt);transition:background-color .15s}.kn:hover{background:#FFB163}.kn:active{background:#EE8E35}
+.kn.v{background:rgba(26,16,84,.35);color:var(--t);border-color:var(--lin2)}.kn.v:hover{background:rgba(74,58,166,.45)}
+.dal{display:inline-flex;align-items:center;min-height:44px;color:var(--zol);font-weight:600;text-underline-offset:4px}.dal:hover{text-decoration-thickness:2px}
+.dalshe{display:flex;align-items:center;justify-content:space-between;min-height:50px;margin-top:14px;padding:6px 0;font-weight:600;line-height:1.3;text-decoration:none;color:var(--zol);border-top:1px solid var(--lin);border-bottom:1px solid var(--lin)}.dalshe:hover{text-decoration:underline;text-underline-offset:4px}
+/* шапка и меню: на телефоне меню внизу под пальцем */
+.verhn{display:flex;align-items:center;justify-content:space-between;height:50px;padding:0 var(--pol)}
+.znak{display:flex;align-items:center;min-height:44px;font:800 20px/1 var(--zag);text-decoration:none}
+.menu{position:fixed;z-index:30;left:0;right:0;bottom:0;height:var(--niz);padding:0 max(4px,env(safe-area-inset-right,0px)) var(--bez) max(4px,env(safe-area-inset-left,0px));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;background:var(--panel);border-top:1px solid var(--lin)}
+.menu a{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:52px;font-size:12.5px;line-height:1.35;font-weight:500;color:var(--t2);text-decoration:none;border-radius:var(--r)}.menu a:hover{color:var(--t)}.menu a[aria-current]{color:var(--zol)}.menu a:focus{outline-offset:-3px}
+.menu .igrat,.menu .igrat:hover{min-height:46px;margin:0 3px;background:var(--kn);color:var(--knt);font-weight:600}.menu .igrat .ik{fill:currentColor;width:18px;height:18px}.menu .igrat:focus{outline-offset:2px}
+/* команда: золотое слово, нажатие копирует */
+.cmd{border:0;background:none;padding:0;text-align:left;border-radius:6px;-webkit-tap-highlight-color:transparent}
+.cmd b{font-weight:600;font-size:16px;line-height:1.25;color:var(--zol)}.cmd:hover b{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}.cmd.ok b{color:var(--ok)}
+.shagi .cmd,p .cmd{padding:9px 0;margin:-9px 0}.shagi .cmd b,p .cmd b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;font-size:inherit}
+/* шаги нанизаны на нить от костра */
+.shagi{counter-reset:n}.shagi li{position:relative;counter-increment:n;display:grid;grid-template-columns:36px minmax(0,1fr);grid-gap:14px;align-items:start;padding-bottom:18px;line-height:1.4}.shagi li:last-child{padding-bottom:0}
+.shagi li::before{content:counter(n);position:relative;z-index:1;width:36px;height:36px;border-radius:50%;border:2px solid var(--zol);background:var(--fon);color:var(--zol);font:800 19px/30px var(--zag);text-align:center}
+.shagi li:not(:last-child)::after{content:"";position:absolute;left:17px;top:36px;bottom:0;width:2px;background:linear-gradient(#FF9F45,#6E5DC4)}
+.shagi li>span{align-self:center}
+.spisok{background:var(--panel);border-radius:var(--r);padding:2px 14px}
+/* подвал */
+.podval{display:grid;grid-gap:14px;max-width:1072px;margin:40px auto 0;padding:22px var(--pol) 30px;border-top:1px solid var(--lin);line-height:1.45;color:var(--t2)}.podval b{color:var(--t);font-weight:600}
+/* подсказка внизу экрана */
+.vspl{position:fixed;z-index:40;left:10px;right:10px;bottom:calc(var(--niz) + 10px);display:flex;flex-wrap:wrap;align-items:center;max-width:480px;margin:auto;padding:7px 8px 7px 16px;border-radius:var(--r);background:#120A3E;border:1px solid var(--lin2);font-size:15px;line-height:1.35;visibility:hidden;opacity:0;transition:opacity .15s}.vspl.on{visibility:visible;opacity:1}
+.vspl p{flex:1 1 180px;padding:5px 10px 5px 0}.vspl b{color:var(--ok);font-weight:600}.vspl a{display:flex;align-items:center;min-height:44px;padding:0 14px;background:var(--kn);color:var(--knt);border-radius:9px;font-weight:600;text-decoration:none}
+.rukami{display:flex;flex:1 1 100%;margin:2px 0 1px}.rukami input{flex:1;min-width:0;height:44px;padding:0 12px;border:1px solid var(--lin2);border-radius:9px;background:var(--pole);color:var(--zol);font-weight:600;-webkit-user-select:text;user-select:text}.zakryt{width:44px;height:44px;border:0;background:none;display:grid;place-items:center}
+@media(max-width:359px){:root{--pol:14px}.menu a{font-size:11.5px}}
+@media(min-width:600px) and (max-width:899px){:root{--pol:30px}.podval{grid-template-columns:1fr auto;align-items:center}}
+@media(min-width:900px){
+ :root{--niz:0px;--pol:24px}html{scroll-padding:76px 0 24px}h1,h2{font-size:30px}
+ .verhn{max-width:1120px;margin:auto;height:64px}.js .verhn{position:-webkit-sticky;position:sticky;top:-7px;z-index:30}.js .verhn::before{content:"";position:absolute;z-index:-1;top:0;bottom:0;left:50%;width:100vw;margin-left:-50vw;background:var(--fon);opacity:0}.vniz .verhn::before{opacity:1;border-bottom:1px solid var(--lin)}
+ .znak{font-size:23px}.menu{position:static;display:flex;height:auto;padding:0;background:none;border:0}.menu a{flex-direction:row;min-height:44px;padding:0 14px;margin-left:6px;font-size:16px;color:var(--t)}.menu a:hover{color:var(--zol)}.menu .ik{display:none}.menu .igrat{order:9;min-height:44px;margin-left:16px;padding:0 18px}.menu .igrat:hover{background:#FFB163}
+ .podval{grid-template-columns:1fr auto;align-items:center;margin-top:56px;padding:26px 0 40px}
+ .vspl{bottom:24px}
+}
+@media(min-width:900px) and (max-width:1120px){.podval{margin-left:24px;margin-right:24px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}

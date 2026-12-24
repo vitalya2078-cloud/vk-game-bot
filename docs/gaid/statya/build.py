@@ -1,8 +1,9 @@
-import re,html,base64,io
+# Картинки статьи (kartinki/) и её копия для вставки в редактор ВК. В сборке сайта не участвует, запуск из этой папки, нужен playwright.
+import re,html,base64,io,os
 from PIL import Image
-A='/home/user/vk-game-bot/assets/'
+H=os.path.dirname(os.path.abspath(__file__))+'/'; A=H+'../../../assets/'
 B=[('oblozhka','loc_8','Хроники Эльтара','что это за бот и как им пользоваться','50% 40%'),('1-chto-za-bot','loc_1','Что это за бот','','50% 45%'),('2-kak-nachat','forge','Как начать играть','','50% 60%'),('3-komandy-igry','treasure','Команды игры','','50% 45%'),('4-v-besedu','quests','Как поставить в беседу','','50% 45%'),('5-komandy-besedy','tavern','Команды для беседы','','50% 40%'),('6-adminu','guard','Для админа беседы','','50% 20%'),('7-voprosy','alch','Если что-то не работает','','50% 45%')]
-F='/tmp/claude-0/s/377766152836/scratchpad/gaid/site/fonts/'
+F=H+'../shrifty/'
 C='<svg class="{k}" viewBox="0 0 64 64"><path d="M3 62V17C3 9 9 3 17 3h45"/><path d="M10 62V24c0-8 6-14 14-14h38"/><path d="M10 34c12 0 24-12 24-24M18 18l9 9"/><circle cx="30" cy="30" r="3.2"/><circle cx="17" cy="17" r="2.4"/></svg>'
 o=[f'''<!DOCTYPE html><meta charset=utf-8><style>@font-face{{font-family:S;src:url(file://{F}alegreya-sc-cyrillic-800-normal.woff2);unicode-range:U+0400-045F}}@font-face{{font-family:S;src:url(file://{F}alegreya-sc-latin-800-normal.woff2);unicode-range:U+0000-00FF}}@font-face{{font-family:R;src:url(file://{F}alegreya-cyrillic-400-normal.woff2)}}
 body{{margin:0;background:#000}}.b{{position:relative;width:1280px;height:500px;overflow:hidden;margin-bottom:20px;color:#ffe2a0;display:flex;align-items:flex-end;justify-content:center;text-align:center}}.b.o{{height:720px}}.b img{{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}}.b:before{{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(#120b2222 35%,#120b22f0)}}.b:after{{content:"";position:absolute;inset:0;z-index:2;border:10px solid #2a1a14;outline:3px solid #d9a441;outline-offset:-15px}}
@@ -14,6 +15,8 @@ open('banner.html','w').write(''.join(o))
 import subprocess
 open('b.cjs','w').write("const {chromium}=require('playwright');(async()=>{const b=await chromium.launch(),p=await b.newPage({viewport:{width:1280,height:900}});await p.goto('file://'+__dirname+'/banner.html');await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(400);for(const e of await p.$$('.b')){const i=(await e.getAttribute('id')).slice(2);await e.screenshot({path:__dirname+'/kartinki/'+i+'.jpg',type:'jpeg',quality:92})}await b.close()})()")
 subprocess.run(['node','b.cjs'],check=True)
+for f in os.listdir('kartinki'):  # сайту нужны webp
+    if f.endswith('.jpg') and f!='oblozhka.jpg': Image.open('kartinki/'+f).save('kartinki/'+f[:-4]+'.webp',quality=84,method=6)
 inl=lambda s:re.sub(r'\*\*(.+?)\*\*',r'<b>\1</b>',html.escape(s,quote=False))
 out=[];mode=None;title='';n=0
 def close():
