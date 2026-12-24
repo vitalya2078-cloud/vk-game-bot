@@ -82,7 +82,7 @@ Deno.test("команды из списка беседы действитель�
 
 Deno.test("ссылка на «Книгу Летописца» есть в «помощь» и «команды», у каждого места свой раздел", async () => {
   const t = await makeBot();
-  const link = () => (JSON.stringify(t.vk.last()).match(/gaid\/#(igra|beseda)/) ?? [])[1];
+  const link = () => (JSON.stringify(t.vk.last()).match(/eltar\.gitverse\.site\/#(igra|beseda)/) ?? [])[1];
   for (const w of ["помощь", "команды"]) {
     await t.msg(A, w);
     assertEquals(link(), "igra", w);
@@ -90,6 +90,6 @@ Deno.test("ссылка на «Книгу Летописца» есть в «п�
     assertEquals(link(), "beseda", w);
   }
   await t.press(A, { a: "help", t: "chat" });
-  assertMatch(JSON.stringify(t.vk.last("messages.edit")), /gaid\/#beseda/);
+  assertMatch(JSON.stringify(t.vk.last("messages.edit")), /eltar\.gitverse\.site\/#beseda/);
   await t.db.close();
 });

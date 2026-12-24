@@ -6,8 +6,8 @@ import { AWAKEN_LEVEL } from "./meta2.ts";
 import { btn, Button, inline } from "./vk.ts";
 import type { View } from "./bot.ts";
 
-/** «Книга Летописца» - страница со всеми командами (docs/gaid, ветка gh-pages). Открывается сразу на нужном разделе. */
-export const bookBtn = (part: "igra" | "beseda") => btn.link("📖 Книга команд", `https://vitalya2078-cloud.github.io/vk-game-bot/gaid/#${part}`);
+/** «Книга Летописца» - страница со всеми командами (docs/gaid; сайт на ГитВерсе, репозиторий eltar/eltar). Открывается сразу на нужном разделе. */
+export const bookBtn = (part: "igra" | "beseda") => btn.link("📖 Книга команд", `https://eltar.gitverse.site/#${part}`);
 
 // ---------------- путеводитель в личке ----------------
 

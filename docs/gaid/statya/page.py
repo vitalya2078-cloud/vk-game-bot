@@ -7,10 +7,10 @@ RULE=re.search(r"RULE='(.*?)'\n",src)[1]
 for f in os.listdir('kartinki'):
     im=Image.open('kartinki/'+f); im.save(O+f[:-4]+'.webp',quality=84,method=6)
 shutil.copy('kartinki/oblozhka.jpg',O+'oblozhka.jpg')
-U='https://vitalya2078-cloud.github.io/vk-game-bot/gaid/'
+U='https://eltar.gitverse.site/'
 def inl(s):
     s=re.sub(r'\*\*(.+?)\*\*',r'<b>\1</b>',html.escape(s,quote=False))
-    s=s.replace('«Книга Летописца», там их больше и работает поиск: vitalya2078-cloud.github.io/vk-game-bot/gaid','<a href="../">«Книга Летописца»</a>, там их больше и работает поиск.')
+    s=s.replace('«Книга Летописца», там их больше и работает поиск: eltar.gitverse.site','<a href="../">«Книга Летописца»</a>, там их больше и работает поиск.')
     return s.replace(': vk.me/club244347792','.')
 out=[];toc='';mode=None;pend='';n=0;opened=False
 def close():
@@ -54,6 +54,6 @@ for l in open('text.md').read().split('\n'):
     elif l.startswith('- '): l=re.sub(r'^- ','• ',l) if not re.match(r'- [^\w«+]',l) else l[2:]
     t.append(l)
 t=re.sub(r'\n{3,}','\n\n','\n'.join(t)).strip()
-t=t.replace('Это одна страничка','Это одна запись').replace(': vitalya2078-cloud.github.io/vk-game-bot/gaid',f': {U}').replace('vk.me/club244347792','https://vk.me/club244347792?ref=statya')
+t=t.replace('Это одна страничка','Это одна запись').replace(': eltar.gitverse.site',f': {U}').replace('vk.me/club244347792','https://vk.me/club244347792?ref=statya')
 t=title+'\n\n'+t.replace('ищите нужный заголовок.','ищите нужный заголовок. Отдельной страницей она тоже есть: '+U+'statya/')
 open('post.txt','w').write(t); print(len(t)); print(t[:1500]); print('...'); print(t[-900:])
