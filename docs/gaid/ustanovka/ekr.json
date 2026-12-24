@@ -1,0 +1,700 @@
+[
+ {
+  "k": "master",
+  "s": "",
+  "who": "",
+  "r": [
+   [
+    "📜 Летописец у ваших ворот. И не один: по моему следу идёт враг.\n\n👹 Жмите «Набег» внизу и бейте все вместе. Герой пока не нужен.\n\nА ещё я храню порядок, считаю репутацию, играю свадьбы и загадываю загадки.\nЗовите по имени: «Эль, помощь».",
+    {
+     "inline": false,
+     "one_time": false,
+     "buttons": [
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "👹 Набег",
+         "payload": "{\"a\":\"ck\",\"k\":\"raid\",\"v\":5}"
+        },
+        "color": "negative"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🏹 Охота",
+         "payload": "{\"a\":\"ck\",\"k\":\"hunt\",\"v\":5}"
+        },
+        "color": "positive"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🏇 Забег",
+         "payload": "{\"a\":\"ck\",\"k\":\"race\",\"v\":5}"
+        },
+        "color": "primary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "🗺 Клад",
+         "payload": "{\"a\":\"ck\",\"k\":\"dig\",\"v\":5}"
+        },
+        "color": "primary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🕳 Подземелье",
+         "payload": "{\"a\":\"ck\",\"k\":\"dun\",\"v\":5}"
+        },
+        "color": "primary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "🎭 Тень",
+         "payload": "{\"a\":\"ck\",\"k\":\"shadow\",\"v\":5}"
+        },
+        "color": "secondary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🔤 Слова",
+         "payload": "{\"a\":\"ck\",\"k\":\"words\",\"v\":5}"
+        },
+        "color": "secondary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "⚔ Земли",
+         "payload": "{\"a\":\"ck\",\"k\":\"war\",\"v\":5}"
+        },
+        "color": "secondary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "🐾 Питомец",
+         "payload": "{\"a\":\"ck\",\"k\":\"pet\",\"v\":5}"
+        },
+        "color": "positive"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🏰 Застава",
+         "payload": "{\"a\":\"ck\",\"k\":\"fort\",\"v\":5}"
+        },
+        "color": "secondary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "👤 Герой",
+         "payload": "{\"a\":\"ck\",\"k\":\"hero\",\"v\":5}"
+        },
+        "color": "secondary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🐲 Рейд",
+         "payload": "{\"a\":\"ck\",\"k\":\"prd\",\"v\":5}"
+        },
+        "color": "negative"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "📋 Ещё",
+         "payload": "{\"a\":\"ck\",\"k\":\"menu\",\"v\":5}"
+        },
+        "color": "secondary"
+       }
+      ]
+     ]
+    }
+   ],
+   [
+    "✅ Права администратора есть.\n\nШаг 2 из 3. Чем мне заняться?\n\n🛡 Порядок\n      ссылки, мат и флуд убираю\n      чужих ботов не пускаю\n      игры по команде «меню»\n\n🎮 Игры\n      игры внизу экрана\n      сообщения не удаляю\n\n✨ Всё сразу\n      игры внизу экрана\n      ссылки и флуд убираю\n      чужих ботов не пускаю\n\nЛюбую мелочь потом можно поменять: «Эль, настройки».",
+    {
+     "inline": true,
+     "buttons": [
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "🛡 Порядок",
+         "payload": "{\"a\":\"cw\",\"k\":\"ord\"}"
+        },
+        "color": "secondary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🎮 Игры",
+         "payload": "{\"a\":\"cw\",\"k\":\"fun\"}"
+        },
+        "color": "secondary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "✨ Всё сразу",
+         "payload": "{\"a\":\"cw\",\"k\":\"all\"}"
+        },
+        "color": "positive"
+       }
+      ]
+     ]
+    }
+   ]
+  ]
+ },
+ {
+  "k": "master2",
+  "s": "",
+  "who": "",
+  "r": [
+   [
+    "🎮 Игры беседы теперь внизу экрана.",
+    {
+     "inline": false,
+     "one_time": false,
+     "buttons": [
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "👹 Набег",
+         "payload": "{\"a\":\"ck\",\"k\":\"raid\",\"v\":5}"
+        },
+        "color": "negative"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🏹 Охота",
+         "payload": "{\"a\":\"ck\",\"k\":\"hunt\",\"v\":5}"
+        },
+        "color": "positive"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🏇 Забег",
+         "payload": "{\"a\":\"ck\",\"k\":\"race\",\"v\":5}"
+        },
+        "color": "primary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "🗺 Клад",
+         "payload": "{\"a\":\"ck\",\"k\":\"dig\",\"v\":5}"
+        },
+        "color": "primary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🕳 Подземелье",
+         "payload": "{\"a\":\"ck\",\"k\":\"dun\",\"v\":5}"
+        },
+        "color": "primary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "🎭 Тень",
+         "payload": "{\"a\":\"ck\",\"k\":\"shadow\",\"v\":5}"
+        },
+        "color": "secondary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🔤 Слова",
+         "payload": "{\"a\":\"ck\",\"k\":\"words\",\"v\":5}"
+        },
+        "color": "secondary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "⚔ Земли",
+         "payload": "{\"a\":\"ck\",\"k\":\"war\",\"v\":5}"
+        },
+        "color": "secondary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "🐾 Питомец",
+         "payload": "{\"a\":\"ck\",\"k\":\"pet\",\"v\":5}"
+        },
+        "color": "positive"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🏰 Застава",
+         "payload": "{\"a\":\"ck\",\"k\":\"fort\",\"v\":5}"
+        },
+        "color": "secondary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "👤 Герой",
+         "payload": "{\"a\":\"ck\",\"k\":\"hero\",\"v\":5}"
+        },
+        "color": "secondary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🐲 Рейд",
+         "payload": "{\"a\":\"ck\",\"k\":\"prd\",\"v\":5}"
+        },
+        "color": "negative"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "📋 Ещё",
+         "payload": "{\"a\":\"ck\",\"k\":\"menu\",\"v\":5}"
+        },
+        "color": "secondary"
+       }
+      ]
+     ]
+    }
+   ],
+   [
+    "✨ Режим «Всё сразу» включён\n\n• игры внизу экрана\n• ссылки и флуд убираю\n• чужих ботов не пускаю\n\nШаг 3 из 3. Проверим вместе?\nНабег: враг у ворот, бьют все участники. Герой для этого не нужен.",
+    {
+     "inline": true,
+     "buttons": [
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "👹 Начать набег",
+         "payload": "{\"a\":\"cmA\",\"t\":\"game\",\"k\":\"raid\"}"
+        },
+        "color": "negative"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "📜 Что ты умеешь",
+         "payload": "{\"a\":\"cc\",\"t\":\"game\"}"
+        },
+        "color": "secondary"
+       }
+      ]
+     ]
+    }
+   ]
+  ]
+ },
+ {
+  "k": "proverka",
+  "s": "Эль, стата",
+  "who": "501",
+  "r": [
+   [
+    "📇 [id501|Игрок501]\n💬 Сообщений: 2 (#1 в беседе)\n⭐ Репутация: 0\n⚠ Варны: 0/3\n💍 Не в браке\n🏛 Ранг 5: админ беседы\n📅 В беседе с 24.12.2026",
+    null
+   ]
+  ]
+ },
+ {
+  "k": "proverka2",
+  "s": "Эль",
+  "who": "501",
+  "r": [
+   [
+    "🏛 Меню беседы\n\n🎮 Игры беседы\nБыстрее всего собрать всех на набег: герой для него не нужен.\n\n• 👹 набег: общий враг, вместе ищите слабое место\n• 🏹 охота: крупнейшая добыча дня берёт приз\n• 🗺 клад: карта с подсказками, найти может любой\n• 🏇 забег: скачите сами или ставьте на друзей\n• 🕳 подземелье: группой 2-4 героя\n• 🐲 рейд: до 10 героев на врага недели, слово «рейд»\n• 🏅 «/турнир 100»: сетка дуэлей на 4-8 героев\n• «/дуэль 100» ответом на сообщение\n\nНаграды идут вашему герою. Походы, лавка и боссы - в личке сообщества.",
+    {
+     "inline": true,
+     "buttons": [
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "⭐ Актив",
+         "payload": "{\"a\":\"cm\",\"t\":\"act\"}"
+        },
+        "color": "secondary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "💞 Вместе",
+         "payload": "{\"a\":\"cm\",\"t\":\"mar\"}"
+        },
+        "color": "secondary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "🎲 Досуг",
+         "payload": "{\"a\":\"cm\",\"t\":\"fun\"}"
+        },
+        "color": "secondary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "🎮 Игры",
+         "payload": "{\"a\":\"cm\",\"t\":\"game\"}"
+        },
+        "color": "primary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🧰 Ещё",
+         "payload": "{\"a\":\"cm\",\"t\":\"more\"}"
+        },
+        "color": "secondary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "👹 Набег",
+         "payload": "{\"a\":\"cmA\",\"t\":\"game\",\"k\":\"raid\"}"
+        },
+        "color": "negative"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🏹 Охота",
+         "payload": "{\"a\":\"cmA\",\"t\":\"game\",\"k\":\"hunt\"}"
+        },
+        "color": "positive"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "🗺 Клад",
+         "payload": "{\"a\":\"cmA\",\"t\":\"game\",\"k\":\"dig\"}"
+        },
+        "color": "primary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🕳 Подземелье",
+         "payload": "{\"a\":\"cmA\",\"t\":\"game\",\"k\":\"dun\"}"
+        },
+        "color": "primary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "🏅 Турнир",
+         "payload": "{\"a\":\"cmA\",\"t\":\"game\",\"k\":\"tour\"}"
+        },
+        "color": "secondary"
+       }
+      ]
+     ]
+    }
+   ]
+  ]
+ },
+ {
+  "k": "nastroyki",
+  "s": "Эль, настройки",
+  "who": "501",
+  "r": [
+   [
+    "⚙ Настройки беседы\n\n✅ Антиссылки\n❌ Антимат\n✅ Антифлуд\n❌ Капча\n✅ Антиботы\n❌ Автокик вышедших\n✅ В рейтинге бесед\n❌ Автокик тихих новичков\n❌ Карточка новичка\n\n⚠ Лимит варнов: 3\n👋 Приветствие: нет\n📜 Правила: нет\n\nНажимайте кнопки внизу: ✅ включено, ❌ выключено.\nВ беседе их никто не видит.",
+    {
+     "inline": false,
+     "one_time": false,
+     "buttons": [
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "✅ Ссылки",
+         "payload": "{\"a\":\"ck\",\"k\":\"t:antilink\",\"c\":2000000060}"
+        },
+        "color": "positive"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "❌ Мат",
+         "payload": "{\"a\":\"ck\",\"k\":\"t:antimat\",\"c\":2000000060}"
+        },
+        "color": "secondary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "✅ Флуд",
+         "payload": "{\"a\":\"ck\",\"k\":\"t:antiflood\",\"c\":2000000060}"
+        },
+        "color": "positive"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "❌ Капча",
+         "payload": "{\"a\":\"ck\",\"k\":\"t:captcha\",\"c\":2000000060}"
+        },
+        "color": "secondary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "✅ Боты",
+         "payload": "{\"a\":\"ck\",\"k\":\"t:antibots\",\"c\":2000000060}"
+        },
+        "color": "positive"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "❌ Выход",
+         "payload": "{\"a\":\"ck\",\"k\":\"t:leave_kick\",\"c\":2000000060}"
+        },
+        "color": "secondary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "✅ Рейтинг",
+         "payload": "{\"a\":\"ck\",\"k\":\"t:rating\",\"c\":2000000060}"
+        },
+        "color": "positive"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "⚠ 3 −",
+         "payload": "{\"a\":\"ck\",\"k\":\"w-\",\"c\":2000000060}"
+        },
+        "color": "secondary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "⚠ 3 +",
+         "payload": "{\"a\":\"ck\",\"k\":\"w+\",\"c\":2000000060}"
+        },
+        "color": "secondary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "📝 Тексты",
+         "payload": "{\"a\":\"ck\",\"k\":\"txt\",\"c\":2000000060}"
+        },
+        "color": "primary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🔐 Доступ",
+         "payload": "{\"a\":\"ck\",\"k\":\"acc\",\"c\":2000000060}"
+        },
+        "color": "primary"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "🧰 Ещё",
+         "payload": "{\"a\":\"ck\",\"k\":\"more\",\"c\":2000000060}"
+        },
+        "color": "primary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "🏠 Выйти из настроек",
+         "payload": "{\"a\":\"ck\",\"k\":\"main\",\"c\":2000000060}"
+        },
+        "color": "primary"
+       }
+      ]
+     ]
+    }
+   ],
+   [
+    "⚙ Настройки беседы отправил вам в личку.",
+    null
+   ]
+  ]
+ },
+ {
+  "k": "pravila",
+  "s": "Эль, правила Не спамим, не ругаемся, уважаем друг друга",
+  "who": "501",
+  "r": [
+   [
+    "📜 Правила обновлены.",
+    null
+   ]
+  ]
+ },
+ {
+  "k": "pravila2",
+  "s": "Эль, правила",
+  "who": "602",
+  "r": [
+   [
+    "📜 Правила беседы\n\nНе спамим, не ругаемся, уважаем друг друга",
+    null
+   ]
+  ]
+ },
+ {
+  "k": "privet0",
+  "s": "Эль, приветствие Привет, {имя}! Загляни в правила и расскажи о себе.",
+  "who": "501",
+  "r": [
+   [
+    "👋 Приветствие сохранено. {имя} заменится на новичка.",
+    null
+   ]
+  ]
+ },
+ {
+  "k": "mut",
+  "s": "Эль, мут 30м флуд",
+  "who": "501",
+  "r": [
+   [
+    "🔇 [id602|Игрок602] в муте на 30 мин.\nПричина: флуд",
+    null
+   ]
+  ]
+ },
+ {
+  "k": "varn",
+  "s": "Эль, варн спам",
+  "who": "501",
+  "r": [
+   [
+    "⚠ [id602|Игрок602]: варн 1/3.\nПричина: спам",
+    null
+   ]
+  ]
+ },
+ {
+  "k": "rp",
+  "s": "рп обнять",
+  "who": "603",
+  "r": [
+   [
+    "🤗 [id603|Игрок603] сгребает [id602|Игрок602] в охапку и не отпускает",
+    {
+     "inline": true,
+     "buttons": [
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "🤗 В ответ",
+         "payload": "{\"a\":\"rpb\",\"w\":\"обнять\",\"v\":1,\"u\":603,\"t\":602,\"k\":1}"
+        },
+        "color": "positive"
+       },
+       {
+        "action": {
+         "type": "callback",
+         "label": "💨 Увернуться",
+         "payload": "{\"a\":\"rpb\",\"w\":\"обнять\",\"v\":1,\"u\":603,\"t\":602,\"k\":0}"
+        },
+        "color": "secondary"
+       }
+      ]
+     ]
+    }
+   ]
+  ]
+ },
+ {
+  "k": "privet",
+  "s": "",
+  "who": "",
+  "r": [
+   [
+    "Привет, [id604|Игрок604]! Загляни в правила и расскажи о себе.\n\n📇 Кто к нам пришёл\n⚔ Героя в Эльтаре пока нет\n🤝 По приглашению: [id501|Игрок501]\n\n📜 Правила: «Эль, правила»",
+    {
+     "inline": true,
+     "buttons": [
+      [
+       {
+        "action": {
+         "type": "callback",
+         "label": "📝 О себе",
+         "payload": "{\"a\":\"anq\"}"
+        },
+        "color": "primary"
+       }
+      ],
+      [
+       {
+        "action": {
+         "type": "open_link",
+         "label": "🎮 Играть в личке",
+         "link": "https://vk.me/club777"
+        }
+       }
+      ]
+     ]
+    }
+   ]
+  ]
+ }
+]
