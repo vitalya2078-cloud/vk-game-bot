@@ -289,7 +289,7 @@ Deno.test("меню беседы: вкладка «Ещё», монетка и �
   await say(t, A, "команды модерации");
   const help = lastText(t);
   assertMatch(help, /бан 3д[\s\S]*чистка 20[\s\S]*\+триггер/);
-  assert(help.length < 4000);
+  assert(help.length < 4000, String(help.length));
   assert(!/—/.test(help), "без длинных тире");
   await t.db.close();
 });
