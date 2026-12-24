@@ -8,7 +8,7 @@ import type { VkApi } from "./vk.ts";
 import { eventActive } from "./event.ts";
 
 const RAW = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets";
-const GOLD = 0xe9c478ff, CREAM = 0xf5ecd2ff, DIM = 0xbdb3d6ff;
+const GOLD = 0xffd15cff, CREAM = 0xfff4d6ff;
 
 let baseCache: Uint8Array | null = null;
 const fontCache: Record<string, Uint8Array> = {};
@@ -53,17 +53,17 @@ export function coverLines(d: CoverData): { left: string[]; right: string[]; bos
   return { left, right, boss };
 }
 
-function panel(w: number, h: number): Image {
-  const border = new Image(w, h).fill(0x8a6a3aff).roundCorners(18);
-  const inner = new Image(w - 4, h - 4).fill(0x0c0a1ee0).roundCorners(16);
-  border.composite(inner, 2, 2);
-  return border;
+const PAD = 34; // запас вокруг таблички на тень и звезду
+const boards: Record<string, Uint8Array> = {};
+/** Готовая табличка из assets (рисует scripts/cover2.py). */
+async function board(name: string): Promise<Image> {
+  return await decode(boards[name] ??= await bytes(`${RAW}/cover-${name}.png`)) as Image;
 }
 
 export async function renderCover(d: CoverData): Promise<Uint8Array> {
   baseCache ??= await bytes(`${RAW}/cover.jpg`);
   const img = await decode(baseCache) as Image;
-  const [bold, regular] = await Promise.all([font("Philosopher-Bold.ttf"), font("Philosopher-Regular.ttf")]);
+  const [head, bold] = await Promise.all([font("AlegreyaSC-ExtraBold.ttf"), font("Alegreya-Bold.ttf")]);
   const { left, right, boss } = coverLines(d);
   if (d.winter) {
     // снег: одинаковый узор при каждой перерисовке (иначе обложка «мигает»)
@@ -72,29 +72,44 @@ export async function renderCover(d: CoverData): Promise<Uint8Array> {
     for (let i = 0; i < 260; i++) {
       const r = 2 + Math.floor(rnd() * 4);
       const a = 0x90 + Math.floor(rnd() * 0x60);
-      img.composite(new Image(r * 2, r * 2).fill(0xffffff00 + a).roundCorners(r), Math.floor(rnd() * 1916), Math.floor(rnd() * 764));
+      img.composite(new Image(r * 2 + 1, r * 2 + 1).drawCircle(r, r, r, 0xffffff00 + a), Math.floor(rnd() * 1916), Math.floor(rnd() * 764));
     }
   }
 
-  const draw = (x: number, y: number, title: string, rows: string[]) => {
-    img.composite(panel(345, 64 + rows.length * 44 + 18), x, y);
-    img.composite(Image.renderText(bold, 30, title, GOLD), x + 22, y + 16);
-    rows.forEach((r, i) => img.composite(Image.renderText(regular, 26, r, CREAM), x + 22, y + 66 + i * 44));
+  const line = (f: Uint8Array, size: number, s: string, color: number) => Image.renderText(f, size, s, color);
+  /** ряд: подпись слева, число справа золотом */
+  const row = (x: number, y: number, a: string, b: string) => {
+    img.composite(line(bold, 27, a, CREAM), x + 32, y);
+    if (!b) return;
+    const v = line(bold, 27, b, GOLD);
+    img.composite(v, x + 345 - 32 - v.width, y);
   };
-  draw(28, 250, "Топ героев", left);
-  draw(1547, 250, "Эльтар сегодня", right);
-  img.composite(Image.renderText(regular, 20, `обновлено ${d.time} мск`, DIM), 1572, 250 + 64 + right.length * 44 + 30);
+  const draw = async (x: number, y: number, name: string, title: string, rows: string[], cut: RegExp) => {
+    img.composite(await board(name), x - PAD, y - PAD);
+    const t = line(head, 33, title, GOLD);
+    img.composite(t, x + Math.round((345 - t.width) / 2), y + 32);
+    rows.forEach((r, i) => {
+      const [a, b = ""] = r.split(cut);
+      row(x, y + 84 + i * 40, a, b);
+    });
+  };
+  await draw(28, 250, "top", "Топ героев", left, / · /);
+  await draw(1547, 250, right.length > 4 ? "day5" : "day4", "Эльтар сегодня", right, /: /);
+  const note = line(bold, 20, `обновлено ${d.time} мск`, 0xb9c6ffff);
+  img.composite(note, 1547 + Math.round((345 - note.width) / 2), 250 + (right.length > 4 ? 344 : 304) - 52);
   if (boss && d.boss) {
-    // полоса здоровья мирового босса - внизу по центру, на тёмных горах
-    const x = 560, y = 664, w = 800;
-    img.composite(panel(w, 88), x, y);
-    img.composite(Image.renderText(bold, 26, boss, GOLD), x + 24, y + 12);
-    const bw = w - 48;
-    img.composite(new Image(bw, 16).fill(0x2a2340ff).roundCorners(8), x + 24, y + 56);
-    const fw = Math.max(16, Math.round(bw * Math.max(0, Math.min(100, d.boss.pct)) / 100));
-    img.composite(new Image(fw, 16).fill(0xc0392bff).roundCorners(8), x + 24, y + 56);
+    // полоса здоровья мирового босса - внизу по центру
+    const x = 560, y = 654, w = 800, pct = Math.max(0, Math.min(100, d.boss.pct)), n = line(head, 28, `${d.boss.pct}%`, CREAM);
+    img.composite(await board("boss"), x - PAD, y - PAD);
+    img.composite(line(head, 28, boss.replace(/ · \d+%$/, ""), GOLD), x + 34, y + 16);
+    img.composite(n, x + w - 34 - n.width, y + 16);
+    const bw = w - 68;
+    img.composite(new Image(bw, 20).fill(0x0d1048ff).roundCorners(10), x + 34, y + 56);
+    const fw = Math.max(20, Math.round(bw * pct / 100));
+    img.composite(new Image(fw, 20).fill(0xd8372fff).roundCorners(10), x + 34, y + 56);
+    if (fw > 24) img.composite(new Image(fw - 12, 5).fill(0xff8a70ff).roundCorners(2), x + 40, y + 59);
   }
-  return await img.encodeJPEG(88);
+  return await img.encodeJPEG(90);
 }
 
 async function sha(text: string): Promise<string> {
