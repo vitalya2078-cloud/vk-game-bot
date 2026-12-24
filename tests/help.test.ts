@@ -79,3 +79,17 @@ Deno.test("команды из списка беседы действитель�
   await new Promise((r) => setTimeout(r, 100));
   await t.db.close();
 });
+
+Deno.test("ссылка на «Книгу Летописца» есть в «помощь» и «команды», у каждого места свой раздел", async () => {
+  const t = await makeBot();
+  const link = () => (JSON.stringify(t.vk.last()).match(/gaid\/#(igra|beseda)/) ?? [])[1];
+  for (const w of ["помощь", "команды"]) {
+    await t.msg(A, w);
+    assertEquals(link(), "igra", w);
+    await t.msg(N, w, { peer_id: CHAT });
+    assertEquals(link(), "beseda", w);
+  }
+  await t.press(A, { a: "help", t: "chat" });
+  assertMatch(JSON.stringify(t.vk.last("messages.edit")), /gaid\/#beseda/);
+  await t.db.close();
+});

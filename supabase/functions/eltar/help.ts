@@ -6,6 +6,9 @@ import { AWAKEN_LEVEL } from "./meta2.ts";
 import { btn, Button, inline } from "./vk.ts";
 import type { View } from "./bot.ts";
 
+/** «Книга Летописца» - страница со всеми командами (docs/gaid, ветка gh-pages). Открывается сразу на нужном разделе. */
+export const bookBtn = (part: "igra" | "beseda") => btn.link("📖 Книга команд", `https://vitalya2078-cloud.github.io/vk-game-bot/gaid/#${part}`);
+
 // ---------------- путеводитель в личке ----------------
 
 const GUIDE: [string, string, string[]][] = [
@@ -72,7 +75,7 @@ export function guideDm(tab: string): View {
     text: cur[2].join("\n"),
     kb: inline([
       GUIDE.map(([k, l]) => btn.cb(l, { a: "hlp", t: k }, k === cur[0] ? "primary" : "secondary")),
-      [btn.cb("🎓 Уроки", { a: "ls" }), btn.cb("📜 Команды", { a: "help" })], [btn.cb("🗺 Земли", { a: "map" }, "positive")],
+      [btn.cb("🎓 Уроки", { a: "ls" }), btn.cb("📜 Команды", { a: "help" })], [btn.cb("🗺 Земли", { a: "map" }, "positive"), bookBtn("igra")],
     ]),
   };
 }
@@ -105,7 +108,7 @@ export function guideChat(dm: Button): View {
       "• назначьте бота администратором беседы",
       "• настройки: «Эль, настройки», придут админу в личку",
     ].join("\n"),
-    kb: inline([[btn.cb("📜 Все команды", { a: "cc", t: "game" }, "primary"), btn.cb("📋 Меню", { a: "cm", t: "game" })], [dm]]),
+    kb: inline([[btn.cb("📜 Все команды", { a: "cc", t: "game" }, "primary"), btn.cb("📋 Меню", { a: "cm", t: "game" })], [bookBtn("beseda")], [dm]]),
   };
 }
 
@@ -222,6 +225,6 @@ export function chatCommands(tab: string): View {
   const b = ([k, l]: [string, string, string[]]) => btn.cb(l, { a: "cc", t: k }, k === cur[0] ? "primary" : "secondary");
   return {
     text: ["📜 Команды беседы", "Пишите «Эль, …» или «/…»", "", ...cur[2], "", "🛡 Для модераторов: «команды модерации»"].join("\n"),
-    kb: inline([CHAT_CMDS.slice(0, 2).map(b), CHAT_CMDS.slice(2).map(b), [btn.cb("❓ Помощь", { a: "hlp" })]]),
+    kb: inline([CHAT_CMDS.slice(0, 2).map(b), CHAT_CMDS.slice(2).map(b), [btn.cb("❓ Помощь", { a: "hlp" }), bookBtn("beseda")]]),
   };
 }

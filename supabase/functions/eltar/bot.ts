@@ -19,7 +19,7 @@ import {
 } from "./progress.ts";
 import { AutoModule } from "./auto.ts";
 import { recruitShare, ChatGames } from "./chatgames.ts";
-import { chatCommands, guideChat, guideDm } from "./help.ts";
+import { bookBtn, chatCommands, guideChat, guideDm } from "./help.ts";
 import { ChatPanel } from "./chat4.ts";
 import { UnionModule } from "./union.ts";
 import { boonOf } from "./boons.ts";
@@ -4422,6 +4422,7 @@ export class Bot {
       kb: inline([
         tabs.slice(0, 3).map(([k, l]) => tb(k, l)),
         tabs.slice(3).map(([k, l]) => tb(k, l)),
+        [bookBtn(t === "chat" ? "beseda" : "igra")],
         [btn.cb("🗺 Земли", this.pl({ a: "map" }, o), "positive"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))],
       ]),
     };
