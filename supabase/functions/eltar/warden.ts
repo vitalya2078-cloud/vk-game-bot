@@ -1,4 +1,4 @@
-// Порядок без ручной работы: лестница наказаний, обжалование, возраст голосовым, чистка молчунов, «почему убрали».
+// Порядок без ручной работы: лестница наказаний, обжалование, возраст новичка, чистка молчунов, «почему убрали».
 // Всё выключено, пока админ не настроит (кроме кнопки «Не согласен»: её можно убрать в настройках).
 
 import { CHAT_PEER, type ChatModule, humanMinutes, parseDuration } from "./chat.ts";
@@ -20,6 +20,14 @@ export const LADDERS: Record<string, string[]> = { soft: ["0", "60", "kick"], mi
 export const stepOf = (ld: string[] | undefined, n: number, limit: number) => ld?.[n - 1] ?? (n >= limit ? (ld ? ld.at(-1)! : "kick") : "0");
 const PUNISH: Record<string, string> = { mute: "мут", warn: "варн", kick: "исключение", ban: "бан" };
 const WHY: Record<string, string> = { many: "много сообщений", hard: "непонятно, как пользоваться", other: "нужен был другой бот", test: "просто пробовали" };
+/** Возраст словами: «23», «мне 23», «23 года», «Маша, 23, Москва». Числа про другое («в 18 часов») не в счёт. */
+export function ageIn(text: string): number | null {
+  if (!text || text.length > 300) return null;
+  const n = "(?<![\\d.,:])([1-9]\\d)(?!\\d)", end = "(?=\\s*(?:$|[,.!?;)\\n]))";
+  const m = text.match(new RegExp(`^[^\\p{L}\\p{N}]*${n}[^\\p{L}\\p{N}]*$`, "u")) ?? text.match(new RegExp(`${n}\\s*(?:лет|годик|года?(?![а-яё])|г\\.)`, "iu")) ??
+    text.match(new RegExp(`(?:мне|возраст)\\s*[:=]?\\s*(?:уже |полных |есть )?${n}${end}`, "iu")) ?? text.match(new RegExp(`,\\s*([1-9]\\d)\\s*(?=,|$|\\n)`, "u"));
+  return m ? Number(m[1]) : null;
+}
 const days = (n: number) => `${n} ${plural(n, "день", "дня", "дней")}`;
 
 export class Warden {
@@ -156,32 +164,36 @@ export class Warden {
     return r.reduce((a: number, b) => a + b, 0);
   }
 
-  // ---------------- возраст голосовым ----------------
+  // ---------------- возраст новичка ----------------
 
-  /** Новичок: ждём голосовое. Строка уйдёт в приветствие. */
+  /** Чем назвать возраст: обычно как удобно, админ может оставить только голосовое. */
+  private how = (v?: number) => v ? "голосовым сообщением" : "голосовым или текстом";
+
+  /** Новичок: ждём возраст. Строка уйдёт в приветствие. */
   async ageStart(peer: number, user: number, ext: ChatExt | undefined): Promise<string | null> {
     if (!ext?.age) return null;
     const m = await this.st.chatMember(peer, user);
     if (m.awards?.some((a) => a.n === AGE_AWARD) || (await this.c.perms(peer, user)).rank >= 1) return null;
     await this.st.memberExt(peer, user, { ag: new Date(this.now()).toISOString() });
-    return `🎙 Назовите свой возраст голосовым сообщением за ${ext.age.h} ч.`;
+    return `🎙 Назовите свой возраст ${this.how(ext.age.v)} за ${ext.age.h} ч.${ext.age.v ? "" : " Например: «мне 23»."}`;
   }
 
-  /** Голосовое от того, кого ждём: зовём админа послушать. */
-  async voice(m: IncomingMessage): Promise<void> {
-    if (!m.attachments?.some((a) => a.type === "audio_message")) return;
+  /** Возраст от того, кого ждём: зовём админа решить. */
+  async heard(m: IncomingMessage, text: string, only?: number): Promise<void> {
+    const voice = !!m.attachments?.some((a) => a.type === "audio_message"), n = voice || only ? null : ageIn(text);
+    if (!voice && n === null) return;
     const x = await this.st.chatMember(m.peer_id, m.from_id);
     if (!x.ext?.ag) return;
     await this.st.memberExt(m.peer_id, m.from_id, { ag: null, av: true });
     await this.send(m.peer_id, {
-      text: `🎙 ${await this.c.link(m.from_id)}: возраст голосовым получен.\n\nАдмины, послушайте и решите.`,
+      text: voice ? `🎙 ${await this.c.link(m.from_id)}: возраст назван голосовым.\n\nАдмины, послушайте и решите.` : `📝 ${await this.c.link(m.from_id)}: возраст ${n}, со слов новичка.\n\nАдмины, решите.`,
       kb: inline([[btn.cb("✅ Есть 18", { a: "ag", w: m.from_id, y: 1 }, "positive"), btn.cb("❌ Исключить", { a: "ag", w: m.from_id, y: 0 }, "negative")]]),
     });
   }
 
   private async ageAnswer(u: number, peer: number, who: number, yes: boolean): Promise<View> {
     await this.c.need(peer, u, "kick");
-    if (!(await this.st.chatMember(peer, who)).ext?.av) return { text: "🎙 По этому голосовому уже решили." };
+    if (!(await this.st.chatMember(peer, who)).ext?.av) return { text: "🎙 Здесь уже решили." };
     await this.st.memberExt(peer, who, { av: null });
     if (yes) return { text: await this.ageOk(peer, u, who) };
     const ok = await this.c.kick(peer, who).then(() => true).catch(() => false);
@@ -207,7 +219,7 @@ export class Warden {
   }
 
   /** ag: время входа; «!время» - уже напомнили. */
-  private async ageSweep(peer: number, age: { h: number; k?: number }): Promise<number> {
+  private async ageSweep(peer: number, age: { h: number; k?: number; v?: number }): Promise<number> {
     const now = this.now(), late: number[] = [], out: number[] = [];
     for (const r of await this.st.extList(peer, "ag", 200)) {
       const v = String(r.v), told = v[0] === "!", t = Date.parse(told ? v.slice(1) : v);
@@ -216,7 +228,7 @@ export class Warden {
     }
     const names = async (ids: number[]) => (await Promise.all(ids.map((x) => this.c.link(x)))).join(", ");
     for (const x of late) await this.st.memberExt(peer, x, { ag: `!${new Date(now).toISOString()}` });
-    if (late.length) await this.c.say(peer, `🎙 ${await names(late)}\n\nЖдём ваш возраст голосовым сообщением. ${age.k ? "Через 12 часов без него придётся попрощаться." : "Через 12 часов позову админов."}`, true);
+    if (late.length) await this.c.say(peer, `🎙 ${await names(late)}\n\nЖдём ваш возраст ${this.how(age.v)}. ${age.k ? "Через 12 часов без него придётся попрощаться." : "Через 12 часов позову админов."}`, true);
     if (!out.length) return late.length;
     for (const x of out) await this.st.memberExt(peer, x, { ag: null });
     if (age.k) {
@@ -225,7 +237,7 @@ export class Warden {
       if (gone.length) await this.c.say(peer, `🚪 Не назвали возраст и покинули беседу: ${await names(gone)}`);
     } else {
       const list = await names(out);
-      await this.toAdmins(peer, () => ({ text: `🎙 Не назвали возраст голосовым: ${list}\n\nРешать вам: «кик» ответом или «возраст» ответом, если всё в порядке.` }));
+      await this.toAdmins(peer, () => ({ text: `🎙 Не назвали возраст: ${list}\n\nРешать вам: «кик» ответом или «возраст» ответом, если всё в порядке.` }));
     }
     return late.length + out.length;
   }
@@ -287,10 +299,10 @@ export class Warden {
       await this.c.need(peer, u, "kick");
       return { text: await this.ageOk(peer, u, t) };
     }
-    let r = s.match(/^возраст голосом (выкл|\d{1,2})$/);
+    let r = s.match(/^возраст(?: (голосом|текстом|спрашивать))? (выкл|\d{1,2})$/);
     if (r) {
       await this.c.need(peer, u, "settings");
-      return { text: await this.setAge(peer, r[1] === "выкл" ? 0 : Number(r[1])) };
+      return { text: await this.setAge(peer, r[2] === "выкл" ? 0 : Number(r[2]), r[1] === "голосом" ? 1 : r[1] === "текстом" ? 0 : undefined) };
     }
     r = s.match(/^автокик молчунов (выкл|\d{1,3})$/);
     if (r) {
@@ -327,14 +339,14 @@ export class Warden {
     if (ld) await this.st.chatSet(peer, "warn_limit", String(Math.max(1, Math.min(10, ld.length))));
     await this.c.extra.setExt(peer, { ld });
   }
-  async setAge(peer: number, h: number): Promise<string> {
+  async setAge(peer: number, h: number, only?: number): Promise<string> {
     if (!h) {
       await this.c.extra.setExt(peer, { age: null });
-      return "🎙 Возраст голосовым больше не спрашиваю.";
+      return "🎙 Возраст больше не спрашиваю.";
     }
-    const k = (await this.c.extra.ext(peer)).age?.k;
-    await this.c.extra.setExt(peer, { age: { h, ...(k ? { k } : {}) } });
-    return `🎙 Новичок называет возраст голосовым за ${h} ч. Потом напомню и ${k ? "через 12 часов исключу" : "через 12 часов позову админов"}. Тех, кто уже в беседе, не трогаю.`;
+    const was = (await this.c.extra.ext(peer)).age, k = was?.k, v = only ?? was?.v;
+    await this.c.extra.setExt(peer, { age: { h, ...(k ? { k } : {}), ...(v ? { v } : {}) } });
+    return `🎙 Новичок называет возраст ${this.how(v)} за ${h} ч. Потом напомню и ${k ? "через 12 часов исключу" : "через 12 часов позову админов"}. Тех, кто уже в беседе, не трогаю.`;
   }
   async setSilent(peer: number, d: number): Promise<string> {
     if (d > 365) throw new GameError("Срок до 365 дней.");

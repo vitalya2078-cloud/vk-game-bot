@@ -3,7 +3,7 @@ import { assert, assertEquals, assertMatch, assertNotMatch } from "jsr:@std/asse
 import { kbPayloads, makeBot } from "./harness.ts";
 import { rowFits } from "../supabase/functions/eltar/vk.ts";
 import { OPTS, PRESETS, SECTIONS } from "../supabase/functions/eltar/options.ts";
-import { stepOf } from "../supabase/functions/eltar/warden.ts";
+import { ageIn, stepOf } from "../supabase/functions/eltar/warden.ts";
 
 const CHAT = 2000000001, ADMIN = 1, A = 10, B = 11, DAY = 86_400_000, H = 3_600_000;
 type T = Awaited<ReturnType<typeof makeBot>>;
@@ -140,10 +140,10 @@ Deno.test("возраст голосовым: напомнить, позвать
   await ck(t, "v:age:24");
   const join = (u: number) => t.msg(u, "", { peer_id: CHAT, action: { type: "chat_invite_user_by_link" } });
   await join(A);
-  assertMatch(txt(t, CHAT), /возраст голосовым сообщением за 24 ч/);
+  assertMatch(txt(t, CHAT), /возраст голосовым или текстом за 24 ч/);
   await join(B);
   await say(t, A, "", undefined, { attachments: [{ type: "audio_message" }] });
-  assertMatch(txt(t, CHAT), /возраст голосовым получен/);
+  assertMatch(txt(t, CHAT), /возраст назван голосовым/);
   const p = find(t, CHAT, "ag", 1);
   await t.press(B, p, CHAT);
   assert(!(await t.store.chatMember(CHAT, A)).awards?.length, "участник себе не подтвердит");
@@ -152,11 +152,11 @@ Deno.test("возраст голосовым: напомнить, позвать
   assertEquals(await w.sweep(), 0);
   t.advance(25 * H);
   assertEquals(await w.sweep(), 1);
-  assertMatch(txt(t, CHAT), /Ждём ваш возраст голосовым/);
+  assertMatch(txt(t, CHAT), /Ждём ваш возраст голосовым или текстом/);
   assertEquals(await w.sweep(), 0, "второй раз не напоминаем");
   t.advance(13 * H);
   await w.sweep();
-  assertMatch(txt(t, ADMIN), /Не назвали возраст голосовым/);
+  assertMatch(txt(t, ADMIN), /Не назвали возраст/);
   assertEquals(await w.sweep(), 0);
   await say(t, ADMIN, "наградить 18+", B);
   assertMatch(txt(t, CHAT), /после проверки возраста/);
@@ -164,6 +164,30 @@ Deno.test("возраст голосовым: напомнить, позвать
   assertMatch(txt(t, CHAT), /возраст подтверждён/);
   await say(t, A, "снять награду 1", A);
   assertEquals((await t.store.chatMember(CHAT, A)).awards?.length, 1, "сам не снимет");
+  await t.db.close();
+});
+
+Deno.test("возраст текстом: число в словах, админ решает; только голосовым - текст не в счёт", async () => {
+  for (const [s, n] of [["23", 23], ["мне 23", 23], ["Мне 19 лет", 19], ["Маша, 27, Москва", 27], ["21 год)", 21], ["возраст: 30", 30], ["буду в 18 часов", null], ["мне 20 минут осталось", null], ["18:30", null], ["2023", null], ["привет", null], ["12 мая 1999", null]] as [string, number | null][]) assertEquals(ageIn(s), n, s);
+  const t = await make();
+  await say(t, ADMIN, "Эль, возраст текстом 24");
+  const join = (u: number) => t.msg(u, "", { peer_id: CHAT, action: { type: "chat_invite_user_by_link" } });
+  await join(A);
+  assertMatch(txt(t, CHAT), /возраст голосовым или текстом за 24 ч/);
+  await say(t, B, "мне 30");
+  assertNotMatch(txt(t, CHAT), /со слов/, "кого не ждём - молчим");
+  await say(t, A, "мне 23");
+  assertMatch(txt(t, CHAT), /возраст 23, со слов новичка/);
+  await t.press(ADMIN, find(t, CHAT, "ag", 1), CHAT);
+  assertEquals((await t.store.chatMember(CHAT, A)).awards?.map((x: any) => x.n), ["18+"]);
+  await say(t, ADMIN, "Эль, возраст голосом 12");
+  assertEquals((await ext(t)).age, { h: 12, v: 1 });
+  await join(B);
+  const n = to(t, CHAT).length;
+  await say(t, B, "мне 30");
+  assertEquals(to(t, CHAT).length, n, "ждём только голосовое");
+  await say(t, ADMIN, "Эль, возраст выкл");
+  assertEquals((await ext(t)).age, undefined);
   await t.db.close();
 });
 

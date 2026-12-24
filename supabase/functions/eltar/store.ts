@@ -176,8 +176,8 @@ export interface ChatExt {
   /** лимиты команд; запреты ссылок (сайты, группы, беседы); свой знак и имя бота; когда смотрели график онлайна */
   /** бот наказывает сам: варн или мут за ссылку, мат, слово; порог и мут за флуд; ступени варнов; false - без обжалования */
   act?: { l?: "w" | "m"; m?: "w" | "m"; w?: "w" | "m" }; fl?: { n: number; m: number }; ld?: string[]; apl?: boolean;
-  /** возраст голосовым: часов и исключать ли; чистка молчунов: раз в d дней, отсчёт, когда предупредили; кнопок внизу нет; бота убрали */
-  age?: { h: number; k?: number }; sl?: { d: number; at: string; w?: string }; kbNo?: boolean; gone?: boolean;
+  /** возраст новичка: часов, исключать ли, только голосовым ли; чистка молчунов: раз в d дней, отсчёт, когда предупредили; кнопок внизу нет; бота убрали */
+  age?: { h: number; k?: number; v?: number }; sl?: { d: number; at: string; w?: string }; kbNo?: boolean; gone?: boolean;
   lim?: Record<string, { n?: number; g?: number }>; lb?: { s?: 1; g?: 1; c?: 1 }; rpb?: boolean; pfx?: string; nm?: string; onl?: string;
 }
 export interface Appeal { id: number; peer_id: number; user_id: number; by_id: number; kind: "mute" | "warn" | "kick" | "ban"; why: string; body: string | null; state: string }
