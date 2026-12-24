@@ -175,8 +175,8 @@ export interface IncomingMessage {
   peer_id: number;
   text?: string;
   payload?: string;
-  reply_message?: { from_id: number; conversation_message_id?: number; text?: string };
-  fwd_messages?: { from_id: number; text?: string }[];
+  reply_message?: { from_id: number; conversation_message_id?: number; text?: string; attachments?: { type: string }[] };
+  fwd_messages?: { from_id: number; text?: string; attachments?: { type: string }[] }[];
   attachments?: { type: string }[];
   conversation_message_id?: number;
   action?: { type: string; member_id?: number };
@@ -1443,12 +1443,12 @@ export class Bot {
       return {
         text: [first.length ? "🔎 Возможно, вы имели в виду:" : hits.length ? "🔎 Вот что нашлось:" : "🔎 Точно такого нет. Ближе всего:", "", ...first.map((b) => String((b.action as { label?: string }).label)),
           ...list.map((h) => `${h.b} - ${h.t}`)].join("\n"),
-        kb: inline([...first.map((b) => [b]), ...list.slice(0, 5 - first.length).map((h) => [btn.cb(h.b, h.a, "primary")]), [btn.cb("🗺 Карта", { a: "find" }), btn.cb("🏠 Главная", { a: "home" })]]),
+        kb: inline([...first.map((b) => [b]), ...list.slice(0, 5 - first.length).map((h) => [btn.cb(h.b, h.a, "primary")]), [bookBtn("igra"), btn.cb("🏠 Главная", { a: "home" })]]),
       };
     }
     return {
-      text: ["📜 Летописец листает книгу: такого в ней нет.", "", "Загляните на карту или напишите одним словом, что ищете: «продать», «заточка», «питомец»."].join("\n"),
-      kb: inline([[btn.cb("🗺 Карта", { a: "find" }, "primary"), btn.cb("🏠 Главная", { a: "home" }, "primary")]]),
+      text: ["📜 Летописец листает книгу: такого в ней нет.", "", "Напишите одним словом, что ищете: «продать», «заточка», «питомец». Все команды собраны в книге."].join("\n"),
+      kb: inline([[bookBtn("igra"), btn.cb("🏠 Главная", { a: "home" }, "primary")]]),
     };
   }
 
@@ -1707,7 +1707,7 @@ export class Bot {
       if (act) return { text: `🎭 Ответьте на чьё-нибудь сообщение словом «${act.act.words[0]}» или напишите «рп ${act.act.words[0]}».`, note: true };
       // в беседе подсказываем, только если обратились к боту и слово очень похоже на команду
       const near = addressed && clean.length >= 4 ? closest(clean, CHAT_VOCAB) : null;
-      return near && near !== clean ? { text: `🔎 Не знаю «${clean.slice(0, 30)}». Может быть, «Эль, ${near}»?`, note: true } : { text: "" };
+      return near && near !== clean ? { text: `🔎 Не знаю «${clean.slice(0, 30)}». Может быть, «Эль, ${near}»?`, kb: inline([[bookBtn("beseda")]]), note: true } : { text: "" };
     }
     // ждём ник после создания героя: незнакомый текст в личке - это ник
     const me = await this.store.getPlayer(u);
@@ -1735,6 +1735,7 @@ export class Bot {
     if (a === "whA" && inChat) return (await this.whispers.command({ from_id: u, peer_id: peer }, "записка"))!;
     if (a === "trV" && inChat) return { ...(await this.chatlife.season.tree(peer)), fresh: true };
     if ((a === "trH" || a === "trC") && inChat) return this.chatlife.season.press(peer, u, a);
+    if (/^(?:anV|awV|bk[OV])$/.test(String(a)) && inChat) return this.chat.person.press(peer, u, p);
     if ((a === "pd" || /^cr[jlm]$/.test(String(a))) && inChat) return this.chat.circles.press(peer, u, p);
     if (a === "dk" && inChat) return this.durak.press(peer, u, p);
     if (a === "dkN" && inChat) return (await this.durak.command(peer, u, "в дурака", null, true))!;

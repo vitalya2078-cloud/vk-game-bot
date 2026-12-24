@@ -25,6 +25,7 @@ import { ChatExtra, wordHit } from "./chat3.ts";
 import { Newcomers } from "./newcomer.ts";
 import { ChatPanel } from "./chat4.ts";
 import { RolePlay } from "./rp.ts";
+import { Person, roleKeys, ROLES, tail } from "./person.ts";
 
 export const CHAT_PEER = 2_000_000_000;
 const REP_COOLDOWN_MIN = 60;
@@ -40,7 +41,7 @@ const ACTION_NAME: Record<string, string> = {
   mute: "🔇 мут", unmute: "🔊 размут", warn: "⚠ варн", unwarn: "✅ снят варн", kick: "👢 кик", ban: "⛔ бан", unban: "✅ разбан",
   moder: "🛡 ранг", unmoder: "🛡 снят ранг", flood: "🌊 флуд", captcha: "🤖 капча", quiet: "⏳ молчал с входа", warnkick: "⛔ лимит варнов",
   leave: "🚪 автокик вышедшего", antibot: "🤖 антиботы", amnesty: "🕊 амнистия", clean: "🧹 чистка", access: "🔐 доступ",
-  masskick: "👢 массовый кик", votekick: "🗳 кик голосованием",
+  masskick: "👢 массовый кик", role: "🎭 роль", unrole: "🎭 снята роль", votekick: "🗳 кик голосованием",
   word: "🚫 запретное слово", wordban: "🚫 слово под запрет", wordok: "✅ слово разрешено", ignore: "🙈 игнор", unignore: "🙉 снят игнор",
   immune: "🛡 иммунитет", unimmune: "🛡 снят иммунитет", allow: "🔓 особый доступ", deny: "🔒 особый запрет", clear: "🧽 очистка",
   raid: "🚨 антирейд", copy: "📋 перенос настроек", ubanon: "🌐 бан союза", ubanoff: "🌐 снят бан союза", moving: "🚚 переезд",
@@ -77,6 +78,8 @@ export interface Perms {
   vkAdmin: boolean; moder: boolean; botAdmin: boolean;
   /** 0-4 - ранг бота, 5 - админ беседы ВК */
   rank: number; access: Record<string, number>;
+  /** роли участника: редактор, ведущий, казначей */
+  roles: string[];
   /** иммунитет участника, особые доступы и свои названия рангов беседы */
   immune: number; allow: string[]; deny: string[]; rnames: Record<string, string>;
 }
@@ -93,6 +96,7 @@ export class ChatModule {
   durak?: Durak;
   readonly news: Newcomers;
   readonly rp: RolePlay;
+  readonly person: Person;
 
   constructor(
     readonly store: Store,
@@ -109,6 +113,7 @@ export class ChatModule {
     this.circles = new Circle(this, store, () => this.clock());
     this.news = new Newcomers(this, store);
     this.rp = new RolePlay(this, rng, groupId);
+    this.person = new Person(this, store);
   }
 
   log(peer: number, actor: number, target: number, action: string, detail = ""): void {
@@ -199,10 +204,18 @@ export class ChatModule {
     const rank = vkAdmin ? 5 : Math.max(0, Math.min(4, member.role));
     const ext = member.ext ?? {};
     this.extra.remember(peer, chat.ext);
+    const roles = (ext.rl ?? []).filter((r) => ROLES[r]);
     return {
       vkAdmin, moder: rank >= 1, botAdmin: chat.bot_admin, rank, access: chat.access ?? {},
-      immune: Number(ext.immune ?? 0), allow: ext.allow ?? [], deny: ext.deny ?? [], rnames: chat.ext?.rnames ?? {},
+      immune: Number(ext.immune ?? 0), roles, allow: [...new Set([...(ext.allow ?? []), ...roles.flatMap((r) => roleKeys(r, chat.ext?.roles))])],
+      deny: ext.deny ?? [], rnames: chat.ext?.rnames ?? {},
     };
+  }
+
+  /** С какого ранга доступна команда. Тексты раньше входили в «настройки»: беседа могла поменять их ранг. */
+  private floor = (p: Perms, key: string) => p.access[key] ?? (key === "text" ? p.access.settings : undefined) ?? ACCESS[key]?.d ?? 2;
+  can(p: Perms, key: string): boolean {
+    return p.vkAdmin || (!p.deny.includes(key) && (p.rank >= this.floor(p, key) || p.allow.includes(key)));
   }
 
   /** Проверка доступа к команде по рангу (см. «доступ»). */
@@ -214,7 +227,7 @@ export class ChatModule {
       await this.refreshAdmins(peer);
       p = await this.perms(peer, user);
     }
-    const n = p.access[key] ?? ACCESS[key]?.d ?? 2;
+    const n = this.floor(p, key);
     if (!p.vkAdmin && p.deny.includes(key)) throw new GameError("Вам эта команда в беседе запрещена отдельно.");
     if (p.rank >= n || p.allow.includes(key)) return p;
     if (p.rank === 0) {
@@ -313,6 +326,21 @@ export class ChatModule {
     }).catch((e) => console.error("say", e));
   }
 
+  /** Подсказка админу в личку: сначала тому, кто добавил бота. Кому ВК не даёт писать, пропускаем. */
+  async tellAdmin(peer: number, text: string): Promise<boolean> {
+    let c = await this.store.chat(peer);
+    if (!c.admins.length) {
+      await this.refreshAdmins(peer);
+      c = await this.store.chat(peer);
+    }
+    const inv = c.ext?.inv;
+    for (const id of [...new Set([...(inv && c.admins.includes(inv) ? [inv] : []), ...c.admins])].slice(0, 5)) {
+      const ok = await this.vk.call("messages.send", { peer_id: id, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: 1 }).then(() => true).catch(() => false);
+      if (ok) return true;
+    }
+    return false;
+  }
+
   private async deleteMsg(peer: number, cmid?: number) {
     if (!cmid) return;
     await this.vk.call("messages.delete", { peer_id: peer, cmids: cmid, delete_for_all: 1 }).catch((e) => console.error("delete", e));
@@ -332,11 +360,10 @@ export class ChatModule {
       if (member <= 0 || member !== m.from_id) return null;
       await this.store.memberExt(m.peer_id, member, { left_at: new Date().toISOString() }).catch((e) => console.error("left_at", e));
       const chat = await this.store.chat(m.peer_id);
-      if (!chat.leave_kick) return null;
-      const ok = await this.kick(m.peer_id, member).then(() => true).catch(() => false);
-      if (!ok) return null;
-      this.log(m.peer_id, 0, member, "leave");
-      return { text: `🚪 ${await this.link(member)} покидает беседу. Вернуться сам уже не сможет, только по приглашению.` };
+      if (chat.ext?.quiet) return null; // за входом и выходом смотрит другой бот
+      const out = !!chat.leave_kick && await this.kick(m.peer_id, member).then(() => true).catch(() => false);
+      if (out) this.log(m.peer_id, 0, member, "leave");
+      return this.news.bye(m.peer_id, member, out);
     }
     if (a.type !== "chat_invite_user" && a.type !== "chat_invite_user_by_link") return null;
     const member = Number(a.member_id ?? m.from_id);
@@ -409,6 +436,8 @@ export class ChatModule {
     if (od) return od;
     const sh = inChat ? await this.shield.command(m, text) : null;
     if (sh) return sh;
+    const pn = inChat ? await this.person.command(m, text) : null;
+    if (pn) return pn;
     const nc = inChat ? await this.news.command(m, text, target) : null;
     if (nc) return nc;
     const ex = await this.extra.command(m, text);
@@ -542,7 +571,8 @@ export class ChatModule {
     // --- всё ниже - для модерации: ранг из «доступ» ---
     let key: string | null = null;
     if (w0 === "журнал") key = "log";
-    else if (["настройки", "капча", "правила", "приветствие", "антиссылки", "антимат", "антифлуд"].includes(w0) || w01 === "лимит варнов") key = "settings";
+    else if (["правила", "приветствие", "прощание"].includes(w0)) key = "text";
+    else if (["настройки", "капча", "антиссылки", "антимат", "антифлуд"].includes(w0) || w01 === "лимит варнов") key = "settings";
     else if (w0 === "мут" || w0 === "размут") key = "mute";
     else if (["варн", "пред", "разварн", "варны"].includes(w0) || w01 === "снять варн") key = "warn";
     else if (w0 === "кик") key = "kick";
@@ -560,16 +590,11 @@ export class ChatModule {
       return { text: on ? `🤖 Капча включена: новичок должен нажать кнопку за ${CAPTCHA_MIN} мин., иначе бот исключит его.${me.botAdmin ? "" : "\n⚠ Сделайте бота администратором, иначе он не сможет исключать."}` : "🤖 Капча выключена." };
     }
     if (w0 === "правила") {
-      const t = argRaw(1).slice(0, 2000);
-      await this.store.chatSet(peer, "rules", /^(выкл|удалить)$/i.test(t) ? "" : t);
-      return { text: "📜 Правила обновлены." };
+      const t = tail(this.cleanReason(text), 1).slice(0, 2000), off = /^(выкл|удалить)$/i.test(t);
+      await this.store.chatSet(peer, "rules", off ? "" : t);
+      return { text: off ? "📜 Правила убраны." : "📜 Правила обновлены." };
     }
-    if (w0 === "приветствие") {
-      const t = argRaw(1).slice(0, 1000);
-      if (!t) throw new GameError("Напишите: «приветствие Добро пожаловать, {имя}!» или «приветствие выкл».");
-      await this.store.chatSet(peer, "welcome", /^(выкл|удалить)$/i.test(t) ? "" : t);
-      return { text: /^(выкл|удалить)$/i.test(t) ? "👋 Приветствие выключено." : "👋 Приветствие сохранено. {имя} заменится на новичка." };
-    }
+    if (w0 === "приветствие" || w0 === "прощание") return { text: await this.news.setText(peer, w0 === "приветствие" ? "hi" : "bye", tail(this.cleanReason(text), 1)) };
     if (w0 === "антиссылки") {
       const on = words[1] === "вкл";
       if (words[1] !== "вкл" && words[1] !== "выкл") throw new GameError("«антиссылки вкл» или «антиссылки выкл».");
@@ -728,7 +753,8 @@ export class ChatModule {
       `${on(this.news.buttons(c).card)} Карточка новичка`,
       "",
       `⚠ Лимит варнов: ${c.warn_limit}`,
-      `👋 Приветствие: ${c.welcome ? "задано" : "нет"}`,
+      `👋 Приветствие: ${c.ext?.hi === false ? "выключено" : c.welcome ? "своё" : "обычное"}`,
+      `🚪 Прощание: ${c.ext?.bye === false ? "выключено" : c.ext?.bt ? "своё" : "обычное"}`,
       `📜 Правила: ${c.rules ? "заданы" : "нет"}`,
       ...(c.bot_admin ? [] : ["", "⚠ Бот не администратор беседы: удалять и исключать он не сможет."]),
       ...(note ? ["", note] : []),
@@ -912,7 +938,7 @@ export class ChatModule {
         "• ранг 2, снять ранг, доступ",
         "Все команды: «команды модерации»."];
       case "more": return [head, "", "🧰 Ещё",
-        "• прозвище, о себе, награды - профиль в «стата»",
+        "• о себе, награды, закладки - всё в «кто я»",
         "• напомни 30м текст, напомни в 18:30 текст",
         "• опрос Вопрос? | да | нет",
         "• #заметка, триггеры, созыв, онлайн",
@@ -1075,6 +1101,8 @@ export class ChatModule {
         "🎖 Ранги: 1 помощник, 2 модератор, 3 старший, 4 администратор бота, 5 админ беседы",
         "• ранг 2, снять ранг, состав, ранги",
         "• доступ - кто что может; доступ кик 3 - поменять",
+        "• роль редактор (ведущий, казначей) - ответом, снять роль, роли",
+        "• мои команды - что доступно вам",
         "",
         "⚖ Наказания",
         "• мут 30м [причина], размут, мутлист",
@@ -1103,7 +1131,8 @@ export class ChatModule {
         "• рп создавать всем / админам",
         "• рп кнопки вкл / выкл",
         "• рп без приписки вкл / выкл - «обнять» ответом, без слова «рп»",
-        "• правила <текст>, приветствие <текст с {имя}>",
+        "• правила <текст>, приветствие <текст с {имя}>, прощание <текст>",
+        "• приветствие вкл/выкл, прощание вкл/выкл",
         "• антиссылки, антимат, антифлуд, капча - вкл/выкл",
         "• антиботы, автокик (вышедших) - вкл/выкл",
         "• антирейд вкл - закрыть вход, если вошла толпа",
@@ -1113,7 +1142,8 @@ export class ChatModule {
         "• карточка новичка - вкл/выкл",
         "• +триггер фраза = ответ, -триггер фраза",
         "• +заметка имя текст, -заметка имя",
-        "• наградить <название>, снять награду 2",
+        "• наградить 5 <название> 30д - степень и срок по желанию",
+        "• снять награду 2, снять все награды",
         "",
         "🧩 Тонкая настройка",
         "• назвать ранг 2 Страж, иммунитет 3 и снять иммунитет - ответом",
@@ -1153,7 +1183,7 @@ export const CHAT_WORDS = new Set([
   "брак", "пожениться", "сделать предложение", "развод", "развестись", "браки",
   "кто", "шанс", "вероятность", "выбери", "ролл", "roll",
   "викторина", "пара дня", "герой дня", "рулетка",
-  "анкета", "автокик новичков", "карточка новичка", "правила", "приветствие", "антиссылки", "антимат", "антифлуд", "лимит варнов", "модеры", "команды беседы",
+  "анкета", "роль", "роли", "снять роль", "мои команды", "закладка", "закладки", "+закладка", "мои закладки", "мои награды", "прощание", "автокик новичков", "карточка новичка", "правила", "приветствие", "антиссылки", "антимат", "антифлуд", "лимит варнов", "модеры", "команды беседы",
   "настройки", "журнал", "капча", "график", "график активности", "команды модерации",
   "ранг", "снять ранг",
 

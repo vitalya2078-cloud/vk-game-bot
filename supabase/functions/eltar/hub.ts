@@ -2,6 +2,7 @@
 
 import { ChatModule } from "./chat.ts";
 import { rankName } from "./chat2.ts";
+import { alive, awardIcon, ROLES } from "./person.ts";
 import { ChatGames, fortLevel } from "./chatgames.ts";
 import { fedToday, petNew, petPic } from "./chatpet.ts";
 import { CLASSES } from "./content.ts";
@@ -23,11 +24,12 @@ export class Hub {
   /** Карточка участника: всё о нём в этой беседе на одном экране. */
   async card(peer: number, who: number, me: number): Promise<View> {
     const day = mskDay(this.now());
-    const [m, c, hero, s, near, cir] = await Promise.all([
-      this.st.chatMember(peer, who), this.st.chat(peer), this.st.getPlayer(who), this.st.sparkGet(peer, who, day), this.st.bondList(peer, who, 1), this.st.circleOf(peer, who),
+    const [m, c, hero, s, near, cir, n] = await Promise.all([
+      this.st.chatMember(peer, who), this.st.chat(peer), this.st.getPlayer(who), this.st.sparkGet(peer, who, day), this.st.bondList(peer, who, 1), this.st.circleOf(peer, who), this.st.userCounts(peer, who),
     ]);
-    const rank = c.admins.includes(who) ? 5 : Math.min(4, m.role), lvl = levelOf(s.xp), next = LEVELS[lvl + 1], e = m.ext ?? {};
-    const date = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" });
+    const rank = c.admins.includes(who) ? 5 : Math.max(0, Math.min(4, m.role)), lvl = levelOf(s.xp), next = LEVELS[lvl + 1], e = m.ext ?? {}, own = who === me;
+    const date = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" }), cap = (x: string) => x[0].toUpperCase() + x.slice(1);
+    const roles = (e.rl ?? []).filter((r) => ROLES[r]).map((r) => `${ROLES[r].b} ${ROLES[r].n}`);
     const pair: string[] = [];
     if (m.partner) pair.push(`💍 В браке с ${await this.c.link(m.partner, "ins")}: ${Math.floor((this.now() - Date.parse(m.since!)) / 86_400_000)} дн.`);
     const b = near[0], mate = b ? (Number(b.a) === who ? Number(b.b) : Number(b.a)) : 0;
@@ -37,36 +39,45 @@ export class Hub {
     }
     const mute = m.muted_until && Date.parse(m.muted_until) > Date.now()
       ? new Date(m.muted_until).toLocaleString("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "";
-    const aw = m.awards ?? [];
-    const own = who === me;
+    const aw = alive(m.awards, this.now()), top = [...aw].sort((x, y) => (y.d ?? 1) - (x.d ?? 1)), about = (m.about ?? "").replace(/\s+/g, " ");
+    const long = m.first_seen ? Math.floor((this.now() - Date.parse(m.first_seen)) / 86_400_000) : 0;
+    const w = { w: who };
     return {
       text: [
         `📇 ${await this.c.link(who)}${e.badge ? ` ${e.badge}` : ""}`,
-        ...(e.ttl ? [`🎖 ${e.ttl}`] : []), ...(e.motto ? [`🪶 «${e.motto}»`] : []),
-        ...(m.nick ? [`🏷 Прозвище: ${m.nick}`] : []),
-        ...(rank >= 1 ? [`${RANK_EMOJI[rank]} Ранг ${rank}: ${rankName(rank, c.ext?.rnames)}`] : []),
+        `${RANK_EMOJI[rank]} ${cap(rankName(rank, c.ext?.rnames))}`, ...(roles.length ? [roles.join(", ")] : []),
+        ...(e.ttl ? [`🎖 ${e.ttl}`] : []), ...(e.motto ? [`🪶 «${e.motto}»`] : []), ...(m.nick ? [`🏷 Прозвище: ${m.nick}`] : []),
+        ...(about ? ["", `📝 ${about.length > 120 ? `${about.slice(0, 120).trim()}…` : about}`] : []),
         "",
         `${levelLine(s.xp)}, ${s.place}-е место`,
+        `💬 Сегодня ${fmt(n.d)}, неделя ${fmt(n.w)}, месяц ${fmt(n.m)}, всего ${fmt(m.msgs)}`,
         `🎇 Искры: ${fmt(s.n)}`,
-        `💬 Сообщений: ${fmt(m.msgs)} (#${m.rank_msgs} в беседе)`,
-        `⭐ Репутация: ${m.rep > 0 ? "+" : ""}${m.rep}`,
+        ...(m.rep ? [`⭐ Репутация: ${m.rep > 0 ? "+" : ""}${m.rep}`] : []),
         ...(m.warns ? [`⚠ Варны: ${m.warns}/${c.warn_limit}`] : []), ...(mute ? [`🔇 Мут до ${mute}`] : []), ...(e.immune ? [`🛡 Иммунитет до ранга ${e.immune}`] : []),
         ...(pair.length ? ["", ...pair] : []),
         "",
-        ...(hero ? [`⚔ Герой: ${CLASSES[hero.cls]?.emoji ?? ""} ${hero.name}, ${hero.level} ур.`] : []),
+        ...(top.length ? [`🏅 Награды (${top.length})`, ...top.slice(0, 3).map((a) => `      ${awardIcon(a)} ${a.n}`)] : []),
         ...(cir ? [`⛺ Кружок: ${cir.name}`] : []),
-        ...(aw.length ? [`🏅 Награды (${aw.length}): ${aw.slice(-3).map((a) => a.n).join(", ")}${aw.length > 3 ? "…" : ""}`] : []),
+        ...(hero ? [`⚔ Герой: ${CLASSES[hero.cls]?.emoji ?? ""} ${hero.name}, ${hero.level} ур.`] : []),
         ...(e.bd ? [`🎂 День рождения: ${e.bd.slice(3)}.${e.bd.slice(0, 2)}`] : []),
-        ...(m.about ? [`📝 О себе: ${m.about}`] : []),
-        ...(m.first_seen ? [`📅 В беседе с ${date(m.first_seen)}`] : []),
-        ...(m.invited_by ? [`🤝 Пригласил: ${await this.c.link(m.invited_by)}`] : []),
-        ...(own ? ["", ...(next ? [`📈 До «${next[2]}» сообщений: ${fmt(next[0] - s.xp)}`] : []), "🎇 Искры дают за общение и победы в играх, на них дарят подарки."] : []),
+        ...(m.first_seen ? [`📅 В беседе с ${date(m.first_seen)}, ${long ? `${fmt(long)} ${plural(long, "день", "дня", "дней")}` : "первый день"}`] : []),
+        ...(m.invited_by ? [`🤝 По приглашению: ${await this.c.link(m.invited_by)}`] : []),
+        ...(!own && m.last_msg_at ? [`🕒 Последнее сообщение: ${this.ago(m.last_msg_at)}`] : []),
+        ...(own && next ? [`📈 До «${next[2]}» сообщений: ${fmt(next[0] - s.xp)}`] : []),
       ].join("\n"),
-      kb: inline(own
-        ? [[btn.cb("💞 Отношения", { a: "gfR" }), btn.cb("🎁 Подарки", { a: "gfL" })], [btn.cb("🏆 Топ уровней", { a: "isT" }), btn.cb("🏡 Дом беседы", { a: "hb" })]]
-        : [[btn.cb("📇 Моя карточка", { a: "isM" })]]),
+      // w - хозяин карточки: его данные и откроются, кто бы ни нажал
+      kb: inline([
+        [btn.cb("📝 Анкета", { a: "anV", ...w }), btn.cb("🏅 Награды", { a: "awV", ...w })],
+        [btn.cb("⛺ Кружок", { a: "crm", ...w }), btn.cb("🔖 Закладки", { a: "bkV", ...w })],
+        [btn.cb("💞 Отношения", { a: "gfR", ...w }), btn.cb("🧺 Полка", { a: "gfS", ...w })],
+      ]),
       priv: true,
     };
+  }
+
+  private ago(iso: string): string {
+    const min = Math.max(0, Math.floor((this.now() - Date.parse(iso)) / 60_000)), h = Math.floor(min / 60), d = Math.floor(h / 24);
+    return min < 1 ? "только что" : min < 60 ? `${min} мин назад` : h < 24 ? `${h} ч назад` : `${d} ${plural(d, "день", "дня", "дней")} назад`;
   }
 
   /** Дом беседы: всё общее хозяйство на одном экране. */

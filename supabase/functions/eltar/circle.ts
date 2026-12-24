@@ -29,7 +29,7 @@ export class Circle {
     if (!w) return null;
     const rest = raw.split(/\s+/).slice(low.startsWith("мой") || low.startsWith("клан") ? 3 : 2).join(" ");
     switch (w[1]) {
-      case undefined: return this.mine(peer, u);
+      case undefined: return this.mine(peer, t && t > 0 ? t : u, u);
       case "создать": return this.add(peer, u, rest);
       case "вступить": return this.join(peer, u, await this.find(peer, rest));
       case "выйти": return this.leave(peer, u);
@@ -43,7 +43,7 @@ export class Circle {
   async press(peer: number, u: number, p: Payload): Promise<View> {
     if (p.a === "crj") return this.join(peer, u, Number(p.i));
     if (p.a === "crl") return this.list(peer);
-    if (p.a === "crm") return this.mine(peer, u);
+    if (p.a === "crm") return this.mine(peer, Number(p.w) || u, u);
     return this.duel(peer, u, p);
   }
 
@@ -62,8 +62,9 @@ export class Circle {
       kb: inline([[btn.cb("⛺ Мой кружок", { a: "crm" }, "primary")]]), priv: true,
     };
   }
-  private async mine(peer: number, u: number): Promise<View> {
+  private async mine(peer: number, u: number, me: number): Promise<View> {
     const c = await this.store.circleOf(peer, u);
+    if (!c && u !== me) return { text: `⛺ ${await this.c.link(u)} пока не в кружке.`, kb: inline([[btn.cb("🏆 Все кружки", { a: "crl" }), this.c.person.back(u)]]), priv: true };
     if (!c) return { ...(await this.list(peer)), kb: undefined };
     const n = await this.c.names(c.who), all = (await this.store.circles(peer)), place = all.findIndex((x) => x.id === c.id) + 1;
     return {

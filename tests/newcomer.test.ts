@@ -12,16 +12,22 @@ const kicks = (t: T) => t.vk.calls.filter((c: { method: string }) => c.method ==
 const age = (t: T, id: number, key: string, h: number) => t.db.query(`update eltar.chat_members set ext = ext || jsonb_build_object($1::text, now() - make_interval(hours => $2::int)) where user_id = $3 and ext ? $1::text`, [key, h, id]);
 const ext = async (t: T, id: number) => (await t.db.query<{ ext: Record<string, string> }>("select ext from eltar.chat_members where user_id = $1", [id])).rows[0].ext;
 
-Deno.test("карточка новичка: одно сообщение, герой и активность; без настроек бот молчит", async () => {
+Deno.test("новичок: встречаем и без настроек, свой текст, герой; выключенное приветствие молчит", async () => {
   const t = await makeBot();
   t.vk.chatAdmins = [ADMIN];
   await say(t, A, "привет");
   const n = t.vk.calls.length;
   await join(t, A);
-  assert(!t.vk.calls.slice(n).some((c: { method: string }) => c.method === "messages.send"), "ничего не настроено");
+  assertMatch(last(t), /\[id601\|[^\]]+\], с возвращением![\s\S]*По приглашению: \[id501[\s\S]*Расскажите о себе/);
+  const dm = t.vk.calls.slice(n).filter((c: any) => c.method === "messages.send" && String(c.params.peer_id) === String(ADMIN));
+  assertEquals(dm.length, 1);
+  assertMatch(dm[0].params.message as string, /приветствие выкл/);
+  await join(t, C);
+  assertMatch(last(t), /\[id603\|[^\]]+\], добро пожаловать!/);
+  assertEquals(t.vk.calls.slice(n).filter((c: any) => c.method === "messages.send" && String(c.params.peer_id) === String(ADMIN)).length, 1, "админу один раз");
   await say(t, ADMIN, "Эль, приветствие Здравствуй, {имя}!");
   await join(t, A);
-  assertMatch(last(t), /Здравствуй, \[id601[\s\S]*Кто к нам пришёл[\s\S]*Героя в Эльтаре пока нет[\s\S]*Сообщений в беседах со мной: 1[\s\S]*По приглашению: \[id501/);
+  assertMatch(last(t), /Здравствуй, \[id601[\s\S]*По приглашению: \[id501[\s\S]*Героя в Эльтаре пока нет[\s\S]*Сообщений в беседах со мной: 1/);
   assert(kbPayloads(t.vk.last()).some((x) => x.a === "anq"));
   await t.press(B, { a: "cls", c: "mage" });
   await join(t, B, B);
@@ -29,7 +35,11 @@ Deno.test("карточка новичка: одно сообщение, гер�
   assert(!/По приглашению/.test(last(t)), "вошёл сам");
   await say(t, ADMIN, "Эль, карточка новичка выкл");
   await join(t, B);
-  assert(!/Кто к нам пришёл/.test(last(t)));
+  assert(!/Герой:/.test(last(t)));
+  await say(t, ADMIN, "Эль, приветствие выкл");
+  const m = t.vk.calls.length;
+  await join(t, B);
+  assert(!t.vk.calls.slice(m).some((c: { method: string }) => c.method === "messages.send"), "выключено");
   await t.db.close();
 });
 

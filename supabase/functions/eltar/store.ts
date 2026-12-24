@@ -125,11 +125,15 @@ export interface ChatMember {
   last_msg_at?: string | null;
   /** бан на срок, причина и кто забанил; профиль участника в беседе */
   ban_until?: string | null; ban_reason?: string | null; ban_by?: number | null;
-  invited_by?: number | null; nick?: string | null; about?: string | null; awards?: { n: string; at: string }[];
+  invited_by?: number | null; nick?: string | null; about?: string | null; awards?: Award[];
   /** иммунитет, значок, «не оповещать», игнор ботом, особые доступы, день рождения, когда вышел */
   ext?: MemberExt;
 }
-export interface MemberExt { no18?: boolean; motto?: string; ttl?: string;
+/** n - название, d - степень 1-8, by - кто вручил, w - за что, un - до какого времени */
+export interface Award { n: string; at: string; d?: number; by?: number; w?: string; un?: string }
+export interface MemberExt {
+  /** роли в беседе (person.ts) */
+  rl?: string[]; no18?: boolean; motto?: string; ttl?: string;
   /** записки без подписи: до какого времени закрыты и сколько за день */
   wb?: number; wd?: { d: string; n: number };
   immune?: number; badge?: string; quiet?: boolean; ignore_until?: string; allow?: string[]; deny?: string[];
@@ -165,6 +169,8 @@ export interface ChatExt {
   anon?: boolean; lv?: boolean; bg?: boolean;
   /** антирейд: входов за минуту; действуют общие баны союза; срок новых варнов в минутах; рядом другой чат-менеджер */
   raid?: number; ub?: string; wmin?: number; quiet?: boolean;
+  /** false - новичков не встречаем, с вышедшими не прощаемся; свой текст прощания; админу уже рассказали; что входит в роли */
+  hi?: boolean; bye?: boolean; bt?: string; hh?: boolean; roles?: Record<string, string[]>;
   /** лимиты команд; запреты ссылок (сайты, группы, беседы); свой знак и имя бота; когда смотрели график онлайна */
   lim?: Record<string, { n?: number; g?: number }>; lb?: { s?: 1; g?: 1; c?: 1 }; rpb?: boolean; pfx?: string; nm?: string; onl?: string;
 }
@@ -1358,8 +1364,27 @@ export class Store {
   memberSet(peer: number, user: number, key: "nick" | "about" | "invited_by", value: string): Promise<unknown> {
     return this.rpc("c_member_set", { p_peer: peer, p_user: user, p_key: key, p_value: value });
   }
-  async award(peer: number, user: number, name: string, remove: number): Promise<{ n: string; at: string }[]> {
-    return (await this.rpc("c_award", { p_peer: peer, p_user: user, p_name: name, p_remove: remove })) ?? [];
+  /** item - вручить; иначе remove: снять по номеру или все (-1). */
+  async awardPut(peer: number, user: number, item: Omit<Award, "at"> | null, remove: number, now: number): Promise<Award[]> {
+    return (await this.rpc("c_award_put", { p_peer: peer, p_user: user, p_item: item, p_remove: remove, p_now: new Date(now).toISOString() })) ?? [];
+  }
+  async userCounts(peer: number, user: number): Promise<{ d: number; w: number; m: number }> {
+    const r = await this.rpc("c_user_counts", { p_peer: peer, p_user: user });
+    return { d: Number(r?.d ?? 0), w: Number(r?.w ?? 0), m: Number(r?.m ?? 0) };
+  }
+  async markAdd(peer: number, user: number, title: string, body: string, att: string): Promise<number> {
+    return Number(await this.rpc("c_mark_add", { p_peer: peer, p_user: user, p_title: title, p_body: body, p_att: att }));
+  }
+  async markList(peer: number, user: number | null, off: number, limit: number): Promise<{ n: number; list: { n: number; u: number; t: string }[] }> {
+    const r = await this.rpc("c_mark_list", { p_peer: peer, p_user: user, p_off: off, p_limit: limit });
+    return { n: Number(r.n), list: r.list.map((x: any) => ({ ...x, u: Number(x.u) })) };
+  }
+  async markGet(peer: number, n: number): Promise<{ n: number; u: number; t: string; b: string; att: string | null; at: string } | null> {
+    const r = await this.rpc("c_mark_get", { p_peer: peer, p_n: n });
+    return r ? { ...r, u: Number(r.u) } : null;
+  }
+  async markDel(peer: number, n: number, user: number, admin: boolean): Promise<boolean> {
+    return !!(await this.rpc("c_mark_del", { p_peer: peer, p_n: n, p_user: user, p_admin: admin }));
   }
   async chatList(peer: number, kind: "banned" | "muted" | "staff" | "old" | "new" | "all" | "silent", days = 7, limit = 20): Promise<ChatListRow[]> {
     const rows = (await this.rpc("c_list", { p_peer: peer, p_kind: kind, p_days: days, p_limit: limit })) ?? [];

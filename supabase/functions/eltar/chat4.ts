@@ -8,6 +8,7 @@ import { btn, Button, HIDE_KB, Keyboard, persistent } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import { ChatModule } from "./chat.ts";
 import { ACCESS, RANK_EMOJI } from "./chat2.ts";
+import { ROLE_KEYS, roleKeys, ROLES } from "./person.ts";
 
 const INPUT_MS = 5 * 60_000;
 type Color = "secondary" | "positive" | "negative" | "primary";
@@ -15,6 +16,7 @@ type Color = "secondary" | "positive" | "negative" | "primary";
 /** Что ждём следующим сообщением: подсказка и команда, в которую превратится текст. */
 const INPUTS: Record<string, { ask: string; cmd: (t: string) => string }> = {
   welcome: { ask: "👋 Напишите следующим сообщением текст приветствия. {имя} заменится на новичка.", cmd: (t) => `приветствие ${t}` },
+  bye: { ask: "🚪 Напишите следующим сообщением текст прощания. {имя} заменится на имя, {дней} на срок в беседе.", cmd: (t) => `прощание ${t}` },
   rules: { ask: "📜 Напишите следующим сообщением правила беседы (можно в несколько строк).", cmd: (t) => `правила ${t}` },
   word: { ask: "🚫 Напишите слово, которое нужно запретить. Целым словом: начните с «!» (например, «!кот»).", cmd: (t) => t.startsWith("!") ? `запретить точное слово ${t.slice(1)}` : `запретить слово ${t}` },
   unword: { ask: "✅ Напишите слово, которое снова можно писать.", cmd: (t) => `разрешить слово ${t.replace(/^!/, "")}` },
@@ -30,6 +32,10 @@ const ACC_LABEL: Record<string, string> = {
   call: "📣 Созыв", invite: "🔗 Ссылка", notes: "📝 Заметки", trig: "🔁 Триггеры", rename: "✏ Название", award: "🏅 Награды",
 };
 
+const ROLE_LABEL: Record<string, string> = {
+  text: "Тексты", notes: "Заметки", trig: "Триггеры", pin: "Закреп", call: "Созыв", event: "Ивенты", award: "Награды", bank: "Казна", invite: "Ссылка", rename: "Название", announce: "Объявления", clean: "Чистка",
+};
+
 export class ChatPanel {
   /** Сообщение в саму беседу: только им меняются её нижние кнопки. */
   say: (peer: number, v: View) => Promise<unknown> = () => Promise.resolve();
@@ -38,7 +44,7 @@ export class ChatPanel {
 
   /** Кнопка пульта ли это (в беседе такие остались только на старой клавиатуре). */
   static isKey(key: string): boolean {
-    return ["set", "txt", "acc", "more", "main", "w+", "w-", "mail", "kb", "anon", "sR", "sQ"].includes(key) || /^(t|in|del|show|a|l|nw|kb):/.test(key);
+    return ["set", "txt", "acc", "more", "main", "w+", "w-", "mail", "kb", "anon", "sR", "sQ", "rl"].includes(key) || /^(t|in|del|show|a|l|nw|kb|rl|rk):/.test(key);
   }
 
   /** Записать в кнопки, какой беседой они управляют. */
@@ -63,6 +69,8 @@ export class ChatPanel {
       leave_kick: on(c.leave_kick, "🚪 Кто вышел сам, вернётся по приглашению", "🚪 Вышедшие могут вернуться сами"),
       warn: `⚠ Предупреждений до исключения: ${c.warn_limit}`,
       rules: c.rules ? "📜 Обновились правила: «Эль, правила»" : "📜 Правил больше нет",
+      hi: c.ext?.hi === false ? "👋 Новичков больше не встречаю" : "👋 Встречаю новичков",
+      bye: c.ext?.bye === false ? "🚪 С вышедшими больше не прощаюсь" : "🚪 Прощаюсь с теми, кто вышел",
       rulesText: c.rules ?? "",
       nk: nk ? `⏳ Новичкам нужно написать за ${nk.d} дн.` : "⏳ Срока для тихих новичков больше нет",
     };
@@ -125,11 +133,11 @@ export class ChatPanel {
 
   private txtKb(c: ChatRow): Keyboard {
     return persistent([
-      [this.k(`👋 ${c.welcome ? "✅" : "❌"}`, "show:welcome"), this.k("✏ Приветствие", "in:welcome", "positive"), this.k("🗑", "del:welcome", "negative")],
+      [this.k(`👋 ${c.ext?.hi !== false ? "✅" : "❌"}`, "show:welcome"), this.k("✏ Приветствие", "in:welcome", "positive"), this.k("🗑", "del:welcome", "negative")],
       [this.k(`📜 ${c.rules ? "✅" : "❌"}`, "show:rules"), this.k("✏ Правила", "in:rules", "positive"), this.k("🗑", "del:rules", "negative")],
-      [this.k(this.c.news.buttons(c).quiet, "nw:quiet", c.ext?.nk ? "positive" : "secondary"), this.k(`${this.c.news.buttons(c).card ? "✅" : "❌"} Карточка`, "nw:card")],
-      [btn.cb("🚚 Переезд", { a: "mv", k: "go" }), this.k(`${c.ext?.raid ? "✅" : "❌"} Антирейд`, "sR", c.ext?.raid ? "positive" : "secondary"), this.k(`${c.ext?.quiet ? "✅" : "❌"} Тихо`, "sQ", c.ext?.quiet ? "positive" : "secondary")],
-      this.back(),
+      [this.k(`🚪 ${c.ext?.bye !== false ? "✅" : "❌"}`, "show:bye"), this.k("✏ Прощание", "in:bye", "positive"), this.k("🗑", "del:bye", "negative")],
+      [this.k(this.c.news.buttons(c).quiet, "nw:quiet", c.ext?.nk ? "positive" : "secondary"), this.k(`${c.ext?.raid ? "✅" : "❌"} Антирейд`, "sR", c.ext?.raid ? "positive" : "secondary"), this.k(`${c.ext?.quiet ? "✅" : "❌"} Тихо`, "sQ", c.ext?.quiet ? "positive" : "secondary")],
+      [btn.cb("🚚 Переезд", { a: "mv", k: "go" }), ...this.back()],
     ]);
   }
 
@@ -142,7 +150,21 @@ export class ChatPanel {
         return this.k(`${ACC_LABEL[key]}: ${n}`, `a:${key}`, acc[key] !== undefined && acc[key] !== ACCESS[key].d ? "primary" : "secondary");
       }));
     }
-    return persistent([...rows, this.back()]);
+    return persistent([...rows, [this.k("🎭 Роли", "rl"), ...this.back()]]);
+  }
+
+  /** Роли: что входит в каждую. Наказаний среди прав нет. */
+  private async rolePage(peer: number, id: string, note = ""): Promise<View> {
+    const own = (await this.store.chat(peer)).ext?.roles, r = ROLES[id];
+    if (!r) {
+      return {
+        text: ["🎭 Роли беседы", "", ...Object.entries(ROLES).flatMap(([k, x]) => [`${x.b} ${x.n}`, ...roleKeys(k, own).map((y) => `      ${ACCESS[y]?.what ?? y}`), ""]), "Назначают в беседе ответом: «роль редактор».", "Нажмите роль, чтобы поменять её права."].join("\n"),
+        kb: persistent([Object.entries(ROLES).map(([k, x]) => this.k(`${x.b} ${x.n}`, `rl:${k}`)), [this.k("⬅ Назад", "acc"), this.k("✅ Готово", "main", "primary")]]),
+      };
+    }
+    const has = roleKeys(id, own), rows: Button[][] = [];
+    for (let i = 0; i < ROLE_KEYS.length; i += 3) rows.push(ROLE_KEYS.slice(i, i + 3).map((k) => this.k(`${has.includes(k) ? "✅" : "❌"} ${ROLE_LABEL[k]}`, `rk:${id}:${k}`, has.includes(k) ? "positive" : "secondary")));
+    return { text: note || `${r.b} ${r.n}\n\n✅ может, ❌ не может. Нажмите, чтобы поменять.`, kb: persistent([...rows, [this.k("⬅ Назад", "rl"), this.k("✅ Готово", "main", "primary")]]) };
   }
 
   private moreKb(c: ChatRow): Keyboard {
@@ -169,7 +191,7 @@ export class ChatPanel {
     const head = note ? `${note}\n\n` : "";
     if (page === "txt") {
       return {
-        text: `${head}📝 Тексты беседы\n\n👋 Приветствие: ${c.welcome ? "задано" : "нет"}\n📜 Правила: ${c.rules ? "заданы" : "нет"}\n\n«✏ Задать» - и следующим сообщением пришлите текст.\n\n🚚 Переезд: перенести баны, варны и ранги из старого бота\n🚨 Антирейд: закрыть вход, если за минуту вошла толпа\n🤫 Тихо: не отвечать без «Эль», пока рядом другой бот`,
+        text: `${head}📝 Тексты беседы\n\n👋 Приветствие: ${c.ext?.hi === false ? "выключено" : c.welcome ? "своё" : "обычное"}\n🚪 Прощание: ${c.ext?.bye === false ? "выключено" : c.ext?.bt ? "своё" : "обычное"}\n📜 Правила: ${c.rules ? "заданы" : "нет"}\n\n✏ прислать свой текст, 🗑 выключить, ❌ включить снова.\n\n🚚 Переезд: перенести баны, варны и ранги из старого бота\n🚨 Антирейд: закрыть вход, если за минуту вошла толпа\n🤫 Тихо: не отвечать без «Эль», пока рядом другой бот`,
         kb: this.txtKb(c),
       };
     }
@@ -259,16 +281,32 @@ export class ChatPanel {
       return this.short(peer, "more", r?.text ?? "Готово.");
     }
     if (key.startsWith("nw:")) return this.short(peer, "txt", await this.c.news.press(peer, key.slice(3)));
+    if (key === "rl" || key.startsWith("rl:")) return this.rolePage(peer, key.slice(3));
+    if (key.startsWith("rk:")) {
+      const [, id, k] = key.split(":");
+      if (!ROLES[id] || !ROLE_KEYS.includes(k)) throw new GameError("Кнопка устарела.");
+      await this.c.need(peer, u, "ranks");
+      if ((c0.access?.[k] ?? ACCESS[k].d) > me.rank) throw new GameError("Это право выше вашего ранга.");
+      const has = new Set(roleKeys(id, c0.ext?.roles)), on = !has.has(k);
+      if (on) has.add(k); else has.delete(k);
+      await this.c.extra.setExt(peer, { roles: { ...(c0.ext?.roles ?? {}), [id]: [...has] } });
+      this.c.log(peer, u, 0, "access", `${ROLES[id].n}: ${on ? "+" : "-"} ${ACCESS[k].name}`);
+      return this.rolePage(peer, id, `${ROLES[id].b} ${ROLES[id].n} ${on ? "теперь может" : "больше не может"}: ${ACCESS[k].what}`);
+    }
     if (key.startsWith("show:")) {
-      const c = await this.store.chat(peer);
       const what = key.slice(5);
-      const t = what === "welcome" ? c.welcome : c.rules;
-      return this.short(peer, "txt", t ? `${what === "welcome" ? "👋 Приветствие" : "📜 Правила"}:\n\n${t}` : `${what === "welcome" ? "👋 Приветствие" : "📜 Правила"}: пока не задано.`);
+      if (what === "rules") return this.short(peer, "txt", c0.rules ? `📜 Правила:\n\n${c0.rules}` : "📜 Правила: пока не заданы.");
+      const hi = what === "welcome", off = (hi ? c0.ext?.hi : c0.ext?.bye) === false, t = hi ? c0.welcome : c0.ext?.bt;
+      if (off) return this.short(peer, "txt", await this.c.news.setText(peer, hi ? "hi" : "bye", "вкл"));
+      return this.short(peer, "txt", `${hi ? "👋 Приветствие" : "🚪 Прощание"}: ${t ? `свой текст\n\n${t}` : "обычный текст"}`);
     }
     if (key.startsWith("del:")) {
-      const what = key.slice(4) === "welcome" ? "welcome" : "rules";
-      await this.store.chatSet(peer, what, "");
-      return this.short(peer, "txt", what === "welcome" ? "🗑 Приветствие убрано." : "🗑 Правила убраны.");
+      const what = key.slice(4);
+      if (what === "rules") {
+        await this.store.chatSet(peer, "rules", "");
+        return this.short(peer, "txt", "🗑 Правила убраны.");
+      }
+      return this.short(peer, "txt", await this.c.news.setText(peer, what === "welcome" ? "hi" : "bye", "выкл"));
     }
     if (key.startsWith("in:")) {
       const what = key.slice(3);
@@ -309,7 +347,7 @@ export class ChatPanel {
     await this.setInput(u, null);
     if (Date.now() - inp.at > INPUT_MS) return null;
     const peer = inp.peer;
-    const page = inp.k === "welcome" || inp.k === "rules" ? "txt" : "more";
+    const page = ["welcome", "bye", "rules"].includes(inp.k) ? "txt" : "more";
     const text = raw.trim();
     const done = async (note: string) => this.bind(await this.short(peer, page, note), peer);
     if (!text || /^(отмена|отменить|стоп)$/i.test(text)) return done("✖ Отменено.");

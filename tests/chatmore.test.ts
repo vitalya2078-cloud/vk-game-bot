@@ -392,7 +392,7 @@ Deno.test("пульт настроек на нижних кнопках: пер�
   await say(t, ADMIN, "стата");
   assertMatch(lastText(t), /📇/, "после ввода бот снова слушает команды");
   await press(ADMIN, "del:welcome");
-  assertMatch(lastText(t), /Приветствие убрано/);
+  assertMatch(lastText(t), /Приветствие выключено/);
   // ещё: запретное слово вводом, отмена
   await press(ADMIN, "more");
   await press(ADMIN, "in:word");

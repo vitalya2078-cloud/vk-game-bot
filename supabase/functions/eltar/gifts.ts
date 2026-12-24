@@ -95,8 +95,8 @@ export class Gifts {
 
   async press(peer: number, u: number, p: Payload): Promise<View> {
     if (p.a === "gfL") return this.list(Number(p.n) || 0);
-    if (p.a === "gfR") return this.mine(peer, u);
-    if (p.a === "gfS") return this.shelf(peer, u);
+    if (p.a === "gfR") return this.mine(peer, Number(p.w) || u, u);
+    if (p.a === "gfS") return this.shelf(peer, Number(p.w) || u);
     if (p.a === "gfT") return this.top(peer);
     if (p.a === "gfB") return { ...(await this.give(peer, u, Number(p.t), BY_KEY.get("daisy")!, "")), fresh: true };
     // ответ на «давай встречаться»
@@ -179,7 +179,7 @@ export class Gifts {
     return { text: ["💞 Ваши отношения", "", ...(await this.card(b, await this.c.link(t), wed))].join("\n"), kb: inline([[this.giftsBtn()]]), priv: true };
   }
 
-  async mine(peer: number, u: number): Promise<View> {
+  async mine(peer: number, u: number, me = u): Promise<View> {
     const l = await this.db.bondList(peer, u, 5), partner = (await this.db.chatMember(peer, u)).partner;
     const lines: string[] = [];
     for (const b of l) {
@@ -187,8 +187,8 @@ export class Gifts {
       lines.push(...(await this.card(b, await this.c.link(id), id === partner)), "");
     }
     return {
-      text: ["💞 Ваши отношения", "", ...(lines.length ? lines : ["Пока ни с кем. Ответьте кому-нибудь «подарить ромашку», это бесплатно.", ""]), "«встречаться» ответом: предложить быть парой", "«брак» ответом: сыграть свадьбу"].join("\n"),
-      kb: inline([[this.giftsBtn(), btn.cb("🧺 Полка", { a: "gfS" })], [btn.cb("🏆 Топ пар", { a: "gfT" }), btn.cb("💍 Браки", { a: "cmA", t: "mar", k: "pairs" })], [btn.cb("💞 Пара дня", { a: "cmA", t: "mar", k: "pd" })]]),
+      text: [u === me ? "💞 Ваши отношения" : `💞 Отношения ${await this.c.link(u, "gen")}`, "", ...(lines.length ? lines : ["Пока ни с кем. Ответьте кому-нибудь «подарить ромашку», это бесплатно.", ""]), "«встречаться» ответом: предложить быть парой", "«брак» ответом: сыграть свадьбу"].join("\n"),
+      kb: inline([[this.giftsBtn(), btn.cb("🧺 Полка", { a: "gfS", w: u })], [btn.cb("🏆 Топ пар", { a: "gfT" }), btn.cb("💍 Браки", { a: "cmA", t: "mar", k: "pairs" })], [btn.cb("💞 Пара дня", { a: "cmA", t: "mar", k: "pd" }), this.c.person.back(u)]]),
       priv: true,
     };
   }
@@ -197,7 +197,7 @@ export class Gifts {
     const s = await this.db.giftShelf(peer, who), have = GIFTS.filter((x) => s[x.k]).reverse();
     return {
       text: [`🧺 Подарки ${await this.c.link(who, "gen")}`, "", ...(have.length ? have.map((x) => `${x.e} ${x.list}: ${fmt(s[x.k])}`) : ["Полка пока пустая."])].join("\n"),
-      kb: inline([[this.giftsBtn(), btn.cb("💞 Отношения", { a: "gfR" })]]), priv: true,
+      kb: inline([[this.giftsBtn(), btn.cb("💞 Отношения", { a: "gfR", w: who })], [this.c.person.back(who)]]), priv: true,
     };
   }
 

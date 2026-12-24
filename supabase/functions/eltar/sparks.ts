@@ -172,7 +172,7 @@ export class Sparks {
 
   async press(peer: number, u: number, p: Payload): Promise<View> {
     if (p.a === "isB") return this.bingo(peer);
-    if (p.a === "isM") return this.c.hub.card(peer, u, u);
+    if (p.a === "isM") return this.c.hub.card(peer, Number(p.w) || u, u);
     if (p.a === "isT") return this.top(peer);
     const kind = String(p.k), x = String(p.x);
     if (!/^bet\d+$/.test(kind)) throw new GameError("Кнопка устарела.");

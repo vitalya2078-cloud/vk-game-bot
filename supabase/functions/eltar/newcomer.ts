@@ -18,30 +18,69 @@ const days = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "день" 
 export class Newcomers {
   constructor(private c: ChatModule, private store: Store, private now: () => number = Date.now) {}
 
-  /** Показывать ли карточку: если админ не решил сам, то вместе с приветствием, проверкой или сроком. */
-  private on = (c: ChatRow) => c.ext?.card ?? !!(c.welcome || c.captcha || c.ext?.nk);
+  /** Показывать ли, кто пришёл: да, пока админ не выключил. */
+  private on = (c: ChatRow) => c.ext?.card !== false;
 
-  /** Вошёл участник. null - беседа ничего не настроила. */
+  /** Вошёл участник. null - админ выключил приветствие. */
   async greet(peer: number, user: number, by: number, captchaMin: number): Promise<View | null> {
     const chat = await this.store.chat(peer), nk = chat.ext?.nk;
     await this.store.memberExt(peer, user, { jn: new Date(this.now()).toISOString(), jw: null }).catch((e) => console.error("jn", e));
-    const card = this.on(chat);
-    if (!card && !chat.welcome && !chat.captcha) return null;
-    const who = await this.c.link(user), own = chat.welcome;
-    const hello = own ? own.replace(/\{имя\}|\{name\}/gi, who) + (/\{имя\}|\{name\}/i.test(own) ? "" : `\n\n👋 ${who}`) : `👋 ${who}, добро пожаловать!`;
-    const lines = [hello], rows: Button[][] = [];
-    if (card) {
-      const f = await this.facts(user);
-      lines.push("", "📇 Кто к нам пришёл", ...f.lines, ...(by > 0 && by !== user ? [`🤝 По приглашению: ${await this.c.link(by)}`] : []));
-      rows.push([btn.cb("📝 О себе", { a: "anq" }, "primary"), ...(f.hero ? [] : [await this.c.dmLink()])]);
+    const hi = chat.ext?.hi !== false;
+    if (!hi && !chat.captcha && !nk) return null;
+    if (hi) await this.hint(peer, chat);
+    const [who, me] = await Promise.all([this.c.link(user), this.store.chatMember(peer, user)]), own = hi ? chat.welcome : null;
+    const hello = own ? own.replace(/\{имя\}|\{name\}/gi, who) + (/\{имя\}|\{name\}/i.test(own) ? "" : `\n\n👋 ${who}`) : `👋 ${who}, ${me.msgs ? "с возвращением" : "добро пожаловать"}!`;
+    const lines = [hello], rows: Button[][] = [], rules = btn.cb("📜 Правила", { a: "cmA", t: "more", k: "rules" });
+    if (hi) {
+      const f = this.on(chat) ? await this.facts(user) : null;
+      if (f) lines.push("", ...(by > 0 && by !== user ? [`🤝 По приглашению: ${await this.c.link(by)}`] : []), ...f.lines);
+      if (me.about) lines.push("", "📝 Анкета уже есть: «Эль, анкета».");
+      else lines.push("", "Расскажите о себе: как зовут, откуда, чем увлекаетесь.", "Нажмите «📝 О себе», анкету увидят все в беседе.");
+      rows.push([btn.cb("📝 О себе", { a: "anq" }, "primary"), ...(chat.rules ? [rules] : f && !f.hero ? [await this.c.dmLink()] : [])]);
     }
-    if (chat.rules) lines.push("", "📜 Правила: «Эль, правила»");
     if (nk) lines.push("", `⏳ Напишите в беседу хотя бы одно сообщение за ${days(nk.d)}, иначе место освободится.`);
     if (chat.captcha) {
       lines.push("", `🤖 Подтвердите, что вы человек: нажмите кнопку в течение ${captchaMin} мин., иначе я исключу вас из беседы.`);
       rows.unshift([btn.cb("✅ Я не бот", { a: "cap", o: user }, "positive")]);
     }
-    return { text: lines.join("\n"), ...(rows.length ? { kb: inline(rows) } : {}) };
+    return { text: lines.join("\n"), ...(rows.length ? { kb: inline(rows) } : {}), fresh: true };
+  }
+
+  /** Участник вышел сам. out - уже исключён, вернуться можно только по приглашению. */
+  async bye(peer: number, user: number, out: boolean): Promise<View | null> {
+    const chat = await this.store.chat(peer);
+    if (chat.ext?.bye === false) return null;
+    await this.hint(peer, chat);
+    const [who, m] = await Promise.all([this.c.link(user), this.store.chatMember(peer, user)]), from = m.ext?.jn ?? m.first_seen;
+    const n = from ? Math.floor((this.now() - Date.parse(from)) / DAY) : 0, was = n > 0 ? days(n) : "меньше дня";
+    const own = chat.ext?.bt;
+    return {
+      text: [
+        own ? own.replace(/\{имя\}|\{name\}/gi, who).replace(/\{дней\}|\{дни\}/gi, was) + (/\{имя\}|\{name\}/i.test(own) ? "" : `\n\n🚪 ${who}`) : `🚪 ${who} покидает беседу.\nВместе с нами: ${was}.`,
+        ...(out ? ["Вернуться можно только по приглашению."] : []),
+      ].join("\n"),
+    };
+  }
+
+  /** Один раз на беседу: рассказать админу в личке, что встречаем и провожаем, и как это выключить. */
+  private async hint(peer: number, c: ChatRow): Promise<void> {
+    if (c.ext?.hh) return;
+    await this.c.extra.setExt(peer, { hh: true });
+    const t = c.title ? `беседе «${c.title.replace(/[\[\]|@*]/g, "")}»` : "вашей беседе";
+    await this.c.tellAdmin(peer, [
+      `👋 Теперь я встречаю новичков и прощаюсь с вышедшими в ${t}.`, "", ...(c.leave_kick ? ["Кто вышел сам, того исключаю: вернуться можно по приглашению.", ""] : []),
+      "Свой текст или выключить, пишите прямо в беседе:", "«Эль, приветствие Привет, {имя}!»", "«Эль, прощание Пока, {имя}!»", "«Эль, приветствие выкл»", "«Эль, прощание выкл»", "«Эль, автокик выкл»",
+    ].join("\n")).catch((e) => console.error("hint", e));
+  }
+
+  /** Свой текст встречи и прощания: «вкл» - обычный, «выкл» - молчать. */
+  async setText(peer: number, k: "hi" | "bye", v: string): Promise<string> {
+    const hi = k === "hi", name = hi ? "👋 Приветствие" : "🚪 Прощание";
+    if (!v) throw new GameError(hi ? "Напишите: «приветствие Добро пожаловать, {имя}!», «приветствие вкл» или «приветствие выкл»." : "Напишите: «прощание Пока, {имя}! Вместе: {дней}», «прощание вкл» или «прощание выкл».");
+    const off = /^(выкл|удалить)$/i.test(v), on = /^вкл$/i.test(v), t = off || on ? "" : v.slice(0, 1000);
+    if (hi) await this.store.chatSet(peer, "welcome", t);
+    await this.c.extra.setExt(peer, { [k]: off ? false : null, ...(hi ? {} : { bt: t || null }), hh: true });
+    return off ? `${name} выключено.` : on ? `${name} включено, текст обычный.` : `${name} сохранено. {имя} заменится на имя человека.`;
   }
 
   private async facts(user: number): Promise<{ hero: boolean; lines: string[] }> {
@@ -71,27 +110,31 @@ export class Newcomers {
     return this.save(peer, user, text);
   }
 
-  private async save(peer: number, user: number, text: string): Promise<string> {
+  async save(peer: number, user: number, text: string): Promise<string> {
     const drop = /^(удалить|сброс|-)$/i.test(text);
     // чужие упоминания в анкете никого не должны звать
-    const v = drop ? "" : text.replace(/[\[\]|@*]/g, " ").replace(/[ \t]+/g, " ").trim().slice(0, 300);
+    const v = drop ? "" : text.replace(/[\[\]|@*]/g, " ").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1000);
     if (!drop && !v) throw new GameError("Напишите пару слов о себе.");
     await this.store.memberSet(peer, user, "about", v);
     return drop ? "📝 Анкета убрана." : `📝 ${await this.c.link(user)}, записал. Посмотреть: «Эль, анкета».`;
+  }
+
+  /** Анкета: свою можно менять, чужую читать. */
+  async profile(peer: number, id: number, u: number): Promise<View> {
+    const me = id === u, [who, x, f] = await Promise.all([this.c.link(id, "gen"), this.store.chatMember(peer, id), this.facts(id)]);
+    return {
+      text: [`📇 Анкета ${who}`, "", x.about || (me ? "Вы пока ничего о себе не рассказали." : "Пока ничего о себе не рассказывает."), "", ...f.lines].join("\n"),
+      kb: inline([[...(me ? [btn.cb(x.about ? "✏ Изменить" : "📝 О себе", { a: "anq" }, "primary")] : []), this.c.person.back(id)]]), priv: true,
+    };
   }
 
   /** null - это не команда новичков. */
   async command(m: { peer_id: number; from_id: number }, text: string, target: number | null): Promise<View | null> {
     const s = text.toLowerCase().replace(/ё/g, "е").trim(), peer = m.peer_id, u = m.from_id;
     if (s === "анкета" || /^анкета[\s@\[]/.test(s)) {
-      const v = text.trim().slice(6).trim();
+      const v = this.c.cleanReason(text).slice(6).trim();
       if (v && !target) return { text: await this.save(peer, u, v), priv: true };
-      const id = target && target > 0 ? target : u, me = id === u;
-      const [who, x, f] = await Promise.all([this.c.link(id, "gen"), this.store.chatMember(peer, id), this.facts(id)]);
-      return {
-        text: [`📇 Анкета ${who}`, "", x.about || (me ? "Вы пока ничего о себе не рассказали." : "Пока ничего о себе не рассказывает."), "", ...f.lines].join("\n"),
-        ...(me ? { kb: inline([[btn.cb(x.about ? "✏ Изменить" : "📝 О себе", { a: "anq" }, "primary")]]) } : {}), priv: true,
-      };
+      return this.profile(peer, target && target > 0 ? target : u, u);
     }
     let r = s.match(/^автокик (?:новичков|новых|тихих)(?: (\S+))?/);
     if (r) {

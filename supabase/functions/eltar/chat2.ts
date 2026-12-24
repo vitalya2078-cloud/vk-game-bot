@@ -29,7 +29,8 @@ export const ACCESS: Record<string, { d: number; name: string; what: string }> =
   pin: { d: 2, name: "закреп", what: "закреп" },
   call: { d: 2, name: "созыв", what: "созыв всех" },
   invite: { d: 2, name: "ссылка", what: "ссылка-приглашение" },
-  settings: { d: 2, name: "настройки", what: "настройки, правила, приветствие" },
+  settings: { d: 2, name: "настройки", what: "настройки беседы" },
+  text: { d: 2, name: "тексты", what: "правила, приветствие, прощание" },
   notes: { d: 2, name: "заметки", what: "добавлять заметки" },
   trig: { d: 2, name: "триггеры", what: "добавлять триггеры" },
   poll: { d: 0, name: "опросы", what: "опросы и голосования" },
@@ -237,47 +238,6 @@ export class ChatTools {
       await this.store.memberSet(peer, u, "nick", nick);
       return { text: nick ? `🏷 ${await this.c.link(u)} теперь зовётся «${nick}».` : "🏷 Прозвище убрано." };
     }
-    if (w01 === "о себе") {
-      const v = rest(2);
-      if (!v) throw new GameError("Напишите: «о себе Люблю подземелья и чай с мёдом».");
-      const about = /^(удалить|сброс|-)$/i.test(v) ? "" : plain(v, 300);
-      await this.store.memberSet(peer, u, "about", about);
-      return { text: about ? "📝 Записал. Видно в «стата»." : "📝 Описание убрано." };
-    }
-    if (w0 === "наградить") {
-      if (!target) throw new GameError("Кого? Ответьте на сообщение: «наградить Лучший рассказчик».");
-      await this.c.need(peer, u, "award");
-      const name = plain(rest(1), 40);
-      if (!name) throw new GameError("Напишите название награды: «наградить Лучший рассказчик».");
-      try {
-        const a = await this.store.award(peer, target, name, 0);
-        return { text: `🏅 ${await this.c.link(target)} получает награду «${name}»! Всего наград: ${a.length}.` };
-      } catch (e) {
-        if (e instanceof DbError && e.code === "LIMIT") throw new GameError("У участника уже 20 наград - снимите старую: «снять награду 1».");
-        throw e;
-      }
-    }
-    if (w01 === "снять награду") {
-      if (!target) throw new GameError("Ответьте на сообщение участника: «снять награду 2».");
-      await this.c.need(peer, u, "award");
-      const n = parseInt(words[2] ?? "", 10);
-      if (!(n >= 1)) throw new GameError("Укажите номер награды из списка «награды».");
-      try {
-        await this.store.award(peer, target, "", n);
-      } catch (e) {
-        if (e instanceof DbError && e.code === "NOT_FOUND") throw new GameError("Награды с таким номером нет.");
-        throw e;
-      }
-      return { text: `🏅 С ${await this.c.link(target, "gen")} снята награда №${n}.` };
-    }
-    if (w0 === "награды" && words.length === 1) {
-      const who = target ?? u;
-      const mem = await this.store.chatMember(peer, who);
-      const a = mem.awards ?? [];
-      if (!a.length) return { text: `🏅 У ${await this.c.link(who, "gen")} пока нет наград.` };
-      return { text: [`🏅 Награды ${await this.c.link(who, "gen")}`, "", ...a.map((x, i) => `${i + 1}. ${x.n}   ${msk(x.at).slice(0, 5)}`)].join("\n") };
-    }
-
     // --- триггеры ---
     if (w0 === "+триггер" || w01 === "добавить триггер") {
       await this.c.need(peer, u, "trig");
@@ -385,16 +345,17 @@ export class ChatTools {
     const rows = await this.store.chatList(peer, "staff", 0, 30);
     const chat = await this.store.chat(peer);
     const ids = [...new Set([...chat.admins, ...rows.map((r) => r.user_id)])];
-    if (!ids.length) return { text: "🛡 Модерации бота пока нет. Ранги выдаёт админ беседы: «ранг 2» ответом на сообщение." };
+    const roles = await this.c.person.roleLines(peer);
+    if (!ids.length && !roles.length) return { text: "🛡 Модерации бота пока нет. Ранги выдаёт админ беседы: «ранг 2» ответом на сообщение." };
     const n = await this.c.names(ids);
     const lines = ["🛡 Состав модерации", ""];
     const rn = chat.ext?.rnames;
-    if (chat.admins.length) lines.push(`${RANK_EMOJI[5]} ${rn?.["5"] ?? "Админы беседы"}: ${chat.admins.map((id) => `[id${id}|${n.get(id)}]`).join(", ")}`);
+    if (chat.admins.length) lines.push(`${RANK_EMOJI[5]} ${rn?.["5"] ?? "Админы беседы"}`, ...chat.admins.map((id) => `      [id${id}|${n.get(id)}]`));
     for (let r = 4; r >= 1; r--) {
       const list = rows.filter((x) => Math.min(4, x.role) === r && !chat.admins.includes(x.user_id));
-      if (list.length) lines.push(`${RANK_EMOJI[r]} ${rankName(r, rn)} (${r}): ${list.map((x) => `[id${x.user_id}|${n.get(x.user_id)}]`).join(", ")}`);
+      if (list.length) lines.push("", `${RANK_EMOJI[r]} ${rankName(r, rn)}, ранг ${r}`, ...list.map((x) => `      [id${x.user_id}|${n.get(x.user_id)}]`));
     }
-    return { text: lines.join("\n") };
+    return { text: [...lines, ...roles, "", "Кто что может: «доступ» и «роли». Своё: «мои команды»."].join("\n") };
   }
 
   private async ranksHelp(peer: number): Promise<View> {

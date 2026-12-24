@@ -47,7 +47,7 @@ Deno.test("ранги и доступ: ранг ниже своего, дост�
   await say(t, B, "мут", reply(A));
   assertMatch(lastText(t), /ранг 4 \(администратор бота\): трогать его может только тот, чей ранг выше/);
   await say(t, C, "состав");
-  assertMatch(lastText(t), /Админы беседы: \[id501[\s\S]*администратор бота \(4\): \[id601[\s\S]*старший модератор \(3\): \[id602/);
+  assertMatch(lastText(t), /Админы беседы\n +\[id501[\s\S]*администратор бота, ранг 4\n +\[id601[\s\S]*старший модератор, ранг 3\n +\[id602/);
   await say(t, C, "доступ");
   assertMatch(lastText(t), /1 - исключение ✏/);
   await say(t, A, "снять ранг", reply(B));
@@ -215,7 +215,7 @@ Deno.test("антиботы, автокик вышедших, кто пригл�
   t.vk.reset();
   await t.msg(C, "", { peer_id: CHAT, action: { type: "chat_kick_user", member_id: C } });
   assertEquals(t.vk.last("messages.removeChatUser").member_id, C);
-  assertMatch(lastText(t), /Вернуться сам уже не сможет/);
+  assertMatch(lastText(t), /покидает беседу[\s\S]*Вернуться можно только по приглашению/);
   // кто пригласил
   await t.msg(A, "", { peer_id: CHAT, action: { type: "chat_invite_user", member_id: D } });
   await say(t, D, "прозвище Гроза *таверн*");
@@ -226,7 +226,7 @@ Deno.test("антиботы, автокик вышедших, кто пригл�
   await say(t, A, "наградить Ещё", reply(D));
   assertMatch(lastText(t), /для администраторов/);
   await say(t, D, "стата");
-  assertMatch(lastText(t), /Прозвище: Гроза таверн[\s\S]*Награды \(1\): Лучший рассказчик[\s\S]*О себе: Люблю подземелья[\s\S]*Пригласил: \[id601/);
+  assertMatch(lastText(t), /Прозвище: Гроза таверн[\s\S]*Люблю подземелья[\s\S]*Награды \(1\)\n +🎗 Лучший рассказчик[\s\S]*По приглашению: \[id601/);
   await say(t, ADMIN, "снять награду 1", reply(D));
   await say(t, D, "награды");
   assertMatch(lastText(t), /пока нет наград/);

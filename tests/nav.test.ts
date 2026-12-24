@@ -35,7 +35,7 @@ Deno.test("поиск: слова, фразы, опечатки, пустое; �
   assertMatch(lastAny(t).message, /Вот что нашлось[\s\S]*Сумка/);
   await t.msg(A, "абракадабра");
   assertMatch(lastAny(t).message, /такого в ней нет/);
-  assertEquals(acts(t), ["find", "home"]);
+  assertEquals(acts(t), [undefined, "home"]);
   await t.msg(A, "найти");
   assertMatch(lastAny(t).message, /🗺 Карта игры[\s\S]*Настройки/);
   await t.db.close();
