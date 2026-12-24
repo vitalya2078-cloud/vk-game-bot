@@ -130,6 +130,7 @@ export class Person {
     if (SWEAR_RE.test(`${a.n} ${a.why}`)) throw new GameError("Давайте без ругани: награду увидят все.");
     const top = Math.max(BY_RANK[me.rank], me.allow.includes("award") ? BY_ROLE : 0);
     if (a.d > top) throw new GameError(`Вам доступны награды до ${top} степени.`);
+    if (await this.c.extra.barred(peer, u, t, "награды")) throw new GameError("Этот человек просит его не награждать.");
     const list = await this.st.awardPut(peer, t, {
       n: a.n, d: a.d, by: u, ...(a.why ? { w: a.why } : {}), ...(a.days ? { un: new Date(this.now() + a.days * DAY).toISOString() } : {}),
     }, 0, this.now()).catch((e) => this.fail(e, { LIMIT: "У участника уже 20 наград. Сначала снимите старую: «снять награду 1»." }));

@@ -19,7 +19,7 @@ async function bytes(url: string): Promise<Uint8Array> {
   return (cache[url] = new Uint8Array(await r.arrayBuffer()));
 }
 
-const font = (name: string) => bytes(`${RAW}/fonts/${name}`);
+export const font = (name: string) => bytes(`${RAW}/fonts/${name}`);
 
 /** Только то, что есть в шрифте: буквы, цифры, пробелы и простая пунктуация. */
 export function plain(s: string, max = 40): string {
@@ -76,7 +76,7 @@ function panel(w: number, h: number, color = 0x8a6a3aff): Image {
 }
 
 /** Прямоугольная рамка толщиной t. */
-function frameOnly(w: number, h: number, color: number, t: number): Image {
+export function frameOnly(w: number, h: number, color: number, t: number): Image {
   const f = new Image(w, h);
   const hz = new Image(w, t).fill(color), vt = new Image(t, h).fill(color);
   f.composite(hz, 0, 0).composite(hz, 0, h - t).composite(vt, 0, 0).composite(vt, w - t, 0);

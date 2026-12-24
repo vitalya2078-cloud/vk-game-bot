@@ -134,6 +134,12 @@ export class ChatExtra {
   async no18(peer: number, user: number): Promise<boolean> {
     return !!(await this.store.chatMember(peer, user)).ext?.no18;
   }
+  /** Человек просил его не трогать: никому, этому участнику или этим действием. */
+  async barred(peer: number, from: number, to: number, what: string): Promise<boolean> {
+    if (to <= 0 || to === from || !(await this.ext(peer)).nt) return false;
+    const nt = (await this.store.chatMember(peer, to)).ext?.nt;
+    return !!nt && (!!nt.all || !!nt.u?.includes(from) || !!nt.w?.includes(what));
+  }
   async set18(peer: number, user: number, no: boolean): Promise<void> {
     await this.store.memberExt(peer, user, { no18: no || null });
   }

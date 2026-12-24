@@ -1,5 +1,6 @@
 // РП-действия беседы: «рп обнять» ответом, пересылкой или с @упоминанием. Тексты - rptext.ts и rptext2.ts.
 // Свои команды бесед и счётчики - таблицы chat_rp и chat_rp_n.
+import type { Offers } from "./offers.ts";
 import { closer, NEAR } from "./glue.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import type { ChatModule, NameCase } from "./chat.ts";
@@ -72,7 +73,7 @@ const inText = (text: string, q: string) => key(text).replace(/[^а-яёa-z0-9]+
 const line = (a: RpAct) => `${a.emoji} ${a.words.filter((w, i) => a.words.findIndex((x) => key(x) === key(w)) === i).slice(0, 2).join(", ")}`;
 
 /** Список действий: сначала разделы, внутри раздела - страницы. */
-export function rpView(tab = "", hot = false, page = 0, own: RpRow[] = []): View {
+export function rpView(tab = "", hot = false, page = 0, own: RpRow[] = [], common: RpRow[] = []): View {
   const mine = own.filter((r) => !r.off && (hot || !r.hot));
   const t = RP_TABS.find(([k]) => k === tab);
   if (!t && !(tab === "own" || (tab === "hot" && hot))) {
@@ -101,7 +102,7 @@ export function rpView(tab = "", hot = false, page = 0, own: RpRow[] = []): View
     text: [
       `${t ? t[1] : tab === "hot" ? "🔞 Только для взрослых" : "✍ Свои команды беседы"}${pages > 1 ? ` · ${n + 1} из ${pages}` : ""}`, "",
       ...(rows.length ? rows.slice(n * PAGE, (n + 1) * PAGE) : ["Пока ни одной."]), "",
-      ...(tab === "own" ? HOW_OWN : tab === "hot" ? ["«рп 18 случайно» - пусть решит судьба", "Не хотите таких шуток о себе: «рп 18 без меня»", "Админ может убрать раздел: «рп 18 выкл»"] : ["Пишите «рп» и слово из списка."]),
+      ...(tab === "own" ? [...(common.length ? [`🌍 И ещё ${common.length} из общей копилки: «рп общие»`, ""] : []), ...HOW_OWN] : tab === "hot" ? ["«рп 18 случайно» - пусть решит судьба", "Не хотите таких шуток о себе: «рп 18 без меня»", "Админ может убрать раздел: «рп 18 выкл»"] : ["Пишите «рп» и слово из списка."]),
     ].join("\n"),
     kb: inline([...nav, [btn.cb("🎭 РП", { a: "rpl", t: "" }, "primary")]]),
   };
@@ -116,13 +117,14 @@ const HOW_OWN = [
   "Перед словом можно поставить смайлик.",
   "Удалить: «рп удалить подкинуть»",
   "Пожаловаться: «рп жалоба подкинуть»",
+  "Поделиться со всеми: «рп в копилку подкинуть»",
 ];
 const PARTS: Record<string, string> = { "кто": "@", "кого": "#", "кому": "#d", "кем": "#i", "чей": "#g", "чья": "#g", "чье": "#g", "чьи": "#g", "у кого": "у #g", "о ком": "о #p" };
 const LINK_RE = /https?:|www\.|[\p{L}\d]\.(?:ru|рф|com|net|org|me|cc|su|gg|link|site|online|shop|xyz|io)(?![\p{L}\d])/iu;
 const EMOJI_RE = /^((?:\p{Extended_Pictographic}|\p{Regional_Indicator})[\p{Emoji_Modifier}\p{Extended_Pictographic}\p{Regional_Indicator}\u200d\ufe0f]*)\s*/u;
 /** Не для открытой стены группы. */
 const LOOSE = /раздет|полапать|трусик|отшлёп|убить|зарезать|суицид|повесить/;
-const RESERVED = /^(?:создать|добавить|удалить|убрать|свои|создавать|найти|поиск|искать|топ|рейтинг|мои|любимые|последние|счет|счетчик|кнопки|жалоба|случайно|случайное|рандом|команды|действия|список|помощь|пошлое|пошлые|18\+?)(?: |$)/;
+const RESERVED = /^(?:создать|добавить|удалить|убрать|свои|создавать|общие|копилка|общая копилка|в копилку|картинка|найти|поиск|искать|топ|рейтинг|мои|любимые|последние|счет|счетчик|кнопки|жалоба|случайно|случайное|рандом|команды|действия|список|помощь|пошлое|пошлые|18\+?)(?: |$)/;
 
 /** «🎈 подкинуть = (кто) подкидывает (кого)» → слово, смайлик и шаблон. */
 export function rpParse(s: string): { word: string; emoji: string; body: string } {
@@ -158,10 +160,12 @@ export class RolePlay {
   constructor(private c: ChatModule, private rng: Rng, private groupId: () => Promise<number>) {}
   /** Весть владельцу бота о жалобе. */
   report: (text: string) => Promise<void> = () => Promise.resolve();
+  /** общая копилка и картинки к действиям: подключает бот */
+  pool?: Offers;
 
   async view(peer: number, tab: string, page = 0): Promise<View> {
     const hot = (await this.c.extra.ext(peer)).rp18 !== false;
-    return rpView(tab, hot, page, tab === "" || tab === "own" || !RP_TABS.some(([k]) => k === tab) ? await this.c.store.rpList(peer) : []);
+    return rpView(tab, hot, page, tab === "" || tab === "own" || !RP_TABS.some(([k]) => k === tab) ? await this.c.store.rpList(peer) : [], tab === "own" ? await this.pool?.common() : []);
   }
 
   /** Кому: ответ, все пересланные (до пяти) или упоминания. */
@@ -213,7 +217,8 @@ export class RolePlay {
     }
     if (!hit) {
       const own = await this.c.store.rpList(m.peer_id), k = key(said).replace(/[.,!?:;]+(?= |$)/g, "");
-      const row = own.filter((r) => k === r.word || k.startsWith(`${r.word} `)).sort((x, y) => y.word.length - x.word.length)[0];
+      const pick = (l: RpRow[]) => l.filter((r) => k === r.word || k.startsWith(`${r.word} `)).sort((x, y) => y.word.length - x.word.length)[0];
+      const row = pick(own) ?? pick((await this.pool?.common()) ?? []);
       if (row?.off) return { text: "🎭 Эту команду скрыли по жалобам.", note: true };
       if (row) hit = { act: ownAct(row), rest: said.trim().split(/\s+/).slice(row.word.split(" ").length).join(" ") };
       else if (rpFind(said, true)) return { text: OFF_18, note: true };
@@ -222,7 +227,7 @@ export class RolePlay {
         return { text: near ? `🎭 Такого действия нет. Может быть, «рп ${near}»?\nПоиск: «рп найти ${near.split(" ")[0]}»` : "🎭 Такого действия нет. Весь список: «рп».", note: true };
       }
     }
-    const { act } = hit;
+    const { act } = hit, word = key(act.words[0]);
     if (act.group === "hot" && !hot) return { text: OFF_18, note: true };
     if (await this.isOff(m.peer_id, act)) return bare ? null : { text: "🎭 Это действие в беседе отключили.", note: true };
     let extra = hit.rest, all = false;
@@ -234,8 +239,10 @@ export class RolePlay {
       if (all) throw new GameError("Со всей беседой сразу? Выберите кого-то одного 😏");
       for (const id of ids) {
         if (id > 0 && id !== m.from_id && (await this.c.extra.no18(m.peer_id, id))) return { text: `🙅 ${await this.c.link(id)} не участвует в шутках 18+.`, note: true };
+        if (id > 0 && id !== m.from_id && (await this.c.store.kinNear(m.peer_id, m.from_id, id))) return { text: "🙅 Вы родня. Для такого поищите кого-нибудь не из семейного древа.", note: true };
       }
     }
+    for (const id of ids) if (await this.c.extra.barred(m.peer_id, m.from_id, id, word)) return { text: `🙅 ${await this.c.link(id)} просит не трогать.`, note: true };
     // слова автора: без упоминаний всей беседы и разметки ВК
     extra = extra.replace(/[@*]/g, "").replace(/[\[\]|]/g, "").replace(/^[\s,.:;-]+/, "").trim().slice(0, MAX_WORDS);
     const shot = await this.shoot(act, m.from_id, ids, all);
@@ -244,8 +251,9 @@ export class RolePlay {
     const said2 = extra ? `\n💬 «${extra}»` : "", mark = one && (n === 10 || n === 25 || n === 50 || (n > 0 && n % 100 === 0)) ? `\n🔁 Уже ${n}-й раз!` : "";
     const buttons = one && act.to.length && extra.length <= 60 && !(await this.c.extra.ext(m.peer_id)).rpnk;
     const p = { a: "rpb", w: shot.act, v: shot.v, u: m.from_id, t: one, ...(extra ? { s: extra } : {}) };
+    const photo = act.group === "hot" || (await this.c.extra.ext(m.peer_id)).rpic === false ? undefined : await this.pool?.pic(word);
     return {
-      text: `${shot.line}${said2}${mark}`, plain: true,
+      text: `${shot.line}${said2}${mark}`, plain: true, ...(photo ? { photo } : {}),
       ...(buttons ? { kb: inline([[btn.cb(`${act.emoji} В ответ`, { ...p, k: 1 }, "positive"), btn.cb("💨 Увернуться", { ...p, k: 0 })]]) } : {}),
     };
   }
@@ -286,12 +294,13 @@ export class RolePlay {
     const from = Number(p.u), to = Number(p.t), w = String(p.w ?? "");
     if (u !== to) throw new GameError(u === from ? "Теперь ход за другой стороной 🙂" : "Эти кнопки не для вас 🙂");
     const hot = (await this.c.extra.ext(peer)).rp18 !== false;
-    const row = rpFind(w, hot)?.rest === "" ? null : (await this.c.store.rpList(peer)).find((r) => r.word === w && !r.off);
+    const row = rpFind(w, hot)?.rest === "" ? null : [...(await this.c.store.rpList(peer)), ...((await this.pool?.common()) ?? [])].find((r) => r.word === w && !r.off);
     const act = row ? ownAct(row) : rpFind(w, hot)?.act;
     if (!act || (act.group === "hot" && !hot) || (await this.isOff(peer, act))) throw new GameError("Это действие в беседе отключили.");
     const was = await this.shoot(act, from, [to], false, Number(p.v) || 0);
     let line: string;
     if (Number(p.k)) {
+      if (await this.c.extra.barred(peer, to, from, key(act.words[0]))) throw new GameError("Этот человек просит его не трогать.");
       if (act.group === "hot" && (await this.c.extra.no18(peer, from))) throw new GameError("Этот человек не участвует в шутках 18+.");
       line = `↩ ${(await this.shoot(act, to, [from])).line}`;
       await this.hit(peer, to, [from], was.act);
@@ -305,6 +314,8 @@ export class RolePlay {
     const raw = text.trim().split(/\s+/).slice(2).join(" ");
     const show = (w: string) => rpFind(w, hot)?.act.emoji ?? "🎭";
     const open = (w: string) => hot || !HOT_WORD.has(w) || BY_WORD.has(w);
+    const shared = await this.pool?.service(m, low);
+    if (shared) return shared;
     if (/^(?:найти|поиск|искать)$/.test(cmd)) {
       const q = rest.replace(/[«»"]/g, "");
       if (q.length < 2) return { text: "🔎 Что ищем? Напишите слово: «рп найти торт» покажет все действия с тортом.", note: true };

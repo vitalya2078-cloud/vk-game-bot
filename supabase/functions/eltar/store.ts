@@ -130,8 +130,13 @@ export interface ChatMember {
   ext?: MemberExt;
 }
 /** n - название, d - степень 1-8, by - кто вручил, w - за что, un - до какого времени */
-export interface Award { n: string; at: string; d?: number; by?: number; w?: string; un?: string }
+export interface Award { n: string; at: string; d?: number; by?: number; w?: string; un?: string; /** метка переноса */ mv?: string }
+/** Предложение на проверку владельцу: действие, картинка, витрина. */
+export interface Offer { id: number; kind: "act" | "pic" | "show"; word: string; body: Record<string, unknown>; peer_id: number; by_id: number; state: string }
+export interface KinRow { par: number[]; kid: number[]; gp: number[]; gk: number[]; sib: number[] }
 export interface MemberExt {
+  /** «не трогать меня»: все, от кого, что именно; линейка из шуток 18+ (guests.ts) */
+  nt?: { all?: 1; u?: number[]; w?: string[] }; pn?: { n: number; at: number };
   /** роли в беседе (person.ts) */
   rl?: string[]; no18?: boolean; motto?: string; ttl?: string;
   /** записки без подписи: до какого времени закрыты и сколько за день */
@@ -161,6 +166,8 @@ export interface ChatExt {
   wg?: number; fg?: number; cr?: number; pg?: number; qd?: boolean; bdg?: boolean; weekly?: boolean; kb?: number;
   /** срок тихим новичкам: дней и когда включили; карточка при входе */
   nk?: { d: number; at: string }; card?: boolean;
+  /** вопрос на скорость раз в столько сообщений; false - без полки музыки, без картинок из фото, без картинок к РП; беседа на витрине; кто-то просил не трогать */
+  qq?: number; mus?: boolean; mem?: boolean; rpic?: boolean; show?: boolean; nt?: boolean;
   /** false - администратор выключил РП-действия 18+ */
   rp18?: boolean;
   /** свои РП-команды создают все; под действиями нет кнопок */
@@ -1119,6 +1126,8 @@ export class Store {
   // ---------- беседы ----------
 
   chatOnMessage(peer: number, user: number, x?: { spark: boolean; week: number; hits: number[]; need: number[]; who: boolean[] }): Promise<{
+    /** пора задать вопрос на скорость; вопрос ждёт ответа */
+    ask?: boolean; quick?: boolean;
     muted: boolean; muted_until: string | null; banned: boolean; role: number; antilink: boolean;
     antimat?: boolean; antiflood?: boolean; flood_n?: number; quiz?: boolean; captcha?: boolean; trig?: boolean;
     cext?: ChatExt; immune?: number; ignore?: boolean; aw?: string;
@@ -1391,6 +1400,72 @@ export class Store {
   }
   async amnesty(peer: number): Promise<number> {
     return Number((await this.rpc("c_amnesty", { p_peer: peer }))?.n ?? 0);
+  }
+  async inviters(peer: number, from: string | null, limit: number): Promise<{ id: number; n: number; here: number }[]> {
+    return ((await this.rpc("c_inviters", { p_peer: peer, p_from: from, p_limit: limit })) ?? []).map((r: any) => ({ id: Number(r.id), n: Number(r.n), here: Number(r.here) }));
+  }
+  async brought(peer: number, by: number): Promise<{ id: number; left: boolean; at: string | null }[]> {
+    return ((await this.rpc("c_brought", { p_peer: peer, p_by: by })) ?? []).map((r: any) => ({ id: Number(r.id), left: !!r.left, at: r.at }));
+  }
+  async kindTop(peer: number, kind: string, from: string, to: string, limit: number): Promise<{ id: number; n: number }[]> {
+    return ((await this.rpc("c_kind_top", { p_peer: peer, p_kind: kind, p_from: from, p_to: to, p_limit: limit })) ?? []).map((r: any) => ({ id: Number(r.id), n: Number(r.n) }));
+  }
+  /** Ранги (a, n) или браки (a, b) тех, кого нет среди here. */
+  async goneFix(peer: number, here: number[], kind: "rank" | "wed", go: boolean): Promise<{ a: number; b?: number; n?: number }[]> {
+    return ((await this.rpc("c_gone_fix", { p_peer: peer, p_here: here, p_kind: kind, p_do: go })) ?? []).map((r: any) => ({ a: Number(r.a), ...(r.b ? { b: Number(r.b) } : {}), ...(r.n ? { n: Number(r.n) } : {}) }));
+  }
+  quickPut(peer: number, q: string, a: string[]): Promise<unknown> {
+    return this.rpc("c_quick_put", { p_peer: peer, p_q: q, p_a: a });
+  }
+  quickHit(peer: number, a: string): Promise<{ a: string; secs: number } | null> {
+    return this.rpc("c_quick_hit", { p_peer: peer, p_a: a });
+  }
+  async kin(peer: number, user: number): Promise<KinRow> {
+    const r = await this.rpc("c_kin", { p_peer: peer, p_user: user }), l = (x: unknown) => ((x as unknown[]) ?? []).map(Number);
+    return { par: l(r.par), kid: l(r.kid), gp: l(r.gp), gk: l(r.gk), sib: l(r.sib) };
+  }
+  kinAdd(peer: number, parent: number, child: number): Promise<unknown> {
+    return this.rpc("c_kin_add", { p_peer: peer, p_parent: parent, p_child: child });
+  }
+  async kinDel(peer: number, child: number, parent: number | null): Promise<number[]> {
+    return ((await this.rpc("c_kin_del", { p_peer: peer, p_child: child, p_parent: parent })) ?? []).map(Number);
+  }
+  async kinNear(peer: number, a: number, b: number): Promise<boolean> {
+    return !!(await this.rpc("c_kin_near", { p_peer: peer, p_a: a, p_b: b }));
+  }
+  async songAdd(peer: number, att: string, title: string, by: number, max: number): Promise<boolean> {
+    return !!(await this.rpc("c_song_add", { p_peer: peer, p_att: att, p_title: title, p_by: by, p_max: max }));
+  }
+  async songGet(peer: number, skip: number): Promise<{ id: number; peer: number; att: string; title: string; n: number; all: number } | null> {
+    const r = await this.rpc("c_song_get", { p_peer: peer, p_skip: skip });
+    return r ? { ...r, id: Number(r.id), peer: Number(r.peer), n: Number(r.n), all: Number(r.all) } : null;
+  }
+  async songDel(id: number, peer: number, user: number, admin: boolean, owner: boolean): Promise<boolean> {
+    return !!(await this.rpc("c_song_del", { p_id: id, p_peer: peer, p_user: user, p_admin: admin, p_owner: owner }));
+  }
+  async offerNew(kind: string, word: string, body: Record<string, unknown>, peer: number, by: number, max: number): Promise<number> {
+    return Number(await this.rpc("c_offer_new", { p_kind: kind, p_word: word, p_body: body, p_peer: peer, p_by: by, p_max: max }));
+  }
+  private offer = (r: any): Offer => ({ ...r, id: Number(r.id), peer_id: Number(r.peer_id), by_id: Number(r.by_id) });
+  async offerSet(id: number, state: "ok" | "no"): Promise<Offer | null> {
+    const r = await this.rpc("c_offer_set", { p_id: id, p_state: state });
+    return r ? this.offer(r) : null;
+  }
+  async offers(kind: string, state: string, limit: number): Promise<Offer[]> {
+    return ((await this.rpc("c_offers", { p_kind: kind, p_state: state, p_limit: limit })) ?? []).map(this.offer);
+  }
+  async offerDrop(kind: string, word: string): Promise<boolean> {
+    return !!(await this.rpc("c_offer_drop", { p_kind: kind, p_word: word }));
+  }
+  async showPick(peer: number, skip: number): Promise<{ id: number; peer: number; title: string; about: string; people: number; msgs: number } | null> {
+    const r = await this.rpc("c_show_pick", { p_peer: peer, p_skip: skip });
+    return r ? { ...r, id: Number(r.id), peer: Number(r.peer), people: Number(r.people), msgs: Number(r.msgs) } : null;
+  }
+  async awardMove(peer: number, rows: { id: number; aw: { n: string; d: number }[] }[], by: number, mark: string): Promise<number> {
+    return Number(await this.rpc("c_award_move", { p_peer: peer, p_rows: rows, p_by: by, p_mark: mark }));
+  }
+  async awardUnmove(peer: number, mark: string): Promise<number> {
+    return Number(await this.rpc("c_award_unmove", { p_peer: peer, p_mark: mark }));
   }
   memberSet(peer: number, user: number, key: "nick" | "about" | "invited_by", value: string): Promise<unknown> {
     return this.rpc("c_member_set", { p_peer: peer, p_user: user, p_key: key, p_value: value });

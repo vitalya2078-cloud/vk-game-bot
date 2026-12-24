@@ -6,14 +6,16 @@ import type { MoveRow, Store } from "./store.ts";
 import { btn, inline, type VkApi } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 
-export type MoveKind = "ban" | "warn" | "rank" | "nick" | "rules" | "welcome";
+export type MoveKind = "ban" | "warn" | "rank" | "nick" | "rules" | "welcome" | "award";
+export interface AwardRow { id: number; aw: { n: string; d: number }[] }
 const KIND: Record<MoveKind, { b: string; t: string; one: string }> = {
   ban: { b: "⛔ Баны", t: "⛔ Баны", one: "в бане" }, warn: { b: "⚠ Варны", t: "⚠ Варны", one: "варны" },
   rank: { b: "🎖 Ранги", t: "🎖 Ранги", one: "ранг" }, nick: { b: "🏷 Ники", t: "🏷 Прозвища", one: "" },
+  award: { b: "🏅 Награды", t: "🏅 Награды", one: "" },
   rules: { b: "📜 Правила", t: "📜 Правила", one: "" }, welcome: { b: "👋 Привет", t: "👋 Приветствие", one: "" },
 };
 const TTL = 3_600_000, MAX = 300;
-interface State { peer: number; at: number; text?: string; kind?: MoveKind; rows?: MoveRow[]; body?: string }
+interface State { peer: number; at: number; text?: string; kind?: MoveKind; rows?: MoveRow[]; aw?: AwardRow[]; body?: string }
 
 const ID_RE = /\[id(\d+)\|([^\]]*)\]|vk\.(?:com|ru)\/id(\d+)|@id(\d+)\b/g;
 const low = (s: string) => s.toLowerCase().replace(/ё/g, "е");
@@ -23,12 +25,37 @@ export function moveKind(text: string): MoveKind | null {
   const l = low(text), i = l.search(/\[id\d+\||vk\.(?:com|ru)\/id\d+|@id\d+/), people = i >= 0;
   const head = l.split("\n").find((x) => x.trim()) ?? "";
   const pick = (s: string): MoveKind | null =>
-    /бан|забанен|черн\S* спис|\bчс\b|автокик/.test(s) ? "ban" : /варн|пред(?:ы|ов|упрежд)/.test(s) ? "warn"
+    /наград|медал|достижен/.test(s) ? "award" : /бан|забанен|черн\S* спис|\bчс\b|автокик/.test(s) ? "ban" : /варн|пред(?:ы|ов|упрежд)/.test(s) ? "warn"
       : /модер|админ|статус|ранг|создател|владел|персонал/.test(s) ? "rank" : /(?:^|[^\p{L}])ник(?:и|ов|нейм)?(?![\p{L}])|прозвищ/u.test(s) ? "nick" : null;
   if (people) return pick(l.slice(0, i)) ?? pick(l);
   if (/правил/.test(head)) return "rules";
   if (/приветств/.test(head)) return "welcome";
   return null;
+}
+
+/** Награды: люди по порядку, под каждым его строки. Степень берём из слов, римских цифр или значков, если они есть. */
+export function awardRows(text: string): { rows: AwardRow[]; lost: number } {
+  const rows = new Map<number, AwardRow["aw"]>(), ROMAN: Record<string, number> = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8 };
+  let cur = 0, lost = 0;
+  for (const line of text.split("\n")) {
+    const l = low(line).trim();
+    if (!l) continue;
+    const hit = [...line.matchAll(ID_RE)][0], who = hit ? Number(hit[1] ?? hit[3] ?? hit[4]) : 0;
+    // «наградил [id…]», «вручил [id…]» - это тот, кто дал
+    const giver = who && /(?:наградил\S*|вручил\S*|выдал\S*|от кого|\bот|кем)\s*[:-]?\s*$/i.test(low(line.slice(0, hit!.index)));
+    if (who && !giver) { cur = who; if (!rows.has(cur)) rows.set(cur, []); }
+    const own = (who ? line.slice(giver ? 0 : hit!.index! + hit![0].length, giver ? hit!.index : undefined) : line).trim();
+    if (!cur || (who && !giver && !/^[\s:|,-]*[«"“]/.test(own))) continue; // заголовок с именем
+    const quoted = own.match(/[«"“]([^»"”]{1,80})[»"”]/)?.[1];
+    if (!quoted && !/^\s*(?:\d{1,3}\s*[.)]|[-•▫*]|\p{Extended_Pictographic}|\d{1,3}\ufe0f?\u20e3)/u.test(own)) continue;
+    const deg = low(own).match(/(?:степен[ьи]|уров\S*|ранг\S*)\s*[:-]?\s*([1-8]|viii|vii|vi|iv|v|iii|ii|i)(?![\p{L}\d])/u) ?? low(own).match(/(?<![\p{L}\d])([1-8]|viii|vii|vi|iv|v|iii|ii|i)(?:-?[йя]?)\s*(?:степен|уров)/u);
+    const name = (quoted ?? own.replace(/^\s*\d{1,3}\s*[.)]\s*/, "").replace(/\s*[|(].*$/, "").replace(/\d{1,2}\.\d{1,2}\.\d{2,4}.*$/, ""))
+      .replace(/[^\p{L}\p{N} .,!?+%'-]/gu, " ").replace(/\s+/g, " ").replace(/^[\s.,-]+|[\s,-]+$/g, "").slice(0, 40).trim();
+    if (!/\p{L}/u.test(name)) { lost++; continue; }
+    const l2 = rows.get(cur)!;
+    if (l2.length < 20 && !l2.some((x) => low(x.n) === low(name))) l2.push({ n: name, d: deg ? Number(deg[1]) || ROMAN[deg[1]] || 1 : 1 });
+  }
+  return { rows: [...rows].filter(([, a]) => a.length).map(([id, aw]) => ({ id, aw })), lost };
 }
 
 /** Срок в минутах: «до 25.12.2026», «2 дня», «навсегда» - 0. Уже прошёл - null. */
@@ -137,7 +164,7 @@ export class Moving {
       text: [
         `🚚 Переезд беседы «${ChatModule.safeTitle((await this.d.store.chat(peer)).title)}»`, "",
         ...(bots.length ? ["Другие боты в беседе:", ...bots.map((x) => `• ${x}`), ""] : []),
-        "1. В беседе попросите старого бота показать список: баны, варны, модераторов, ники, правила.",
+        "1. В беседе попросите старого бота показать список: баны, варны, модераторов, ники, награды, правила.",
         "2. Перешлите его ответ сюда, по одному сообщению.",
         "3. Я покажу, что понял, и перенесу после вашего «да».", "",
         "Копировать текст не нужно: в копии пропадают ссылки на людей.", "",
@@ -159,7 +186,7 @@ export class Moving {
     if (!kind) {
       await this.save(u, { peer: st.peer, at: this.d.now(), text: text.slice(0, 12_000) });
       const b = (k: MoveKind) => btn.cb(KIND[k].b, { a: "mv", k: `as:${k}`, c: st.peer });
-      return { text: "🚚 Не понял, что это за список. Подскажите:", kb: inline([[b("ban"), b("warn")], [b("rank"), b("nick")], [b("rules"), b("welcome")]]) };
+      return { text: "🚚 Не понял, что это за список. Подскажите:", kb: inline([[b("ban"), b("warn")], [b("rank"), b("nick")], [b("rules"), b("welcome")], [b("award")]]) };
     }
     return this.preview(u, st.peer, kind, text);
   }
@@ -174,6 +201,16 @@ export class Moving {
       if (!body) throw new GameError("В этом сообщении пусто. Перешлите другое.");
       await this.save(u, { peer, at: this.d.now(), kind, body });
       return { text: `🚚 ${KIND[kind].t}. Будет так:\n\n${body}${kind === "welcome" ? "\n\nИмя новичка у нас пишется {имя}. Если у старого бота было иначе, поправьте потом в настройках." : ""}`, kb: yes };
+    }
+    if (kind === "award") {
+      const { rows, lost } = awardRows(text), n = await this.d.chat.names(rows.slice(0, 10).map((x) => x.id));
+      await this.save(u, { peer, at: this.d.now(), ...(rows.length ? { kind, aw: rows.slice(0, MAX) } : {}) });
+      if (!rows.length) return { text: "🚚 Наград не вижу. Перешлите сам ответ старого бота со списком наград: в нём должна остаться ссылка на человека." };
+      const all = rows.reduce((s, x) => s + x.aw.length, 0);
+      return {
+        text: [`🚚 🏅 Награды: ${all}, человек: ${rows.length}`, "", ...rows.slice(0, 10).flatMap((x) => [`${n.get(x.id) ?? `id${x.id}`}:`, ...x.aw.slice(0, 6).map((a) => `      ${a.n}${a.d > 1 ? `, степень ${a.d}` : ""}`), ...(x.aw.length > 6 ? [`      и ещё ${x.aw.length - 6}`] : [])]),
+          ...(rows.length > 10 ? [`и ещё ${rows.length - 10} чел.`] : []), ...(lost ? ["", `Не разобрал строк: ${lost}.`] : []), "", "Одинаковые названия второй раз не добавлю. После переноса будет кнопка отмены."].join("\n"), kb: yes,
+      };
     }
     const { rows: all, lost } = moveRows(kind, text, this.d.now());
     const admins = new Set((await this.d.store.chat(peer)).admins);
@@ -225,6 +262,11 @@ export class Moving {
         ...(quiet ? { kb: inline([[btn.cb("🔔 Включить полностью", { a: "mv", k: "loud", c: peer }, "positive")]]) } : {}),
       };
     }
+    if (/^un:\w{1,20}$/.test(k)) {
+      const n = await this.d.store.awardUnmove(peer, k.slice(3));
+      if (n) this.d.chat.log(peer, u, 0, "moving", `отменены награды: ${n}`);
+      return { text: n ? `↩ Вернул как было: снял перенесённых наград ${n}.` : "↩ Уже отменено." };
+    }
     const st = await this.load(u);
     if (!st || st.peer !== peer) throw new GameError("Кнопка устарела. Начните заново: «переезд» в беседе.");
     if (k === "no") {
@@ -238,6 +280,14 @@ export class Moving {
     }
     if (k !== "yes" || !st.kind) throw new GameError("Кнопка устарела.");
     await this.save(u, { peer, at: this.d.now() });
+    if (st.kind === "award") {
+      const mark = this.d.now().toString(36), n = await this.d.store.awardMove(peer, st.aw ?? [], u, mark);
+      this.d.chat.log(peer, u, 0, "moving", KIND.award.t);
+      return {
+        text: n ? `✅ Награды: перенёс ${n}.\n\nПосмотреть: «награды» ответом человеку. Если что-то не так, отмените.` : "✅ Все эти награды у нас уже есть.",
+        kb: inline([[...(n ? [btn.cb("↩ Отменить", { a: "mv", k: `un:${mark}`, c: peer }, "negative")] : []), btn.cb("✅ Закончить", { a: "mv", k: "end", c: peer })]]), snack: "Перенёс",
+      };
+    }
     let done = "";
     if (st.body) {
       await this.d.store.chatSet(peer, st.kind as "rules" | "welcome", st.body);

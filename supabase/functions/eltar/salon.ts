@@ -557,6 +557,7 @@ export class Party {
     if (r.from_id <= 0) throw new GameError("Цитируем только людей.");
     if (r.from_id === u) throw new GameError("Себя не цитируют. Пусть это сделает кто-нибудь другой.");
     if (body.length < 3 || body.length > 400) throw new GameError("Цитата: от 3 до 400 знаков текста.");
+    if (await this.d.chat.extra.barred(peer, u, r.from_id, "цитаты")) throw new GameError("Этот человек просит себя не цитировать.");
     const id = await this.d.store.quoteAdd(peer, r.from_id, u, body, PT.quotes);
     if (!id) return { text: "🗣 Эта цитата уже записана." };
     return { text: `🗣 Записано!\n\n«${body}»\n${await this.link(r.from_id)}\n\nАвтор слов может убрать цитату.`, kb: inline([[this.b("🗑 Убрать", "qx", undefined, id), this.b("🗣 Ещё цитата", "qt", "primary")]]) };

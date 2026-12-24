@@ -8,7 +8,7 @@ import { ageIn, stepOf } from "../supabase/functions/eltar/warden.ts";
 const CHAT = 2000000001, ADMIN = 1, A = 10, B = 11, DAY = 86_400_000, H = 3_600_000;
 type T = Awaited<ReturnType<typeof makeBot>>;
 const make = async () => {
-  const t = await makeBot();
+  const t = await makeBot({ owner: 900 });
   t.vk.chatAdmins = [ADMIN];
   for (const u of [ADMIN, A, B]) await t.msg(u, "привет", { peer_id: CHAT });
   await t.msg(ADMIN, "Эль, настройки", { peer_id: CHAT });

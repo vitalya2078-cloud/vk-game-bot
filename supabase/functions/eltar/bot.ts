@@ -59,6 +59,12 @@ import { Gifts } from "./gifts.ts";
 import { parseRef, sourceLines, sourceLink } from "./sources.ts";
 import { Sparks } from "./sparks.ts";
 import { Whispers } from "./whisper.ts";
+import { Guests } from "./guests.ts";
+import { Kin } from "./kin.ts";
+import { Memes } from "./memes.ts";
+import { Music } from "./music.ts";
+import { Offers } from "./offers.ts";
+import { QuickPack } from "./quick.ts";
 import { Cards, personalPress, personalText, slotOf, viewSlot } from "./cards.ts";
 import { rpFind, rpView } from "./rp.ts";
 import { achLines, FEATURE_WORDS, Features, todayLabel } from "./features.ts";
@@ -530,6 +536,13 @@ export class Bot {
         return v;
       },
     });
+    this.chat.quick = new QuickPack(this.chat, this.store, this.rng, this.now);
+    this.chat.music = new Music(this.chat, this.store);
+    this.chat.rp.pool = this.chat.offers = new Offers(this.chat, this.store, this.rng, this.upload);
+    this.chat.music.owner = this.chat.offers.owner = () => this.ownerIdFn();
+    this.chat.offers.send = (peer, v) => this.send(peer, v);
+    this.chat.offers.link = (peer) => this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 }).then((r) => String(r.link));
+    this.chat.packs = [new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, this.chat.music, this.chat.offers, new Memes(this.chat, this.store, this.vk, this.now)];
     this.gifts = new Gifts(this.chat, this.store, this.now);
     this.sparks = new Sparks(this.chat, this.store, this.now);
     this.chat.hub = new Hub(this.chat, this.store, this.now);
@@ -794,6 +807,10 @@ export class Bot {
     if (!inChat && !m.payload) {
       const mv = await this.moving.input(m, raw).catch((e) => ({ text: this.errorText(e) }));
       if (mv) return this.send(m.peer_id, mv);
+    }
+    if (!inChat && !m.payload && !raw && m.attachments?.some((x) => x.type === "audio")) {
+      const v = await this.chat.music!.offer(m.from_id, m.attachments);
+      if (v) return this.send(m.peer_id, v);
     }
     if (!inChat && !m.payload && raw) {
       const w = await this.whispers.input(m.from_id, raw).catch((e) => ({ text: this.errorText(e) }));
@@ -1748,6 +1765,7 @@ export class Bot {
     if ((a === "trH" || a === "trC") && inChat) return this.chatlife.season.press(peer, u, a);
     if (/^(?:anV|awV|bk[OV])$/.test(String(a)) && inChat) return this.chat.person.press(peer, u, p);
     if ((a === "pd" || /^cr[jlm]$/.test(String(a))) && inChat) return this.chat.circles.press(peer, u, p);
+    if (a === "pk") return this.chat.packPress(u, peer, p);
     if (a === "dk" && inChat) return this.durak.press(peer, u, p);
     if (a === "dkN" && inChat) return (await this.durak.command(peer, u, "в дурака", null, true))!;
     if (a === "dkS" && !inChat) return this.durak.solo(u, p);
@@ -4480,6 +4498,7 @@ export class Bot {
         "• adm-errors - последние ошибки бота",
         "• adm-комменты выкл - не отвечать в комментариях группы",
         "• adm-виджет - виджет в шапке группы",
+        "• adm-снять 12 - убрать действие, картинку или беседу с витрины",
         "• adm-letters - жалобы на письма в бутылках",
         "",
         "👤 Игроки",
@@ -4786,6 +4805,10 @@ export class Bot {
     if (op === "adm-rpdel") {
       const w = await this.store.rpDelId(Number(parts[1]) || 0);
       return { text: w ? `Команда «рп ${w}» удалена.` : "Такой команды уже нет." };
+    }
+    if (op === "adm-снять") {
+      const id = Number(parts[1]) || 0;
+      return { text: id ? await this.chat.offers!.judge(id, false) : "Номер есть в сообщении о проверке: «adm-снять 12»." };
     }
     if (op === "adm-сводка" || op === "adm-report") {
       return { text: await this.dailyReport() };

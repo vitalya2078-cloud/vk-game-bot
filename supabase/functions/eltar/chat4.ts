@@ -128,8 +128,8 @@ export class ChatPanel {
       [this.k("⚡ Наборы", "pr", "positive"), this.k("📝 Тексты", "txt")],
       [x("def"), x("pun")],
       [x("door"), x("fun")],
-      [x("rp"), this.k("🔐 Доступ", "acc")],
-      [this.k("🧰 Ещё", "more"), this.k("✅ Готово", "main", "primary")],
+      [x("rp"), x("live"), this.k("🧰 Ещё", "more")],
+      [this.k("🔐 Доступ", "acc"), this.k("✅ Готово", "main", "primary")],
     ]);
   }
 
@@ -154,14 +154,14 @@ export class ChatPanel {
   }
 
   /** Применить вариант; отмеченный второй раз не трогаем. */
-  private async setOpt(peer: number, id: string, v: string): Promise<ChatRow> {
-    await OPTS[id].set({ peer, c: await this.store.chat(peer), chat: this.c, store: this.store, say: this.say }, v);
+  private async setOpt(u: number, peer: number, id: string, v: string): Promise<ChatRow> {
+    await OPTS[id].set({ peer, u, c: await this.store.chat(peer), chat: this.c, store: this.store, say: this.say }, v);
     return this.store.chat(peer);
   }
 
   /** Включить или выключить одним нажатием. */
-  private async flip(peer: number, id: string): Promise<View> {
-    const o = OPTS[id], c0 = await this.store.chat(peer), c = await this.setOpt(peer, id, optOn(o, c0) ? o.v[0][0] : o.def ?? o.v[1][0]);
+  private async flip(u: number, peer: number, id: string): Promise<View> {
+    const o = OPTS[id], c0 = await this.store.chat(peer), c = await this.setOpt(u, peer, id, optOn(o, c0) ? o.v[0][0] : o.def ?? o.v[1][0]);
     return { text: this.done(o, c), kb: this.secKb(o.s, c) };
   }
   private done(o: Opt, c: ChatRow): string {
@@ -308,26 +308,26 @@ export class ChatPanel {
       const p = PRESETS[key.slice(2)];
       if (!p) throw new GameError("Кнопка устарела.");
       let c = c0;
-      for (const [id, v] of Object.entries(p.set)) if (!OPTS[id].is(c, v)) c = await this.setOpt(peer, id, v);
+      for (const [id, v] of Object.entries(p.set)) if (!OPTS[id].is(c, v)) c = await this.setOpt(u, peer, id, v);
       return this.short(peer, u, "set", [`${p.b}: включено`, "", ...p.what.map((w) => `• ${w}`), "", "Поправить мелочи: разделы внизу. Всё верно: «✅ Готово».", ...(c.bot_admin ? [] : ["", "⚠ Удалять и исключать смогу, когда назначите меня администратором."])].join("\n"));
     }
-    if (OLD[key]) return this.flip(peer, OLD[key]);
+    if (OLD[key]) return this.flip(u, peer, OLD[key]);
     if (key.startsWith("o:")) {
       const id = key.slice(2), o = OPTS[id];
       if (!o) throw new GameError("Кнопка устарела.");
-      return o.v.length > 2 || o.always ? this.optPage(id, c0) : this.flip(peer, id);
+      return o.v.length > 2 || o.always ? this.optPage(id, c0) : this.flip(u, peer, id);
     }
     if (key.startsWith("v:")) {
       const [, id, v] = key.split(":"), o = OPTS[id];
       if (!o?.v.some(([x]) => x === v)) throw new GameError("Кнопка устарела.");
-      const c = o.is(c0, v) && !o.many ? c0 : await this.setOpt(peer, id, v);
+      const c = o.is(c0, v) && !o.many ? c0 : await this.setOpt(u, peer, id, v);
       return o.many ? this.optPage(id, c) : { text: this.done(o, c), kb: this.secKb(o.s, c) };
     }
     if (key === "w+" || key === "w-") return this.short(peer, u, "s:pun", `⚙ ${(await this.c.settingsToggle(u, peer, key)).snack}`);
     if (key === "kb") return this.optPage("kb", c0);
     if (key.startsWith("kb:")) {
       if (!["four", "all", "off"].includes(key.slice(3))) throw new GameError("Кнопка устарела.");
-      const c = await this.setOpt(peer, "kb", key.slice(3));
+      const c = await this.setOpt(u, peer, "kb", key.slice(3));
       return { text: this.done(OPTS.kb, c), kb: this.secKb("fun", c) };
     }
     if (key.startsWith("nw:")) return this.short(peer, u, "s:door", await this.c.news.press(peer, key.slice(3)));

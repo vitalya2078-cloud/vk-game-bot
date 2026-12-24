@@ -9,6 +9,10 @@ import type { Durak } from "./durak.ts";
 import { Order, linkHit } from "./order.ts";
 import { Circle } from "./circle.ts";
 import type { Hub } from "./hub.ts";
+import { ask, type Pack } from "./packs.ts";
+import type { QuickPack } from "./quick.ts";
+import type { Music } from "./music.ts";
+import type { Offers } from "./offers.ts";
 import { closer, NEAR, WIN, winSparks } from "./glue.ts";
 import { Shield, term } from "./shield.ts";
 import { chatCommandsAll } from "./help.ts";
@@ -16,7 +20,7 @@ import { CLASSES } from "./content.ts";
 import { QUIZ, QUIZ_GOLD, QUIZ_SECONDS, SWEAR_RE } from "./meta.ts";
 import { GameError, Rng } from "./engine.ts";
 import { ChatMember, ChatRatingRow, Store } from "./store.ts";
-import { btn, Button, fmt, HIDE_KB, inline, persistent, VkApi } from "./vk.ts";
+import { btn, Button, fmt, HIDE_KB, inline, type Payload, persistent, VkApi } from "./vk.ts";
 import { PhotoUploader, renderChart } from "./images.ts";
 import { messageMarks, type Sparks } from "./sparks.ts";
 import type { IncomingMessage, View } from "./bot.ts";
@@ -98,6 +102,11 @@ export class ChatModule {
   readonly rp: RolePlay;
   readonly person: Person;
   readonly warden: Warden;
+  /** остальные команды по модулям; подключает бот */
+  packs: Pack[] = [];
+  quick?: QuickPack;
+  music?: Music;
+  offers?: Offers;
 
   constructor(
     readonly store: Store,
@@ -116,6 +125,13 @@ export class ChatModule {
     this.rp = new RolePlay(this, rng, groupId);
     this.person = new Person(this, store);
     this.warden = new Warden(this, store);
+  }
+
+  /** Кнопка модуля: { a: "pk", m: имя }. */
+  packPress(u: number, peer: number, p: Payload): Promise<View> {
+    const x = this.packs.find((y) => y.id === p.m);
+    if (!x?.press) throw new GameError("Кнопка устарела.");
+    return x.press(u, peer, p);
   }
 
   log(peer: number, actor: number, target: number, action: string, detail = ""): void {
@@ -312,6 +328,9 @@ export class ChatModule {
       await this.say(m.peer_id, about);
       return true;
     }
+    if (m.attachments?.some((x) => x.type === "audio") && st.cext?.mus !== false) await this.music?.take(m.peer_id, m.from_id, m.attachments).catch((e) => console.error("songs", e));
+    if (st.quick && (await this.quick?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("quick", e), false)))) return true;
+    if (st.ask) await this.quick?.due(m.peer_id).catch((e) => console.error("quick", e));
     if (st.quiz && text.length <= 60) {
       const r = await this.store.quizAnswer(m.peer_id, m.from_id, normAnswer(text), QUIZ_SECONDS);
       if (r) {
@@ -456,6 +475,11 @@ export class ChatModule {
     if (nc) return nc;
     const wd = inChat ? await this.warden.command(m, text) : null;
     if (wd) return wd;
+    const q = ask(m, text, inChat, target);
+    for (const p of this.packs) {
+      const v = await p.command(q);
+      if (v) return v;
+    }
     const ex = await this.extra.command(m, text);
     if (ex) return ex;
     const tool = await this.tools.command(m, text);
@@ -504,6 +528,7 @@ export class ChatModule {
     if (w0 === "брак" || w0 === "пожениться" || w01 === "сделать предложение") {
       if (!target) throw new GameError("Кому делаем предложение? Ответьте на сообщение: «брак».");
       if (target === u) throw new GameError("Жениться на себе - смело, но нет 🙂");
+      if (await this.store.kinNear(peer, u, target)) throw new GameError("Вы родня, Летописец такой брак не запишет. Посмотрите «древо».");
       const pr = await this.store.propose(peer, u, target);
       return {
         text: `💍 ${await this.link(u)} делает предложение ${await this.link(target, "dat")}!\n${await this.link(target)}, согласны? (10 минут на ответ)`,
@@ -1141,6 +1166,8 @@ export class ChatModule {
         "• мут рандом 5м, варн рандом, кик рандом",
         "• масскик @один @два, кик новых 1ч, кик приглашённых - ответом",
         "• вышедшие, кик вышедших, чистка вышедших, кик меньше 10",
+        "• снять ранги вышедших, развести вышедших",
+        "• витрина вкл Описание, витрина выкл - пускать гостей",
         "• запретить / разрешить сайты, группы, беседы, ботов",
         "• лимит викторина 5, лимит набег 30м, лимиты",
         "• расписание 19:00 викторина, таймер 30м набег, расписание",
