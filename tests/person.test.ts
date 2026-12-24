@@ -15,7 +15,7 @@ const make = async () => {
   return t;
 };
 
-Deno.test("карточка: кнопки показывают хозяина, кто бы ни нажал", async () => {
+Deno.test("карточка: кнопки жмёт только вызвавший, показывают они хозяина карточки", async () => {
   const t = await make();
   await say(t, A, "Эль, о себе Первая строка\nВторая строка");
   await say(t, B, "Эль, о себе Чужой текст");
@@ -25,14 +25,20 @@ Deno.test("карточка: кнопки показывают хозяина, �
   assert(!/Репутация|Последнее сообщение/.test(card));
   assertEquals(kb.map((x) => x.a), ["anV", "awV", "crm", "bkV", "gfR", "gfS"]);
   assert(kb.every((x) => Number(x.w) === A));
+  assertMatch(card, /👆 Кнопки для: Игрок601$/);
   await t.press(B, kb[0], CHAT);
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /не ваша кнопка/);
+  await say(t, B, "Эль, кто я", re(A)); // ту же карточку вызывает другой
+  const kb2 = kbPayloads(t.vk.last());
+  assert(kb2.every((x) => Number(x.w) === A && x.o === B));
+  await t.press(B, kb2[0], CHAT);
   assertMatch(out(t), /Анкета \[id601[\s\S]*Первая строка\nВторая строка/);
   assert(!kbPayloads(t.vk.last()).some((x) => x.a === "anq"), "чужую анкету не меняем");
   const back = kbPayloads(t.vk.last()).find((x) => x.a === "isM")!;
   await t.press(B, back, CHAT);
   assertMatch(out(t), /📇 \[id601[\s\S]*Последнее сообщение/);
   for (const [i, x] of [[1, /У \[id601[^\n]* пока нет наград/], [2, /\[id601[^\n]* пока не в кружке/], [3, /Закладки \[id601/], [4, /Отношения \[id601/], [5, /\[id601/]] as [number, RegExp][]) {
-    await t.press(B, kb[i], CHAT);
+    await t.press(B, kb2[i], CHAT);
     assertMatch(out(t), x);
   }
   await t.press(A, kb[0], CHAT);

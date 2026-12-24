@@ -14,6 +14,7 @@ import type { QuickPack } from "./quick.ts";
 import type { Music } from "./music.ts";
 import type { Babble } from "./babble.ts";
 import type { Halls } from "./halls.ts";
+import type { Scene } from "./scene.ts";
 import type { NewPage } from "./newpage.ts";
 import type { Marathon } from "./mara.ts";
 import type { Weddings } from "./wed.ts";
@@ -114,6 +115,7 @@ export class ChatModule {
   babble?: Babble;
   halls?: Halls;
   newpage?: NewPage;
+  scene?: Scene;
   mara?: Marathon;
   wed?: Weddings;
   offers?: Offers;
@@ -340,6 +342,7 @@ export class ChatModule {
     }
     if (m.attachments?.some((x) => x.type === "audio") && st.cext?.mus !== false) await this.music?.take(m.peer_id, m.from_id, m.attachments).catch((e) => console.error("songs", e));
     if (st.quick && (await this.quick?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("quick", e), false)))) return true;
+    if (st.cext?.sc && (await this.scene?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("scene", e), false)))) return true;
     if (st.cext?.mr && (await this.mara?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("mara", e), false)))) return true;
     if (st.ask && !st.cext?.mr) await this.quick?.due(m.peer_id).catch((e) => console.error("quick", e));
     else if (st.say && !st.cext?.mr) await this.babble?.due(m.peer_id).catch((e) => console.error("babble", e));

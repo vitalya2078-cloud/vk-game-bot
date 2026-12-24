@@ -64,6 +64,7 @@ import { Guests } from "./guests.ts";
 import { Halls } from "./halls.ts";
 import { Jokes } from "./jokes.ts";
 import { hail } from "./hail.ts";
+import { Scene } from "./scene.ts";
 import { NewPage } from "./newpage.ts";
 import { Marathon } from "./mara.ts";
 import { Yarns } from "./yarns.ts";
@@ -120,6 +121,8 @@ import { newToken, sha, toWeb, WEB, webAllowed, webState } from "./web.ts";
 import type { WebState, WebView } from "./web.ts";
 import type { Tip } from "./nav.ts";
 
+/** Пометка под личным сообщением в беседе. */
+export const OWN_MARK = "👆 Кнопки для:";
 export interface View {
   text: string;
   /** без жирного и курсива */
@@ -556,9 +559,12 @@ export class Bot {
     this.chat.mara = new Marathon(this.chat, this.store, this.rng, this.now);
     this.chat.mara.send = (peer, v) => this.publish(peer, v);
     this.chat.newpage = new NewPage(this.chat, this.store, this.vk, this.now);
+    this.chat.scene = new Scene(this.chat, this.store, this.rng, this.now);
+    this.chat.scene.send = (peer, v) => this.publish(peer, v);
+    this.chat.scene.note = (u, peer, text) => this.personal(u, peer, { text, note: true });
     this.chat.wed = new Weddings(this.chat, this.store, this.now);
     this.chat.babble = new Babble(this.chat, this.store, this.rng, this.now, memes);
-    this.chat.packs = [new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, this.chat.music, this.chat.offers, this.chat.babble, memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
+    this.chat.packs = [new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, this.chat.music, this.chat.offers, this.chat.babble, memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
     this.gifts = new Gifts(this.chat, this.store, this.now);
     this.sparks = new Sparks(this.chat, this.store, this.now);
     this.chat.hub = new Hub(this.chat, this.store, this.now);
@@ -585,6 +591,7 @@ export class Bot {
     });
     this.chat.mara.sync = (peer, slot, v) => this.cards.sync(peer, slot, v);
     this.chat.mara.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
+    this.chat.scene.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
     this.chat.halls.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
     this.chatlife.pic = (k) => this.attachment(k);
     this.auto = new AutoModule({
@@ -988,7 +995,21 @@ export class Bot {
   }
 
   /** Личный ответ в беседе: у участника одно сообщение. Нажал в своём - правим его, иначе новое внизу, а прежнее исчезает. */
+  /** Личное сообщение в беседе: кнопки только для вызвавшего. Чьи они, написано внизу. */
+  private async owned(v: View, u = 0): Promise<View> {
+    if (!v.kb?.inline) return v;
+    const kb = { ...v.kb, buttons: v.kb.buttons.map((r) => r.map((b) => {
+      const a = b.action as { type?: string; payload?: string };
+      if (!u || a.type !== "callback" || !a.payload) return b;
+      const p = JSON.parse(a.payload) as Payload, own = JSON.stringify({ ...p, o: u });
+      return p.o !== undefined || own.length > 255 ? b : { ...b, action: { ...b.action, payload: own } };
+    })) } as typeof v.kb;
+    const who = new Set(kb.buttons.flat().map((b) => b.action as { type?: string; payload?: string }).filter((a) => a.type === "callback").map((a) => Number(JSON.parse(a.payload ?? "{}").o) || 0)), one = [...who][0];
+    if (who.size !== 1 || !(one > 0) || v.text.includes(OWN_MARK)) return { ...v, kb };
+    return { ...v, kb, text: `${v.text}\n\n${OWN_MARK} ${(await this.chat.names([one])).get(one) ?? "вызвавшего"}` };
+  }
   private async personal(u: number, chat: number, v: View, cmid?: number): Promise<void> {
+    v = await this.owned(v, u);
     const slot = `u:${u}`;
     if (cmid && !v.note && (await this.cards.live(chat, slot)) === cmid) {
       await this.cards.update(chat, slot, v);
@@ -998,6 +1019,7 @@ export class Bot {
 
   /** Общее сообщение беседы. Карточки игр правим на месте, даже если нажали на старую копию. */
   private async publish(chat: number, v: View, ev?: { cmid?: number; payload: Payload }): Promise<void> {
+    v = await this.owned(v);
     const pressed = slotOf(ev?.payload), slot = v.tpl || (v.photo && !v.until) ? null : viewSlot(v);
     if (slot) {
       const live = !v.fresh && pressed === slot ? (await this.cards.update(chat, slot, v)) || ev?.cmid : 0;
@@ -1035,7 +1057,7 @@ export class Bot {
     if (this.tooFast(ev.user_id)) {
       snack = "⏳ Не так быстро 🙂";
     } else if (payload.o !== undefined && Number(payload.o) !== ev.user_id) {
-      snack = "Это не ваша кнопка - откройте свою игру 🙂";
+      snack = "Это не ваша кнопка. Вызовите такое же сообщение сами 🙂";
     } else if (typeof payload.a !== "string") {
       snack = "Кнопка устарела.";
     } else {

@@ -686,8 +686,8 @@ export class ChatLife {
       if (v) await this.d.union.post(t.peer_id, v.text, { ...(v.kb ? { keyboard: v.kb } : {}), ...(v.photo ? { attachment: v.photo } : {}) });
       return;
     }
-    if (t.kind === "chair" || t.kind === "find" || t.kind === "mara") {
-      const v = t.kind === "mara" ? await this.d.chat.mara!.end(t) : await this.d.chat.halls!.end(t);
+    if (t.kind === "chair" || t.kind === "find" || t.kind === "mara" || t.kind === "scene") {
+      const v = t.kind === "scene" ? await this.d.chat.scene!.end(t) : t.kind === "mara" ? await this.d.chat.mara!.end(t) : await this.d.chat.halls!.end(t);
       if (v) await this.d.union.post(t.peer_id, v.text, v.kb ? { keyboard: v.kb } : {});
       return;
     }

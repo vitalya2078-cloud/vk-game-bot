@@ -41,7 +41,8 @@ Deno.test("помощь и команды в беседе: без обращен
   }
   const tabs = kbPayloads(t.vk.last()).filter((p) => p.a === "cc");
   assertEquals(tabs.map((p) => p.t), ["game", "ppl", "fun", "use"]);
-  assert(tabs.every((p) => p.o === undefined), "без админской вкладки и без владельца");
+  assert(tabs.every((p) => p.o === N), "без админской вкладки, кнопки только для вызвавшего");
+  assertMatch(t.vk.last().message, /👆 Кнопки для: /);
   for (const p of tabs) {
     await t.press(N, p, CHAT, t.vk.cmid);
     assert(!/[—–]/.test(t.vk.last("messages.edit").message));

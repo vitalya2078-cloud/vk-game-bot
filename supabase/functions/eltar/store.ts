@@ -179,6 +179,8 @@ export interface ChatExt {
   /** идёт марафон; начинать его могут все; срок брака в днях */
   /** новые страницы: моложе d дней; t - сказать админам, m - мут до решения, k - исключить */
   np?: { d: number; a: NpAct };
+  /** идёт «Сцена» */
+  sc?: number;
   mr?: number; mra?: boolean; mt?: number;
   qq?: number; mus?: boolean; mem?: boolean; rpic?: boolean; show?: boolean; nt?: boolean;
   /** false - администратор выключил РП-действия 18+ */
