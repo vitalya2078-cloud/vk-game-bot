@@ -21,10 +21,8 @@ export async function nearSeen(vk: VkApi, id: number): Promise<number[]> {
   return (r.response ?? []).flat().filter((x): x is number => Number(x) > 0).sort((a, b) => a - b);
 }
 /** Сколько дней странице, примерно. null - не понять. */
-export function pageDays(x: { l: number[]; own: number }, now: number): number | null {
-  if (x.l.length < NP.few) return null;
-  const at = x.own ? Math.min(x.l[Math.floor(x.l.length * 0.02)], x.own) : x.l[Math.floor(x.l.length * 0.02)];
-  return Math.max(0, Math.floor((now - at * 1000) / DAY));
+export function pageDays(l: number[], now: number): number | null {
+  return l.length < NP.few ? null : Math.max(0, Math.floor((now / 1000 - l[Math.floor(l.length * 0.01)]) / 86_400));
 }
 const about = (d: number) => (d < 1 ? "меньше дня" : d < 60 ? `около ${d} ${plural(d, "дня", "дней", "дней")}` : `около ${Math.round(d / 30)} мес.`);
 
@@ -32,7 +30,7 @@ export class NewPage {
   readonly id = "np";
   constructor(private c: ChatModule, private st: Store, private vk: VkApi, private now: () => number) {}
   /** отдельно, чтобы подменить в тестах */
-  days = async (id: number): Promise<number | null> => pageDays(await nearDates(this.vk, id), this.now());
+  days = async (id: number): Promise<number | null> => pageDays(await nearSeen(this.vk, id), this.now());
 
   async command(x: Ask): Promise<View | null> {
     if (!x.inChat) return null;
