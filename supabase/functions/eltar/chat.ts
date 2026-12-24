@@ -14,6 +14,7 @@ import type { QuickPack } from "./quick.ts";
 import type { Music } from "./music.ts";
 import type { Babble } from "./babble.ts";
 import type { Halls } from "./halls.ts";
+import type { NewPage } from "./newpage.ts";
 import type { Marathon } from "./mara.ts";
 import type { Weddings } from "./wed.ts";
 import type { Offers } from "./offers.ts";
@@ -47,7 +48,7 @@ export const CAPTCHA_MIN = 3;
 
 const ACTION_NAME: Record<string, string> = {
   mute: "🔇 мут", unmute: "🔊 размут", warn: "⚠ варн", unwarn: "✅ снят варн", kick: "👢 кик", ban: "⛔ бан", unban: "✅ разбан",
-  moder: "🛡 ранг", unmoder: "🛡 снят ранг", flood: "🌊 флуд", captcha: "🤖 капча", quiet: "⏳ молчал с входа", warnkick: "⛔ лимит варнов",
+  newpage: "🆕 новая страница", moder: "🛡 ранг", unmoder: "🛡 снят ранг", flood: "🌊 флуд", captcha: "🤖 капча", quiet: "⏳ молчал с входа", warnkick: "⛔ лимит варнов",
   leave: "🚪 автокик вышедшего", antibot: "🤖 антиботы", amnesty: "🕊 амнистия", clean: "🧹 чистка", access: "🔐 доступ",
   masskick: "👢 массовый кик", role: "🎭 роль", unrole: "🎭 снята роль", votekick: "🗳 кик голосованием",
   word: "🚫 запретное слово", wordban: "🚫 слово под запрет", wordok: "✅ слово разрешено", ignore: "🙈 игнор", unignore: "🙉 снят игнор",
@@ -112,6 +113,7 @@ export class ChatModule {
   music?: Music;
   babble?: Babble;
   halls?: Halls;
+  newpage?: NewPage;
   mara?: Marathon;
   wed?: Weddings;
   offers?: Offers;
@@ -450,10 +452,16 @@ export class ChatModule {
     }
     const stop = await this.shield.join(m, member);
     if (stop) return stop;
-    const chat = await this.store.chat(m.peer_id), age = await this.warden.ageStart(m.peer_id, member, chat.ext);
+    const fresh = await this.newpage?.join(m, member, (await this.store.chat(m.peer_id)).ext);
+    if (fresh) return fresh;
+    return this.meet(m.peer_id, member, m.from_id);
+  }
+  /** Обычная встреча новичка: приветствие, капча, вопрос о возрасте. */
+  async meet(peer: number, member: number, by: number): Promise<View | null> {
+    const chat = await this.store.chat(peer), age = await this.warden.ageStart(peer, member, chat.ext);
     if (chat.ext?.quiet) return age ? { text: `${age}\n\n👋 ${await this.link(member)}`, fresh: true } : null; // новичков встречает другой бот
-    if (chat.captcha) await this.store.captchaAdd(m.peer_id, member, CAPTCHA_MIN);
-    return this.news.greet(m.peer_id, member, m.from_id, CAPTCHA_MIN, age);
+    if (chat.captcha) await this.store.captchaAdd(peer, member, CAPTCHA_MIN);
+    return this.news.greet(peer, member, by, CAPTCHA_MIN, age);
   }
 
   // ---------- команды ----------

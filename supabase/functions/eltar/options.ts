@@ -5,6 +5,7 @@ import type { ChatModule } from "./chat.ts";
 import type { ChatExt, ChatRow, Store } from "./store.ts";
 import type { View } from "./bot.ts";
 import { humanMinutes } from "./chat.ts";
+import { NP_ACT } from "./newpage.ts";
 import { LADDERS, stepName, stepOf } from "./warden.ts";
 
 export interface OptCtx { peer: number; u: number; c: ChatRow; chat: ChatModule; store: Store; say: (peer: number, v: View) => Promise<unknown> }
@@ -151,6 +152,12 @@ export const OPTS: Record<string, Opt> = {
   },
   card: { s: "door", e: "📇", b: "Карточка", n: "Карточка новичка", why: "Кто пригласил и какой у новичка герой.", def: "1", v: yes("не показываю", "показываю"), ...flag("card", false) },
   leave: { s: "door", e: "🚪", b: "Вышедшие", n: "Кто вышел сам", why: "Исключённый вернётся только по приглашению.", def: "1", v: yes("может вернуться сам", "только по приглашению"), ...col("leave_kick") },
+  newp: {
+    s: "def", e: "🆕", b: "Новые", n: "Новые страницы", why: "Замечаю на входе страницы, созданные недавно. Возраст примерный. Кого пригласил админ, не проверяю. Свой срок: «новые страницы 14 мут».", def: "m30",
+    v: [["0", "не смотрю"], ["t30", "моложе месяца: сказать админам"], ["m7", "моложе недели: мут до решения"], ["m30", "моложе месяца: мут до решения"], ["k7", "моложе недели: исключить"], ["k30", "моложе месяца: исключить"]],
+    is: (c, v) => (c.ext?.np ? `${c.ext.np.a}${c.ext.np.d}` : "0") === v, now: (c) => `моложе ${c.ext?.np?.d} дн.: ${NP_ACT[c.ext?.np?.a ?? "m"]}`,
+    set: (x, v) => ext(x, { np: v === "0" ? null : { d: Number(v.slice(1)), a: v[0] as "t" | "m" | "k" } }),
+  },
   raid: {
     s: "door", e: "🚨", b: "Антирейд", n: "Антирейд", why: "Если за минуту входит толпа, на время закрываю вход.", def: "10",
     v: [["0", "выключен"], ["5", "от 5 входов в минуту"], ["10", "от 10 входов в минуту"], ["20", "от 20 входов в минуту"]],

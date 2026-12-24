@@ -145,6 +145,8 @@ export interface MemberExt {
   wb?: number; wd?: { d: string; n: number };
   /** мои фразы не запоминать */
   hush?: boolean;
+  /** новая страница проверена админом */
+  npk?: boolean;
   immune?: number; badge?: string; quiet?: boolean; ignore_until?: string; allow?: string[]; deny?: string[];
   bd?: string; left_at?: string;
   /** новичок: когда вошёл и ещё молчит, когда предупредили; до какого времени ждём анкету */
@@ -174,6 +176,8 @@ export interface ChatExt {
   /** болтливый Эль говорит раз в столько сообщений; идёт «Найди дома» */
   say?: number; fd?: number;
   /** идёт марафон; начинать его могут все; срок брака в днях */
+  /** новые страницы: моложе d дней; t - сказать админам, m - мут до решения, k - исключить */
+  np?: { d: number; a: "t" | "m" | "k" };
   mr?: number; mra?: boolean; mt?: number;
   qq?: number; mus?: boolean; mem?: boolean; rpic?: boolean; show?: boolean; nt?: boolean;
   /** false - администратор выключил РП-действия 18+ */

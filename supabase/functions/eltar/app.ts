@@ -4,7 +4,8 @@ import { blog } from "./blog.ts";
 import { refreshWidget, widgetConnect, type WidgetCtx } from "./widget.ts";
 import postgres from "npm:postgres@3.4.5";
 import { sendStory } from "./stories.ts";
-import { channelPost, loadPosts, queuePosts } from "./posts.ts";
+import { nearDates, pageDays } from "./newpage.ts";
+import { channelPost, keyOk, loadPosts, queuePosts } from "./posts.ts";
 import { BatchVk } from "./batch.ts";
 import { Bot } from "./bot.ts";
 import { DONUT_EVENTS } from "./donut.ts";
@@ -368,6 +369,17 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
     }
     if (req.method !== "POST") return text("method not allowed", 405);
     if (url.searchParams.get("posts") === "channel") return text(await channelPost(new VkClient(VK_TOKEN), store, await myGroupId(), req.headers.get("x-key") ?? "", await req.text()));
+    // проверить оценку возраста страниц: только числа, без имён; пускает одноразовый ключ
+    if (url.searchParams.get("pages")) {
+      if (!(await keyOk(store, req.headers.get("x-key") ?? ""))) return text("нет доступа");
+      await store.kvSet("post_key", "");
+      const vk = new VkClient(VK_TOKEN), out: string[] = [];
+      for (const id of url.searchParams.get("pages")!.split(",").map(Number).slice(0, 12)) {
+        const at = Date.now(), r = await nearDates(vk, id).catch((e) => (e as Error).message);
+        out.push(typeof r === "string" ? `${id}: ошибка ${r}` : `${id}: дней ${pageDays(r, Date.now())}, фото ${r.l.length}, ${[0, 0.02, 0.05, 0.1, 0.25, 0.5].map((q) => new Date((r.l[Math.floor(r.l.length * q)] ?? 0) * 1000).toISOString().slice(0, 10)).join(" ")}, ${Date.now() - at} мс`);
+      }
+      return text(out.join("\n"));
+    }
     if (url.searchParams.get("posts") === "load") return text(await loadPosts(store, req.headers.get("x-key") ?? "", await req.text()));
 
     let body: any;

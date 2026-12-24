@@ -138,7 +138,9 @@ export class ChatPanel {
     const b = optsOf(s).map(([id, o]) => this.k(`${o.always ? o.e : optOn(o, c) ? "✅" : "❌"} ${o.b}`, `o:${id}`, !o.always && optOn(o, c) ? "positive" : "secondary"));
     const rows: Button[][] = [];
     for (let i = 0; i < b.length; i += 2) rows.push(b.slice(i, i + 2));
-    return persistent([...rows, this.back()]);
+    if (b.length > 8 && b.length % 2) rows.at(-1)!.push(...this.back()); // нижних рядов не больше пяти
+    else rows.push(this.back());
+    return persistent(rows);
   }
 
   /** Настройка с несколькими вариантами: что это и из чего выбрать. */

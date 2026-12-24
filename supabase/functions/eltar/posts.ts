@@ -58,7 +58,7 @@ export async function queuePosts(vk: Vk, kv: Kv, gid: number, now: number, limit
 }
 
 /** Одноразовый ключ: его SHA-256 заранее кладут в eltar.kv «post_key» из базы. */
-async function keyOk(kv: Kv, key: string): Promise<boolean> {
+export async function keyOk(kv: Kv, key: string): Promise<boolean> {
   const want = (await kv.kvGet("post_key")) ?? "";
   const got = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))), (b) => b.toString(16).padStart(2, "0")).join("");
   return key.length >= 32 && want.length === 64 && got === want;
