@@ -24,6 +24,19 @@ export const RP_LIST: RpAct[] = RP_GROUPS.flatMap(([group, , , rows]) => parse(g
 /** Раздел 18+: работает, пока администратор его не выключил. Его слова важнее обычных: «раздеть» станет другим. */
 export const RP_HOT_LIST: RpAct[] = parse("hot", `${RP_HOT.trim()}\n${RP_MORE_HOT.trim()}`);
 const BY_WORD = index(RP_LIST), HOT_WORD = index(RP_HOT_LIST);
+/** Обычные ответы в разговоре и слова других команд: такие действия работают только с припиской «рп». */
+export const RP_ONLY = new Set(`привет|пока|спасибо|жалко|рядом|люблю|замуж|в лоб|в нос|язык|шутка|анекдот|мем|кринж|яд|словарь|взгляд|вопрос|совет|подарок|сюрприз|скучно|не знаю|вздох|ура|класс|лайк|дизлайк|осуждаю|тишина|такси|душ|школа|работа|на работу|кино|песня|поезд|машина|автобус|самолет|самолёт|лифт|интернет|звонок|ремонт|отпуск|футбол|карты|дурак|книга|сериал|магазин|экзамен|уроки|домашка|зарплата|аванс|ипотека|доброе утро|с добрым утром|спокойной ночи|добрых снов|приятного аппетита|будь здоров|с днем рождения|с днём рождения|день рождения|с праздником|выздоравливай|поправляйся|добро пожаловать|понимаю|слушаюсь|фото|селфи|врач|доктор|собака|кот|пес|пёс|родители|командир|суд|драка|письмо|голосовое|удачи|удача|сердце|звезда|луна|температура|лекарство|быстро|по быстрому|всю ночь|сверху|сзади|ниже|пальцы|губа|шея|стол|на стол|на кухне|в лифте|на пляже|рубашка|туфли|ремень|игрушка|доставка|награда|наказание|лента|перо|намек|намёк|фантазия|марафон|плохая компания|приснилось|дыхание|эль|спать|есть|пить|ждать|молчать|думать|работать|играть|помочь|сказать|понять|знать|быть|жить|сказка|покормить|печенье|печенька|зелье|эликсир|цветы|свадьба|игнор|крокодил|ответить|рыбалка|гороскоп|барабаны|поход|таверна|кости|сундук|лошадь|осада|турнир|налог|ограбить|караван|торг|клад|загадка|ёлка|елка|наградить`.split("|").map(key));
+const VERB = /(?:ть|ться|чь|чься|ти|тись)$/, SPEECH = /^(?:бы|б|же|ли|не|надо|нужно|можно|нельзя|хочу|хочется|могу|буду|будем|пора|лень|или|и|а|но|это|что|как|его бы|тебя бы)(?=\s|$)/i;
+/** Без «рп»: ответом или пересылкой, и только если всё сообщение - действие. После глагола можно пару слов: «обнять с праздником». */
+export function rpBare(text: string, hot: boolean): boolean {
+  const s = text.trim();
+  if (!s || s.length > 80 || /[?\n]/.test(s)) return false;
+  const hit = rpFind(s, hot);
+  if (!hit) return false;
+  const said = key(s.split(/\s+/).slice(0, s.split(/\s+/).length - (hit.rest ? hit.rest.split(/\s+/).length : 0)).join(" ")).replace(/[.,!:;]+$/, "");
+  if (RP_ONLY.has(said)) return false;
+  return !hit.rest || (VERB.test(said.split(" ")[0]) && !SPEECH.test(hit.rest) && hit.rest.split(/\s+/).length <= 5);
+}
 const ownAct = (r: RpRow): RpAct => ({ words: [r.word], emoji: r.emoji, to: r.body.includes("#") ? [r.body] : [], solo: r.body.includes("#") ? [] : [r.body], group: r.hot ? "hot" : "own" });
 const OFF_18 = "🔞 Раздел 18+ в этой беседе выключен. Администратор может включить: «рп 18 вкл».";
 const MAX_TARGETS = 5, MAX_WORDS = 160;
@@ -161,13 +174,30 @@ export class RolePlay {
 
   /** null - это не РП. */
   async command(m: IncomingMessage, text: string, inChat: boolean): Promise<View | null> {
-    const low = key(text), first = low.split(" ")[0];
-    if (first !== "рп") return null; // без приписки «рп» это обычный разговор
+    let low = key(text);
+    const first = low.split(" ")[0];
+    const bare = first !== "рп";
+    if (bare) {
+      if (!inChat) return null;
+      const clean = text.replace(/\[(?:id|club|public)\d+\|[^\]]*\]/g, " ").replace(/\s+/g, " ").trim(), ids = this.targets(m, text);
+      if (!ids.length || !rpBare(clean, true)) return null;
+      const ext = await this.c.extra.ext(m.peer_id);
+      if (ext.rpb === false || !rpBare(clean, ext.rp18 !== false)) return null;
+      if (ids.every((x) => x < 0) && !VERB.test(first)) return null; // слово в ответ на вопрос бота
+      text = `рп ${text}`;
+      low = key(text);
+    }
     if (!inChat) return { text: "🎭 РП-действия работают в беседах. Добавьте меня к друзьям и напишите там «рп»." };
     const hot = (await this.c.extra.ext(m.peer_id)).rp18 !== false;
+    const mode = low.match(/^рп без приписки (вкл|выкл)$/);
+    if (mode) {
+      await this.c.need(m.peer_id, m.from_id, "settings");
+      await this.c.extra.setExt(m.peer_id, { rpb: mode[1] === "выкл" ? false : null });
+      return { text: mode[1] === "выкл" ? "🎭 Теперь действия работают только с припиской: «рп обнять»." : "🎭 Ответьте на сообщение и напишите просто «обнять»: приписка «рп» не нужна." };
+    }
     if (/^рп(?: (?:команды|действия|список|помощь))?$/.test(low)) return this.view(m.peer_id, "");
     if (/^рп (?:18\+?|пошлое|пошлые)(?: (?:вкл|выкл|включить|выключить|без меня|со мной))?$/.test(low)) return this.adult(m, low, hot);
-    const s = await this.service(m, text, low.slice(3), hot);
+    const s = bare ? null : await this.service(m, text, low.slice(3), hot);
     if (s) return s;
     // упоминания и ссылки - это адресат, а не слова
     const body = text.replace(/\[(?:id|club|public)\d+\|[^\]]*\]/g, " ").replace(/(?:https?:\/\/)?vk\.(?:com|ru)\/id\d+/g, " ").replace(/\s+/g, " ").trim();
@@ -194,7 +224,7 @@ export class RolePlay {
     }
     const { act } = hit;
     if (act.group === "hot" && !hot) return { text: OFF_18, note: true };
-    if (await this.isOff(m.peer_id, act)) return { text: "🎭 Это действие в беседе отключили.", note: true };
+    if (await this.isOff(m.peer_id, act)) return bare ? null : { text: "🎭 Это действие в беседе отключили.", note: true };
     let extra = hit.rest, all = false;
     if (/^(?:всех|всем|всеми)(?=$|[\s,.!])/i.test(extra)) { // «всех» важнее того, на чьё сообщение ответили
       [all, extra] = [true, extra.replace(/^\S+\s*/, "")];

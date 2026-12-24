@@ -1703,8 +1703,8 @@ export class Bot {
     if (action?.startsWith("cat:")) return go("cat", { c: action.slice(4) });
     if (action) return go(action);
     if (inChat) {
-      const act = addressed ? rpFind(text) : null; // действия работают только с припиской «рп»
-      if (act) return { text: `🎭 Действия пишутся с «рп»: «рп ${act.act.words[0]}».`, note: true };
+      const act = addressed ? rpFind(text) : null; // никому не ответили: подсказываем полный вид
+      if (act) return { text: `🎭 Ответьте на чьё-нибудь сообщение словом «${act.act.words[0]}» или напишите «рп ${act.act.words[0]}».`, note: true };
       // в беседе подсказываем, только если обратились к боту и слово очень похоже на команду
       const near = addressed && clean.length >= 4 ? closest(clean, CHAT_VOCAB) : null;
       return near && near !== clean ? { text: `🔎 Не знаю «${clean.slice(0, 30)}». Может быть, «Эль, ${near}»?`, note: true } : { text: "" };

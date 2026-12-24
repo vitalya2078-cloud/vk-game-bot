@@ -171,12 +171,6 @@ Deno.test("ролевые действия с падежами, развлече
   assertEquals(t.vk.calls.filter((c) => c.method === "users.get").some((c) => c.params.name_case === "acc"), true);
   await say(t, A, "рп погладить", reply(B));
   assertMatch(lastText(t), /гладит .*\[id602\|Игрок602\]/);
-  const n = t.vk.out().length;
-  for (const w of ["обнять", "поцеловать", "ударить", "пожать руку"]) await say(t, A, w, reply(B));
-  await t.msg(A, "погладить", { peer_id: CHAT, fwd_messages: [{ from_id: B }] });
-  assertEquals(t.vk.out().length, n, "без «рп» действия молчат");
-  await say(t, A, "Эль, обнять", reply(B));
-  assertMatch(lastText(t), /«рп обнять»/);
   await say(t, B, "шанс что завтра будет дождь");
   assertMatch(lastText(t), /Шанс того, что что завтра будет дождь, - \d+%|Шанс того, что завтра будет дождь, - \d+%/);
   await say(t, B, "выбери чай или кофе");

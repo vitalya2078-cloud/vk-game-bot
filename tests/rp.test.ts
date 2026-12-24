@@ -1,8 +1,10 @@
 // РП-действия: полнота списка, тексты, ответ и пересылка, падежи, всех, себя, бота, отключение, вкладки.
 import { assert, assertEquals, assertMatch, assertNotMatch, assertThrows } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
-import { RP_HOT_LIST, RP_LIST, RP_TABS, rpFind, rpParse, rpView } from "../supabase/functions/eltar/rp.ts";
+import { RP_HOT_LIST, RP_LIST, rpBare, RP_TABS, rpFind, rpParse, rpView } from "../supabase/functions/eltar/rp.ts";
 import { SWEAR_RE } from "../supabase/functions/eltar/meta.ts";
+import { words } from "../docs/gaid/slova.ts";
+import { habit } from "../supabase/functions/eltar/habit.ts";
 
 const CHAT = 2_000_000_091, A = 601, B = 602, C = 603;
 type T = Awaited<ReturnType<typeof makeBot>>;
@@ -233,5 +235,38 @@ Deno.test("рп найти: только с начала слова", async () =
   await say(t, A, "рп найти торт");
   assertMatch(last(t), /торт в лицо/);
   assertNotMatch(last(t), /сортир|портной/);
+  await t.db.close();
+});
+
+Deno.test("рп без приписки: ответом и пересылкой, разговор и чужие команды не трогает", async () => {
+  const cmd = new Set([...words().chat.flat(), ...words().game.flat()].map((w) => w.toLowerCase().replace(/ё/g, "е")));
+  const clash = [...RP_LIST, ...RP_HOT_LIST].flatMap((a) => a.words).filter((w) => rpBare(w, true) && (cmd.has(w.toLowerCase().replace(/ё/g, "е")) || habit(w) !== w));
+  assertEquals(clash, []);
+  for (const s of ["привет", "не знаю", "обнять бы тебя", "обнять?", "торт вкусный был", "спокойной ночи", "турнир", "ударить надо было раньше"]) assert(!rpBare(s, true), s);
+  for (const s of ["Обнять", "обнять с праздником!", "торт", "кусь", "щелбан", "дать пять"]) assert(rpBare(s, true), s);
+  const t = await makeBot(), n = () => t.vk.out().length;
+  t.vk.chatAdmins = [A];
+  t.vk.members = [{ id: B }, { id: C }];
+  await say(t, A, "обнять", reply(B));
+  assertMatch(last(t), /^🤗 \[id601\|Игрок601\] .*\[id602\|Игрок602\]/);
+  await say(t, A, "торт", { fwd_messages: [{ from_id: B }, { from_id: C }] });
+  assertMatch(last(t), /\[id602\|Игрок602\] и \[id603\|Игрок603\]/);
+  await say(t, A, "засос", reply(B));
+  let k = n();
+  assertMatch(last(t), /id602/);
+  await say(t, A, "обнять");
+  await say(t, A, "торт", reply(-1));
+  await say(t, A, "привет", reply(B));
+  assertEquals(n(), k);
+  await say(t, A, "рп 18 выкл");
+  k = n();
+  await say(t, A, "засос", reply(B));
+  assertEquals(n(), k, "18+ выключен");
+  await say(t, A, "рп без приписки выкл");
+  k = n();
+  await say(t, A, "обнять", reply(B));
+  assertEquals(n(), k);
+  await say(t, A, "рп обнять", reply(B));
+  assert(n() > k);
   await t.db.close();
 });
