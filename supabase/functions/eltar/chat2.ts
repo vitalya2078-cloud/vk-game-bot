@@ -340,12 +340,15 @@ export class ChatTools {
     if (w0 === "заметки" && words.length === 1) {
       const list: string[] = (await this.store.note(peer, "list")) ?? [];
       if (!list.length) return { text: "📝 Заметок нет. Добавить: «+заметка рейд Сбор в 20:00 у ворот»." };
-      return { text: ["📝 Заметки беседы", "", ...list.map((n) => `• #${n}`), "", "Открыть: «#имя»."].join("\n") };
+      const lock = await this.store.noteRanks(peer);
+      return { text: ["📝 Заметки беседы", "", ...list.map((n) => `• #${n}${lock[n] ? ` 🔒 с ранга ${lock[n]}` : ""}`), "", "Открыть: «#имя»."].join("\n") };
     }
     const noteName = w0 === "заметка" && words.length === 2 ? words[1].replace(/^#/, "") : /^#[\p{L}\p{N}_-]{1,40}$/u.test(lower) ? lower.slice(1) : null;
     if (noteName) {
       const n = await this.store.note(peer, "get", noteName);
       if (!n) return w0 === "заметка" ? { text: "📝 Такой заметки нет. Список: «заметки»." } : null;
+      const need = (await this.store.noteRanks(peer))[n.name] ?? 0;
+      if (need && (await this.c.perms(peer, u)).rank < need) throw new GameError(`🔒 Эту заметку открывает ранг ${need} и выше.`);
       return { text: `📝 #${n.name}\n\n${n.body}` };
     }
 
@@ -448,6 +451,7 @@ export class ChatTools {
     };
     if (!rows.length) {
       const empty: Record<string, string> = {
+      left: "🚪 Вышедших, которых ещё не исключили, нет.", few: `💬 Меньше ${days} сообщений нет ни у кого (модерацию и вошедших за три дня не считаю).`,
         banned: "⛔ Банлист пуст.", muted: "🔇 Никто не в муте.", old: "🏛 Бот ещё никого не запомнил.", new: "🌱 Бот ещё никого не запомнил.",
         silent: `🤐 Все, кого знает бот, писали за последние ${days} дн.`,
       };
@@ -525,7 +529,9 @@ export class ChatTools {
     return { text: [`🟢 В сети: ${on.length}`, "", on.slice(0, 50).map((x) => `[id${x.id}|${x.name.replace(/[\[\]|]/g, "")}]`).join(", ")].join("\n") };
   }
 
-  private async callAll(peer: number, u: number, what: string): Promise<View> {
+  private async callAll(peer: number, u: number, arg: string): Promise<View> {
+    // «созыв активных текст»: только те, кто писал за неделю, кто молчит неделю или кто сейчас в сети
+    const pick = arg.match(/^(активных|актив|неактивных|неактив|спящих|онлайн)(?=\s|$)/i)?.[1].toLowerCase(), what = pick ? arg.slice(pick.length).trim() : arg;
     await this.c.need(peer, u, "call");
     const last = this.callTs.get(peer) ?? 0;
     if (Date.now() - last < CALL_COOLDOWN_MS) throw new GameError("Созыв - не чаще раза в 10 минут.");
@@ -536,7 +542,12 @@ export class ChatTools {
       throw new GameError("Чтобы созвать всех, сделайте бота администратором беседы.");
     }
     const quiet = new Set((await this.store.extList(peer, "quiet", 1000)).map((r) => r.user_id));
-    const ids = list.filter((x) => x.id > 0 && x.id !== u && !x.deact && !quiet.has(x.id));
+    let ids = list.filter((x) => x.id > 0 && x.id !== u && !x.deact && !quiet.has(x.id));
+    if (pick === "онлайн") ids = ids.filter((x) => x.online);
+    else if (pick) {
+      const edge = Date.now() - 7 * 86_400_000, live = new Set((await this.store.chatList(peer, "all", 0, 1000)).filter((r) => r.last_msg_at && Date.parse(r.last_msg_at) >= edge).map((r) => r.user_id));
+      ids = ids.filter((x) => live.has(x.id) === pick.startsWith("актив"));
+    }
     if (!ids.length) throw new GameError("Созывать некого.");
     this.callTs.set(peer, Date.now());
     const head = `📣 ${await this.c.link(u)} созывает беседу${what ? `:\n${plain(what, 300)}` : "!"}`;
@@ -550,6 +561,10 @@ export class ChatTools {
   // ---------- массовый кик ----------
 
   private async massList(peer: number, kind: string, days: number): Promise<VkMember[]> {
+    if (kind === "left") { // вышли сами: из беседы их не видно, но вернуться они могут, пока не исключены
+      return (await this.store.extList(peer, "left_at", 200)).filter((r) => r.role < 1).slice(0, MASS_MAX)
+        .map((r) => ({ id: Number(r.user_id), admin: false, join: 0, online: false, deact: false, name: "", last: "" }));
+    }
     let list: VkMember[];
     try {
       list = await this.members(peer);
@@ -572,6 +587,10 @@ export class ChatTools {
       return out;
     }
     const known = new Map((await this.store.chatList(peer, "all", 0, 1000)).map((r) => [r.user_id, r]));
+    if (kind === "few") { // меньше N сообщений; вошедших за последние три дня не трогаем
+      const fresh = Date.now() - 3 * 86_400_000;
+      return users.filter((x) => (known.get(x.id)?.role ?? 0) < 1 && !(x.join && x.join > fresh) && (known.get(x.id)?.msgs ?? 0) < days).slice(0, MASS_MAX);
+    }
     const edge = Date.now() - days * 86_400_000;
     return users.filter((x) => {
       const r = known.get(x.id);
@@ -581,16 +600,19 @@ export class ChatTools {
     }).slice(0, MASS_MAX);
   }
 
-  async massKickAsk(peer: number, u: number, kind: "dogs" | "silent" | "new" | "inv", days: number): Promise<View> {
+  async massKickAsk(peer: number, u: number, kind: "dogs" | "silent" | "new" | "inv" | "left" | "few", days: number): Promise<View> {
     const me = await this.c.need(peer, u, "masskick");
     if (!me.botAdmin) throw new GameError("Исключать я смогу, когда стану администратором беседы.");
     const list = await this.massList(peer, kind, days);
     const empty: Record<string, string> = {
+      left: "🚪 Вышедших, которых ещё не исключили, нет.", few: `💬 Меньше ${days} сообщений нет ни у кого (модерацию и вошедших за три дня не считаю).`,
       dogs: "🐶 Удалённых и заблокированных страниц в беседе нет.", silent: `🤐 Нет тех, кто молчит дольше ${days} дн.`,
       new: `🌱 За последние ${humanMinutes(days)} новых участников нет.`, inv: "🤝 Из приглашённых им в беседе никого нет (или бот этого не видел).",
     };
     if (!list.length) return { text: empty[kind] };
     const ask: Record<string, string> = {
+      left: `🚪 Вышли сами: ${list.length}. Исключить, чтобы вернуться можно было только по приглашению?`,
+      few: `💬 Меньше ${days} сообщений: ${list.length} (модерацию и вошедших за три дня не трогаю). Исключить?`,
       dogs: `🐶 Найдено удалённых и заблокированных страниц: ${list.length}. Исключить?`,
       silent: `🤐 Молчат дольше ${days} дн.: ${list.length} (модерацию и новичков не трогаю). Исключить?`,
       new: `🌱 Вошли за последние ${humanMinutes(days)}: ${list.length} (модерацию не трогаю). Исключить?`,
@@ -605,11 +627,12 @@ export class ChatTools {
   async massKickRun(u: number, peer: number, kind: string, days: number): Promise<View> {
     if (peer < CHAT_PEER) throw new GameError("Это для бесед.");
     await this.c.need(peer, u, "masskick");
-    const k = ["dogs", "silent", "new", "inv"].includes(kind) ? kind : "silent";
+    const k = ["dogs", "silent", "new", "inv", "left", "few"].includes(kind) ? kind : "silent";
     const list = await this.massList(peer, k, days);
     let n = 0;
     for (const x of list) if (await this.c.kick(peer, x.id).then(() => true).catch(() => false)) n++;
-    const what: Record<string, string> = { dogs: "удалённые", silent: `молчуны ${days} дн.`, new: `новички за ${humanMinutes(days)}`, inv: `приглашённые id${days}` };
+    if (k === "left") for (const x of list) await this.store.memberExt(peer, x.id, { left_at: null }).catch(() => {});
+    const what: Record<string, string> = { left: "вышедшие", few: `меньше ${days} сообщений`, dogs: "удалённые", silent: `молчуны ${days} дн.`, new: `новички за ${humanMinutes(days)}`, inv: `приглашённые id${days}` };
     this.c.log(peer, u, 0, "masskick", `${what[k]}: ${n}`);
     return { text: `👢 Исключено: ${n}${n < list.length ? ` из ${list.length}` : ""}.`, snack: `Исключено: ${n}` };
   }

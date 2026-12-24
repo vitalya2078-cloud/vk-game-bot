@@ -89,7 +89,7 @@ export class Duels {
         "👥 Игры с другом", "Пришлите другу ссылку, и он сразу в игре. Герой не нужен.", "", LK_TITLE.ttt, "      три в ряд", LK_TITLE.sea, "      поле 5×5, три корабля", LK_TITLE.quiz, `      ${LK.questions} одинаковых вопросов, кто больше знает`, "",
         "Друг занят? В первые две можно сыграть с Летописцем.",
       ].join("\n"),
-      kb: inline([...l.map((g) => [this.b(`▶ ${LK_TITLE[g.state.k].split(" ")[0]} Против: ${vs(g)}`.slice(0, 26), "gv", { c: g.code }, "positive")]), ...(["ttt", "sea", "quiz"] as const).map((k) => [this.b(LK_TITLE[k], "gk", { k }, "primary")]), ...this.tail(p, false)]),
+      kb: inline([...l.map((g) => [this.b(`▶ ${LK_TITLE[g.state.k].split(" ")[0]} Против: ${vs(g)}`.slice(0, 26), "gv", { c: g.code }, "positive")]), ...(["ttt", "sea", "quiz"] as const).map((k) => [this.b(LK_TITLE[k], "gk", { k }, "primary")]), [btn.cb("🃏 Дурак с Эль", { a: "dkS" }, "primary")], ...this.tail(p, false)]),
     };
   }
   pick(k: LinkKind): View {

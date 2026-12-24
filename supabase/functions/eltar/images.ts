@@ -141,7 +141,7 @@ export async function renderVictory(p: Player | null, b: VictoryCard): Promise<U
 }
 
 /** График сообщений беседы по дням. */
-export async function renderChart(days: { day: string; msgs: number }[], title: string): Promise<Uint8Array> {
+export async function renderChart(days: { day: string; msgs: number; label?: string }[], title: string): Promise<Uint8Array> {
   const W = 1000, H = 520;
   const img = new Image(W, H).fill(BG);
   const [bold, regular] = await Promise.all([font("Philosopher-Bold.ttf"), font("Philosopher-Regular.ttf")]);
@@ -156,7 +156,7 @@ export async function renderChart(days: { day: string; msgs: number }[], title: 
     img.composite(new Image(Math.max(6, Math.round(bw * 0.7)), h).fill(0xc9a45cff).roundCorners(6), bx, bottom - h);
     const n = Image.renderText(regular, 20, String(d.msgs), CREAM);
     img.composite(n, bx + Math.round((bw * 0.7 - n.width) / 2), bottom - h - 28);
-    const lbl = Image.renderText(regular, 18, d.day.slice(8, 10) + "." + d.day.slice(5, 7), DIM);
+    const lbl = Image.renderText(regular, 18, d.label ?? d.day.slice(8, 10) + "." + d.day.slice(5, 7), DIM);
     img.composite(lbl, bx + Math.round((bw * 0.7 - lbl.width) / 2), bottom + 12);
   });
   return await img.encodeJPEG(88);

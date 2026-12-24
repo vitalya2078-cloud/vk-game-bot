@@ -23,8 +23,8 @@ export class Hub {
   /** Карточка участника: всё о нём в этой беседе на одном экране. */
   async card(peer: number, who: number, me: number): Promise<View> {
     const day = mskDay(this.now());
-    const [m, c, hero, s, near] = await Promise.all([
-      this.st.chatMember(peer, who), this.st.chat(peer), this.st.getPlayer(who), this.st.sparkGet(peer, who, day), this.st.bondList(peer, who, 1),
+    const [m, c, hero, s, near, cir] = await Promise.all([
+      this.st.chatMember(peer, who), this.st.chat(peer), this.st.getPlayer(who), this.st.sparkGet(peer, who, day), this.st.bondList(peer, who, 1), this.st.circleOf(peer, who),
     ]);
     const rank = c.admins.includes(who) ? 5 : Math.min(4, m.role), lvl = levelOf(s.xp), next = LEVELS[lvl + 1], e = m.ext ?? {};
     const date = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" });
@@ -42,6 +42,7 @@ export class Hub {
     return {
       text: [
         `📇 ${await this.c.link(who)}${e.badge ? ` ${e.badge}` : ""}`,
+        ...(e.ttl ? [`🎖 ${e.ttl}`] : []), ...(e.motto ? [`🪶 «${e.motto}»`] : []),
         ...(m.nick ? [`🏷 Прозвище: ${m.nick}`] : []),
         ...(rank >= 1 ? [`${RANK_EMOJI[rank]} Ранг ${rank}: ${rankName(rank, c.ext?.rnames)}`] : []),
         "",
@@ -53,6 +54,7 @@ export class Hub {
         ...(pair.length ? ["", ...pair] : []),
         "",
         ...(hero ? [`⚔ Герой: ${CLASSES[hero.cls]?.emoji ?? ""} ${hero.name}, ${hero.level} ур.`] : []),
+        ...(cir ? [`⛺ Кружок: ${cir.name}`] : []),
         ...(aw.length ? [`🏅 Награды (${aw.length}): ${aw.slice(-3).map((a) => a.n).join(", ")}${aw.length > 3 ? "…" : ""}`] : []),
         ...(e.bd ? [`🎂 День рождения: ${e.bd.slice(3)}.${e.bd.slice(0, 2)}`] : []),
         ...(m.about ? [`📝 О себе: ${m.about}`] : []),

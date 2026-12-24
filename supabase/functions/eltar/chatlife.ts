@@ -676,6 +676,11 @@ export class ChatLife {
       return;
     }
     if (t.kind.startsWith("whi")) return void (await this.d.store.tblSave(t.id, t.version, t.state, true, Date.parse(t.until))); // записка отжила неделю
+    if (/^(?:pd|dk)\d/.test(t.kind)) {
+      const v = t.kind.startsWith("pd") ? await this.d.chat.circles.end(t as TableRow<never>) : await this.d.chat.durak!.end(t as TableRow<never>);
+      if (v) await this.d.union.post(t.peer_id, v.text);
+      return;
+    }
     if (t.kind.startsWith("bet") || t.kind === "tree") {
       const v = t.kind === "tree" ? await this.season.treeEnd(t as TableRow<never>) : await this.d.chat.sparks!.betEnd(t as TableRow<never>);
       if (v) await this.d.union.post(t.peer_id, v.text, { ...(v.kb ? { keyboard: v.kb } : {}), ...(v.photo ? { attachment: v.photo } : {}) });

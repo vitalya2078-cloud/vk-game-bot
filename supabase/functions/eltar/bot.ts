@@ -2,6 +2,8 @@
 // Нажатия callback-кнопок (message_event) правят то же сообщение на месте - бой, сумка, лавка
 // не засоряют чат. Payload кнопок проверяется: пользователь может подменить его вручную.
 
+import { jobOk } from "./order.ts";
+import { Durak } from "./durak.ts";
 import { Hub } from "./hub.ts";
 import { Wall, WALL_OFF } from "./wall.ts";
 import { WIDGET, widgetStatus } from "./widget.ts";
@@ -373,6 +375,7 @@ export class Bot {
   private setup: ChatSetup;
   private gifts: Gifts;
   sparks: Sparks;
+  durak: Durak;
   whispers: Whispers;
   moving: Moving;
   private webUrl: string;
@@ -525,6 +528,7 @@ export class Bot {
     this.gifts = new Gifts(this.chat, this.store, this.now);
     this.sparks = new Sparks(this.chat, this.store, this.now);
     this.chat.hub = new Hub(this.chat, this.store, this.now);
+    this.chat.durak = this.durak = new Durak(this.chat, this.store, this.rng, this.now);
     this.chat.sparks = this.sparks;
     this.chat.clock = this.now;
     this.whispers = new Whispers({
@@ -636,8 +640,27 @@ export class Bot {
   }
 
   /** Напоминания бесед и лички (расписание каждую минуту). */
-  remindSweep(): Promise<number> {
-    return this.chat.tools.remindSweep();
+  async remindSweep(): Promise<number> {
+    const n = await this.chat.tools.remindSweep();
+    return n + (await this.jobSweep().catch((e) => (console.error("jobs", e), 0)));
+  }
+
+  /** Расписание и таймеры бесед: команда выполняется от имени того, кто её поставил, с его нынешними правами. */
+  private async jobSweep(): Promise<number> {
+    const l = await this.store.jobsTake(this.now());
+    for (const j of l) {
+      await this.runJob(j).catch((e) => { if (!(e instanceof GameError)) console.error("job", j.id, e); });
+    }
+    return l.length;
+  }
+  private async runJob(j: { peer: number; u: number; cmd: string }): Promise<void> {
+    const by = await this.store.chatMember(j.peer, j.u);
+    if (!jobOk(j.cmd) || by.banned || by.ext?.left_at || (await this.chat.extra.prepare(j.peer, j.cmd)).off) return;
+    const say = j.cmd.match(/^напиши\s+([\s\S]+)$/i);
+    if (say) return this.chat.say(j.peer, say[1].replace(/@/g, ""));
+    const m = { from_id: j.u, peer_id: j.peer, text: j.cmd } as IncomingMessage, game = ChatGames.WORDS[j.cmd.toLowerCase()];
+    const v = game ? await this.playGame(j.u, j.peer, game) : (await this.chatNet(m, j.cmd, true)) ?? (await this.chat.command(m, j.cmd));
+    if (v?.text) await this.publish(j.peer, { ...v, priv: false, note: false, fresh: true });
   }
 
   /** Очередь рассылок: дослать, что осталось (расписание каждую минуту). */
@@ -658,6 +681,7 @@ export class Bot {
     const quiet = await this.chat.news.sweep().catch((e) => (console.error("quiet", e), 0));
     const trk = await this.trakt.sweep().catch((e) => (console.error("trakt", e), [] as string[]));
     await this.store.warnsExpire().catch((e) => console.error("warns", e));
+    await this.chat.order.sweepOnline().catch((e) => console.error("online", e));
     const hd = await this.mir.sweep().catch((e) => (console.error("mir", e), [] as string[]));
     const gh = await this.hall.expire().catch((e) => (console.error("hall", e), ""));
     const wr = await this.raskol.sweep(!!this.npc).catch((e) => (console.error("raskol", e), [] as string[]));
@@ -779,7 +803,12 @@ export class Bot {
     }
     if (!inChat || payload) await this.visit(m.from_id, !inChat);
     // В беседе отвечаем только на команды: /…, !…, обращение к боту или кнопку.
-    const read = this.plain(raw), addressed = read.addressed;
+    const read = this.plain(raw);
+    if (inChat && !payload && !read.addressed) { // своё имя и знак беседы
+      const ext = await this.chat.extra.ext(m.peer_id).catch(() => null), own = ext && (ext.nm || ext.pfx) ? this.chat.order.own(ext, raw) : null;
+      if (own) Object.assign(read, { text: own, addressed: true, named: true });
+    }
+    const addressed = read.addressed;
     let text = read.text;
 
     if (inChat && !payload && !addressed) {
@@ -819,6 +848,8 @@ export class Bot {
           // алиасы беседы и отключённые команды
           const pr = await this.chat.extra.prepare(m.peer_id, text);
           if (pr.off) return;
+          const wait = await this.chat.order.blocked(m.peer_id, m.from_id, pr.text);
+          if (wait) return this.personal(m.from_id, m.peer_id, { text: wait, note: true });
           text = said = await this.chat.shield.byName(m, habit(pr.text));
         }
         const game = inChat && addressed ? ChatGames.WORDS[text.toLowerCase()] : undefined;
@@ -869,6 +900,7 @@ export class Bot {
     if (me?.banned) return null;
     const k = text.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
     if (k === "записка" || k === "анонимка" || k === "валентинка") return this.whispers.menu(u, k === "валентинка");
+    if (/^(?:дурак|в дурака|игра в дурака|сыграть в дурака|дурак с эль)$/.test(k)) return this.durak.solo(u, null);
     const own = await this.dosug.input(u, me, text, Object.hasOwn(DOSUG_WORDS, k) || SCREEN_WORDS.has(k));
     if (own) return own;
     if (!Object.hasOwn(DOSUG_WORDS, k)) return null;
@@ -883,6 +915,8 @@ export class Bot {
 
   /** Команды между беседами: союз, мир, почта, казна, ивенты. */
   private async chatNet(m: IncomingMessage, text: string, addressed: boolean): Promise<View | null> {
+    const dk = await this.durak.command(m.peer_id, m.from_id, text.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").replace(/\s*\[(?:id|club|public)\d+\|[^\]]*\]\s*/g, " ").trim(), this.chat.target(m, text), addressed);
+    if (dk) return dk;
     return (await this.gifts.command(m, text, addressed)) ?? (await this.sparks.command(m, text, addressed)) ?? (await this.whispers.command(m, text)) ?? (await this.union.command(m, text, addressed)) ?? (await this.bank.command(m, text, addressed)) ?? (await this.uevents.command(m, text, addressed)) ?? (await this.chatlife.command(m, text, addressed));
   }
 
@@ -1695,6 +1729,10 @@ export class Bot {
     if (a === "whA" && inChat) return (await this.whispers.command({ from_id: u, peer_id: peer }, "записка"))!;
     if (a === "trV" && inChat) return { ...(await this.chatlife.season.tree(peer)), fresh: true };
     if ((a === "trH" || a === "trC") && inChat) return this.chatlife.season.press(peer, u, a);
+    if ((a === "pd" || /^cr[jlm]$/.test(String(a))) && inChat) return this.chat.circles.press(peer, u, p);
+    if (a === "dk" && inChat) return this.durak.press(peer, u, p);
+    if (a === "dkN" && inChat) return (await this.durak.command(peer, u, "в дурака", null, true))!;
+    if (a === "dkS" && !inChat) return this.durak.solo(u, p);
     if (a === "hb" && inChat) return this.chat.hub.house(peer);
     if (a === "npG" && inChat) return { ...(await this.chatlife.season.paper(peer, !p.n)), fresh: true };
     if (a === "rpb" && inChat) return this.chat.rp.back(u, peer, p);
@@ -2896,6 +2934,8 @@ export class Bot {
   private async chatGame(u: number, peer: number, k: string): Promise<View> {
     const word = Object.entries(ChatGames.WORDS).find(([, v]) => v === k)?.[0] ?? "";
     if ((await this.chat.extra.prepare(peer, word)).off) return { text: "", snack: "Эту игру в беседе отключили" };
+    const wait = word ? await this.chat.order.blocked(peer, u, word) : null;
+    if (wait) return { text: "", snack: wait.slice(0, 90) };
     const v = await this.playGame(u, peer, k);
     return v.text ? { ...v, fresh: true } : v;
   }
@@ -2974,6 +3014,8 @@ export class Bot {
     // команды беседы: списки правятся на месте под меню, события приходят отдельным сообщением
     const cmd = ChatModule.MENU_CMD[k];
     if (!cmd) throw new GameError("Кнопка устарела.");
+    const wait = await this.chat.order.blocked(peer, u, cmd.text);
+    if (wait) return { text: "", snack: wait.slice(0, 90) };
     const r = await this.chat.command({ from_id: u, peer_id: peer, text: cmd.text } as IncomingMessage, cmd.text);
     if (!r) return this.chatMenu(peer, tab);
     if (cmd.fresh || r.photo || r.fresh) return { ...r, fresh: true };

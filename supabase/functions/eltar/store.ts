@@ -129,7 +129,7 @@ export interface ChatMember {
   /** иммунитет, значок, «не оповещать», игнор ботом, особые доступы, день рождения, когда вышел */
   ext?: MemberExt;
 }
-export interface MemberExt { no18?: boolean;
+export interface MemberExt { no18?: boolean; motto?: string; ttl?: string;
   /** записки без подписи: до какого времени закрыты и сколько за день */
   wb?: number; wd?: { d: string; n: number };
   immune?: number; badge?: string; quiet?: boolean; ignore_until?: string; allow?: string[]; deny?: string[];
@@ -165,6 +165,8 @@ export interface ChatExt {
   anon?: boolean; lv?: boolean; bg?: boolean;
   /** антирейд: входов за минуту; действуют общие баны союза; срок новых варнов в минутах; рядом другой чат-менеджер */
   raid?: number; ub?: string; wmin?: number; quiet?: boolean;
+  /** лимиты команд; запреты ссылок (сайты, группы, беседы); свой знак и имя бота; когда смотрели график онлайна */
+  lim?: Record<string, { n?: number; g?: number }>; lb?: { s?: 1; g?: 1; c?: 1 }; pfx?: string; nm?: string; onl?: string;
 }
 export interface Ttt { id: number; peer_id: number; x: number; o: number; board: string; turn: number; status: string; winner: number | null }
 export interface ChatListRow {
@@ -1229,8 +1231,8 @@ export class Store {
     const r = await this.rpc("c_ttt", { p_op: op, p_peer: peer, p_id: id, p_user: user, p_other: other, p_cell: cell });
     return { ...r, id: Number(r.id), peer_id: Number(r.peer_id), x: Number(r.x), o: Number(r.o), turn: Number(r.turn), winner: r.winner == null ? null : Number(r.winner) };
   }
-  async chatRating(limit: number, peer: number | null): Promise<ChatRating> {
-    const r = await this.rpc("c_chat_rating", { p_limit: limit, p_peer: peer ?? 0 });
+  async chatRating(limit: number, peer: number | null, days = 7): Promise<ChatRating> {
+    const r = await this.rpc("c_chat_rating", { p_limit: limit, p_peer: peer ?? 0, p_days: days });
     const row = (x: any): ChatRatingRow => ({ ...x, peer_id: Number(x.peer_id), place: Number(x.place) });
     return { total: Number(r?.total ?? 0), list: (r?.list ?? []).map(row), me: r?.me ? row(r.me) : null, hidden: !!r?.hidden };
   }
@@ -1266,6 +1268,57 @@ export class Store {
   }
   warnsExpire(): Promise<number> {
     return this.rpc("c_warns_expire", {});
+  }
+  // порядок в беседе: символы, графики, расписание, лимиты, перенос, кружки
+  async charTop(peer: number, days: number, limit: number): Promise<{ u: number; n: number; m: number }[]> {
+    return ((await this.rpc("c_char_top", { p_peer: peer, p_days: days, p_limit: limit })) ?? []).map((x: any) => ({ u: Number(x.u), n: Number(x.n), m: Number(x.m) }));
+  }
+  async userGraph(peer: number, user: number, days: number): Promise<{ day: string; msgs: number; chars: number }[]> {
+    return ((await this.rpc("c_user_graph", { p_peer: peer, p_user: user, p_days: days })) ?? []).map((x: any) => ({ day: String(x.day), msgs: Number(x.msgs), chars: Number(x.chars) }));
+  }
+  async onlineDue(now: number, limit: number): Promise<number[]> {
+    return ((await this.rpc("c_online_due", { p_now: new Date(now).toISOString(), p_limit: limit })) ?? []).map(Number);
+  }
+  onlinePut(peer: number, now: number, n: number): Promise<unknown> {
+    return this.rpc("c_online_put", { p_peer: peer, p_now: new Date(now).toISOString(), p_n: n });
+  }
+  async onlineGet(peer: number, now: number): Promise<{ at: string; n: number }[]> {
+    return ((await this.rpc("c_online_get", { p_peer: peer, p_now: new Date(now).toISOString() })) ?? []).map((x: any) => ({ at: String(x.at), n: Number(x.n) }));
+  }
+  async jobAdd(peer: number, u: number, cmd: string, next: number, every: number | null): Promise<number> {
+    return Number((await this.rpc("c_job", { p_op: "add", p_peer: peer, p_x: { u, cmd, next: new Date(next).toISOString(), every } })).id);
+  }
+  jobDel(peer: number, id: number): Promise<unknown> {
+    return this.rpc("c_job", { p_op: "del", p_peer: peer, p_x: { id } });
+  }
+  async jobs(peer: number): Promise<{ id: number; user_id: number; cmd: string; every: number | null; next: string }[]> {
+    return ((await this.rpc("c_job", { p_op: "list", p_peer: peer })) ?? []).map((x: any) => ({ ...x, id: Number(x.id), user_id: Number(x.user_id) }));
+  }
+  async jobsTake(now: number, limit = 20): Promise<{ id: number; peer: number; u: number; cmd: string }[]> {
+    return ((await this.rpc("c_jobs_take", { p_now: new Date(now).toISOString(), p_limit: limit })) ?? []).map((x: any) => ({ ...x, id: Number(x.id), peer: Number(x.peer), u: Number(x.u) }));
+  }
+  use(peer: number, user: number, cmd: string, max: number, gap: number, day: string, now: number): Promise<number> {
+    return this.rpc("c_use", { p_peer: peer, p_user: user, p_cmd: cmd, p_max: max, p_gap: gap, p_day: day, p_now: new Date(now).toISOString() });
+  }
+  noteRank(peer: number, name: string, rank: number): Promise<unknown> {
+    return this.rpc("c_note_rank", { p_peer: peer, p_name: name, p_rank: rank });
+  }
+  async noteRanks(peer: number): Promise<Record<string, number>> {
+    return (await this.rpc("c_note_ranks", { p_peer: peer })) ?? {};
+  }
+  chatCopy(from: number, to: number): Promise<{ notes: number; trig: number }> {
+    return this.rpc("c_chat_copy", { p_from: from, p_to: to });
+  }
+  async circle(peer: number, op: "add" | "join" | "leave" | "kick" | "drop", x: Record<string, unknown>): Promise<{ id: number; name: string; owner: number }> {
+    const r = await this.rpc("c_circle", { p_peer: peer, p_op: op, p_x: x });
+    return { id: Number(r.id), name: String(r.name), owner: Number(r.owner) };
+  }
+  async circles(peer: number): Promise<{ id: number; name: string; owner: number; n: number; msgs: number }[]> {
+    return ((await this.rpc("c_circles", { p_peer: peer })) ?? []).map((x: any) => ({ ...x, id: Number(x.id), owner: Number(x.owner) }));
+  }
+  async circleOf(peer: number, user: number): Promise<{ id: number; name: string; owner: number; who: number[] } | null> {
+    const r = await this.rpc("c_circle_of", { p_peer: peer, p_user: user });
+    return r ? { id: Number(r.id), name: String(r.name), owner: Number(r.owner), who: r.who.map(Number) } : null;
   }
   nicks(peer: number): Promise<{ id: number; nick: string }[]> {
     return this.rpc("c_nicks", { p_peer: peer });

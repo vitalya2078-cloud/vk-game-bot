@@ -62,13 +62,13 @@ export function bingoCard(peer: number, week: number): Task[] {
 }
 
 /** Что передать в счётчик сообщений: стоит ли искра и какие клетки задело. */
-export function messageMarks(m: IncomingMessage, raw: string, now: number): { spark: boolean; week: number; hits: number[]; need: number[]; who: boolean[] } {
+export function messageMarks(m: IncomingMessage, raw: string, now: number): { spark: boolean; week: number; hits: number[]; need: number[]; who: boolean[]; chars: number } {
   const t = raw.toLowerCase().replace(/ё/g, "е"), a = new Set((m.attachments ?? []).map((x) => x.type)), h = new Date(now + 3 * 3_600_000).getUTCHours();
   const week = weekId(now), card = bingoCard(m.peer_id, week);
   return {
     // команды боту и «.» искр не дают
     spark: !m.payload && !/^(?:эль(?![а-я])|[\/!])/.test(t) && (raw.replace(/[^\p{L}\p{N}]/gu, "").length >= 3 || a.size > 0),
-    week, hits: m.payload ? [] : card.flatMap((x, i) => (x.is(t, a, h, !!m.reply_message) ? [i] : [])), need: card.map((x) => x.n), who: card.map((x) => x.who),
+    week, hits: m.payload ? [] : card.flatMap((x, i) => (x.is(t, a, h, !!m.reply_message) ? [i] : [])), need: card.map((x) => x.n), who: card.map((x) => x.who), chars: [...raw].length,
   };
 }
 

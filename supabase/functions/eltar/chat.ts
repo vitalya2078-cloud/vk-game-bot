@@ -5,6 +5,9 @@
 // «полный» - видит все сообщения; «администратор» - ещё и участников беседы, может исключать и удалять сообщения.
 // Мут в ВК для ботов не существует как отдельная функция - бот удаляет сообщения нарушителя, пока идёт мут.
 
+import type { Durak } from "./durak.ts";
+import { Order, linkHit } from "./order.ts";
+import { Circle } from "./circle.ts";
 import type { Hub } from "./hub.ts";
 import { closer, NEAR, WIN, winSparks } from "./glue.ts";
 import { Shield, term } from "./shield.ts";
@@ -40,7 +43,7 @@ const ACTION_NAME: Record<string, string> = {
   masskick: "👢 массовый кик", votekick: "🗳 кик голосованием",
   word: "🚫 запретное слово", wordban: "🚫 слово под запрет", wordok: "✅ слово разрешено", ignore: "🙈 игнор", unignore: "🙉 снят игнор",
   immune: "🛡 иммунитет", unimmune: "🛡 снят иммунитет", allow: "🔓 особый доступ", deny: "🔒 особый запрет", clear: "🧽 очистка",
-  raid: "🚨 антирейд", ubanon: "🌐 бан союза", ubanoff: "🌐 снят бан союза", moving: "🚚 переезд",
+  raid: "🚨 антирейд", copy: "📋 перенос настроек", ubanon: "🌐 бан союза", ubanoff: "🌐 снят бан союза", moving: "🚚 переезд",
   cmdoff: "🚫 команда отключена", cmdon: "✅ команда включена", rname: "🎖 название ранга",
 };
 
@@ -83,8 +86,11 @@ export class ChatModule {
   readonly extra: ChatExtra;
   readonly panel: ChatPanel;
   readonly shield: Shield;
+  readonly order: Order;
+  readonly circles: Circle;
   /** карточка участника и дом беседы: подключает бот */
   hub!: Hub;
+  durak?: Durak;
   readonly news: Newcomers;
   readonly rp: RolePlay;
 
@@ -99,6 +105,8 @@ export class ChatModule {
     this.extra = new ChatExtra(this, store, vk, rng);
     this.panel = new ChatPanel(this, store);
     this.shield = new Shield(this, store, vk);
+    this.order = new Order(this, store);
+    this.circles = new Circle(this, store, () => this.clock());
     this.news = new Newcomers(this, store);
     this.rp = new RolePlay(this, rng, groupId);
   }
@@ -153,7 +161,7 @@ export class ChatModule {
   forAdmin(peer: number, user: number, text: string, v: View): boolean {
     const key = this.asked.get(`${peer}:${user}`);
     return key === "log" || (key === "masskick" && /"a\\?":\\?"mk/.test(JSON.stringify(v.kb ?? ""))) ||
-      /^(доступ|команды модерации|запретить слово|разрешить слово|запреты|запретные слова|алиас|алиасы|удалить алиас|отключ[её]нные команды|привязать|отвязать)(\s|$)/i.test(text);
+      /^(доступ|команды модерации|запретить слово|разрешить слово|запреты|запретные слова|алиас|алиасы|удалить алиас|отключ[её]нные команды|привязать|отвязать|скопировать настройки|расписание|таймер|лимиты?|снять лимит|запреты ссылок)(\s|$)/i.test(text);
   }
 
   /** Перечитать админов беседы из ВК. true - бот сам администратор. */
@@ -251,6 +259,13 @@ export class ChatModule {
       }
     }
     if (st.antilink && LINK_RE.test(text) && st.role < 1) {
+      const p = await this.perms(m.peer_id, m.from_id);
+      if (!p.vkAdmin && p.botAdmin) {
+        await this.deleteMsg(m.peer_id, m.conversation_message_id);
+        return true;
+      }
+    }
+    if (st.cext?.lb && !staff && linkHit(text, st.cext.lb, await this.groupId().catch(() => 0) ?? 0)) {
       const p = await this.perms(m.peer_id, m.from_id);
       if (!p.vkAdmin && p.botAdmin) {
         await this.deleteMsg(m.peer_id, m.conversation_message_id);
@@ -390,6 +405,8 @@ export class ChatModule {
       await this.need(m.peer_id, m.from_id, "settings");
       return this.setBottom(m.peer_id, /убрать|выкл/.test(lower) ? "off" : /все/.test(lower) ? "all" : "four");
     }
+    const od = inChat ? (await this.order.command(m, text)) ?? (await this.circles.command(m, text)) : null;
+    if (od) return od;
     const sh = inChat ? await this.shield.command(m, text) : null;
     if (sh) return sh;
     const nc = inChat ? await this.news.command(m, text, target) : null;
@@ -399,7 +416,8 @@ export class ChatModule {
     const tool = await this.tools.command(m, text);
     if (tool) return tool;
     if (w01 === "рейтинг бесед" || w01 === "топ бесед" || w01 === "рейтинг беседы") {
-      return { text: (await this.ratingLines(inChat ? m.peer_id : null)).join("\n") };
+      const days = /^(?:день|сегодня|сутки)$/.test(words[2] ?? "") ? 1 : /^(?:месяц|30)$/.test(words[2] ?? "") ? 30 : 7;
+      return { text: [...(await this.ratingLines(inChat ? m.peer_id : null, 10, days)), "", "Ещё: «топ бесед день», «топ бесед месяц»."].join("\n") };
     }
     const rp = await this.rp.command(m, text, inChat);
     if (rp) return rp;
@@ -864,7 +882,9 @@ export class ChatModule {
         "• 📰 газета: неделя беседы одной картинкой",
         "• 🎄 ёлка: по игрушке в день, подарки в полночь",
         "• 💌 записка без подписи, если админ разрешил",
-        "• 📦 «капсула 30д текст» - письмо в будущее"];
+        "• 📦 «капсула 30д текст» - письмо в будущее",
+        "• ⛺ «кружки» - свои компании внутри беседы",
+        "• 🃏 «Эль, дурак» - партия на двоих"];
       case "game": return [head, "", "🎮 Игры беседы",
         "Быстрее всего собрать всех на набег: герой для него не нужен.", "",
         "• 👹 набег: общий враг, вместе ищите слабое место",
@@ -955,12 +975,12 @@ export class ChatModule {
   }
 
   /** Рейтинг бесед за 7 дней; peer - беседа, из которой смотрят (её место внизу). */
-  async ratingLines(peer: number | null, limit = 10): Promise<string[]> {
-    const r = await this.store.chatRating(limit, peer);
+  async ratingLines(peer: number | null, limit = 10, days = 7): Promise<string[]> {
+    const r = await this.store.chatRating(limit, peer, days);
     await this.freshTitles([...r.list, ...(r.me && !r.list.some((x) => x.peer_id === r.me!.peer_id) ? [r.me] : [])]);
     const medal = (i: number) => ["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`;
     const lines = [
-      "🏆 Рейтинг бесед за 7 дней",
+      days === 1 ? "🏆 Рейтинг бесед за сегодня" : days === 30 ? "🏆 Рейтинг бесед за месяц" : "🏆 Рейтинг бесед за 7 дней",
       "Очки: сообщения + 50 за каждого, кто писал, + 100 за каждого героя игры.",
       "",
       ...(r.list.length
@@ -968,13 +988,13 @@ export class ChatModule {
           `${medal(i)} ${ChatModule.safeTitle(x.title)}${x.peer_id === peer ? " ⬅" : ""}`,
           `      ⭐ ${fmt(x.score)} очк.   💬 ${fmt(x.msgs)}   👥 ${x.active}   ⚔ ${x.heroes}`,
         ])
-        : ["Пока пусто: в рейтинг попадают беседы, где за неделю писали хотя бы двое."]),
+        : ["Пока пусто: в рейтинг попадают беседы, где писали хотя бы двое."]),
     ];
     if (peer) {
       lines.push("");
       if (r.hidden) lines.push("🙈 Эта беседа скрыта из рейтинга. Вернуть: «настройки» → «🏆 Рейтинг».");
       else if (r.me) lines.push(`📍 Эта беседа: ${r.me.place} место из ${r.total}, ⭐ ${fmt(r.me.score)} очк.`);
-      else lines.push("📍 Эта беседа пока не в рейтинге: нужно, чтобы за неделю писали хотя бы двое.");
+      else lines.push("📍 Эта беседа пока не в рейтинге: нужно, чтобы писали хотя бы двое.");
     }
     return lines;
   }
@@ -1071,7 +1091,7 @@ export class ChatModule {
         "• закреп - ответом, открепить",
         "• кик собачек - удалённые страницы, кик молчунов 30",
         "• ссылка - приглашение, название <текст>",
-        "• созыв <текст> - упомянуть всех",
+        "• созыв <текст>, созыв онлайн, созыв активных / неактивных",
         "",
         "⚙ Настройки",
         "• настройки - всё кнопками, журнал - кто кого наказал",
@@ -1102,7 +1122,13 @@ export class ChatModule {
         "• игнор 1д и снять игнор - ответом: бот не слушает, игнорлист",
         "• мут рандом 5м, варн рандом, кик рандом",
         "• масскик @один @два, кик новых 1ч, кик приглашённых - ответом",
-        "• вышедшие, иммунитеты, значки",
+        "• вышедшие, кик вышедших, чистка вышедших, кик меньше 10",
+        "• запретить / разрешить сайты, группы, беседы, ботов",
+        "• лимит викторина 5, лимит набег 30м, лимиты",
+        "• расписание 19:00 викторина, таймер 30м набег, расписание",
+        "• имя бота Мудрец, префикс ?, скопировать настройки",
+        "• доступ к заметке имя 2, присвоить звание - ответом",
+        "• иммунитеты, значки",
         "• очистить баны / муты / варны / прозвища / значки / иммунитеты / игнор / доступы / ранги",
         "• привязать, отвязать - события модерации в личку (ранг 3+)",
         "• автозаметка имя 3ч - заметка сама приходит в беседу",

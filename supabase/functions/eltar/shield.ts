@@ -204,7 +204,13 @@ export class Shield {
     };
   }
 
-  private async cleanOf(m: IncomingMessage, target: number, max: number): Promise<View> {
+  /** Сообщения всех, кто вышел сам. */
+  async cleanLeft(m: IncomingMessage): Promise<View> {
+    const ids = (await this.store.extList(m.peer_id, "left_at", 200)).map((r) => Number(r.user_id));
+    await this.c.need(m.peer_id, m.from_id, "clean");
+    return ids.length ? this.cleanOf(m, 0, LOOK, new Set(ids)) : { text: "🧹 Вышедших в списке нет, убирать нечего." };
+  }
+  private async cleanOf(m: IncomingMessage, target: number, max: number, many?: Set<number>): Promise<View> {
     const peer = m.peer_id, u = m.from_id, me = await this.c.need(peer, u, "clean");
     if (!me.botAdmin) throw new GameError("Удалять сообщения я смогу, когда стану администратором беседы.");
     if (target > 0 && target !== u) await this.stronger(peer, me.rank, target);
@@ -215,10 +221,10 @@ export class Shield {
       const part = Array.from({ length: Math.min(100, from) }, (_, i) => from - i);
       const r = await this.vk.call<{ items?: { conversation_message_id: number; from_id: number }[] }>("messages.getByConversationMessageId", { peer_id: peer, conversation_message_ids: part.join(",") })
         .catch(() => { throw new GameError("ВК не показал сообщения беседы, попробуйте позже."); });
-      for (const x of r.items ?? []) if (x.from_id === target && ids.length < Math.min(LOOK, max)) ids.push(x.conversation_message_id);
+      for (const x of r.items ?? []) if ((many ? many.has(Number(x.from_id)) : x.from_id === target) && ids.length < Math.min(LOOK, max)) ids.push(x.conversation_message_id);
       if (from <= 100) break;
     }
-    const who = await this.c.link(target, "gen");
+    const who = many ? "вышедших" : await this.c.link(target, "gen");
     if (!ids.length) return { text: `🧹 Среди последних ${LOOK} сообщений нет ни одного от ${who}.` };
     let done = 0;
     for (let i = 0; i < ids.length; i += 100) {

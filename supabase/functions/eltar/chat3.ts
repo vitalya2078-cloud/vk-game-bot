@@ -208,6 +208,7 @@ export class ChatExtra {
       return { text: `🎲 ${n}d${f}: ${r.join(" + ")}${n > 1 ? ` = ${r.reduce((x, y) => x + y, 0)}` : ""}` };
     }
     if (w0 === "погода") return this.weather(rest(1));
+    if (/^(?:крипта|криптовалюта|курс (?:крипты|криптовалют|криптовалюты|биткоина|биткойна|btc|ton|eth))$/.test(lower)) return this.crypto();
     if (w0 === "курс" && words.length <= 2) return this.rate();
     if (w0 === "праздники" || w01 === "какой праздник" || w01 === "праздник сегодня") return this.holidays();
     if ((w0 === "айди" || w0 === "id" || w0 === "ид") && words.length <= 2) {
@@ -721,6 +722,24 @@ export class ChatExtra {
     }
   }
 
+  private coins: { ts: number; text: string } | null = null;
+  private async crypto(): Promise<View> {
+    if (this.coins && Date.now() - this.coins.ts < 10 * 60_000) return { text: this.coins.text };
+    try {
+      const d = await this.getJson("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,the-open-network,solana,tether&vs_currencies=rub,usd&include_24hr_change=true");
+      const lines = [["bitcoin", "🟠 Биткоин"], ["ethereum", "🔷 Эфир"], ["the-open-network", "💎 TON"], ["solana", "🟣 Solana"], ["tether", "💵 USDT"]].flatMap(([k, name]) => {
+        const v = d?.[k], ch = Number(v?.usd_24h_change ?? 0), num = (n: number) => (n >= 1000 ? fmt(Math.round(n)) : n.toFixed(2));
+        return v?.usd ? [name, `      ${num(Number(v.usd))} $, ${num(Number(v.rub))} ₽  ${ch >= 0 ? "▲" : "▼"} ${Math.abs(ch).toFixed(1)}%`] : [];
+      });
+      if (!lines.length) throw new Error("пусто");
+      const text = ["🪙 Курс криптовалют", "Стрелка показывает, что было за сутки.", "", ...lines, "", "По данным CoinGecko. Это справка, а не совет покупать."].join("\n");
+      this.coins = { ts: Date.now(), text };
+      return { text };
+    } catch (e) {
+      console.error("crypto", e);
+      return { text: "🪙 Курсы криптовалют сейчас не загрузились. Попробуйте чуть позже." };
+    }
+  }
   private async rate(): Promise<View> {
     if (this.rates && Date.now() - this.rates.ts < 30 * 60_000) return { text: this.rates.text };
     try {
