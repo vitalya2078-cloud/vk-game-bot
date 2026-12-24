@@ -375,8 +375,11 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
       await store.kvSet("post_key", "");
       const vk = new VkClient(VK_TOKEN), out: string[] = [];
       for (const id of url.searchParams.get("pages")!.split(",").map(Number).slice(0, 12)) {
-        const at = Date.now(), r = await nearDates(vk, id).catch((e) => (e as Error).message);
-        out.push(typeof r === "string" ? `${id}: ошибка ${r}` : `${id}: дней ${pageDays(r, Date.now())}, фото ${r.l.length}, ${[0, 0.02, 0.05, 0.1, 0.25, 0.5].map((q) => new Date((r.l[Math.floor(r.l.length * q)] ?? 0) * 1000).toISOString().slice(0, 10)).join(" ")}, ${Date.now() - at} мс`);
+        const ids = Array.from({ length: 1000 }, (_, i) => id - 500 + i).filter((x) => x > 0).join(",");
+        const r = await vk.call<any[]>("users.get", { user_ids: ids, fields: "last_seen,photo_id,has_photo,crop_photo" }).catch((e) => (e as Error).message);
+        if (typeof r === "string") { out.push(`${id}: ошибка ${r}`); continue; }
+        const l = r.map((x) => Number(x.last_seen?.time)).filter((x) => x > 0).sort((a, b) => a - b);
+        out.push(`${id}: ответов ${r.length}, закрыто ${r.filter((x) => x.deactivated).length}, фото ${r.filter((x) => x.has_photo).length}, дат фото ${r.filter((x) => x.crop_photo?.photo?.date).length}, заходов ${l.length}: ${[0, 0.01, 0.02, 0.05, 0.1, 0.25, 0.5].map((q) => new Date((l[Math.floor(l.length * q)] ?? 0) * 1000).toISOString().slice(0, 16)).join(" ")}`);
       }
       return text(out.join("\n"));
     }
