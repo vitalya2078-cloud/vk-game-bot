@@ -46,7 +46,7 @@ export class UnionModule {
     if (w === "ответ" || w === "ответить") return this.reply(m, rest);
     const letter = w === "письмо" && rest.match(/^беседе(?:\s+№?(\d+))?(?:\s+([\s\S]*))?$/i);
     if (letter) return this.letter(m, letter[1], letter[2] ?? "");
-    if (w === "союз" && (addressed || !rest)) return this.manage(peer, u, rest);
+    if (w === "союз" && (addressed || !rest)) return (await this.d.chat.shield.union(m, rest)) ?? this.manage(peer, u, rest);
     if (!addressed) return null;
     if (w === "мир") return this.world(m, rest);
     if (w === "эфир") return this.air(m, rest);
@@ -106,6 +106,9 @@ export class UnionModule {
         "• переслать - ответом на сообщение, «переслать 5» - в одну беседу",
         "• союз эфир выкл, союз ссылка вкл",
         ...(un.owner === peer ? ["• союз код, союз название Имя, союз исключить 5"] : []),
+        "• союз баны вкл - общие баны в этой беседе",
+        "• союз бан, союз кик, союз разбан",
+        "• союз модер, союз модеры",
         "• союз выйти",
       ].join("\n"),
       kb: this.buttons(),

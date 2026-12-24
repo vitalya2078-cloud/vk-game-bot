@@ -5,6 +5,7 @@
 // «полный» - видит все сообщения; «администратор» - ещё и участников беседы, может исключать и удалять сообщения.
 // Мут в ВК для ботов не существует как отдельная функция - бот удаляет сообщения нарушителя, пока идёт мут.
 
+import { Shield, term } from "./shield.ts";
 import { chatCommandsAll } from "./help.ts";
 import { CLASSES } from "./content.ts";
 import { QUIZ, QUIZ_GOLD, QUIZ_SECONDS, SWEAR_RE } from "./meta.ts";
@@ -37,6 +38,7 @@ const ACTION_NAME: Record<string, string> = {
   masskick: "👢 массовый кик", votekick: "🗳 кик голосованием",
   word: "🚫 запретное слово", wordban: "🚫 слово под запрет", wordok: "✅ слово разрешено", ignore: "🙈 игнор", unignore: "🙉 снят игнор",
   immune: "🛡 иммунитет", unimmune: "🛡 снят иммунитет", allow: "🔓 особый доступ", deny: "🔒 особый запрет", clear: "🧽 очистка",
+  raid: "🚨 антирейд", ubanon: "🌐 бан союза", ubanoff: "🌐 снят бан союза", moving: "🚚 переезд",
   cmdoff: "🚫 команда отключена", cmdon: "✅ команда включена", rname: "🎖 название ранга",
 };
 
@@ -78,6 +80,7 @@ export class ChatModule {
   readonly tools: ChatTools;
   readonly extra: ChatExtra;
   readonly panel: ChatPanel;
+  readonly shield: Shield;
   readonly news: Newcomers;
   readonly rp: RolePlay;
 
@@ -85,12 +88,13 @@ export class ChatModule {
     readonly store: Store,
     private vk: VkApi,
     private rng: Rng,
-    private groupId: () => Promise<number>,
+    readonly groupId: () => Promise<number>,
     readonly upload: PhotoUploader = () => Promise.reject(new Error("загрузка картинок не настроена")),
   ) {
     this.tools = new ChatTools(this, store, vk, rng);
     this.extra = new ChatExtra(this, store, vk, rng);
     this.panel = new ChatPanel(this, store);
+    this.shield = new Shield(this, store, vk);
     this.news = new Newcomers(this, store);
     this.rp = new RolePlay(this, rng, groupId);
   }
@@ -356,6 +360,9 @@ export class ChatModule {
         return { text: `⛔ ${await this.link(member)} в бане этой беседы. Сделайте бота администратором, чтобы он мог исключать.` };
       }
     }
+    const stop = await this.shield.join(m, member);
+    if (stop) return stop;
+    if ((await this.extra.ext(m.peer_id)).quiet) return null; // новичков встречает другой бот
     if ((await this.store.chat(m.peer_id)).captcha) await this.store.captchaAdd(m.peer_id, member, CAPTCHA_MIN);
     return this.news.greet(m.peer_id, member, m.from_id, CAPTCHA_MIN);
   }
@@ -379,6 +386,8 @@ export class ChatModule {
       await this.need(m.peer_id, m.from_id, "settings");
       return this.setBottom(m.peer_id, /убрать|выкл/.test(lower) ? "off" : /все/.test(lower) ? "all" : "four");
     }
+    const sh = inChat ? await this.shield.command(m, text) : null;
+    if (sh) return sh;
     const nc = inChat ? await this.news.command(m, text, target) : null;
     if (nc) return nc;
     const ex = await this.extra.command(m, text);
@@ -605,13 +614,14 @@ export class ChatModule {
       return { text: `🔊 ${who} снова может писать.` };
     }
     if (w0 === "варн" || w0 === "пред") {
-      const r = await this.store.warn(peer, target, 1);
-      this.log(peer, u, target, r.kick ? "warnkick" : "warn", this.cleanReason(argRaw(1)));
+      const t = term(this.cleanReason(text).split(/\s+/).slice(1));
+      const r = await this.store.warn(peer, target, 1, u, t.rest, t.minutes);
+      this.log(peer, u, target, r.kick ? "warnkick" : "warn", t.rest);
       if (r.kick) {
         const kicked = await this.kick(peer, target).then(() => true).catch(() => false);
         return { text: `⛔ ${who} получил ${r.limit}/${r.limit} варнов${kicked ? " и исключён из беседы." : ". Исключить не вышло - сделайте бота администратором."}` };
       }
-      return { text: `⚠ ${who}: варн ${r.warns}/${r.limit}.${reason(this.cleanReason(argRaw(1)))}` };
+      return { text: `⚠ ${who}: варн ${r.warns}/${r.limit}${r.minutes ? `, сгорит через ${humanMinutes(r.minutes)}` : ""}.${reason(t.rest)}` };
     }
     if (w01 === "снять варн" || w0 === "разварн") {
       const r = await this.store.warn(peer, target, -1);
@@ -1056,7 +1066,7 @@ export class ChatModule {
     return {
       text: [
         "🛡 Команды модерации",
-        "Цель - ответом на сообщение или @упоминанием.",
+        "Цель - ответом на сообщение, @упоминанием или именем: «мут Анна Речная 1ч».",
         "",
         "🎖 Ранги: 1 помощник, 2 модератор, 3 старший, 4 администратор бота, 5 админ беседы",
         "• ранг 2, снять ранг, состав, ранги",
@@ -1064,7 +1074,8 @@ export class ChatModule {
         "",
         "⚖ Наказания",
         "• мут 30м [причина], размут, мутлист",
-        "• варн, снять варн, варны, лимит варнов 3",
+        "• варн 7д [причина], снять варн, снять варн 2, снять все варны",
+        "• варны, варнлист, лимит варнов 3, срок варнов 30д",
         "• кик [причина]",
         "• бан 3д [причина] - на срок, бан [причина] - навсегда",
         "• разбан, банлист, причина, амнистия",
@@ -1072,6 +1083,7 @@ export class ChatModule {
         "",
         "🧹 Порядок",
         "• удалить - ответом, чистка 20 - последние сообщения",
+        "• чистка - ответом: сообщения одного человека",
         "• закреп - ответом, открепить",
         "• кик собачек - удалённые страницы, кик молчунов 30",
         "• ссылка - приглашение, название <текст>",
@@ -1087,6 +1099,9 @@ export class ChatModule {
         "• правила <текст>, приветствие <текст с {имя}>",
         "• антиссылки, антимат, антифлуд, капча - вкл/выкл",
         "• антиботы, автокик (вышедших) - вкл/выкл",
+        "• антирейд вкл - закрыть вход, если вошла толпа",
+        "• переезд - перенести баны, варны и ранги из другого бота",
+        "• тихий режим вкл - отвечать только на «Эль, …»",
         "• автокик новичков 7 - исключать, кто вошёл и молчит",
         "• карточка новичка - вкл/выкл",
         "• +триггер фраза = ответ, -триггер фраза",
@@ -1111,6 +1126,8 @@ export class ChatModule {
         "• мир выкл - не принимать сообщения всех бесед",
         "• казна передать 5 1000, казна раздать 1000, казна застава 1000",
         "• ивент нашествие, ивент состязание - для бесед союза",
+        "• союз баны вкл, союз бан, союз кик, союз разбан",
+        "• союз модер, союз размодер, союз модеры",
         "",
         "Для удаления, кика и закрепа бот должен быть администратором беседы.",
       ].join("\n"),

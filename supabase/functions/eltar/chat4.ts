@@ -38,7 +38,7 @@ export class ChatPanel {
 
   /** Кнопка пульта ли это (в беседе такие остались только на старой клавиатуре). */
   static isKey(key: string): boolean {
-    return ["set", "txt", "acc", "more", "main", "w+", "w-", "mail", "kb", "anon"].includes(key) || /^(t|in|del|show|a|l|nw|kb):/.test(key);
+    return ["set", "txt", "acc", "more", "main", "w+", "w-", "mail", "kb", "anon", "sR", "sQ"].includes(key) || /^(t|in|del|show|a|l|nw|kb):/.test(key);
   }
 
   /** Записать в кнопки, какой беседой они управляют. */
@@ -128,6 +128,7 @@ export class ChatPanel {
       [this.k(`👋 ${c.welcome ? "✅" : "❌"}`, "show:welcome"), this.k("✏ Приветствие", "in:welcome", "positive"), this.k("🗑", "del:welcome", "negative")],
       [this.k(`📜 ${c.rules ? "✅" : "❌"}`, "show:rules"), this.k("✏ Правила", "in:rules", "positive"), this.k("🗑", "del:rules", "negative")],
       [this.k(this.c.news.buttons(c).quiet, "nw:quiet", c.ext?.nk ? "positive" : "secondary"), this.k(`${this.c.news.buttons(c).card ? "✅" : "❌"} Карточка`, "nw:card")],
+      [btn.cb("🚚 Переезд", { a: "mv", k: "go" }), this.k(`${c.ext?.raid ? "✅" : "❌"} Антирейд`, "sR", c.ext?.raid ? "positive" : "secondary"), this.k(`${c.ext?.quiet ? "✅" : "❌"} Тихо`, "sQ", c.ext?.quiet ? "positive" : "secondary")],
       this.back(),
     ]);
   }
@@ -168,7 +169,7 @@ export class ChatPanel {
     const head = note ? `${note}\n\n` : "";
     if (page === "txt") {
       return {
-        text: `${head}📝 Тексты беседы\n\n👋 Приветствие: ${c.welcome ? "задано" : "нет"}\n📜 Правила: ${c.rules ? "заданы" : "нет"}\n\n«✏ Задать» - и следующим сообщением пришлите текст.`,
+        text: `${head}📝 Тексты беседы\n\n👋 Приветствие: ${c.welcome ? "задано" : "нет"}\n📜 Правила: ${c.rules ? "заданы" : "нет"}\n\n«✏ Задать» - и следующим сообщением пришлите текст.\n\n🚚 Переезд: перенести баны, варны и ранги из старого бота\n🚨 Антирейд: закрыть вход, если за минуту вошла толпа\n🤫 Тихо: не отвечать без «Эль», пока рядом другой бот`,
         kb: this.txtKb(c),
       };
     }
@@ -217,6 +218,7 @@ export class ChatPanel {
     const m = { from_id: u, peer_id: peer } as IncomingMessage;
     const me = await this.c.perms(peer, u);
     await this.c.need(peer, u, "settings");
+    const c0 = await this.store.chat(peer);
 
     // любая другая кнопка отменяет ожидание текста
     if (!key.startsWith("in:") && (await this.getInput(u))) await this.setInput(u, null);
@@ -246,6 +248,10 @@ export class ChatPanel {
       const on = !(await this.c.extra.ext(peer)).anon;
       await this.c.extra.setExt(peer, { anon: on ? true : null });
       return this.short(peer, "set", on ? "💌 Записки без подписи включены: участники пишут их мне в личку, а я передаю в беседу без имени. По жалобе записка исчезает." : "💌 Записки без подписи выключены.");
+    }
+    if (key === "sR" || key === "sQ") {
+      const t = key === "sR" ? `антирейд ${c0.ext?.raid ? "выкл" : "вкл"}` : `тихий режим ${c0.ext?.quiet ? "выкл" : "вкл"}`;
+      return this.short(peer, "txt", (await this.c.shield.command({ ...m, text: t }, t))?.text ?? "Готово.");
     }
     if (key === "mail") {
       const on = (await this.c.extra.ext(peer)).letters === false;

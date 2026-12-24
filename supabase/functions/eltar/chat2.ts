@@ -96,7 +96,7 @@ export function parseWhen(arg: string, now: number): { at: number; body: string 
   return body ? { at: now + min * 60_000, body } : null;
 }
 
-export interface VkMember { id: number; admin: boolean; join: number; online: boolean; deact: boolean; name: string }
+export interface VkMember { id: number; admin: boolean; join: number; online: boolean; deact: boolean; name: string; last: string }
 
 export class ChatTools {
   private callTs = new Map<number, number>();
@@ -501,14 +501,14 @@ export class ChatTools {
   async members(peer: number): Promise<VkMember[]> {
     const r = await this.vk.call<{
       items?: { member_id: number; is_admin?: boolean; is_owner?: boolean; join_date?: number }[];
-      profiles?: { id: number; first_name: string; deactivated?: string; online?: number }[];
+      profiles?: { id: number; first_name: string; last_name?: string; deactivated?: string; online?: number }[];
     }>("messages.getConversationMembers", { peer_id: peer, fields: "online" });
     const prof = new Map((r.profiles ?? []).map((p) => [Number(p.id), p]));
     return (r.items ?? []).map((it) => {
       const id = Number(it.member_id), p = prof.get(id);
       return {
         id, admin: !!(it.is_admin || it.is_owner), join: Number(it.join_date ?? 0) * 1000,
-        online: !!p?.online, deact: !!p?.deactivated, name: p?.first_name ?? `id${id}`,
+        online: !!p?.online, deact: !!p?.deactivated, name: p?.first_name ?? `id${id}`, last: p?.last_name ?? "",
       };
     });
   }

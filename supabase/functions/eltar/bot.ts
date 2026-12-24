@@ -47,6 +47,8 @@ import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
 import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
+import { habit } from "./habit.ts";
+import { Moving } from "./moving.ts";
 import { ChatSetup } from "./setup.ts";
 import { Gifts } from "./gifts.ts";
 import { parseRef, sourceLines, sourceLink } from "./sources.ts";
@@ -171,7 +173,7 @@ export interface IncomingMessage {
   text?: string;
   payload?: string;
   reply_message?: { from_id: number; conversation_message_id?: number; text?: string };
-  fwd_messages?: { from_id: number }[];
+  fwd_messages?: { from_id: number; text?: string }[];
   attachments?: { type: string }[];
   conversation_message_id?: number;
   action?: { type: string; member_id?: number };
@@ -371,6 +373,7 @@ export class Bot {
   private gifts: Gifts;
   sparks: Sparks;
   whispers: Whispers;
+  moving: Moving;
   private webUrl: string;
   private miniApp: number;
   private npc: boolean;
@@ -509,6 +512,7 @@ export class Bot {
     this.games = new ChatGames({ store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn) });
     this.promo = new Promo({ store: this.store, now: this.now, owner: (u) => this.treasury.isOwner(u) });
     this.bank = new ChatBank({ store: this.store, chat: this.chat, union: this.union, now: this.now });
+    this.moving = new Moving({ store: this.store, chat: this.chat, vk: this.vk, now: () => this.now() });
     this.setup = new ChatSetup({
       store: this.store, chat: this.chat, say: (peer, v) => this.send(peer, v),
       raid: async (u, peer) => {
@@ -651,6 +655,7 @@ export class Bot {
     const ds = await this.dosug.tick().catch((e) => (console.error("dosug", e), [] as string[]));
     const quiet = await this.chat.news.sweep().catch((e) => (console.error("quiet", e), 0));
     const trk = await this.trakt.sweep().catch((e) => (console.error("trakt", e), [] as string[]));
+    await this.store.warnsExpire().catch((e) => console.error("warns", e));
     const hd = await this.mir.sweep().catch((e) => (console.error("mir", e), [] as string[]));
     const gh = await this.hall.expire().catch((e) => (console.error("hall", e), ""));
     const wr = await this.raskol.sweep(!!this.npc).catch((e) => (console.error("raskol", e), [] as string[]));
@@ -749,6 +754,10 @@ export class Bot {
         console.error("guard", e);
       }
     }
+    if (!inChat && !m.payload) {
+      const mv = await this.moving.input(m, raw).catch((e) => ({ text: this.errorText(e) }));
+      if (mv) return this.send(m.peer_id, mv);
+    }
     if (!inChat && !m.payload && raw) {
       const w = await this.whispers.input(m.from_id, raw).catch((e) => ({ text: this.errorText(e) }));
       if (w) return this.send(m.peer_id, w);
@@ -786,6 +795,9 @@ export class Bot {
       }
     }
 
+    // рядом другой чат-менеджер: отвечаем только на кнопки и когда зовут по имени
+    if (inChat && !payload && !read.named && (await this.chat.extra.ext(m.peer_id)).quiet) return;
+
     let view: View, come: View | null = null;
     let said = text;
     if (inChat) this.chat.forget(m.peer_id, m.from_id);
@@ -805,12 +817,13 @@ export class Bot {
           // алиасы беседы и отключённые команды
           const pr = await this.chat.extra.prepare(m.peer_id, text);
           if (pr.off) return;
-          text = said = pr.text;
+          text = said = await this.chat.shield.byName(m, habit(pr.text));
         }
         const game = inChat && addressed ? ChatGames.WORDS[text.toLowerCase()] : undefined;
         // справка в беседе - и без обращения, и тем, у кого нет героя
         if (inChat && /^(помощь|справка|help)$/i.test(text)) view = guideChat(await this.dmLink());
         else if (inChat && /^команды( беседы)?$/i.test(text)) view = chatCommands("game");
+        else if (inChat && /^переезд$/i.test(text)) view = await this.toAdmin(m.from_id, m.peer_id, await this.moving.start(m.peer_id, m.from_id));
         else if (inChat && /^настройки( беседы)?$/i.test(text)) view = await this.openPanel(m.from_id, m.peer_id);
         else if (game) view = { ...(await this.playGame(m.from_id, m.peer_id, game)), fresh: true };
         else view = (inChat ? await this.chatNet(m, text, addressed) : await this.dosugText(m.from_id, text)) ?? (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
@@ -838,13 +851,13 @@ export class Bot {
   }
 
   /** Текст без обращения к боту: «Эль, стата», «эль мут 30м», «/меню». */
-  private plain(raw: string): { text: string; addressed: boolean } {
+  private plain(raw: string): { text: string; addressed: boolean; named: boolean } {
     let text = raw.replace(/^\[(club|public)\d+\|[^\]]*\]\s*[,:]?\s*/i, "");
-    const named = BOT_NAME_RE.test(text);
+    const called = text !== raw, named = BOT_NAME_RE.test(text);
     if (named) text = text.replace(BOT_NAME_RE, "");
     const addressed = text !== raw || /^[\/!]/.test(text);
     text = text.replace(/^[\/!]\s*/, "").trim();
-    return { text: named && !text ? "меню" : text, addressed }; // просто «Эль» - меню
+    return { text: named && !text ? "меню" : text, addressed, named: called || named }; // просто «Эль» - меню
   }
 
   /** Личка: ответ на вопрос из «Досуга» (слово дня, запись в дневник…) или его название. */
@@ -1686,6 +1699,10 @@ export class Bot {
     if (a === "cw") {
       const v = await this.setup.press(u, Number(p.c) || peer, String(p.k ?? "start"));
       return inChat && v.text ? this.toAdmin(u, peer, v) : v; // мастер прежних версий жил в беседе
+    }
+    if (a === "mv") {
+      const v = await this.moving.press(u, Number(p.c) || peer, String(p.k ?? ""));
+      return inChat && v.text ? this.toAdmin(u, peer, v) : v;
     }
     if (a === "cmA") return this.chatMenuAction(u, peer, String(p.t ?? "act"), String(p.k ?? ""));
     if (a === "ck" && !inChat) {

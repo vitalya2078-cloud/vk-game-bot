@@ -601,7 +601,7 @@ export class ChatExtra {
       return { text: `🎲 Жребий брошен... 🔇 ${who} молчит ${humanMinutes(min)}.` };
     }
     if (key === "warn") {
-      const r = await this.store.warn(peer, pick, 1);
+      const r = await this.store.warn(peer, pick, 1, u, "жребий");
       this.c.log(peer, u, pick, r.kick ? "warnkick" : "warn", "рандом");
       if (r.kick) await this.c.kick(peer, pick).catch(() => {});
       return { text: `🎲 Жребий брошен... ⚠ ${who}: варн ${r.warns}/${r.limit}${r.kick ? ", исключён." : "."}` };

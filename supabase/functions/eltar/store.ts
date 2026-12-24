@@ -140,6 +140,12 @@ export interface MemberExt { no18?: boolean;
 /** Доп. настройки беседы: алиасы, отключённые команды, запретные слова, названия рангов, привязки, переписка. */
 export interface RpRow { id: number; word: string; emoji: string; body: string; hot: boolean; off: boolean; author: number }
 export interface RpTop { n: number; acts: { act: string; n: number }[]; who: { id: number; n: number }[]; got: { id: number; n: number }[]; pairs: { a: number; b: number; n: number }[] }
+/** Строка чужого списка при переезде: срок в минутах, число варнов или ранг, причина, прозвище. */
+export interface MoveRow { id: number; n?: number; min?: number; why?: string; nick?: string }
+export interface UnionGuard {
+  id: number; name: string; owner: number; staff: number[]; on: number[];
+  bans: { id: number; why: string | null; until: string | null }[];
+}
 export interface ChatExt {
   aliases?: Record<string, string>; off?: string[]; words?: { w: string; x?: boolean }[];
   rnames?: Record<string, string>; linked?: number[]; letters?: boolean; lblock?: number[]; lts?: number;
@@ -157,6 +163,8 @@ export interface ChatExt {
   kbAll?: boolean; inv?: number;
   /** записки без подписи включены; не сообщать об уровнях и бинго */
   anon?: boolean; lv?: boolean; bg?: boolean;
+  /** антирейд: входов за минуту; действуют общие баны союза; срок новых варнов в минутах; рядом другой чат-менеджер */
+  raid?: number; ub?: string; wmin?: number; quiet?: boolean;
 }
 export interface Ttt { id: number; peer_id: number; x: number; o: number; board: string; turn: number; status: string; winner: number | null }
 export interface ChatListRow {
@@ -1240,8 +1248,41 @@ export class Store {
   mute(peer: number, user: number, minutes: number): Promise<{ until: string | null }> {
     return this.rpc("c_mute", { p_peer: peer, p_user: user, p_minutes: minutes });
   }
-  warn(peer: number, user: number, delta: number): Promise<{ warns: number; limit: number; kick: boolean }> {
-    return this.rpc("c_warn", { p_peer: peer, p_user: user, p_delta: delta });
+  /** minutes: null - срок из настроек беседы, 0 - без срока */
+  warn(peer: number, user: number, delta: number, by = 0, reason = "", minutes: number | null = null): Promise<{ warns: number; limit: number; kick: boolean; minutes?: number }> {
+    return this.rpc("c_warn", { p_peer: peer, p_user: user, p_delta: delta, p_by: by, p_reason: reason, p_minutes: minutes });
+  }
+  /** с участником - его варны с причинами, без него - у кого они есть */
+  warns(peer: number, user: number | null = null): Promise<unknown[]> {
+    return this.rpc("c_warns", { p_peer: peer, p_user: user });
+  }
+  warnsExpire(): Promise<number> {
+    return this.rpc("c_warns_expire", {});
+  }
+  nicks(peer: number): Promise<{ id: number; nick: string }[]> {
+    return this.rpc("c_nicks", { p_peer: peer });
+  }
+  unionGuard(peer: number): Promise<UnionGuard | null> {
+    return this.rpc("c_union_guard", { p_peer: peer });
+  }
+  unionStaff(peer: number, user: number, on: boolean): Promise<unknown> {
+    return this.rpc("c_union_staff", { p_peer: peer, p_user: user, p_on: on });
+  }
+  async unionBan(union: number, user: number, on: boolean, minutes: number, reason: string, by: number): Promise<boolean> {
+    const r: { ok: boolean } = await this.rpc("c_union_ban", { p_union: union, p_user: user, p_on: on, p_minutes: minutes, p_reason: reason, p_by: by });
+    return r.ok;
+  }
+  unionBanned(peer: number, user: number): Promise<{ name: string; why: string | null; until: string | null } | null> {
+    return this.rpc("c_union_banned", { p_peer: peer, p_user: user });
+  }
+  raidJoin(peer: number, user: number, n: number, lock: number): Promise<{ locked: boolean; ids?: number[] }> {
+    return this.rpc("c_rush_join", { p_peer: peer, p_user: user, p_n: n, p_lock: lock });
+  }
+  raidOpen(peer: number): Promise<unknown> {
+    return this.rpc("c_rush_open", { p_peer: peer });
+  }
+  moveApply(peer: number, kind: string, rows: MoveRow[], by: number): Promise<number> {
+    return this.rpc("c_move_apply", { p_peer: peer, p_kind: kind, p_rows: rows, p_by: by });
   }
   chatBan(peer: number, user: number, banned: boolean): Promise<unknown> {
     return this.rpc("c_ban", { p_peer: peer, p_user: user, p_banned: banned });

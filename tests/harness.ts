@@ -29,7 +29,10 @@ export class FakeVk implements VkApi {
   /** номер последнего сообщения в диалоге */
   lastCmid = new Map<number, number>();
   /** обычные участники беседы (messages.getConversationMembers) */
-  members: { id: number; online?: boolean; deact?: boolean; join?: number }[] = [];
+  members: { id: number; online?: boolean; deact?: boolean; join?: number; first?: string; last?: string }[] = [];
+
+  /** кто написал сообщение с этим номером в беседе */
+  wrote = new Map<number, number>();
 
   call<T = any>(method: string, params: Record<string, unknown>): Promise<T> {
     this.requests++;
@@ -56,6 +59,9 @@ export class FakeVk implements VkApi {
         })),
       } as T);
     }
+    if (method === "messages.getByConversationMessageId") {
+      return Promise.resolve({ items: String(params.conversation_message_ids).split(",").map(Number).filter((i) => this.wrote.has(i)).map((i) => ({ conversation_message_id: i, from_id: this.wrote.get(i) })) } as T);
+    }
     if (method === "messages.getConversationMembers") {
       if (!this.botIsAdmin) return Promise.reject(new Error("VK 917: You don't have access to this chat"));
       return Promise.resolve({
@@ -64,7 +70,7 @@ export class FakeVk implements VkApi {
           ...this.members.map((x) => ({ member_id: x.id, join_date: x.join ?? 1_600_000_000 })),
         ],
         profiles: [...this.chatAdmins.map((id) => ({ id })), ...this.members].map((x: any) => ({
-          id: x.id, first_name: `Игрок${x.id}`, online: x.online ? 1 : 0, ...(x.deact ? { deactivated: "deleted" } : {}),
+          id: x.id, first_name: x.first ?? `Игрок${x.id}`, last_name: x.last ?? "", online: x.online ? 1 : 0, ...(x.deact ? { deactivated: "deleted" } : {}),
         })),
       } as T);
     }
