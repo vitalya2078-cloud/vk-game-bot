@@ -7,7 +7,7 @@ import { btn, Button, inline } from "./vk.ts";
 import type { View } from "./bot.ts";
 
 /** «Книга Летописца» - страница со всеми командами (docs/gaid; сайт на ГитВерсе, репозиторий eltar/eltar). Открывается сразу на нужном разделе. */
-export const bookBtn = (part: "igra" | "beseda") => btn.link("📖 Книга команд", `https://eltar.gitverse.site/#${part}`);
+export const bookBtn = (part: "igra" | "beseda") => btn.link("📖 Книга команд", `https://eltar.gitverse.site/kniga.html#${part}`);
 
 // ---------------- путеводитель в личке ----------------
 
