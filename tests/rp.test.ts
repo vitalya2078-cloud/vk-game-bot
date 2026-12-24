@@ -2,6 +2,7 @@
 import { assert, assertEquals, assertMatch, assertNotMatch, assertThrows } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
 import { RP_HOT_LIST, RP_LIST, rpBare, RP_TABS, rpFind, rpParse, rpView } from "../supabase/functions/eltar/rp.ts";
+import { RP_ALSO } from "../supabase/functions/eltar/rptext3.ts";
 import { SWEAR_RE } from "../supabase/functions/eltar/meta.ts";
 import { words } from "../docs/gaid/slova.ts";
 import { habit } from "../supabase/functions/eltar/habit.ts";
@@ -268,5 +269,50 @@ Deno.test("рп без приписки: ответом и пересылкой,
   assertEquals(n(), k);
   await say(t, A, "рп обнять", reply(B));
   assert(n() > k);
+  await t.db.close();
+});
+
+Deno.test("рп: привычные слова из других ботов; грубое узнаём, но отвечаем своим текстом", async () => {
+  for (const w of ["потрогать", "поцелуй в шею", "спрятаться", "поднять на руки", "отругать", "напоить", "покраснеть", "сводить в ресторан", "показать попку", "сделать массаж"]) assertEquals(rpFind(w)?.rest, "", w);
+  for (const [w, list] of Object.entries(RP_ALSO)) for (const a of [w, ...list.split("|")]) assertEquals(rpFind(a, true)?.rest, "", a);
+  const seen = new Set<string>();
+  for (const a of RP_HOT_LIST) for (const w of new Set(a.words.map((x) => x.replace(/ё/g, "е")))) { assert(!seen.has(w), `повтор 18+: ${w}`); seen.add(w); }
+  const shown = JSON.stringify(RP_HOT_LIST);
+  for (const w of ["минет", "\"секс\"", "трахать", "анал", "кончить", "порно", "член"]) assert(!shown.includes(w), w);
+  const t = await makeBot({ admins: [A] });
+  t.vk.chatAdmins = [A];
+  await say(t, B, "поднять на руки", reply(C));
+  assertMatch(last(t), /Игрок602.*Игрок603/);
+  let n = sent(t);
+  await say(t, B, "секс", reply(C)); // слово в разговоре
+  assertEquals(sent(t), n);
+  await say(t, B, "рп сделать красивый торт", reply(C));
+  assertMatch(last(t), /Может быть, «рп торт»/);
+  await say(t, B, "рп сделатл", reply(C));
+  assertNotMatch(last(t), /сбежать/);
+  n = sent(t);
+  await say(t, B, "подарить слона", reply(C));
+  assertEquals(sent(t), n);
+  await say(t, B, "подарить конфеты", reply(C));
+  assertNotMatch(last(t), /кристалл/);
+  await say(t, A, "рп 18 выкл");
+  n = sent(t);
+  await say(t, B, "потрогать за грудь", reply(C));
+  assert(sent(t) === n || !/Игрок603/.test(last(t)));
+  await t.db.close();
+});
+
+Deno.test("рп предложить: любой участник, на проверку владельцу; Эль здоровается", async () => {
+  const t = await makeBot({ owner: 900 });
+  await say(t, 900, "привет");
+  await say(t, B, "рп предложить");
+  assertMatch(last(t), /Предлагать может любой/);
+  await say(t, B, "рп предложить жужелица = (кто) сажает на (кого) жужелицу");
+  assertMatch(last(t), /«рп жужелица» отправлено на проверку/);
+  assert(t.vk.calls.some((c) => c.method === "messages.send" && Number(c.params.peer_id) === 900 && /рп жужелица/.test(String(c.params.message))));
+  for (const [w, re] of [["Эль, привет", /^🪶/], ["Эль, доброе утро!", /^🪶/], ["Эль, спокойной ночи", /^🪶/], ["Эль, как дела?", /^🪶/], ["Эль, спасибо", /^🪶/]] as const) { await say(t, C, w); assertMatch(last(t), re, w); }
+  const n = sent(t);
+  await say(t, C, "доброе утро");
+  assertEquals(sent(t), n);
   await t.db.close();
 });

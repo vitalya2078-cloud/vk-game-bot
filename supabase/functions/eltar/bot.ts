@@ -63,6 +63,7 @@ import { Babble } from "./babble.ts";
 import { Guests } from "./guests.ts";
 import { Halls } from "./halls.ts";
 import { Jokes } from "./jokes.ts";
+import { hail } from "./hail.ts";
 import { NewPage } from "./newpage.ts";
 import { Marathon } from "./mara.ts";
 import { Yarns } from "./yarns.ts";
@@ -969,6 +970,8 @@ export class Bot {
   private async chatNet(m: IncomingMessage, text: string, addressed: boolean): Promise<View | null> {
     const dk = await this.durak.command(m.peer_id, m.from_id, text.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").replace(/\s*\[(?:id|club|public)\d+\|[^\]]*\]\s*/g, " ").trim(), this.chat.target(m, text), addressed);
     if (dk) return dk;
+    const hi = addressed && !this.chat.target(m, text) ? hail(text, this.now(), this.rng) : null;
+    if (hi) return { text: hi, plain: true };
     return (await this.gifts.command(m, text, addressed)) ?? (await this.sparks.command(m, text, addressed)) ?? (await this.whispers.command(m, text)) ?? (await this.union.command(m, text, addressed)) ?? (await this.bank.command(m, text, addressed)) ?? (await this.uevents.command(m, text, addressed)) ?? (await this.chatlife.command(m, text, addressed));
   }
 
@@ -1708,6 +1711,7 @@ export class Bot {
     }
 
     if (clean === "подарить") {
+      if (inChat && restRaw.trim() && !/\d/.test(restRaw)) return { text: "" }; // «подарить слона»: это разговор, подарки разобраны раньше
       const args = restRaw.trim().split(/\s+/).filter(Boolean);
       const amountArg = hasRef ? args[0] : args[1];
       const target = await this.resolveTarget(m, hasRef ? "" : args[0] ?? "");

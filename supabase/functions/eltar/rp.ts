@@ -12,6 +12,7 @@ import type { RpRow } from "./store.ts";
 import { btn, inline, type Payload } from "./vk.ts";
 import { RP_GROUPS, RP_HOT } from "./rptext.ts";
 import { RP_MORE, RP_MORE_HOT } from "./rptext2.ts";
+import { RP_ALSO, RP_THIRD, RP_THIRD_HOT } from "./rptext3.ts";
 
 export interface RpAct { words: string[]; emoji: string; to: string[]; solo: string[]; group: string }
 const key = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
@@ -21,19 +22,20 @@ const parse = (group: string, rows: string): RpAct[] => rows.trim().split("\n").
   return { words: w.split("/"), emoji, to: t.filter((x) => x.includes("#")), solo: t.filter((x) => !x.includes("#")), group };
 });
 const index = (l: RpAct[]) => new Map<string, RpAct>(l.flatMap((a) => a.words.map((w) => [key(w), a] as [string, RpAct])));
-export const RP_LIST: RpAct[] = RP_GROUPS.flatMap(([group, , , rows]) => parse(group, `${rows.trim()}\n${(RP_MORE[group] ?? "").trim()}`));
+export const RP_LIST: RpAct[] = RP_GROUPS.flatMap(([group, , , rows]) => parse(group, `${rows.trim()}\n${(RP_MORE[group] ?? "").trim()}\n${(RP_THIRD[group] ?? "").trim()}`.trim()));
 /** Раздел 18+: работает, пока администратор его не выключил. Его слова важнее обычных: «раздеть» станет другим. */
-export const RP_HOT_LIST: RpAct[] = parse("hot", `${RP_HOT.trim()}\n${RP_MORE_HOT.trim()}`);
+export const RP_HOT_LIST: RpAct[] = parse("hot", `${RP_HOT.trim()}\n${RP_MORE_HOT.trim()}\n${RP_THIRD_HOT.trim()}`);
 const BY_WORD = index(RP_LIST), HOT_WORD = index(RP_HOT_LIST);
+for (const [w, also] of Object.entries(RP_ALSO)) for (const a of also.split("|")) if (!HOT_WORD.has(a)) HOT_WORD.set(a, HOT_WORD.get(w)!);
 /** Обычные ответы в разговоре и слова других команд: такие действия работают только с припиской «рп». */
-export const RP_ONLY = new Set(`привет|пока|спасибо|жалко|рядом|люблю|замуж|в лоб|в нос|язык|шутка|анекдот|мем|кринж|яд|словарь|взгляд|вопрос|совет|подарок|сюрприз|скучно|не знаю|вздох|ура|класс|лайк|дизлайк|осуждаю|тишина|такси|душ|школа|работа|на работу|кино|песня|поезд|машина|автобус|самолет|самолёт|лифт|интернет|звонок|ремонт|отпуск|футбол|карты|дурак|книга|сериал|магазин|экзамен|уроки|домашка|зарплата|аванс|ипотека|доброе утро|с добрым утром|спокойной ночи|добрых снов|приятного аппетита|будь здоров|с днем рождения|с днём рождения|день рождения|с праздником|выздоравливай|поправляйся|добро пожаловать|понимаю|слушаюсь|фото|селфи|врач|доктор|собака|кот|пес|пёс|родители|командир|суд|драка|письмо|голосовое|удачи|удача|сердце|звезда|луна|температура|лекарство|быстро|по быстрому|всю ночь|сверху|сзади|ниже|пальцы|губа|шея|стол|на стол|на кухне|в лифте|на пляже|рубашка|туфли|ремень|игрушка|доставка|награда|наказание|лента|перо|намек|намёк|фантазия|марафон|плохая компания|приснилось|дыхание|эль|спать|есть|пить|ждать|молчать|думать|работать|играть|помочь|сказать|понять|знать|быть|жить|сказка|покормить|печенье|печенька|зелье|эликсир|цветы|свадьба|игнор|крокодил|ответить|рыбалка|гороскоп|барабаны|поход|таверна|кости|сундук|лошадь|осада|турнир|налог|ограбить|караван|торг|клад|загадка|ёлка|елка|наградить`.split("|").map(key));
+export const RP_ONLY = new Set(`привет|пока|спасибо|жалко|рядом|люблю|замуж|в лоб|в нос|язык|шутка|анекдот|мем|кринж|яд|словарь|взгляд|вопрос|совет|подарок|сюрприз|скучно|не знаю|вздох|ура|класс|лайк|дизлайк|осуждаю|тишина|такси|душ|школа|работа|на работу|кино|песня|поезд|машина|автобус|самолет|самолёт|лифт|интернет|звонок|ремонт|отпуск|футбол|карты|дурак|книга|сериал|магазин|экзамен|уроки|домашка|зарплата|аванс|ипотека|доброе утро|с добрым утром|спокойной ночи|добрых снов|приятного аппетита|будь здоров|с днем рождения|с днём рождения|день рождения|с праздником|выздоравливай|поправляйся|добро пожаловать|понимаю|слушаюсь|фото|селфи|врач|доктор|собака|кот|пес|пёс|родители|командир|суд|драка|письмо|голосовое|удачи|удача|сердце|звезда|луна|температура|лекарство|быстро|по быстрому|всю ночь|сверху|сзади|ниже|пальцы|губа|шея|стол|на стол|на кухне|в лифте|на пляже|рубашка|туфли|ремень|игрушка|доставка|награда|наказание|лента|перо|намек|намёк|фантазия|марафон|плохая компания|приснилось|дыхание|эль|спать|есть|пить|ждать|молчать|думать|работать|играть|помочь|сказать|понять|знать|быть|жить|сказка|покормить|печенье|печенька|зелье|эликсир|цветы|свадьба|игнор|крокодил|ответить|рыбалка|гороскоп|барабаны|поход|таверна|кости|сундук|лошадь|осада|турнир|налог|ограбить|караван|торг|клад|загадка|ёлка|елка|наградить|в печали|плечо|рядом|ресторан|кафе|томат|шашлык|гусь|рэп|дура|носок|отстань|все равно|всё равно|мне все равно|мне всё равно|аниме|тусовка|спортик|медляк|близость|интим|финиш|пробка|хвостик|дрожь|втроем|втроём|валетом|вибратор|секс|порно|минет|куни|анал|69|раком|оргазм|соси|золотая рыбка|трогать`.split("|").map(key));
 const VERB = /(?:ть|ться|чь|чься|ти|тись)$/, SPEECH = /^(?:бы|б|же|ли|не|надо|нужно|можно|нельзя|хочу|хочется|могу|буду|будем|пора|лень|или|и|а|но|это|что|как|его бы|тебя бы)(?=\s|$)/i;
 /** Без «рп»: ответом или пересылкой, и только если всё сообщение - действие. После глагола можно пару слов: «обнять с праздником». */
 export function rpBare(text: string, hot: boolean): boolean {
   const s = text.trim();
   if (!s || s.length > 80 || /[?\n]/.test(s)) return false;
   const hit = rpFind(s, hot);
-  if (!hit) return false;
+  if (!hit || (!hot && hotOnly(s))) return false;
   const said = key(s.split(/\s+/).slice(0, s.split(/\s+/).length - (hit.rest ? hit.rest.split(/\s+/).length : 0)).join(" ")).replace(/[.,!:;]+$/, "");
   if (RP_ONLY.has(said)) return false;
   return !hit.rest || (VERB.test(said.split(" ")[0]) && !SPEECH.test(hit.rest) && hit.rest.split(/\s+/).length <= 5);
@@ -57,6 +59,11 @@ export function rpFind(s: string, hot = false): { act: RpAct; rest: string } | n
   }
   return null;
 }
+/** Слова раздела 18+, даже если они начинаются с обычного: «потрогать» можно, «потрогать за грудь» только там. */
+const hotOnly = (s: string) => {
+  const h = rpFind(s, true), o = rpFind(s);
+  return h?.act.group === "hot" && (!o || h.rest.length < o.rest.length);
+};
 
 /** Разделы списка: восемь на десять групп, рядом 18+ и свои. */
 export const RP_TABS: [key: string, label: string, groups: string[]][] = [
@@ -118,13 +125,14 @@ const HOW_OWN = [
   "Удалить: «рп удалить подкинуть»",
   "Пожаловаться: «рп жалоба подкинуть»",
   "Поделиться со всеми: «рп в копилку подкинуть»",
+  "Сразу для всех бесед: «рп предложить»",
 ];
 const PARTS: Record<string, string> = { "кто": "@", "кого": "#", "кому": "#d", "кем": "#i", "чей": "#g", "чья": "#g", "чье": "#g", "чьи": "#g", "у кого": "у #g", "о ком": "о #p" };
 const LINK_RE = /https?:|www\.|[\p{L}\d]\.(?:ru|рф|com|net|org|me|cc|su|gg|link|site|online|shop|xyz|io)(?![\p{L}\d])/iu;
 const EMOJI_RE = /^((?:\p{Extended_Pictographic}|\p{Regional_Indicator})[\p{Emoji_Modifier}\p{Extended_Pictographic}\p{Regional_Indicator}\u200d\ufe0f]*)\s*/u;
 /** Не для открытой стены группы. */
 const LOOSE = /раздет|полапать|трусик|отшлёп|убить|зарезать|суицид|повесить/;
-const RESERVED = /^(?:создать|добавить|удалить|убрать|свои|создавать|общие|копилка|общая копилка|в копилку|картинка|найти|поиск|искать|топ|рейтинг|мои|любимые|последние|счет|счетчик|кнопки|жалоба|случайно|случайное|рандом|команды|действия|список|помощь|пошлое|пошлые|18\+?)(?: |$)/;
+const RESERVED = /^(?:предложить|создать|добавить|удалить|убрать|свои|создавать|общие|копилка|общая копилка|в копилку|картинка|найти|поиск|искать|топ|рейтинг|мои|любимые|последние|счет|счетчик|кнопки|жалоба|случайно|случайное|рандом|команды|действия|список|помощь|пошлое|пошлые|18\+?)(?: |$)/;
 
 /** «🎈 подкинуть = (кто) подкидывает (кого)» → слово, смайлик и шаблон. */
 export function rpParse(s: string): { word: string; emoji: string; body: string } {
@@ -210,6 +218,7 @@ export class RolePlay {
     if (only && !hot) return { text: OFF_18, note: true };
     const ids = this.targets(m, text);
     const luck = /^(?:случайно|случайное|рандом)(?: |$)/.test(key(said));
+    if (!hot && hotOnly(said)) return { text: OFF_18, note: true };
     let hit = rpFind(said, hot);
     if (luck) {
       const pool = (only ? RP_HOT_LIST : RP_LIST).filter((a) => ids.length ? a.to.length : a.solo.length);
@@ -223,7 +232,10 @@ export class RolePlay {
       if (row) hit = { act: ownAct(row), rest: said.trim().split(/\s+/).slice(row.word.split(" ").length).join(" ") };
       else if (rpFind(said, true)) return { text: OFF_18, note: true };
       else {
-        const near = closest(key(said).split(" ")[0] ?? "", [...BY_WORD.keys(), ...(hot ? HOT_WORD.keys() : []), ...own.filter((r) => !r.off && (hot || !r.hot)).map((r) => r.word)]);
+        // «сделать массажик ножек»: ищем знакомое действие внутри фразы, потом опечатку в первом слове
+        const parts = key(said).split(" "), inside = parts.slice(1, 6).map((_, i) => rpFind(parts.slice(i + 1).join(" "), hot)?.act).find((a) => !!a && a.words[0].length > 3);
+        const typo = closest(parts[0] ?? "", [...BY_WORD.keys(), ...(hot ? HOT_WORD.keys() : []), ...own.filter((r) => !r.off && (hot || !r.hot)).map((r) => r.word)]);
+        const near = inside?.words[0] ?? (typo && key(typo).slice(0, parts[0].length > 6 ? 3 : 2) === parts[0].slice(0, parts[0].length > 6 ? 3 : 2) ? typo : null);
         return { text: near ? `🎭 Такого действия нет. Может быть, «рп ${near}»?\nПоиск: «рп найти ${near.split(" ")[0]}»` : "🎭 Такого действия нет. Весь список: «рп».", note: true };
       }
     }
@@ -383,6 +395,12 @@ export class RolePlay {
       this.c.log(peer, u, 0, "rp", `создана «рп ${r.word}»`);
       const demo = (await this.fill(r.body, u, [])).replace(/ {2,}/g, " ");
       return { text: `✍ Готово: «рп ${r.word}»${adult ? " 🔞" : ""}\n${r.body.includes("#") ? "Ответьте кому-нибудь этими словами." : `${r.emoji} ${demo}`}`, plain: true };
+    }
+    if (cmd === "предложить") {
+      if (!rest.includes("=")) return { text: ["🌍 Предложить действие для всех бесед", "", "«рп предложить подкинуть = (кто) подкидывает (кого) до потолка»", "", "Предлагать может любой. Каждое проверяют вручную.", "Имена по падежам: «рп создать» покажет как."].join("\n"), note: true };
+      const adult = /^18\+?\s+/.test(raw);
+      if (adult && !hot) return { text: OFF_18, note: true };
+      return (await this.pool?.suggest(peer, u, rpParse(raw.replace(/^18\+?\s+/, "")), adult)) ?? null;
     }
     if (/^(?:удалить|убрать)$/.test(cmd) && rest) {
       const row = (await store.rpList(peer)).find((r) => r.word === rest);

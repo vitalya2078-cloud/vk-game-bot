@@ -65,6 +65,12 @@ export class Offers implements Pack {
     await this.send(o, { ...v, text: `📥 ${KIND[kind]}\n\n${v.text}\n\nСнять потом: adm-снять ${id}`, kb: inline([[btn.cb("✅ Взять", { ...p, k: "y" }, "positive"), btn.cb("❌ Не брать", { ...p, k: "n" }, "negative")]]) });
   }
 
+  /** Действие на проверку владельцу. */
+  async suggest(peer: number, u: number, r: { word: string; emoji: string; body: string }, hot: boolean): Promise<View> {
+    await this.put("act", r.word, { emoji: r.emoji, body: r.body, hot }, peer, u, () => ({ text: [`${r.emoji} рп ${r.word}${hot ? " 🔞" : ""}`, r.body, "", `Беседа ${peer}, предложил id${u}`].join("\n"), plain: true }));
+    return { text: `🌍 «рп ${r.word}» отправлено на проверку. Понравится, и действие заработает во всех беседах.` };
+  }
+
   // ---------------- команды ----------------
 
   /** «рп …»: общая копилка и картинки. null - не наше. */
@@ -74,7 +80,8 @@ export class Offers implements Pack {
       const l = await this.common(), hot = (await this.c.extra.ext(peer)).rp18 !== false, open = l.filter((x) => hot || !x.hot);
       return {
         text: ["🌍 Общая копилка", "Лучшие действия из разных бесед, работают везде.", "", ...(open.length ? open.slice(-40).map((x) => `${x.emoji} ${x.word}${x.hot ? " 🔞" : ""}`) : ["Пока пусто, ваше может стать первым."]),
-          "", "Предложить действие своей беседы: «рп в копилку слово».", "Предложить картинку: пришлите её с подписью «рп картинка обнять».", "Каждое предложение сначала проверяют."].join("\n"), priv: true,
+          "", "Предложить своё: «рп предложить».",
+          "Действие своей беседы: «рп в копилку слово».", "Предложить картинку: пришлите её с подписью «рп картинка обнять».", "Каждое предложение сначала проверяют."].join("\n"), priv: true,
       };
     }
     const r = low.match(/^(в копилку|картинка)(?: (.+))?$/);
@@ -84,8 +91,7 @@ export class Offers implements Pack {
       const row = (await this.st.rpList(peer)).find((x) => x.word === word && !x.off);
       if (!row) return { text: "🌍 Какое действие? Назовите своё из списка «рп свои»: «рп в копилку подкинуть».", note: true };
       if (row.author !== u) await this.c.need(peer, u, "settings");
-      await this.put("act", row.word, { emoji: row.emoji, body: row.body, hot: row.hot }, peer, u, () => ({ text: [`${row.emoji} рп ${row.word}${row.hot ? " 🔞" : ""}`, row.body, "", `Беседа ${peer}, предложил id${u}`].join("\n"), plain: true }));
-      return { text: `🌍 «рп ${row.word}» отправлено на проверку. Понравится, и действие заработает во всех беседах.` };
+      return this.suggest(peer, u, row, row.hot);
     }
     const hit = rpFind(word, true), act = hit && !hit.rest ? hit.act : null, name = act ? key(act.words[0]) : (await this.common()).find((x) => x.word === word && !x.hot)?.word;
     if (!name) return { text: "🖼 К какому действию? Пришлите картинку с подписью «рп картинка обнять».", note: true };
