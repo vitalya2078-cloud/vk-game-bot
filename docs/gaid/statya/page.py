@@ -11,7 +11,7 @@ U='https://eltar.gitverse.site/'
 def inl(s):
     s=re.sub(r'\*\*(.+?)\*\*',r'<b>\1</b>',html.escape(s,quote=False))
     s=s.replace('«Книга Летописца», там их больше и работает поиск: eltar.gitverse.site','<a href="../">«Книга Летописца»</a>, там их больше и работает поиск.')
-    return s.replace(': vk.me/club244347792','.')
+    return s.replace(': vk.me/eltarhroniks','.')
 out=[];toc='';mode=None;pend='';n=0;opened=False
 def close():
     global mode
@@ -41,7 +41,7 @@ css+='''.hero{min-height:min(60vh,480px);background-image:linear-gradient(#17122
 h4{font:800 25px/1.2 AlSC,serif;color:var(--red);margin:30px 0 8px}section b{color:#6d1614}.l{list-style:none;padding:0;margin:12px 0;max-width:38em}.l li{position:relative;padding:6px 0 6px 28px;border-bottom:1px dashed #8a5a1755}.l li:before{content:"";position:absolute;left:5px;top:17px;width:8px;height:8px;background:var(--red);transform:rotate(45deg)}
 blockquote{margin:20px 0;padding:14px 20px;background:#fff8e2;border-left:5px solid var(--red);font-weight:700;max-width:36em}section a{color:var(--red)}.alt{display:block;margin-top:22px;color:#f6d58a}'''
 p=f'''<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)}</title><meta name="description" content="Как начать играть, как поставить бота в беседу и какими словами с ним говорить."><meta property="og:type" content="article"><meta property="og:title" content="{html.escape(title)}"><meta property="og:description" content="Как начать играть, как поставить бота в беседу и какими словами с ним говорить."><meta property="og:url" content="{U}statya/index.html"><meta property="og:image" content="{U}statya/oblozhka.jpg"><meta property="og:image:width" content="1280"><meta property="og:image:height" content="720"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#17122b"><style>{css}</style></head><body>
-<div class="hero"><div><h1>Хроники Эльтара</h1><p>Что это за бот и как им пользоваться</p></div></div><main><article class="book">{CORN}<header>{RULE}<p class="lead">{lead}</p><nav class="toc" aria-label="Содержание">{toc}</nav></header>{"".join(out)}</article><footer><a class="go" href="https://vk.me/club244347792?ref=statya">Открыть бота</a><a class="alt" href="../">Все команды с поиском: «Книга Летописца»</a></footer></main></body></html>'''
+<div class="hero"><div><h1>Хроники Эльтара</h1><p>Что это за бот и как им пользоваться</p></div></div><main><article class="book">{CORN}<header>{RULE}<p class="lead">{lead}</p><nav class="toc" aria-label="Содержание">{toc}</nav></header>{"".join(out)}</article><footer><a class="go" href="https://vk.me/eltarhroniks?ref=statya">Открыть бота</a><a class="alt" href="../">Все команды с поиском: «Книга Летописца»</a></footer></main></body></html>'''
 open(O+'index.html','w').write(p)
 # запись для стены
 t=[];cap=None
@@ -54,6 +54,6 @@ for l in open('text.md').read().split('\n'):
     elif l.startswith('- '): l=re.sub(r'^- ','• ',l) if not re.match(r'- [^\w«+]',l) else l[2:]
     t.append(l)
 t=re.sub(r'\n{3,}','\n\n','\n'.join(t)).strip()
-t=t.replace('Это одна страничка','Это одна запись').replace(': eltar.gitverse.site',f': {U}').replace('vk.me/club244347792','https://vk.me/club244347792?ref=statya')
+t=t.replace('Это одна страничка','Это одна запись').replace(': eltar.gitverse.site',f': {U}').replace('vk.me/eltarhroniks','https://vk.me/eltarhroniks?ref=statya')
 t=title+'\n\n'+t.replace('ищите нужный заголовок.','ищите нужный заголовок. Отдельной страницей она тоже есть: '+U+'statya/index.html')
 open('post.txt','w').write(t); print(len(t)); print(t[:1500]); print('...'); print(t[-900:])
