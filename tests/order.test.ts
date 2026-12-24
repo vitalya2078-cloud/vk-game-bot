@@ -288,3 +288,32 @@ Deno.test("криптовалюты: курс и понятный отказ", a
   assertMatch(out(t).message, /Биткоин\n\s+100\s000 \$, 9\s000\s000 ₽ {2}▼ 1.2%/);
   await t.db.close();
 });
+
+Deno.test("короткие слова: созыв, модерация, отключённая команда не обходится", async () => {
+  const t = await makeBot();
+  await admin(t, A);
+  t.vk.members = [{ id: B }, { id: C }];
+  for (const u of [A, B, C]) await say(t, u, "привет всем");
+  let n = t.vk.calls.length;
+  await say(t, A, "калл Собираемся!");
+  assertMatch(all(t, n), /созывает беседу:\nСобираемся!\n\n\[id742/);
+  n = t.vk.calls.length;
+  await say(t, B, "репорт ругается", C);
+  assertMatch(all(t, n), /id742.*зовёт модерацию:\nругается\nСообщение: \[id743[^\n]*\n\n\[id741\|[^\]]*\]$/);
+  await say(t, C, "позвать админов");
+  assertMatch(out(t).message, /уже звали/);
+  await say(t, B, "коротко");
+  assertMatch(out(t).message, /Короткие слова[\s\S]*• викт: викторина/);
+  await say(t, A, "отключить команду рулетка");
+  n = t.vk.calls.length;
+  await say(t, B, "рул");
+  assertEquals(all(t, n), "");
+  await say(t, A, "лимит викторина 1");
+  await say(t, B, "викт");
+  await say(t, B, "викт");
+  assertMatch(out(t).message, /кончились/);
+  n = t.vk.calls.length;
+  await say(t, A, "кик собак", C);
+  assert(!t.vk.calls.slice(n).some((c) => c.method === "messages.removeChatUser"), "того, кому ответили, не трогаем");
+  await t.db.close();
+});

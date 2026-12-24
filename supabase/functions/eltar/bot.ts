@@ -50,7 +50,7 @@ import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
 import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
-import { habit } from "./habit.ts";
+import { habit, shortList } from "./habit.ts";
 import { Moving } from "./moving.ts";
 import { ChatSetup } from "./setup.ts";
 import { Gifts } from "./gifts.ts";
@@ -846,16 +846,20 @@ export class Bot {
       } else {
         if (inChat) {
           // алиасы беседы и отключённые команды
-          const pr = await this.chat.extra.prepare(m.peer_id, text);
+          let pr = await this.chat.extra.prepare(m.peer_id, text);
+          const full = habit(pr.text);
+          // «рул» - это тоже «рулетка»: отключение и лимиты действуют и на короткое слово
+          if (!pr.off && full !== pr.text) pr = { ...pr, off: (await this.chat.extra.prepare(m.peer_id, full)).off, text: full };
           if (pr.off) return;
           const wait = await this.chat.order.blocked(m.peer_id, m.from_id, pr.text);
           if (wait) return this.personal(m.from_id, m.peer_id, { text: wait, note: true });
-          text = said = await this.chat.shield.byName(m, habit(pr.text));
+          text = said = await this.chat.shield.byName(m, pr.text);
         }
         const game = inChat && addressed ? ChatGames.WORDS[text.toLowerCase()] : undefined;
         // справка в беседе - и без обращения, и тем, у кого нет героя
         if (inChat && /^(помощь|справка|help)$/i.test(text)) view = guideChat(await this.dmLink());
         else if (inChat && /^команды( беседы)?$/i.test(text)) view = chatCommands("game");
+        else if (inChat && /^(?:короткие слова|коротко|сокращения)$/i.test(text)) view = { text: shortList(), priv: true };
         else if (inChat && /^переезд$/i.test(text)) view = await this.toAdmin(m.from_id, m.peer_id, await this.moving.start(m.peer_id, m.from_id));
         else if (inChat && /^настройки( беседы)?$/i.test(text)) view = await this.openPanel(m.from_id, m.peer_id);
         else if (game) view = { ...(await this.playGame(m.from_id, m.peer_id, game)), fresh: true };

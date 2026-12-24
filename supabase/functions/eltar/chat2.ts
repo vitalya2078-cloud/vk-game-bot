@@ -212,7 +212,7 @@ export class ChatTools {
     if (w01 === "кик молчунов" || w01 === "кик неактивных") {
       return this.massKickAsk(peer, u, "silent", Math.max(1, Math.min(365, parseInt(words[2] ?? "", 10) || 30)));
     }
-    if (w0 === "созыв" || w01 === "позвать всех") return this.callAll(peer, u, rest(w0 === "созыв" ? 1 : 2));
+    if (w0 === "созыв" || w01 === "позвать всех") return this.callAll(peer, u, rest(w0 === "созыв" ? 1 : 2), target);
     if ((w0 === "онлайн" && words.length === 1) || w01 === "кто онлайн" || w01 === "кто в сети") return this.online(peer);
     if (w0 === "антиботы" || w0 === "автокик" || w0 === "антивыход") {
       if (words[1] !== "вкл" && words[1] !== "выкл") throw new GameError(`«${w0} вкл» или «${w0} выкл».`);
@@ -529,8 +529,29 @@ export class ChatTools {
     return { text: [`🟢 В сети: ${on.length}`, "", on.slice(0, 50).map((x) => `[id${x.id}|${x.name.replace(/[\[\]|]/g, "")}]`).join(", ")].join("\n") };
   }
 
-  private async callAll(peer: number, u: number, arg: string): Promise<View> {
+  private adminTs = new Map<number, number>();
+  /** Позвать только модерацию: может каждый, когда в беседе непорядок. */
+  private async callAdmins(peer: number, u: number, what: string, target: number | null): Promise<View> {
+    const wait = CALL_COOLDOWN_MS - (Date.now() - (this.adminTs.get(peer) ?? 0));
+    if (wait > 0) throw new GameError(`Модерацию уже звали. Снова можно через ${Math.ceil(wait / 60_000)} мин.`);
+    let list: VkMember[];
+    try {
+      list = await this.members(peer);
+    } catch {
+      throw new GameError("Чтобы звать модерацию, сделайте бота администратором беседы.");
+    }
+    const rank = new Set((await this.store.chatList(peer, "all", 0, 1000)).filter((r) => r.role > 0).map((r) => r.user_id));
+    const ids = list.filter((x) => x.id > 0 && x.id !== u && !x.deact && (x.admin || rank.has(x.id)));
+    if (!ids.length) throw new GameError("Звать некого: других админов и модераторов в беседе нет.");
+    this.adminTs.set(peer, Date.now());
+    const on = target && target > 0 && target !== u ? `\nСообщение: ${await this.c.link(target)}` : "";
+    await this.c.say(peer, `🚨 ${await this.c.link(u)} зовёт модерацию${what ? `:\n${plain(what, 300)}` : "!"}${on}\n\n${ids.slice(0, 40).map((x) => `[id${x.id}|${x.name.replace(/[\[\]|]/g, "")}]`).join(" ")}`, true);
+    return { text: "" };
+  }
+  private async callAll(peer: number, u: number, arg: string, target: number | null): Promise<View> {
     // «созыв активных текст»: только те, кто писал за неделю, кто молчит неделю или кто сейчас в сети
+    const adm = arg.match(/^(?:админов|модеров|модерации|модерацию)(?=\s|$)/i);
+    if (adm) return this.callAdmins(peer, u, arg.slice(adm[0].length).trim(), target);
     const pick = arg.match(/^(активных|актив|неактивных|неактив|спящих|онлайн)(?=\s|$)/i)?.[1].toLowerCase(), what = pick ? arg.slice(pick.length).trim() : arg;
     await this.c.need(peer, u, "call");
     const last = this.callTs.get(peer) ?? 0;
