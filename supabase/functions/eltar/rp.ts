@@ -108,6 +108,8 @@ const HOW_OWN = [
 const PARTS: Record<string, string> = { "кто": "@", "кого": "#", "кому": "#d", "кем": "#i", "чей": "#g", "чья": "#g", "чье": "#g", "чьи": "#g", "у кого": "у #g", "о ком": "о #p" };
 const LINK_RE = /https?:|www\.|[\p{L}\d]\.(?:ru|рф|com|net|org|me|cc|su|gg|link|site|online|shop|xyz|io)(?![\p{L}\d])/iu;
 const EMOJI_RE = /^((?:\p{Extended_Pictographic}|\p{Regional_Indicator})[\p{Emoji_Modifier}\p{Extended_Pictographic}\p{Regional_Indicator}\u200d\ufe0f]*)\s*/u;
+/** Не для открытой стены группы. */
+const LOOSE = /раздет|полапать|трусик|отшлёп|убить|зарезать|суицид|повесить/;
 const RESERVED = /^(?:создать|добавить|удалить|убрать|свои|создавать|найти|поиск|искать|топ|рейтинг|мои|любимые|последние|счет|счетчик|кнопки|жалоба|случайно|случайное|рандом|команды|действия|список|помощь|пошлое|пошлые|18\+?)(?: |$)/;
 
 /** «🎈 подкинуть = (кто) подкидывает (кого)» → слово, смайлик и шаблон. */
@@ -239,6 +241,12 @@ export class RolePlay {
     if (!pool.length) throw new GameError(`Кого? Ответьте на сообщение или перешлите его: «рп ${act.words[0]}».`);
     const i = v !== undefined && pool[v] ? v : Math.floor(this.rng() * pool.length);
     return { line: `${act.emoji} ${await this.fill(pool[i], from, ids, all)}`, act: key(act.words[0]), emoji: act.emoji, v: i };
+  }
+  /** Действие вне беседы, для комментариев группы: без взрослого раздела и вольностей. null - такого нет. */
+  async outside(text: string, from: number, to: number): Promise<string | null> {
+    const act = rpFind(text, false)?.act;
+    if (!act || LOOSE.test(act.words.join(" "))) return null;
+    return (await this.shoot(act, from, to && to !== from ? [to] : [])).line;
   }
   private async fill(t: string, from: number, ids: number[], all = false): Promise<string> {
     const who: Record<string, string> = {};

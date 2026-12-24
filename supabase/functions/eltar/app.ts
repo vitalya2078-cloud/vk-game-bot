@@ -1,5 +1,6 @@
 // Приложение бота: события ВК, расписания, настройка сообщества. Одинаково работает в Supabase (index.ts) и на своём сервере (server/main.ts).
 
+import { blog } from "./blog.ts";
 import postgres from "npm:postgres@3.4.5";
 import { sendStory } from "./stories.ts";
 import { loadPosts, queuePosts } from "./posts.ts";
@@ -120,6 +121,10 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
     } else if (body.type === "wall_reply_new") {
       const x = body.object ?? {};
       await bot.mir.active("c", Number(x.from_id), Number(x.owner_id ?? x.post_owner_id), Number(x.post_id), String(x.text ?? ""));
+      await bot.wall.on(x).catch((e) => {
+        console.error("wall", e);
+        return store.logError("wall", String((e as Error)?.message ?? e)).catch(() => {});
+      });
     } else if (body.type === "poll_vote_new") {
       const x = body.object ?? {};
       await bot.mir.active("p", Number(x.user_id), Number(x.owner_id), Number(x.poll_id));
@@ -192,6 +197,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
     if (!VK_TOKEN) return text("ELTAR_VK_TOKEN не задан в секретах функции", 500);
     const url = new URL(req.url);
     if (url.pathname.endsWith("/api")) return api(req); // игра в браузере
+    if (url.pathname.endsWith("/blog")) return blog(req, store, await vkSecret()); // счётчики новостей на сайте
     if (req.method === "GET" && (await moved())) return text("бот переехал на свой сервер"); // расписания Supabase больше ничего не делают
     if (req.method === "GET") {
       // вход админа через VK ID

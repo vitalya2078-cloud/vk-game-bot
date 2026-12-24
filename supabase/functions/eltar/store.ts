@@ -1110,6 +1110,16 @@ export class Store {
   async newbiesDue(now: string): Promise<{ peer_id: number; user_id: number; d: number; warned: boolean }[]> {
     return ((await this.rpc("c_newbies_due", { p_now: now })) ?? []).map((x: any) => ({ ...x, peer_id: Number(x.peer_id), user_id: Number(x.user_id) }));
   }
+  // блог на сайте и ответы в комментариях
+  blog(slugs: string[], who: string): Promise<Record<string, { s: number; l: number; d: number; me: number }>> {
+    return this.rpc("g_blog", { p_slugs: slugs, p_who: who });
+  }
+  async blogSee(slug: string, who: string, ip: string, v: number | null, max: number): Promise<boolean> {
+    return !!(await this.rpc("g_blog_see", { p_slug: slug, p_who: who, p_ip: ip, p_v: v, p_max: max }));
+  }
+  async wallTake(u: number, day: string, max: number): Promise<boolean> {
+    return !!(await this.rpc("g_wall_take", { p_u: u, p_d: day, p_max: max }));
+  }
   // РП-действия
   async rpList(peer: number): Promise<RpRow[]> {
     return (await this.rpc("c_rp_list", { p_peer: peer })) ?? [];

@@ -2,6 +2,7 @@
 // Нажатия callback-кнопок (message_event) правят то же сообщение на месте - бой, сумка, лавка
 // не засоряют чат. Payload кнопок проверяется: пользователь может подменить его вручную.
 
+import { Wall, WALL_OFF } from "./wall.ts";
 import {
   BALANCE, CLASS_COMBAT, CLASSES, ClassId, GAME_NAME, GATHER, GATHER_HOURS, GatherKind, GEAR, Kind, KINDS, NAMED_SETS, TRICKS, WEAPON_TRICK, LocationDef, LOCATIONS, RARITIES,
   SCALE, SLOT_INFO, Slot, SLOTS, STAT_INFO, STAT_KEYS, StatKey, TRIAL, CONSUMABLES, ConsKind,
@@ -312,6 +313,7 @@ export class Bot {
   private now: () => number;
   private admins: Set<number>;
   readonly chat: ChatModule;
+  readonly wall: Wall;
 
   private userVk: () => Promise<VkApi | null>;
   private groupIdFn: () => Promise<number>;
@@ -378,6 +380,10 @@ export class Bot {
       const o = await this.ownerIdFn();
       if (o) await sendTo(this.vk, this.store, [o], t);
     };
+    this.wall = new Wall({
+      store: this.store, vk: this.vk, rng: this.rng, now: this.now, groupId: () => this.groupIdFn(),
+      link: (id) => this.chat.link(id), rp: (t, from, to) => this.chat.rp.outside(t, from, to), report: (t) => this.chat.rp.report(t),
+    });
     this.userVk = deps.userVk ?? (() => Promise.resolve(null));
     this.groupIdFn = deps.groupId ?? (() => Promise.resolve(0));
     this.rateLimit = deps.rateLimit ?? 0;
@@ -4275,6 +4281,7 @@ export class Bot {
         "• adm-источники - сколько людей пришло с каждой метки",
         "• adm-find имя - найти героя",
         "• adm-errors - последние ошибки бота",
+        "• adm-комменты выкл - не отвечать в комментариях группы",
         "• adm-letters - жалобы на письма в бутылках",
         "",
         "👤 Игроки",
@@ -4540,6 +4547,11 @@ export class Bot {
       const rows = await this.store.find(q, 10);
       if (!rows.length) return { text: "Никого не нашёл." };
       return { text: ["🔎 Найдено:", ...rows.map((r) => `#${r.num} ${CLASSES[r.cls]?.emoji ?? ""} ${mention(r.id, r.name)}${r.banned ? " ⛔" : ""}\n      ${r.level} ур.   id${r.id}`)].join("\n") };
+    }
+    if (op === "adm-комменты") {
+      const on = /^вкл/i.test(parts[1] ?? ""), off = /^выкл/i.test(parts[1] ?? "");
+      if (on || off) await this.store.kvSet(WALL_OFF, off ? "1" : "");
+      return { text: `💬 Ответы в комментариях группы: ${(await this.store.kvGet(WALL_OFF)) ? "выключены" : "включены"}.\n\nПоменять: «adm-комменты вкл» или «adm-комменты выкл».` };
     }
     if (op === "adm-letters") return this.bottle.judge();
     if (op === "adm-errors") {
