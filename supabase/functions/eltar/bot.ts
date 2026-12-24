@@ -845,7 +845,7 @@ export class Bot {
       } else if (payload?.command === "start") {
         view = await this.route(m.from_id, m.peer_id, { a: "start" });
       } else if (inChat && addressed && /^меню$/i.test(text)) {
-        view = { ...(await this.chatMenu(m.peer_id, "game")), fresh: true }; // меню беседы - и тем, у кого нет героя
+        view = { ...this.chatMenu("root"), fresh: true }; // меню беседы - и тем, у кого нет героя
       } else if (payload && typeof payload.a === "string") {
         view = await this.route(m.from_id, m.peer_id, payload);
       } else {
@@ -1748,7 +1748,7 @@ export class Bot {
     if (a === "hb" && inChat) return this.chat.hub.house(peer);
     if (a === "npG" && inChat) return { ...(await this.chatlife.season.paper(peer, !p.n)), fresh: true };
     if (a === "rpb" && inChat) return this.chat.rp.back(u, peer, p);
-    if (a === "cm") return this.chatMenu(peer, String(p.t ?? "game"));
+    if (a === "cm") return this.chatMenu(String(p.t ?? "root"));
     if (a === "knT" || a === "knA") return this.hello.press(u, peer, p);
     if (a === "cw") {
       const v = await this.setup.press(u, Number(p.c) || peer, String(p.k ?? "start"));
@@ -1774,7 +1774,7 @@ export class Bot {
         await this.send(peer, { text: "⌨ Внизу стало меньше кнопок. Остальные игры: «📋 Меню».", kb: await this.chat.bottomFor(peer) })
           .catch((e) => console.error("chat keyboard", e));
       }
-      if (k === "menu" || k === "dosug") return { ...(await this.chatMenu(peer, k === "menu" ? "game" : "fun")), fresh: true };
+      if (k === "menu" || k === "dosug") return { ...this.chatMenu(k === "menu" ? "root" : "fun"), fresh: true };
       if (k === "rp") return { ...(await this.chat.rp.view(peer, "", 0)), fresh: true };
       if (ChatPanel.isKey(k)) {
         // старая клавиатура с настройками: заменяем игровой, админу пульт уходит в личку
@@ -1938,7 +1938,7 @@ export class Bot {
     }
 
     if (inChat) {
-      if (a === "start") return this.chatMenu(peer, "game");
+      if (a === "start") return this.chatMenu("root");
       if (a === "hero") return this.chatHero(player);
       if (!CHAT_GAME.has(a)) return { ...(await this.toDm()), snack: "Вся игра - в личке сообщества" };
     }
@@ -2934,9 +2934,9 @@ export class Bot {
     };
   }
 
-  /** Меню беседы: вкладки правят одно сообщение, нажимать может любой участник. */
-  private async chatMenu(peer: number, tab: string, body?: string[]): Promise<View> {
-    return { text: (body ?? this.chat.menuText(tab)).join("\n"), kb: inline(this.chat.menuRows(tab, await this.dmLink())), fresh: false };
+  /** Меню беседы правит одно сообщение, нажимать может любой участник. */
+  private chatMenu(tab: string): View {
+    return { text: this.chat.menuText(tab).join("\n"), kb: inline(this.chat.menuRows(tab)), fresh: false };
   }
 
   private async playGame(u: number, peer: number, k: string): Promise<View> {
@@ -3023,7 +3023,7 @@ export class Bot {
   private backToMenu(v: View, tab: string): View {
     const rows = (v.kb as Keyboard | undefined)?.buttons ?? [];
     if (rows.length > 5 || rows.flat().length > 9) return v;
-    return { ...v, kb: inline([...rows, [btn.cb("◀ Меню", { a: "cm", t: tab })]]) };
+    return { ...v, kb: inline([...rows, [btn.cb("◀ Назад", { a: "cm", t: tab })]]) };
   }
 
   private async chatMenuAction(u: number, peer: number, tab: string, k: string): Promise<View> {
@@ -3031,8 +3031,7 @@ export class Bot {
     // игра
     if (k === "hero") {
       const p = await this.store.getPlayer(u);
-      // общее меню не затираем: только всплывающая подсказка
-      if (!p) return { text: "", snack: "У вас нет героя: создайте его в личке сообщества" };
+      if (!p) return this.backToMenu({ text: "👤 Героя у вас пока нет. Создать его минутное дело: откройте личку и выберите класс.", kb: inline([[await this.dmLink()]]) }, tab);
       return { ...this.backToMenu(await this.chatHero(p), tab), fresh: true };
     }
     if (k === "saga") return this.backToMenu(await this.chatlife.saga(peer, true), tab);
@@ -3047,13 +3046,15 @@ export class Bot {
     const wait = await this.chat.order.blocked(peer, u, cmd.text);
     if (wait) return { text: "", snack: wait.slice(0, 90) };
     const r = await this.chat.command({ from_id: u, peer_id: peer, text: cmd.text } as IncomingMessage, cmd.text);
-    if (!r) return this.chatMenu(peer, tab);
+    if (!r) return this.chatMenu(tab);
     if (cmd.fresh || r.photo || r.fresh) return { ...r, fresh: true };
     if (r.kb) {
       const rows = (r.kb as Keyboard).buttons ?? [];
-      return { ...r, kb: inline([...rows, [btn.cb("◀ Меню", { a: "cm", t: tab })]]), fresh: false };
+      return { ...r, kb: inline([...rows, [btn.cb("◀ Назад", { a: "cm", t: tab })]]), fresh: false };
     }
-    return this.chatMenu(peer, tab, [r.text, "", "━━━━━━━━━━━━", ...this.chat.menuText(tab).slice(0, 1)]);
+    // «Правила» под приветствием новичка: просто правила, без кнопок
+    if (tab === "-") return { text: r.text, fresh: true };
+    return { text: r.text, kb: inline([[btn.cb("◀ Назад", { a: "cm", t: tab })]]), fresh: false };
   }
 
   // ================= поход и бой =================

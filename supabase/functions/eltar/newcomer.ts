@@ -30,7 +30,7 @@ export class Newcomers {
     if (hi) await this.hint(peer, chat);
     const [who, me] = await Promise.all([this.c.link(user), this.store.chatMember(peer, user)]), own = hi ? chat.welcome : null;
     const hello = own ? own.replace(/\{имя\}|\{name\}/gi, who) + (/\{имя\}|\{name\}/i.test(own) ? "" : `\n\n👋 ${who}`) : `👋 ${who}, ${me.msgs ? "с возвращением" : "добро пожаловать"}!`;
-    const lines = [hello], rows: Button[][] = [], rules = btn.cb("📜 Правила", { a: "cmA", t: "more", k: "rules" });
+    const lines = [hello], rows: Button[][] = [], rules = btn.cb("📜 Правила", { a: "cmA", t: "-", k: "rules" });
     if (hi) {
       const f = this.on(chat) ? await this.facts(user) : null;
       if (f) lines.push("", ...(by > 0 && by !== user ? [`🤝 По приглашению: ${await this.c.link(by)}`] : []), ...f.lines);

@@ -130,7 +130,7 @@ export function guideChat(dm: Button): View {
       "• назначьте бота администратором беседы",
       "• настройки: «Эль, настройки», придут админу в личку",
     ].join("\n"),
-    kb: inline([[btn.cb("📜 Все команды", { a: "cc", t: "game" }, "primary"), btn.cb("📋 Меню", { a: "cm", t: "game" })], [bookBtn("beseda")], [dm]]),
+    kb: inline([[btn.cb("📜 Все команды", { a: "cc", t: "game" }, "primary"), btn.cb("📋 Меню", { a: "cm", t: "root" })], [bookBtn("beseda")], [dm]]),
   };
 }
 

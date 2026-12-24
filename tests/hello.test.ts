@@ -53,3 +53,15 @@ Deno.test("экскурс: страницы и кнопки работают; «
   assert(to(t, CHAT).slice(n).some((x) => /Всем привет/.test(x.message)));
   await t.db.close();
 });
+
+Deno.test("«Правила» под приветствием новичка: только правила, без меню", async () => {
+  const t = await makeBot();
+  t.vk.chatAdmins = [ADMIN];
+  await t.msg(ADMIN, "Эль, правила Не спамим", { peer_id: CHAT });
+  await t.msg(ADMIN, "", { peer_id: CHAT, action: { type: "chat_invite_user", member_id: B } });
+  const p = kbPayloads(t.vk.last()).find((x) => x.k === "rules")!;
+  await t.press(B, p, CHAT, t.vk.cmid);
+  assertMatch(t.vk.last().message, /Не спамим$/);
+  assert(!t.vk.last().keyboard, "без кнопок");
+  await t.db.close();
+});
