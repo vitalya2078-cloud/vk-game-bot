@@ -123,9 +123,35 @@ Deno.test("репутация и РП с сообществом: имя вмес
   assertMatch(last(t), /\[club555\|Группа/);
   await say(t, A, "рп обнять", -777);
   assertMatch(last(t), /Летопис/);
+  await t.db.exec("update eltar.chat_members set msgs = 9");
   await say(t, A, "+", B);
   assertMatch(last(t), /повышает репутацию \[id11\|Игрок11\]\. Теперь: \+1/);
   await say(t, A, "топ реп");
   for (const p of at(t, CHAT)) assertNotMatch(String(p.message), /id-\d/);
+  await t.db.close();
+});
+
+Deno.test("репутация: разные сообщения без ожидания, передумал, предел за день, режимы", async () => {
+  const t = await make(), plus = (u: number, to: number, cmid: number, w = "+") => (t.advance(3000), t.msg(u, w, { peer_id: CHAT, reply_message: { from_id: to, text: "x", conversation_message_id: cmid } }));
+  const rep = async (u: number) => (await t.store.chatMember(CHAT, u)).rep;
+  await plus(A, B, 1, "спасибо");
+  assertEquals(await rep(B), 0); assertNotMatch(last(t), /после 5/); // вежливость без замечаний
+  await t.db.exec("update eltar.chat_members set msgs = 9");
+  for (let i = 1; i <= 3; i++) await plus(A, B, i);
+  assertEquals(await rep(B), 3); // подряд, без ожидания
+  await plus(ADMIN, B, 1); assertEquals(await rep(B), 4); // то же сообщение, другой человек
+  await plus(A, B, 2); assertMatch(last(t), /уже оценили/); assertEquals(await rep(B), 4);
+  await plus(A, B, 2, "-"); assertMatch(last(t), /понижает/); assertEquals(await rep(B), 2); // передумал
+  await plus(A, B, 2); assertEquals(await rep(B), 4);
+  assert(t.vk.calls.some((c) => c.method === "messages.delete"), "прошлый итог убран");
+  for (let i = 4; i <= 20; i++) await plus(A, B, i);
+  assertEquals(await rep(B), 21);
+  await plus(A, B, 21); assertMatch(last(t), /На сегодня хватит/); assertEquals(await rep(B), 21);
+  await plus(B, A, 99); assertEquals(await rep(A), 1);
+  await ck(t, "v:rep:2"); await plus(A, B, 21); assertEquals(await rep(B), 22);
+  await ck(t, "v:rep:0");
+  const n = at(t, CHAT).length;
+  await plus(A, B, 22); assertEquals([await rep(B), at(t, CHAT).length], [22, n]);
+  await ck(t, "v:rep:1"); assertEquals((await t.store.chat(CHAT)).ext?.rep, undefined);
   await t.db.close();
 });

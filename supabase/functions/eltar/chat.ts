@@ -40,7 +40,8 @@ import { RolePlay } from "./rp.ts";
 import { Person, roleKeys, rolesOf, tail } from "./person.ts";
 
 export const CHAT_PEER = 2_000_000_000;
-const REP_COOLDOWN_MIN = 60;
+/** Репутация: сколько голосов в день от одного одному и сколько своих сообщений нужно, чтобы голосовать. */
+export const REP = { cap: 20, min: 5 };
 const EL: Record<string, string> = { nom: "Эль", gen: "Эля", dat: "Элю", acc: "Эля", ins: "Элем", abl: "Эле" };
 const EL_PLUS = ["Приятно! Записал на первой странице летописи.", "Спасибо. Буду стараться и дальше.", "Ох, перо чуть не выронил. Благодарю!", "Тёплое слово и летописцу приятно."];
 const EL_MINUS = ["Учту. Чернила, видно, были не те.", "Понял, исправлюсь. Скажите, что не так?", "Обидно, но справедливо. Записал."];
@@ -540,23 +541,29 @@ export class ChatModule {
     // --- репутация ---
     if (REP_PLUS.has(lower) || REP_MINUS.has(lower)) {
       if (!target) return REP_PLUS.has(lower) && lower.length > 2 ? { text: "" } : null; // «спасибо» без ответа - просто слово
-      const delta = REP_PLUS.has(lower) ? 1 : -1;
+      const delta = REP_PLUS.has(lower) ? 1 : -1, mode = (await this.extra.ext(peer)).rep;
+      if (mode === 0) return { text: "" }; // выключена админом: просто слово
       if (target < 0) { // репутация только у людей; Эль отвечает сам
         if (-target !== (await this.groupId().catch(() => 0))) return { text: `Репутация бывает только у людей, а ${await this.club(target)} сообщество.`, note: true };
         const l = delta > 0 ? EL_PLUS : EL_MINUS;
         return { text: `${delta > 0 ? "😊" : "😔"} ${l[Math.floor(Math.random() * l.length)]}`, note: true };
       }
       try {
-        const rep = await this.store.rep(peer, u, target, delta, REP_COOLDOWN_MIN);
-        if (delta > 0 && target > 0) {
+        // голос стоит под сообщением; у пересланного без номера - один на день
+        const msg = Number(m.reply_message?.conversation_message_id ?? (m.fwd_messages?.[0] as { conversation_message_id?: number } | undefined)?.conversation_message_id) || -Math.floor(this.clock() / 86_400_000);
+        const { st, rep, n } = await this.store.rep(peer, u, target, msg, delta, mode === 2 ? 0 : REP.cap, mode === 2 ? 0 : REP.min);
+        if (/^[а-я]{3}/.test(lower) && (st === "same" || st === "new")) return { text: "" }; // «спасибо» - вежливость, а не голосование
+        if (st === "same") return { text: `${delta > 0 ? "👍" : "👎"} Это сообщение вы уже оценили. Плюсуйте другие!`, note: true };
+        if (st === "cap") return { text: `✋ На сегодня хватит: от вас ${await this.link(target, "dat")} уже ${REP.cap} голосов.`, note: true };
+        if (st === "new") return { text: `🌱 Голос начнёт считаться после ${REP.min} ваших сообщений в беседе.`, note: true };
+        if (delta > 0 && n === 1 && st === "ok") { // искры и близость - за первый плюс дня
           await winSparks(this.store, peer, target, WIN.thanks, this.clock());
           await closer(this.store, peer, u, target, NEAR.thanks, this.clock());
         }
-        return { text: `${delta > 0 ? "👍" : "👎"} ${await this.link(u)} ${delta > 0 ? "повышает" : "понижает"} репутацию ${await this.link(target, "dat")}. Теперь: ${rep > 0 ? "+" : ""}${rep}` };
+        return { text: `${delta > 0 ? "👍" : "👎"} ${await this.link(u)} ${delta > 0 ? "повышает" : "понижает"} репутацию ${await this.link(target, "dat")}. Теперь: ${rep > 0 ? "+" : ""}${rep}`, card: "rep" }; // новый итог заменяет прошлый: в споре беседу не засоряем
       } catch (e) {
         const code = (e as Error).message;
         if (/SELF/.test(code)) return { text: "Себе репутацию не меняют 😉" };
-        if (/COOLDOWN/.test(code)) return { text: `⏳ Этому человеку можно менять репутацию раз в ${REP_COOLDOWN_MIN} мин.` };
         throw e;
       }
     }

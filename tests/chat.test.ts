@@ -19,12 +19,17 @@ Deno.test("разбор длительности мута", () => {
   assertEquals(humanMinutes(120), "2 ч");
 });
 
-Deno.test("репутация: ответом «+», не себе, откат по времени, топ", async () => {
+Deno.test("репутация: ответом «+», не себе, один голос за сообщение, топ", async () => {
   const t = await makeBot();
   await say(t, A, "+", reply(B));
+  assertMatch(lastText(t), /после 5 ваших сообщений/);
+  await t.db.exec("update eltar.chat_members set msgs = 5");
+  await say(t, C, "всем привет");
+  await t.db.exec("update eltar.chat_members set msgs = 5");
+  await say(t, A, "+", reply(B));
   assertMatch(lastText(t), /повышает репутацию \[id602\|Игрок602\]\. Теперь: \+1/);
-  await say(t, A, "спасибо", reply(B));
-  assertMatch(lastText(t), /раз в 60 мин/);
+  await say(t, A, "+", reply(B));
+  assertMatch(lastText(t), /уже оценили/);
   await say(t, C, "-", reply(B));
   assertMatch(lastText(t), /Теперь: 0/);
   await say(t, A, "+", reply(A));

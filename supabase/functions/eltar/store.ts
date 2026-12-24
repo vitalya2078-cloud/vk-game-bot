@@ -195,6 +195,8 @@ export interface ChatExt {
   raid?: number; ub?: string; wmin?: number; quiet?: boolean;
   /** false - новичков не встречаем, с вышедшими не прощаемся; свой текст прощания; админу уже рассказали; что входит в роли */
   hi?: boolean; bye?: boolean; bt?: string; hh?: boolean; roles?: Record<string, string[]>;
+  /** репутация: 0 - выключена, 2 - без ограничений, нет - обычная */
+  rep?: 0 | 2;
   /** свои роли беседы и свои имена обычных: значок и название */
   ro?: Record<string, { b: string; n: string }>;
   /** лимиты команд; запреты ссылок (сайты, группы, беседы); свой знак и имя бота; когда смотрели график онлайна */
@@ -1290,8 +1292,9 @@ export class Store {
   chatSetAdmins(peer: number, admins: number[], botAdmin: boolean): Promise<unknown> {
     return this.rpc("c_set_admins", { p_peer: peer, p_admins: admins, p_bot_admin: botAdmin });
   }
-  async rep(peer: number, giver: number, target: number, delta: 1 | -1, cooldownMin: number): Promise<number> {
-    return Number((await this.rpc("c_rep", { p_peer: peer, p_giver: giver, p_target: target, p_delta: delta, p_cooldown_min: cooldownMin })).rep);
+  /** Голос за сообщение msg. ok - засчитан, turn - передумал, same - уже был, cap - хватит на сегодня, new - мало своих сообщений. */
+  rep(peer: number, giver: number, target: number, msg: number, delta: 1 | -1, cap: number, min: number): Promise<{ st: "ok" | "turn" | "same" | "cap" | "new"; rep: number; n: number }> {
+    return this.rpc("c_rep_vote", { p_peer: peer, p_giver: giver, p_target: target, p_msg: msg, p_delta: delta, p_cap: cap, p_min: min });
   }
   async chatTop(peer: number, by: "rep" | "msgs", limit = 10): Promise<{ user_id: number; rep: number; msgs: number }[]> {
     return ((await this.rpc("c_top", { p_peer: peer, p_by: by, p_limit: limit })) ?? []).map((r: any) => ({ ...r, user_id: Number(r.user_id) })).filter((r: { user_id: number }) => r.user_id > 0);

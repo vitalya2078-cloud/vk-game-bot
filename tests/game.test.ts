@@ -420,6 +420,7 @@ Deno.test("беседа: меню с вкладками - своё у каждо
   assert(pl.every((p) => p.o === U), "кнопки меню только для вызвавшего");
   assertMatch(m.message, /👆 Кнопки для: /);
   // «+» ответом, затем топ репутации кнопкой - от другого участника
+  await t.db.exec("update eltar.chat_members set msgs = 9");
   await t.msg(U, "+", { peer_id: CHAT, reply_message: { from_id: V } });
   await t.msg(V, "/меню", { peer_id: CHAT });
   assertEquals(t.vk.last().peer_id, CHAT);

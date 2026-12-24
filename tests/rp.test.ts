@@ -57,7 +57,7 @@ Deno.test("рп: ответ, пересылка нескольких, упоми
   await say(t, A, "рп поцеловать", reply(A));
   assertMatch(last(t), /себя/);
   await say(t, A, "рп щелбан", reply(-1));
-  assertMatch(last(t), /Летописцу|сообщество/);
+  assertMatch(last(t), /Летописцу|\[club\d+\|Группа/);
   await say(t, A, "рп танец");
   assertMatch(last(t), /^🕺/);
   await say(t, A, "рп случайно", reply(B));
