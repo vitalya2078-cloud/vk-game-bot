@@ -4,7 +4,7 @@ import { blog } from "./blog.ts";
 import { refreshWidget, widgetConnect, type WidgetCtx } from "./widget.ts";
 import postgres from "npm:postgres@3.4.5";
 import { sendStory } from "./stories.ts";
-import { loadPosts, queuePosts } from "./posts.ts";
+import { channelPost, loadPosts, queuePosts } from "./posts.ts";
 import { BatchVk } from "./batch.ts";
 import { Bot } from "./bot.ts";
 import { DONUT_EVENTS } from "./donut.ts";
@@ -367,6 +367,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
       return text("Хроники Эльтара: бот работает");
     }
     if (req.method !== "POST") return text("method not allowed", 405);
+    if (url.searchParams.get("posts") === "channel") return text(await channelPost(new VkClient(VK_TOKEN), store, await myGroupId(), req.headers.get("x-key") ?? "", await req.text()));
     if (url.searchParams.get("posts") === "load") return text(await loadPosts(store, req.headers.get("x-key") ?? "", await req.text()));
 
     let body: any;

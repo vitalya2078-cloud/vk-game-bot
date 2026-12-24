@@ -57,11 +57,30 @@ export async function queuePosts(vk: Vk, kv: Kv, gid: number, now: number, limit
   return `посты: отложено ${done}, осталось ${list.length}`;
 }
 
-/** Положить график в очередь. Пускает одноразовый ключ: его SHA-256 заранее кладут в eltar.kv «post_key» из базы. */
-export async function loadPosts(kv: Kv, key: string, body: string): Promise<string> {
+/** Одноразовый ключ: его SHA-256 заранее кладут в eltar.kv «post_key» из базы. */
+async function keyOk(kv: Kv, key: string): Promise<boolean> {
   const want = (await kv.kvGet("post_key")) ?? "";
   const got = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))), (b) => b.toString(16).padStart(2, "0")).join("");
-  if (key.length < 32 || want.length !== 64 || got !== want) return "нет доступа";
+  return key.length >= 32 && want.length === 64 && got === want;
+}
+
+/** Канал сообщества в мессенджере. Пустой текст - только проверка доступа, ничего не отправляем. */
+export async function channelPost(vk: Vk, kv: Kv, gid: number, key: string, body: string): Promise<string> {
+  if (!(await keyOk(kv, key))) return "нет доступа";
+  await kv.kvSet("post_key", "");
+  const message = body.trim(), show = (r: unknown) => JSON.stringify(r).slice(0, 900);
+  const run = (m: string, p: Record<string, unknown>) => vk.call<unknown>(m, p).then((r) => `${m}: ${show(r)}`, (e) => `${m}: ошибка ${(e as Error).message}`);
+  if (message) return await run("messages.send", { peer_id: -gid, message, random_id: Math.floor(Math.random() * 2 ** 31), dont_parse_links: 0 });
+  return (await Promise.all([
+    run("messages.getConversationsById", { peer_ids: -gid }),
+    run("messages.getHistory", { peer_id: -gid, count: 1 }),
+    run("groups.getById", { group_id: gid, fields: "channel,has_channel,main_section,can_message" }),
+  ])).join("\n");
+}
+
+/** Положить график в очередь. Пускает одноразовый ключ. */
+export async function loadPosts(kv: Kv, key: string, body: string): Promise<string> {
+  if (!(await keyOk(kv, key))) return "нет доступа";
   const list = JSON.parse(body) as QueuedPost[];
   if (!Array.isArray(list) || list.length > 200 || list.some((p) => !(p.n > 0) || !(p.at > 0) || typeof p.text !== "string" || (p.pics !== undefined && (!Array.isArray(p.pics) || p.pics.length > 10)) || !p.text.trim())) return "посты: список не похож на график";
   await kv.kvSet("post_key", "");

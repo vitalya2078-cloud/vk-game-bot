@@ -35,3 +35,22 @@ Deno.test("посты: загрузка только по одноразовом
   assertEquals(await loadPosts(store, key, body), "посты: в очереди 1");
   assertEquals([await loadPosts(store, key, body), kv.get("post_queue")], ["нет доступа", body]);
 });
+
+Deno.test("канал: без ключа закрыт, ключ одноразовый, пустой текст ничего не отправляет", async () => {
+  const { channelPost } = await import("../supabase/functions/eltar/posts.ts");
+  const key = "k".repeat(40), m = new Map<string, string>(), calls: string[] = [];
+  const hash = async () => m.set("post_key", Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))), (b) => b.toString(16).padStart(2, "0")).join(""));
+  const kv = { kvGet: (k: string) => Promise.resolve(m.get(k)), kvSet: (k: string, v: string) => Promise.resolve(m.set(k, v)) };
+  // deno-lint-ignore no-explicit-any
+  const vk = { call: (x: string, p: any) => (calls.push(`${x} ${p.peer_id ?? ""}`), Promise.resolve(1 as any)) };
+  const eq = (a: unknown, b: unknown) => { if (a !== b) throw new Error(`${a} != ${b}`); };
+  eq(await channelPost(vk, kv, 5, key, "текст"), "нет доступа");
+  eq(calls.length, 0);
+  await hash();
+  await channelPost(vk, kv, 5, key, " ");
+  eq(calls.some((c) => c.startsWith("messages.send")), false);
+  eq(await channelPost(vk, kv, 5, key, "текст"), "нет доступа");
+  await hash();
+  await channelPost(vk, kv, 5, key, "текст");
+  eq(calls.at(-1), "messages.send -5");
+});
