@@ -35,7 +35,7 @@ export class Newcomers {
       const f = this.on(chat) ? await this.facts(user) : null;
       if (f) lines.push("", ...(by > 0 && by !== user ? [`🤝 По приглашению: ${await this.c.link(by)}`] : []), ...f.lines);
       if (me.about) lines.push("", "📝 Анкета уже есть: «Эль, анкета».");
-      else lines.push("", "Расскажите о себе: как зовут, откуда, чем увлекаетесь.", "Нажмите «📝 О себе», анкету увидят все в беседе.");
+      else lines.push("", ...(own ? [] : ["Расскажите о себе: как зовут, откуда, чем увлекаетесь."]), "Нажмите «📝 О себе» и напишите ответ, анкету увидят все в беседе."); // в своём тексте админ уже сказал, о чём рассказать
       rows.push([btn.cb("📝 О себе", { a: "anq" }, "primary"), ...(chat.rules ? [rules] : f && !f.hero ? [await this.c.dmLink()] : [])]);
     }
     if (ask) lines.push("", ask);

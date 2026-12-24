@@ -22,10 +22,11 @@ const PUNISH: Record<string, string> = { mute: "мут", warn: "варн", kick:
 const WHY: Record<string, string> = { many: "много сообщений", hard: "непонятно, как пользоваться", other: "нужен был другой бот", test: "просто пробовали" };
 /** Возраст словами: «23», «мне 23», «23 года», «Маша, 23, Москва». Числа про другое («в 18 часов») не в счёт. */
 export function ageIn(text: string): number | null {
-  if (!text || text.length > 300) return null;
+  if (!text || text.length > 1000) return null;
   const n = "(?<![\\d.,:])([1-9]\\d)(?!\\d)", end = "(?=\\s*(?:$|[,.!?;)\\n]))";
-  const m = text.match(new RegExp(`^[^\\p{L}\\p{N}]*${n}[^\\p{L}\\p{N}]*$`, "u")) ?? text.match(new RegExp(`${n}\\s*(?:лет|годик|года?(?![а-яё])|г\\.)`, "iu")) ??
-    text.match(new RegExp(`(?:мне|возраст)\\s*[:=]?\\s*(?:уже |полных |есть )?${n}${end}`, "iu")) ?? text.match(new RegExp(`,\\s*([1-9]\\d)\\s*(?=,|$|\\n)`, "u"));
+  const m = text.match(new RegExp(`^[^\\p{L}\\p{N}]*${n}[^\\p{L}\\p{N}]*$`, "um")) ?? text.match(new RegExp(`${n}\\s*(?:лет|годик|года?(?![а-яё])|г\\.)`, "iu")) ??
+    text.match(new RegExp(`(?:мне|возраст)\\s*(?:[:=]|[-–—])?\\s*(?:уже |полных |есть )?${n}${end}`, "iu")) ?? text.match(new RegExp(`,\\s*([1-9]\\d)\\s*(?=,|$|\\n)`, "u")) ??
+    text.match(/^[^\p{L}]*\p{Lu}\p{Ll}+\s+([1-9]\d)(?=\s*$|\s*\n|\s+\p{Lu})/u); // «Диана 23 Казань»
   return m ? Number(m[1]) : null;
 }
 const days = (n: number) => `${n} ${plural(n, "день", "дня", "дней")}`;
