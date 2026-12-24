@@ -141,6 +141,8 @@ export interface MemberExt {
   rl?: string[]; no18?: boolean; motto?: string; ttl?: string;
   /** записки без подписи: до какого времени закрыты и сколько за день */
   wb?: number; wd?: { d: string; n: number };
+  /** мои фразы не запоминать */
+  hush?: boolean;
   immune?: number; badge?: string; quiet?: boolean; ignore_until?: string; allow?: string[]; deny?: string[];
   bd?: string; left_at?: string;
   /** новичок: когда вошёл и ещё молчит, когда предупредили; до какого времени ждём анкету */
@@ -167,6 +169,8 @@ export interface ChatExt {
   /** срок тихим новичкам: дней и когда включили; карточка при входе */
   nk?: { d: number; at: string }; card?: boolean;
   /** вопрос на скорость раз в столько сообщений; false - без полки музыки, без картинок из фото, без картинок к РП; беседа на витрине; кто-то просил не трогать */
+  /** болтливый Эль говорит раз в столько сообщений; идёт «Найди дома» */
+  say?: number; fd?: number;
   qq?: number; mus?: boolean; mem?: boolean; rpic?: boolean; show?: boolean; nt?: boolean;
   /** false - администратор выключил РП-действия 18+ */
   rp18?: boolean;
@@ -193,7 +197,7 @@ export interface ChatListRow {
   user_id: number; role: number; msgs: number; first_seen: string | null; last_msg_at: string | null;
   ban_until: string | null; ban_reason: string | null; ban_by: number | null; muted_until: string | null;
 }
-export interface BondRow { peer_id: number; a: number; b: number; xp: number; love: string | null }
+export interface BondRow { peer_id: number; a: number; b: number; xp: number; love: string | null; mad?: number | null; mad_at?: string | null }
 export interface ChatPoll {
   id: number; peer_id: number; author: number; kind: "poll" | "kick"; question: string; options: string[];
   votes: Record<string, number>; target: number | null; need: number | null; closed: boolean; created_at: string;
@@ -1128,6 +1132,8 @@ export class Store {
   chatOnMessage(peer: number, user: number, x?: { spark: boolean; week: number; hits: number[]; need: number[]; who: boolean[] }): Promise<{
     /** пора задать вопрос на скорость; вопрос ждёт ответа */
     ask?: boolean; quick?: boolean;
+    /** болтливому Элю пора вставить слово */
+    say?: boolean;
     muted: boolean; muted_until: string | null; banned: boolean; role: number; antilink: boolean;
     antimat?: boolean; antiflood?: boolean; flood_n?: number; quiz?: boolean; captcha?: boolean; trig?: boolean;
     cext?: ChatExt; immune?: number; ignore?: boolean; aw?: string;
@@ -1551,8 +1557,17 @@ export class Store {
     return { partner: Number(r.partner), days: Number(r.days ?? 0) };
   }
   // ---------- подарки и отношения ----------
-  async bondGift(peer: number, from: number, to: number, gift: string, cost: number, xp: number, day: string, pay: "auto" | "spark" | "gold" = "auto", sparks = 0): Promise<{ ok: boolean; reason?: string; paid?: string; sparks?: number; gold?: number; was?: number; xp?: number; love?: string | null }> {
+  async bondGift(peer: number, from: number, to: number, gift: string, cost: number, xp: number, day: string, pay: "auto" | "spark" | "gold" = "auto", sparks = 0): Promise<{ ok: boolean; reason?: string; paid?: string; sparks?: number; gold?: number; was?: number; xp?: number; love?: string | null; mad?: boolean }> {
     return await this.rpc("c_bond_gift", { p_peer: peer, p_from: from, p_to: to, p_gift: gift, p_cost: cost, p_xp: xp, p_day: day, p_pay: pay, p_sparks: sparks });
+  }
+  bondMad(peer: number, u: number, v: number, on: boolean): Promise<boolean> {
+    return this.rpc("c_bond_mad", { p_peer: peer, p_u: u, p_v: v, p_on: on });
+  }
+  phrases(peer: number, limit: number): Promise<{ n: number; l: string[] }> {
+    return this.rpc("c_phrases", { p_peer: peer, p_limit: limit });
+  }
+  phrasesDrop(peer: number): Promise<number> {
+    return this.rpc("c_phrases_drop", { p_peer: peer });
   }
   async bondGet(peer: number, u: number, v: number): Promise<BondRow | null> {
     return (await this.rpc("c_bond_get", { p_peer: peer, p_u: u, p_v: v })) ?? null;

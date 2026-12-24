@@ -137,7 +137,7 @@ export class Gifts {
     return {
       text: [
         `${x.e} ${await this.c.link(u)} дарит ${await this.c.link(to, "dat")} ${x.acc}`, ...(said ? [`💬 «${said}»`] : []), "",
-        `💗 Привязанность +${fmt(x.x)}`, ...(x.c ? [r.paid === "spark" ? `🎇 Потрачено искр: ${fmt(x.x)}` : `🪙 Потрачено: ${fmt(x.c)}`] : []),
+        ...(r.mad ? ["🕊 Обида забыта, мир!"] : []), `💗 Привязанность +${fmt(x.x)}`, ...(x.c ? [r.paid === "spark" ? `🎇 Потрачено искр: ${fmt(x.x)}` : `🪙 Потрачено: ${fmt(x.c)}`] : []),
         ...(up ? ["", `🎉 Новая ступень: «${stageName(xp, love)}»!`] : next ? [`📈 «${stageName(xp, love)}», до следующей ступени: ${fmt(next[0] - xp)}`] : []),
       ].join("\n"),
       kb: inline([[btn.cb("🌼 В ответ", { a: "gfB", t: u, o: to }, "positive"), this.giftsBtn()]]),
@@ -168,6 +168,7 @@ export class Gifts {
     const love = !!b.love || wed, xp = Number(b.xp), next = STAGES[stageOf(xp) + 1];
     return [
       `${wed ? "💍" : love ? "💘" : "🤝"} ${mate}`, `      ${stageName(xp, love)}, 💗 ${fmt(xp)}`,
+      ...(b.mad && b.mad_at && this.now() - Date.parse(b.mad_at) < 3 * DAY ? ["      😤 обида, поможет подарок или «помириться»"] : []),
       ...(b.love ? [`      вместе дней: ${Math.max(0, Math.floor((this.now() - Date.parse(b.love)) / DAY))}`] : []),
       ...(next ? [`      до «${next[love ? 2 : 1]}»: ${fmt(next[0] - xp)}`] : []),
     ];

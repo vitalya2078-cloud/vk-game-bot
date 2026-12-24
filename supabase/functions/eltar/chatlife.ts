@@ -453,7 +453,7 @@ export class ChatLife {
     return { text: lines.join("\n"), kb: inline([[this.b("words", "positive")]]), fresh: true };
   }
 
-  private async dropCard(peer: number, slot: string): Promise<void> {
+  async dropCard(peer: number, slot: string): Promise<void> {
     const old = await this.d.store.cardDrop(peer, slot);
     if (old) await this.d.cards.remove(peer, [old]);
   }
@@ -684,6 +684,11 @@ export class ChatLife {
     if (t.kind.startsWith("bet") || t.kind === "tree") {
       const v = t.kind === "tree" ? await this.season.treeEnd(t as TableRow<never>) : await this.d.chat.sparks!.betEnd(t as TableRow<never>);
       if (v) await this.d.union.post(t.peer_id, v.text, { ...(v.kb ? { keyboard: v.kb } : {}), ...(v.photo ? { attachment: v.photo } : {}) });
+      return;
+    }
+    if (t.kind === "chair" || t.kind === "find") {
+      const v = await this.d.chat.halls!.end(t);
+      if (v) await this.d.union.post(t.peer_id, v.text, v.kb ? { keyboard: v.kb } : {});
       return;
     }
     if (["party", "santa", "raf", "meet"].includes(t.kind)) {

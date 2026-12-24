@@ -1,5 +1,6 @@
 // Искры беседы: капают за общение, на них дарят подарки и спорят. Уровни участников и бинго недели.
 // Искры живут внутри своей беседы и на золото героя не меняются.
+import { cleanPhrase } from "./phrases.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import type { ChatModule } from "./chat.ts";
 import type { TableRow } from "./chatlife.ts";
@@ -62,13 +63,14 @@ export function bingoCard(peer: number, week: number): Task[] {
 }
 
 /** Что передать в счётчик сообщений: стоит ли искра и какие клетки задело. */
-export function messageMarks(m: IncomingMessage, raw: string, now: number): { spark: boolean; week: number; hits: number[]; need: number[]; who: boolean[]; chars: number; k?: Record<string, number> } {
+export function messageMarks(m: IncomingMessage, raw: string, now: number): { spark: boolean; week: number; hits: number[]; need: number[]; who: boolean[]; chars: number; k?: Record<string, number>; ph?: string } {
   const t = raw.toLowerCase().replace(/ё/g, "е"), a = new Set((m.attachments ?? []).map((x) => x.type)), h = new Date(now + 3 * 3_600_000).getUTCHours();
   const week = weekId(now), card = bingoCard(m.peer_id, week);
   // счёт по видам: голосовое, стикер, кружок, мат
   const k = { ...(a.has("audio_message") ? { v: 1 } : {}), ...(a.has("sticker") ? { s: 1 } : {}), ...(a.has("video_message") ? { o: 1 } : {}), ...(!m.payload && SWEAR_RE.test(raw) ? { m: 1 } : {}) };
+  const ph = m.payload || m.fwd_messages?.length ? null : cleanPhrase(raw);
   return {
-    ...(Object.keys(k).length ? { k } : {}),
+    ...(ph ? { ph } : {}), ...(Object.keys(k).length ? { k } : {}),
     // команды боту и «.» искр не дают
     spark: !m.payload && !/^(?:эль(?![а-я])|[\/!])/.test(t) && (raw.replace(/[^\p{L}\p{N}]/gu, "").length >= 3 || a.size > 0),
     week, hits: m.payload ? [] : card.flatMap((x, i) => (x.is(t, a, h, !!m.reply_message) ? [i] : [])), need: card.map((x) => x.n), who: card.map((x) => x.who), chars: [...raw].length,

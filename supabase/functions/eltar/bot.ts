@@ -59,7 +59,10 @@ import { Gifts } from "./gifts.ts";
 import { parseRef, sourceLines, sourceLink } from "./sources.ts";
 import { Sparks } from "./sparks.ts";
 import { Whispers } from "./whisper.ts";
+import { Babble } from "./babble.ts";
 import { Guests } from "./guests.ts";
+import { Halls } from "./halls.ts";
+import { Jokes } from "./jokes.ts";
 import { Kin } from "./kin.ts";
 import { Memes } from "./memes.ts";
 import { Music } from "./music.ts";
@@ -542,7 +545,11 @@ export class Bot {
     this.chat.music.owner = this.chat.offers.owner = () => this.ownerIdFn();
     this.chat.offers.send = (peer, v) => this.send(peer, v);
     this.chat.offers.link = (peer) => this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 }).then((r) => String(r.link));
-    this.chat.packs = [new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, this.chat.music, this.chat.offers, new Memes(this.chat, this.store, this.vk, this.now)];
+    const memes = new Memes(this.chat, this.store, this.vk, this.now);
+    this.chat.halls = new Halls(this.chat, this.store, this.rng, this.now);
+    this.chat.halls.send = (peer, v) => this.send(peer, v);
+    this.chat.babble = new Babble(this.chat, this.store, this.rng, this.now, memes);
+    this.chat.packs = [new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, this.chat.music, this.chat.offers, this.chat.babble, memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes)];
     this.gifts = new Gifts(this.chat, this.store, this.now);
     this.sparks = new Sparks(this.chat, this.store, this.now);
     this.chat.hub = new Hub(this.chat, this.store, this.now);
@@ -567,6 +574,7 @@ export class Bot {
     this.chatlife = new ChatLife({
       store: this.store, chat: this.chat, union: this.union, games: this.games, cards: this.cards, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn),
     });
+    this.chat.halls.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
     this.chatlife.pic = (k) => this.attachment(k);
     this.auto = new AutoModule({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
@@ -844,6 +852,8 @@ export class Bot {
       if (g) return this.publish(m.peer_id, g);
       const c = await this.chatlife.croc.onText(m.from_id, m.peer_id, raw).catch((e) => (console.error("croc", e), null));
       if (c) return this.publish(m.peer_id, c);
+      const f = m.attachments?.length ? await this.chat.halls!.photo(m).catch((e) => (console.error("find", e), null)) : null;
+      if (f) return f.note ? this.personal(m.from_id, m.peer_id, f) : this.publish(m.peer_id, f);
       const q = await this.chatlife.party.onText(m.from_id, m.peer_id, raw).catch((e) => (console.error("party", e), null));
       if (q) return this.publish(m.peer_id, q);
       // идёт игра в слова: ход - это обычное сообщение из одного слова
@@ -1035,7 +1045,7 @@ export class Bot {
     // простой экран в личке уходит вместе с ответом на кнопку одним запросом
     const packed = !!this.vk.pack && !!view?.text && ev.peer_id < CHAT_PEER && [view, ...(view.lead ?? [])].every((v) => !v.tpl && !v.pre && !v.clearKb);
     if (!packed) await answer();
-    if (!view || !view.text) return;
+    if (!view?.text) return void (await view?.after?.().catch((e) => console.error("after", e)));
     if (packed) {
       const at = view.at ?? payload, cmid = ev.conversation_message_id ?? 0;
       let old = view;

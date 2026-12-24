@@ -12,6 +12,8 @@ import type { Hub } from "./hub.ts";
 import { ask, type Pack } from "./packs.ts";
 import type { QuickPack } from "./quick.ts";
 import type { Music } from "./music.ts";
+import type { Babble } from "./babble.ts";
+import type { Halls } from "./halls.ts";
 import type { Offers } from "./offers.ts";
 import { closer, NEAR, WIN, winSparks } from "./glue.ts";
 import { Shield, term } from "./shield.ts";
@@ -106,6 +108,8 @@ export class ChatModule {
   packs: Pack[] = [];
   quick?: QuickPack;
   music?: Music;
+  babble?: Babble;
+  halls?: Halls;
   offers?: Offers;
 
   constructor(
@@ -331,6 +335,7 @@ export class ChatModule {
     if (m.attachments?.some((x) => x.type === "audio") && st.cext?.mus !== false) await this.music?.take(m.peer_id, m.from_id, m.attachments).catch((e) => console.error("songs", e));
     if (st.quick && (await this.quick?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("quick", e), false)))) return true;
     if (st.ask) await this.quick?.due(m.peer_id).catch((e) => console.error("quick", e));
+    else if (st.say) await this.babble?.due(m.peer_id).catch((e) => console.error("babble", e));
     if (st.quiz && text.length <= 60) {
       const r = await this.store.quizAnswer(m.peer_id, m.from_id, normAnswer(text), QUIZ_SECONDS);
       if (r) {
@@ -1168,6 +1173,7 @@ export class ChatModule {
         "• вышедшие, кик вышедших, чистка вышедших, кик меньше 10",
         "• снять ранги вышедших, развести вышедших",
         "• витрина вкл Описание, витрина выкл - пускать гостей",
+        "• забудь всё - стереть фразы болтливого Эля",
         "• запретить / разрешить сайты, группы, беседы, ботов",
         "• лимит викторина 5, лимит набег 30м, лимиты",
         "• расписание 19:00 викторина, таймер 30м набег, расписание",

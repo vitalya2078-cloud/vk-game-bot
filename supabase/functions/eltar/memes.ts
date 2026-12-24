@@ -12,6 +12,22 @@ import type { Store } from "./store.ts";
 import type { VkApi } from "./vk.ts";
 
 const WHITE = 0xffffffff, BLACK = 0x000000ff, GOLD = 0xe9c478ff, CREAM = 0xf5ecd2ff, DIM = 0xbdb3d6ff, NIGHT = 0x14102aff;
+/** Шуточные грамоты: слово команды, подпись «за что». */
+export const GRAMS: Record<string, [string, string]> = {
+  "дружбы": ["Грамота дружбы", "за верность, терпение и ответы в любое время суток"],
+  "лентяя": ["Грамота почётного лентяя", "за выдающиеся успехи в деле ничегонеделания"],
+  "болтуна": ["Грамота главного болтуна", "за то, что тишины в беседе не бывает"],
+  "сони": ["Грамота великого сони", "за шесть отложенных будильников подряд"],
+  "опоздуна": ["Грамота мастера опозданий", "за слова «уже выхожу», сказанные из душа"],
+  "обжоры": ["Грамота друга холодильника", "за победу над ужином и его остатками"],
+  "спорщика": ["Грамота вечного спорщика", "за то, что последнее слово нашло своего хозяина"],
+  "гения": ["Грамота гения беседы", "за мысли, которые никто не понял, но все запомнили"],
+  "душнилы": ["Грамота почётного душнилы", "за важные уточнения, о которых не просили"],
+  "шутника": ["Грамота придворного шутника", "за шутки, над которыми смеялся хотя бы автор"],
+  "молчуна": ["Грамота тихого наблюдателя", "за чтение всей переписки без единого слова"],
+  "героя": ["Грамота героя дня", "за подвиг, о котором ещё сложат песню"],
+};
+const GRAM_FORMS: Record<string, string> = { "лентяю": "лентяя", "другу": "дружбы", "друга": "дружбы", "болтуну": "болтуна", "соне": "сони", "гению": "гения", "душниле": "душнилы", "герою": "героя", "шутнику": "шутника", "молчуну": "молчуна" };
 /** Картинок в день: человеку и всей беседе. */
 export const PICS = { u: 15, chat: 150 };
 const HOSTS = /(?:^|\.)(?:userapi\.com|vk\.com|vk\.ru|vkuser\.net|vkuserphoto\.ru|vk-cdn\.net|mycdn\.me|okcdn\.ru)$/;
@@ -92,6 +108,57 @@ export async function spoil(b: Uint8Array): Promise<Uint8Array> {
   bad.resize(w, h);
   return await bad.encodeJPEG(8);
 }
+/** Правка каждой точки: цвета от 0 до 255. */
+function each(img: Image, fn: (r: number, g: number, b: number, x: number, y: number) => [number, number, number]): void {
+  const w = img.width, d = img.bitmap;
+  for (let i = 0; i < d.length; i += 4) {
+    const k = i >> 2, [r, g, b] = fn(d[i], d[i + 1], d[i + 2], k % w, (k / w) | 0);
+    d[i] = r; d[i + 1] = g; d[i + 2] = b; // выход за 0..255 массив обрежет сам
+  }
+}
+export type Fx = "bw" | "neg" | "pix" | "film";
+export async function effect(b: Uint8Array, fx: Fx, rng: () => number = Math.random): Promise<Uint8Array> {
+  const img = await open(b), w = img.width, h = img.height, gray = (r: number, g: number, c: number) => r * 0.3 + g * 0.59 + c * 0.11;
+  if (fx === "bw") each(img, (r, g, c) => { const v = (gray(r, g, c) - 128) * 1.12 + 128; return [v, v, v]; });
+  if (fx === "neg") each(img, (r, g, c) => [255 - r, 255 - g, 255 - c]);
+  if (fx === "pix") {
+    const s = Math.max(6, Math.round(Math.max(w, h) / 64)), d = img.bitmap, src = d.slice();
+    each(img, (_r, _g, _b, x, y) => {
+      const i = 4 * (Math.min(h - 1, y - (y % s) + (s >> 1)) * w + Math.min(w - 1, x - (x % s) + (s >> 1)));
+      return [src[i], src[i + 1], src[i + 2]];
+    });
+  }
+  if (fx === "film") {
+    const cx = w / 2, cy = h / 2, far = cx * cx + cy * cy, marks = new Set(Array.from({ length: 4 }, () => Math.floor(rng() * w)));
+    each(img, (r, g, c, x, y) => {
+      // выцветший цвет, тёмные края, зерно и пара царапин
+      const v = gray(r, g, c), k = 1 - 0.55 * (((x - cx) ** 2 + (y - cy) ** 2) / far), n = (rng() - 0.5) * 34 + (marks.has(x) && (y * 7 + x) % 97 > 30 ? 45 : 0);
+      return [(v * 1.05 + 28) * k + n, (v * 0.9 + 16) * k + n, (v * 0.68 + 4) * k + n];
+    });
+  }
+  return await img.encodeJPEG(86);
+}
+export async function gramCard(title: string, who: string, why: string, day: string, chat: string): Promise<Uint8Array> {
+  const [bold, regular] = await Promise.all([font("Philosopher-Bold.ttf"), font("Philosopher-Regular.ttf")]);
+  const W = 900, PAPER = 0xf8efd9ff, INK = 0x35291fff, BLUE = 0x2f3f7aff, GR = 0xc9973fff, RED = 0xa3372aff, lines = wrapText(plain(why, 140), 36, 4).filter((x) => x), H = 560 + lines.length * 40;
+  const img = new Image(W, H).fill(PAPER);
+  img.composite(frameOnly(W - 30, H - 30, BLUE, 6), 15, 15).composite(frameOnly(W - 54, H - 54, GR, 3), 27, 27);
+  for (const [x, y] of [[27, 27], [W - 27, 27], [27, H - 27], [W - 27, H - 27]]) img.drawCircle(x, y, 13, GR);
+  put(img, bold, 50, title, BLUE, 80, W - 130);
+  put(img, regular, 28, "вручается", INK, 165, W - 130);
+  put(img, bold, 58, plain(who, 40), INK, 205, W - 130);
+  lines.forEach((l, i) => put(img, regular, 31, l, INK, 300 + i * 40, W - 130));
+  // печать с лентами
+  const y = 385 + lines.length * 40;
+  for (let k = 0; k < 60; k++) for (const s of [-1, 1]) img.drawCircle(Math.round(W / 2 + s * (14 + k * 0.45)), y + 20 + k, 9, 0x7d2419ff);
+  img.drawCircle(W / 2, y, 46, RED); img.drawCircle(W / 2, y, 37, PAPER); img.drawCircle(W / 2, y, 34, RED);
+  const e = Image.renderText(bold, 44, "Э", PAPER);
+  img.composite(e, Math.round((W - e.width) / 2), y - Math.round(e.height / 2));
+  const l = Image.renderText(regular, 24, day, 0x7a6650ff), r = Image.renderText(regular, 24, "Эль, Летописец", 0x7a6650ff);
+  img.composite(l, 70, y + 38).composite(r, W - 70 - r.width, y + 38);
+  if (plain(chat)) put(img, regular, 22, `Беседа «${plain(chat, 36)}»`, 0x7a6650ff, y + 100, W - 130);
+  return await img.encodeJPEG(88);
+}
 export async function quoteCard(text: string, who: string, day: string, face: Uint8Array | null): Promise<Uint8Array> {
   const [bold, regular] = await Promise.all([font("Philosopher-Bold.ttf"), font("Philosopher-Regular.ttf")]);
   const s = plain(text, 400), big = s.length < 90, size = big ? 42 : 32, step = Math.round(size * 1.25), lines = wrapText(s, big ? 27 : 36, 13);
@@ -155,6 +222,30 @@ export class Memes implements Pack {
       const n = await this.c.names([who, me.partner]), d = Math.max(0, Math.floor((this.now() - Date.parse(me.since)) / 86_400_000));
       return this.out(peer, await wedCard(n.get(who)!, n.get(me.partner)!, date(mskDay(Date.parse(me.since))), d ? `${d} ${plural(d, "день", "дня", "дней")} вместе` : "Первый день вместе", ChatModule.safeTitle((await this.st.chat(peer)).title)));
     }
+    if (/^(?:грамоты|список грамот|грамота)$/.test(t)) {
+      if (t === "грамота" && !to && !m.reply_message) return null;
+      return { text: ["📜 Шуточные грамоты", "", "Ответьте на сообщение:", ...Object.keys(GRAMS).map((x) => `• грамота ${x}`), "", "Или свои слова: «грамота за лучший борщ»."].join("\n"), priv: true };
+    }
+    const gm = raw.match(/^(?:грамота|диплом)\s+([\s\S]+)$/i);
+    if (gm) {
+      const word = gm[1].trim().toLowerCase().replace(/ё/g, "е").replace(/[.!]+$/, ""), own = /^за\s/i.test(gm[1]), g = own ? null : GRAMS[GRAM_FORMS[word] ?? word];
+      if (!g && !own) return null; // просто разговор
+      if (!to) throw new GameError(`Кому? Ответьте на сообщение: «${t.slice(0, 40)}».`);
+      const why = own ? gm[1].replace(/\s+/g, " ").trim() : g![1];
+      if (own && (why.length > 120 || SWEAR_RE.test(why))) throw new GameError("Напишите за что: до 120 знаков и без мата.");
+      if (await this.c.extra.barred(peer, u, to, "награды")) return { text: `🙅 ${await this.c.link(to)} просит себя не награждать.`, note: true };
+      await this.spend(peer, u);
+      const n = await this.c.names([u, to]), pair = !own && g === GRAMS["дружбы"] && to !== u;
+      return this.out(peer, await gramCard(own ? "Почётная грамота" : g![0], pair ? `${plain(n.get(u)!, 18)} и ${plain(n.get(to)!, 18)}` : n.get(to)!, why, date(mskDay(this.now())), ChatModule.safeTitle((await this.st.chat(peer)).title)));
+    }
+    const fx = t.match(/^(фото )?(чб|черно-?белое|негатив|пиксели|пиксель|(?:старая )?пленка)( фото)?$/);
+    if (fx) {
+      const url = photoUrl(m);
+      if (!url && !fx[1] && !fx[3]) return null; // просто слово в разговоре
+      if (!url) throw new GameError(`А где фото? Ответьте на сообщение с ним: «фото ${fx[2]}».`);
+      await this.spend(peer, u);
+      return this.out(peer, await effect(await fetchPhoto(url), /^ч/.test(fx[2]) ? "bw" : fx[2] === "негатив" ? "neg" : /^пик/.test(fx[2]) ? "pix" : "film"));
+    }
     const r = raw.match(/^(мем|демотиватор|дем|отзеркалить|зеркало фото|испортить фото|испортить картинку)(?:\s+([\s\S]+))?$/i);
     if (!r) return null;
     const op = r[1].toLowerCase(), url = photoUrl(m), body = (r[2] ?? "").trim();
@@ -171,6 +262,17 @@ export class Memes implements Pack {
     return this.out(peer, await (op === "мем" ? meme(pic, b ? a : "", b || a) : op.startsWith("дем") ? demotivator(pic, a, b) : op.startsWith("испортить") ? spoil(pic) : mirror(pic)));
   }
 
+  /** Картинка со словами: на приложенном фото, а без него карточкой. */
+  async fromWords(x: Ask, s: string, card: (day: string) => Promise<Uint8Array>): Promise<View> {
+    const url = photoUrl(x.m);
+    await this.spend(x.peer, x.u);
+    return this.out(x.peer, await (url ? meme(await fetchPhoto(url), "", s) : card(date(mskDay(this.now())))));
+  }
+  /** QR-код и другое готовое. */
+  async drawn(peer: number, u: number, draw: () => Promise<Uint8Array>): Promise<View> {
+    await this.spend(peer, u);
+    return this.out(peer, await draw());
+  }
   private async out(peer: number, jpg: Uint8Array): Promise<View> {
     return { text: "🖼 Готово", photo: await this.c.upload(peer, jpg), fresh: true };
   }
