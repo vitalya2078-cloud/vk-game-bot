@@ -2,6 +2,7 @@
 // Нажатия callback-кнопок (message_event) правят то же сообщение на месте - бой, сумка, лавка
 // не засоряют чат. Payload кнопок проверяется: пользователь может подменить его вручную.
 
+import { Hub } from "./hub.ts";
 import { Wall, WALL_OFF } from "./wall.ts";
 import { WIDGET, widgetStatus } from "./widget.ts";
 import {
@@ -523,6 +524,7 @@ export class Bot {
     });
     this.gifts = new Gifts(this.chat, this.store, this.now);
     this.sparks = new Sparks(this.chat, this.store, this.now);
+    this.chat.hub = new Hub(this.chat, this.store, this.now);
     this.chat.sparks = this.sparks;
     this.chat.clock = this.now;
     this.whispers = new Whispers({
@@ -1693,7 +1695,8 @@ export class Bot {
     if (a === "whA" && inChat) return (await this.whispers.command({ from_id: u, peer_id: peer }, "записка"))!;
     if (a === "trV" && inChat) return { ...(await this.chatlife.season.tree(peer)), fresh: true };
     if ((a === "trH" || a === "trC") && inChat) return this.chatlife.season.press(peer, u, a);
-    if (a === "npG" && inChat) return { ...(await this.chatlife.season.paper(peer, true)), fresh: true };
+    if (a === "hb" && inChat) return this.chat.hub.house(peer);
+    if (a === "npG" && inChat) return { ...(await this.chatlife.season.paper(peer, !p.n)), fresh: true };
     if (a === "rpb" && inChat) return this.chat.rp.back(u, peer, p);
     if (a === "cm") return this.chatMenu(peer, String(p.t ?? "game"));
     if (a === "cw") {

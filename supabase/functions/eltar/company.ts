@@ -64,7 +64,7 @@ export class Company {
     names(ids: number[]): Promise<Map<number, string>>;
     turn<R>(peer: number, fn: (s: FunState, t: TableRow<FunState>) => { r: R; save?: boolean; done?: boolean; until?: number }): Promise<{ t: TableRow<FunState>; r: R; done: boolean; saved: boolean } | null>;
     drop(peer: number, slot: string): Promise<void>;
-    pay(u: number): Promise<string>;
+    pay(u: number, peer: number): Promise<string>;
   }) {}
   private b(l: string, x: string, color?: "primary" | "positive" | "negative" | "secondary", i?: number): Button {
     return btn.cb(l, { a: "cf", x, ...(i === undefined ? {} : { i }) }, color);
@@ -181,7 +181,7 @@ export class Company {
     } else {
       lines.push(TITLE.gs, "", `Ответ: ${s.w}`, "");
       if (s.win) {
-        const pay = await this.d.pay(s.win);
+        const pay = await this.d.pay(s.win, t.peer_id);
         lines.push(`🏆 Угадывает ${(await this.d.names([s.win])).get(s.win)}!`, ...(pay.startsWith("+") ? [`      ${pay}`] : []));
       } else lines.push("В этот раз никто не догадался.");
     }

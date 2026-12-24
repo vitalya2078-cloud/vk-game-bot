@@ -1,5 +1,6 @@
 // Игра вместе: поход вдвоём, наставник и ученик, семья, личные итоги недели.
 
+import { closer, NEAR } from "./glue.ts";
 import { humanOnly, isNpc } from "./npc.ts";
 import { byName } from "./foes.ts";
 import { addXp, counter, free, GameError, Player, tierForLevel } from "./engine.ts";
@@ -345,6 +346,7 @@ export class Bonds {
     const now = this.c.now(), day = mskDay(now), f = await this.c.store.familyCare(p.id, day);
     if (!f) return this.family(p);
     if (f.done) return { ...(await this.family(p, [], f)), snack: "Сегодня вы уже позаботились" };
+    await closer(this.c.store, f.peer_id, f.a, f.b, NEAR.care, now);
     const k = 1 + famLevel(f.fx) * 0.1, help = f.kid ? kidHelp(Math.floor((now - Date.parse(f.kid.at)) / DAY)) : 0;
     const { p: me, r } = await this.c.mutate(p.id, (q) => {
       const w = questReward(q.level), gold = Math.round(w.gold * 0.3 * k * (f.both ? 2 : 1)), xp = Math.round(w.xp * 0.3 * k);

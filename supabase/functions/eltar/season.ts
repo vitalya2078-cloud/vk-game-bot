@@ -1,4 +1,5 @@
 // Ёлка беседы (20 декабря - 10 января), капсула времени и газета недели.
+import { weekTabs } from "./glue.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import type { ChatModule } from "./chat.ts";
 import type { TableRow } from "./chatlife.ts";
@@ -169,7 +170,7 @@ export class Season {
   async paper(peer: number, cur: boolean): Promise<View> {
     const w = this.d.week(cur ? 0 : 1), st = this.d.store;
     const [r, s, pair, q, title] = await Promise.all([st.weekReport(peer, w.from, w.to), st.weekSaga(peer, w.from, w.to), st.bondList(peer, null, 1), st.quoteGet(peer), this.d.title(peer)]);
-    if (!r.msgs) return { text: "📰 Газете пока не о чем писать: на этой неделе тихо." };
+    if (!r.msgs) return { kb: weekTabs("np", cur), text: "📰 Газете пока не о чем писать: на этой неделе тихо." };
     const p = pair[0], ids = [...r.top.map((t) => t.u), ...(p ? [Number(p.a), Number(p.b)] : []), ...(q ? [q.who] : [])], n = await this.d.chat.names([...new Set(ids)]);
     const nm = (id: number) => n.get(id) ?? "Участник";
     const to = mskDay(Date.parse(w.to) - DAY), dates = `с ${dmy(w.from).slice(0, 5)} по ${dmy(to).slice(0, 5)}`;
@@ -185,10 +186,10 @@ export class Season {
     const foot = `Сообщений: ${fmt(r.msgs)}, участников: ${r.users}`;
     const text = ["📰 Газета беседы", "", ...(cur ? ["Черновик: неделя ещё идёт."] : [`Неделя ${dates}`])];
     try {
-      return { text: text.join("\n"), photo: await this.d.chat.upload(peer, await renderPaper({ title, dates, heads, foot })) };
+      return { text: text.join("\n"), kb: weekTabs("np", cur), photo: await this.d.chat.upload(peer, await renderPaper({ title, dates, heads, foot })) };
     } catch (e) {
       console.error("paper", e);
-      return { text: [...text, "", ...heads.flatMap((x) => [`▪ ${x.h}`, x.t, ""]), foot].join("\n") };
+      return { kb: weekTabs("np", cur), text: [...text, "", ...heads.flatMap((x) => [`▪ ${x.h}`, x.t, ""]), foot].join("\n") };
     }
   }
 }

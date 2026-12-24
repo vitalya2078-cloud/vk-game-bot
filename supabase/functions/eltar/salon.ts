@@ -1,6 +1,7 @@
 // Беседа без героя: ещё игры для компании, Тайный Санта, розыгрыш, сбор, цитаты, звания, вопрос дня, поздравления.
 // Состояние игр - chat_tables: party (одна игра за раз), santa, raf, meet.
 
+import { weekTabs } from "./glue.ts";
 import type { ChatModule } from "./chat.ts";
 import type { TableRow } from "./chatlife.ts";
 
@@ -77,7 +78,7 @@ export class Party {
     turn<S, R>(peer: number, kind: string, fn: (s: S, t: TableRow<S>) => { r: R; save?: boolean; done?: boolean; until?: number }): Promise<{ t: TableRow<S>; r: R; done: boolean; saved: boolean } | null>;
     drop(peer: number, slot: string): Promise<void>;
     sweep(peer: number, kind: string): Promise<void>;
-    pay(u: number): Promise<string>;
+    pay(u: number, peer: number): Promise<string>;
     post(peer: number, v: View): Promise<unknown>;
   }) {}
   private b(l: string, x: string, color?: "primary" | "positive" | "negative", i?: number, k?: number): Button {
@@ -353,7 +354,7 @@ export class Party {
     if (r.done) return this.result(r.t);
     const pre = [...r.r.pre];
     if (r.r.win) {
-      const pay = await this.d.pay(u);
+      const pay = await this.d.pay(u, peer);
       pre[0] = `🎉 ${(await this.d.names([u])).get(u)} угадывает: ${pre[0]}${pay.startsWith("+") ? ` ${pay}` : ""}`;
       pre.push("");
     }
@@ -583,9 +584,15 @@ export class Party {
       ...l("morn", "🌅 Ранняя пташка", (k) => `${msg(k)} до девяти утра`), ...l("quote", "✒ Мастер слова", (k) => many(k, "цитата", "цитаты", "цитат")),
     ];
   }
-  private async titles(peer: number): Promise<View> {
-    const now = this.d.now(), wd = (new Date(now + 3 * HOUR).getUTCDay() + 6) % 7, l = await this.titleLines(peer, mskDay(now - wd * DAY), mskDay(now + DAY));
-    return { text: ["🏅 Звания недели", "Неделя ещё идёт, всё может поменяться.", "", ...(l.length ? l : ["Пока все молчат. Любое слово может стать званием."]), "", "В понедельник объявлю победителей."].join("\n"), kb: inline([[this.b("🔥 Серия", "sr", "primary")]]), fresh: true };
+  async titles(peer: number, cur = true): Promise<View> {
+    const now = this.d.now(), wd = (new Date(now + 3 * HOUR).getUTCDay() + 6) % 7, mon = now - wd * DAY;
+    const l = await this.titleLines(peer, mskDay(cur ? mon : mon - 7 * DAY), mskDay(cur ? now + DAY : mon));
+    return {
+      text: cur
+        ? ["🏅 Звания недели", "Неделя ещё идёт, всё может поменяться.", "", ...(l.length ? l : ["Пока все молчат. Любое слово может стать званием."]), "", "В понедельник объявлю победителей."].join("\n")
+        : ["🏅 Звания прошлой недели", "", ...(l.length ? l : ["Никто не отличился."])].join("\n"),
+      kb: weekTabs("ttl", cur, [[this.b("🔥 Серия", "sr")]]), fresh: true,
+    };
   }
   private async streak(peer: number): Promise<View> {
     const s = await this.d.store.chatStreak(peer, mskDay(this.d.now()));

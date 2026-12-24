@@ -1117,6 +1117,14 @@ export class Store {
     return { n: Number(r.n), xp: Number(r.xp), got: Number(r.got), place: Number(r.place) };
   }
   /** Начислить или снять искры; null - не хватает. */
+  /** Искры за победу в игре беседы: общий дневной предел. Сколько дали. */
+  sparkWin(peer: number, user: number, n: number, day: string, cap: number): Promise<number> {
+    return this.rpc("c_spark_win", { p_peer: peer, p_user: user, p_n: n, p_day: day, p_cap: cap });
+  }
+  /** Привязанность за общее дело: дневной предел на пару. */
+  bondAct(peer: number, u: number, v: number, xp: number, day: string, cap: number): Promise<number> {
+    return this.rpc("c_bond_act", { p_peer: peer, p_u: u, p_v: v, p_xp: xp, p_day: day, p_cap: cap });
+  }
   async sparkAdd(peer: number, user: number, n: number): Promise<number | null> {
     const r = await this.rpc("c_spark_add", { p_peer: peer, p_user: user, p_n: n });
     return r === null ? null : Number(r);

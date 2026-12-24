@@ -22,7 +22,7 @@ export class Croc {
     names(ids: number[]): Promise<Map<number, string>>;
     turn<R>(peer: number, fn: (s: CrocState, t: TableRow<CrocState>) => { r: R; save?: boolean; done?: boolean; until?: number }): Promise<{ t: TableRow<CrocState>; r: R; done: boolean; saved: boolean } | null>;
     drop(peer: number, slot: string): Promise<void>;
-    pay(u: number): Promise<string>;
+    pay(u: number, peer: number): Promise<string>;
   }) {}
   private b(l: string, x: string, i: number, color?: "primary" | "positive"): Button {
     return btn.cb(l, { a: "cf", x, i }, color);
@@ -99,7 +99,7 @@ export class Croc {
     });
     if (!r?.saved || !r.r) return null;
     if (r.r.own) return { ...(await this.view(r.t, [`🙊 Ведущий проговорился: «${r.r.w}». Слово новое!`, ""])), fresh: true };
-    const pay = await this.d.pay(u), n = (await this.d.names([u])).get(u);
+    const pay = await this.d.pay(u, peer), n = (await this.d.names([u])).get(u);
     return { ...(await this.view(r.t, [`🎉 ${n} угадывает: «${r.r.w}»!${pay.startsWith("+") ? ` ${pay}` : ""}`, ""])), fresh: true };
   }
 

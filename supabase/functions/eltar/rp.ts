@@ -1,5 +1,6 @@
 // РП-действия беседы: «рп обнять» ответом, пересылкой или с @упоминанием. Тексты - rptext.ts и rptext2.ts.
 // Свои команды бесед и счётчики - таблицы chat_rp и chat_rp_n.
+import { closer, NEAR } from "./glue.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import type { ChatModule, NameCase } from "./chat.ts";
 import type { Rng } from "./engine.ts";
@@ -231,6 +232,7 @@ export class RolePlay {
   }
   private hit(peer: number, a: number, ids: number[], act: string): Promise<number> {
     const b = ids.filter((x) => x > 0);
+    if (b.length === 1) closer(this.c.store, peer, a, b[0], NEAR.rp, this.c.clock());
     return this.c.store.rpHit(peer, a, b.length ? b : [0], act).catch((e) => (console.error("rpHit", e), 0));
   }
 

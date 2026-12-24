@@ -1,6 +1,7 @@
 // Жизнь беседы: постройки заставы, игра в слова и города, «Тень» (кто среди нас), война за земли, итоги недели.
 // Правила игр с ходами живут здесь, в базе только состояние (chat_tables) с номером версии: ход, который опоздал, повторяется.
 
+import { weekTabs, WIN, winSparks } from "./glue.ts";
 import { Season } from "./season.ts";
 import { ChatRace, RaceState } from "./chatrace.ts";
 import { CASE, CaseState, Casework } from "./casework.ts";
@@ -210,20 +211,20 @@ export class ChatLife {
     this.pet = new ChatPet({ store: d.store, games: d.games, rng: d.rng, now: d.now, mutate: (id, fn) => d.mutate(id, fn), title: (peer) => this.title(peer) });
     this.company = new Company({
       store: d.store, chat: d.chat, rng: d.rng, now: d.now, names: (ids) => this.names(ids),
-      turn: (peer, fn) => this.turn(peer, "fun", fn), drop: (peer, slot) => this.dropCard(peer, slot), pay: (u) => this.pay(u, "w", FUN.daily, FUN.prize),
+      turn: (peer, fn) => this.turn(peer, "fun", fn), drop: (peer, slot) => this.dropCard(peer, slot), pay: (u, peer) => this.pay(u, "w", FUN.daily, FUN.prize, peer),
     });
     this.party = new Party({
       store: d.store, chat: d.chat, rng: d.rng, now: d.now, names: (ids) => this.names(ids), turn: (peer, kind, fn) => this.turn(peer, kind, fn),
-      drop: (peer, slot) => this.dropCard(peer, slot), sweep: (peer, kind) => this.sweepPeer(peer, kind), pay: (u) => this.pay(u, "w", CROC.daily, PT.prize),
+      drop: (peer, slot) => this.dropCard(peer, slot), sweep: (peer, kind) => this.sweepPeer(peer, kind), pay: (u, peer) => this.pay(u, "w", CROC.daily, PT.prize, peer),
       post: (peer, v) => this.d.union.post(peer, v.text, v.kb ? { keyboard: v.kb } : {}),
     });
     this.croc = new Croc({
       store: d.store, chat: d.chat, rng: d.rng, now: d.now, names: (ids) => this.names(ids),
-      turn: (peer, fn) => this.turn(peer, "croc", fn), drop: (peer, slot) => this.dropCard(peer, slot), pay: (u) => this.pay(u, "w", CROC.daily, CROC.prize),
+      turn: (peer, fn) => this.turn(peer, "croc", fn), drop: (peer, slot) => this.dropCard(peer, slot), pay: (u, peer) => this.pay(u, "w", CROC.daily, CROC.prize, peer),
     });
     this.casework = new Casework({
       store: d.store, chat: d.chat, rng: d.rng, now: d.now, names: (ids) => this.names(ids),
-      turn: (peer, fn) => this.turn(peer, "case", fn), drop: (peer, slot) => this.dropCard(peer, slot), pay: (u) => this.pay(u, "w", CASE.daily, CASE.prize),
+      turn: (peer, fn) => this.turn(peer, "case", fn), drop: (peer, slot) => this.dropCard(peer, slot), pay: (u, peer) => this.pay(u, "w", CASE.daily, CASE.prize, peer),
     });
   }
   readonly company: Company;
@@ -244,6 +245,8 @@ export class ChatLife {
       case "war": return this.war(u, peer);
       case "words": return this.words(peer);
       case "wkN": case "wkP": return this.report(peer, key === "wkN");
+      case "saga": case "sagaP": return this.saga(peer, key === "saga");
+      case "ttl": case "ttlP": return this.party.titles(peer, key === "ttl");
       case "shadow": return this.shadow(u, peer);
       case "race": await this.sweepPeer(peer, "race"); return this.race.open(u, peer);
       case "pet": return this.pet.view(peer);
@@ -314,8 +317,13 @@ export class ChatLife {
   }
 
   /** Золото герою за игру беседы с дневной нормой. */
-  private async pay(u: number, key: "w" | "m", max: number, k: number): Promise<string> {
-    if (!(await this.d.store.getPlayer(u))) return "без героя награды нет";
+  private async pay(u: number, key: "w" | "m", max: number, k: number, peer = 0): Promise<string> {
+    const sp = peer ? await winSparks(this.d.store, peer, u, WIN.game, this.d.now()) : 0, more = sp ? `+${sp} 🎇` : "";
+    if (!(await this.d.store.getPlayer(u))) return more || "без героя награды нет";
+    const gold = await this.gold(u, key, max, k);
+    return gold.startsWith("+") ? [gold, more].filter(Boolean).join(" ") : more || gold;
+  }
+  private gold(u: number, key: "w" | "m", max: number, k: number): Promise<string> {
     return this.d.mutate(u, (p) => {
       if (!this.d.games.take(p, key, max)) return "награды на сегодня собраны";
       const gold = Math.round(questReward(p.level).gold * k);
@@ -439,7 +447,7 @@ export class ChatLife {
     const lines = [`🏁 Игра «${s.m === "c" ? "Города" : "Слова"}» закончена!`, `Названо: ${total}`, ""];
     for (const [i, q] of top.slice(0, 5).entries()) {
       lines.push(`${MEDAL[i] ?? "▫"} ${names.get(q.u)}: ${q.n}`);
-      if (prize && i < 3 && q.n >= WORD.min) lines.push(`      ${await this.pay(q.u, "w", WORD.daily, WORD.prize[i])}`);
+      if (prize && i < 3 && q.n >= WORD.min) lines.push(`      ${await this.pay(q.u, "w", WORD.daily, WORD.prize[i], t.peer_id)}`);
     }
     if (!top.length) lines.push("Никто не успел ответить.");
     return { text: lines.join("\n"), kb: inline([[this.b("words", "positive")]]), fresh: true };
@@ -632,7 +640,7 @@ export class ChatLife {
         ...(r.def ? ["", `🛡 Лучший защитник: ${n.get(r.def.u)}`, `      урон ${fmt(r.def.n)}`] : []),
         ...(r.hunt ? ["", `🏹 Лучший охотник: ${n.get(r.hunt.u)}`, `      ${r.hunt.prey}, ${fmt(r.hunt.kg)} кг`] : []),
       ].join("\n"),
-      kb: inline([[this.b("raid", "negative"), this.b("war", "primary")]]),
+      kb: weekTabs("wk", cur),
     };
   }
 
@@ -641,11 +649,11 @@ export class ChatLife {
     const w = this.weekRange(cur ? 0 : 1), [r, s, pet, title] = await Promise.all([
       this.d.store.weekReport(peer, w.from, w.to), this.d.store.weekSaga(peer, w.from, w.to), this.d.store.petGet(peer, petNew(peer)), this.title(peer),
     ]);
-    if (!r.msgs && !r.raids && !r.digs) return { text: "📜 Летописец сидит с сухим пером: на этой неделе ещё ничего не случилось.\n\nСобирайте набег, кормите питомца, спорьте. Он всё запишет.", kb: inline([[this.b("raid", "negative"), this.b("pet", "primary")]]) };
+    if (!r.msgs && !r.raids && !r.digs) return { kb: weekTabs("saga", cur), text: "📜 Летописец сидит с сухим пером: на этой неделе ещё ничего не случилось.\n\nСобирайте набег, кормите питомца, спорьте. Он всё запишет." };
     const data = { ...s, pet: { n: pet.state.n, w: pet.state.w, l: pet.state.l, lvl: pet.lvl } }, n = await this.names(sagaIds(r, data));
     return {
       text: chronicle(title, r, data, (u) => n.get(u) ?? "Участник", weekId(this.d.now()) - (cur ? 0 : 1) + peer),
-      kb: inline([[btn.cb("📅 Итоги в числах", { a: "cgm", k: cur ? "wkN" : "wkP" }, "primary")], [this.b("raid", "negative"), this.b("pet", "primary")]]),
+      kb: weekTabs("saga", cur),
     };
   }
 
@@ -717,7 +725,7 @@ export class ChatLife {
         const v = await this.saga(peer, false), ti = await this.party.titleLines(peer, w.from, w.to).catch((e) => (console.error("titles", peer, e), [] as string[]));
         // картинку рисуем только первым на круге: дальше письмо уходит без неё, чтобы не упереться в предел сервера
         const pv = sent < 3 ? await this.season.paper(peer, false).catch((e) => (console.error("paper", peer, e), null)) : null, np = pv?.photo;
-        await this.d.union.post(peer, [v.text, ...(ti.length ? ["", "🏅 Звания недели", ...ti] : [])].join("\n"), { keyboard: v.kb, ...(np ? { attachment: np } : {}) }).catch((e) => console.error("week", peer, e));
+        await this.d.union.post(peer, ["🗞 Выпуск недели", "", v.text, ...(ti.length ? ["", "🏅 Звания недели", ...ti] : [])].join("\n"), { keyboard: v.kb, ...(np ? { attachment: np } : {}) }).catch((e) => console.error("week", peer, e));
         if (++sent >= 25) break; // остальные на следующем круге
       }
       if (sent) log.push(`итоги недели: ${sent}`);

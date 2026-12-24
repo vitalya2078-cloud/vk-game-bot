@@ -28,7 +28,7 @@ export class Casework {
     names(ids: number[]): Promise<Map<number, string>>;
     turn<R>(peer: number, fn: (s: CaseState, t: TableRow<CaseState>) => { r: R; save?: boolean; done?: boolean; until?: number }): Promise<{ t: TableRow<CaseState>; r: R; done: boolean; saved: boolean } | null>;
     drop(peer: number, slot: string): Promise<void>;
-    pay(u: number): Promise<string>;
+    pay(u: number, peer: number): Promise<string>;
   }) {}
   private b(l: string, x: string, i: number, color?: "primary" | "positive" | "negative", k?: number): Button {
     return btn.cb(l, { a: "cf", x, i, ...(k === undefined ? {} : { k }) }, color);
@@ -101,7 +101,7 @@ export class Casework {
     const s = t.state, z = casePuzzle(s.s), all = Object.keys(s.g).map(Number), win = Object.values(s.v).includes(z.ans) && s.w.length < 2 &&
       Object.values(s.v).filter((v) => v === z.ans).length >= needVotes(all.length);
     await this.d.drop(t.peer_id, `case:${t.id}`);
-    const pays = win ? await Promise.all(all.slice(0, 20).map(async (u) => [u, await this.d.pay(u)] as const)) : [], n = await this.d.names(pays.map((x) => x[0]));
+    const pays = win ? await Promise.all(all.slice(0, 20).map(async (u) => [u, await this.d.pay(u, t.peer_id)] as const)) : [], n = await this.d.names(pays.map((x) => x[0]));
     return {
       text: [
         "🕵 Общее дело", "", win ? `🎉 Дело раскрыто! Вор: ${z.opts[z.ans]}.` : s.w.length > 1 ? `🌫 Вор улизнул. Врёт в этом деле ${z.opts[z.ans]}.` : `🌫 Дело закрыто: время вышло. Врёт здесь ${z.opts[z.ans]}.`, "",

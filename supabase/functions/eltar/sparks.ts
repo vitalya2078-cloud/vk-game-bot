@@ -80,7 +80,9 @@ export class Sparks {
   async command(m: IncomingMessage, text: string, addressed: boolean): Promise<View | null> {
     const low = text.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim(), peer = m.peer_id, u = m.from_id;
     const w0 = low.split(" ")[0], t = this.c.target(m, text);
-    if (/^(?:искры|мои искры|уровень|мой уровень)$/.test(low) || (["искры", "уровень"].includes(w0) && t)) return this.purse(peer, t ?? u);
+    if (low === "моя карточка" || (addressed && (low === "я" || low === "карточка"))) return this.c.hub.card(peer, t ?? u, u);
+    if (low === "дом беседы" || (addressed && (low === "дом" || low === "хозяйство"))) return this.c.hub.house(peer);
+    if (/^(?:искры|мои искры|уровень|мой уровень)$/.test(low) || (["искры", "уровень"].includes(w0) && t)) return this.c.hub.card(peer, t ?? u, u);
     if (/^(?:топ искр|топ уровней|уровни)$/.test(low)) return this.top(peer);
     if (/^(?:бинго|бинго недели)$/.test(low)) return this.bingo(peer);
     const sw = low.match(/^(уровни|бинго) (вкл|выкл)$/);
@@ -112,23 +114,11 @@ export class Sparks {
 
   // ---------------- кошелёк и уровни ----------------
 
-  private async purse(peer: number, who: number): Promise<View> {
-    const s = await this.db.sparkGet(peer, who, mskDay(this.now())), l = levelOf(s.xp), next = LEVELS[l + 1];
-    return {
-      text: [
-        `🎇 Искры ${await this.c.link(who, "gen")}: ${fmt(s.n)}`, "", `${levelLine(s.xp)}, ${s.place}-е место в беседе`, ...(next ? [`📈 До «${next[2]}» сообщений: ${fmt(next[0] - s.xp)}`] : []), "",
-        `💬 За сообщения сегодня: ${s.got} из ${SPARK.perDay}`, "",
-        "Искра капает за сообщение, не чаще раза в минуту.", "На искры дарят подарки: «подарить розу» ответом.", "И спорят: «спорим 50 завтра снег».",
-      ].join("\n"),
-      kb: inline([[btn.cb("🎁 Подарки", { a: "gfL" }), btn.cb("🎯 Бинго", { a: "isB" })], [btn.cb("🏆 Топ уровней", { a: "isT" })]]), priv: true,
-    };
-  }
-
   private async top(peer: number): Promise<View> {
     const l = await this.db.sparkTop(peer, 10), n = await this.c.names(l.map((x) => x.u));
     return {
       text: ["🏆 Уровни беседы", "", ...(l.length ? l.flatMap((x, i) => [`${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} [id${x.u}|${(n.get(x.u) ?? `id${x.u}`).replace(/[\[\]|]/g, "")}]`, `      ${levelLine(x.xp)}, ${fmt(x.xp)}`]) : ["Пока тихо."])].join("\n"),
-      kb: inline([[btn.cb("🎇 Мои искры", { a: "isM" })]]), priv: true,
+      kb: inline([[btn.cb("📇 Моя карточка", { a: "isM" })]]), priv: true,
     };
   }
 
@@ -144,7 +134,7 @@ export class Sparks {
         ...card.map((x, i) => `${cell(i)} ${x.t}${ok(i) ? "" : `: ${n(i)} из ${x.n}`}`), "",
         `Закрыто рядов: ${b?.rows?.length ?? 0} из 8`, `Ряд: +${SPARK.line} 🎇 каждому, кто помогал. Вся карточка: ещё +${SPARK.full}.`, "Просто общайтесь, я считаю сам. Новая карточка в понедельник.",
       ].join("\n"),
-      kb: inline([[btn.cb("🎇 Мои искры", { a: "isM" })]]), priv: true,
+      kb: inline([[btn.cb("📇 Моя карточка", { a: "isM" })]]), priv: true,
     };
   }
 
@@ -182,7 +172,7 @@ export class Sparks {
 
   async press(peer: number, u: number, p: Payload): Promise<View> {
     if (p.a === "isB") return this.bingo(peer);
-    if (p.a === "isM") return this.purse(peer, u);
+    if (p.a === "isM") return this.c.hub.card(peer, u, u);
     if (p.a === "isT") return this.top(peer);
     const kind = String(p.k), x = String(p.x);
     if (!/^bet\d+$/.test(kind)) throw new GameError("Кнопка устарела.");

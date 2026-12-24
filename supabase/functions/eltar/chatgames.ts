@@ -1,6 +1,7 @@
 // Игры беседы, связанные с героями: набег (бьют все вместе), охота (добыча дня), клад (карта 3×3), застава.
 // Награды уходят герою в основную игру. Дневная норма наград считается на героя по всем беседам сразу.
 
+import { WIN, winSparks } from "./glue.ts";
 import { byName } from "./foes.ts";
 import { ClassId, CLASSES } from "./content.ts";
 import { addXp, free, GameError, Player, Rng } from "./engine.ts";
@@ -254,6 +255,8 @@ export class ChatGames {
       });
       if (i < 15) lines.push(`${["🥇", "🥈", "🥉"][i] ?? "▫"} ${names.get(h.u)}: урон ${fmt(h.dmg)}`, `      ${got}`);
     }
+    await Promise.all(r.hits.slice(0, 50).map((h) => winSparks(this.d.store, peer, h.u, WIN.raid, this.d.now())));
+    lines.push("", `🎇 Каждому, кто бил: искры беседы, +${WIN.raid}`);
     if (recruits) lines.push("", `🔰 Новобранцев в бою: ${recruits}. Их доля ждёт сутки: создайте героя в личке сообщества и заберёте.`);
     lines.push(...(await this.grow(peer, RAID.fort, 1)), "", `Следующий набег через ${wait(RAID.gapMin * 60)}.`);
     return { text: lines.join("\n"), kb: inline([[this.b("hunt", "positive"), this.b("fort")]]), fresh: true, snack: "Победа!" };
@@ -401,6 +404,7 @@ export class ChatGames {
     });
     if (d.got === "T") {
       const v = this.digView(d, [`💰 ${p.name} находит клад!`, r, `Раскопано клеток: ${Object.keys(d.opened).length} из 9`, ...(await this.grow(peer, DIG.fort)), "", `Новая карта через ${wait(DIG.gapMin * 60)}.`]);
+      await winSparks(this.d.store, peer, u, WIN.dig, this.d.now());
       return { ...v, snack: `Клад ваш! ${r}` };
     }
     const hint = digHint(d.cells, cell);

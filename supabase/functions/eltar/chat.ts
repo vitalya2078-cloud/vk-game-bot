@@ -5,6 +5,8 @@
 // «полный» - видит все сообщения; «администратор» - ещё и участников беседы, может исключать и удалять сообщения.
 // Мут в ВК для ботов не существует как отдельная функция - бот удаляет сообщения нарушителя, пока идёт мут.
 
+import type { Hub } from "./hub.ts";
+import { closer, NEAR, WIN, winSparks } from "./glue.ts";
 import { Shield, term } from "./shield.ts";
 import { chatCommandsAll } from "./help.ts";
 import { CLASSES } from "./content.ts";
@@ -81,6 +83,8 @@ export class ChatModule {
   readonly extra: ChatExtra;
   readonly panel: ChatPanel;
   readonly shield: Shield;
+  /** карточка участника и дом беседы: подключает бот */
+  hub!: Hub;
   readonly news: Newcomers;
   readonly rp: RolePlay;
 
@@ -272,8 +276,8 @@ export class ChatModule {
     if (st.quiz && text.length <= 60) {
       const r = await this.store.quizAnswer(m.peer_id, m.from_id, normAnswer(text), QUIZ_SECONDS);
       if (r) {
-        const hero = await this.store.adminGive(m.from_id, QUIZ_GOLD, 0).catch(() => null);
-        await this.say(m.peer_id, `🎉 ${await this.link(m.from_id)} отвечает первым за ${r.secs} с: «${QUIZ[r.q]?.a[0] ?? text}»!\n+1 к репутации${hero ? `, +${QUIZ_GOLD} 🪙 герою` : ""}. Ещё вопрос: «/викторина».`);
+        const hero = await this.store.adminGive(m.from_id, QUIZ_GOLD, 0).catch(() => null), sp = await winSparks(this.store, m.peer_id, m.from_id, WIN.game, this.clock());
+        await this.say(m.peer_id, `🎉 ${await this.link(m.from_id)} отвечает первым за ${r.secs} с: «${QUIZ[r.q]?.a[0] ?? text}»!\n+1 к репутации${sp ? `, +${sp} 🎇` : ""}${hero ? `, +${QUIZ_GOLD} 🪙 герою` : ""}. Ещё вопрос: «/викторина».`);
         return true;
       }
     }
@@ -412,6 +416,10 @@ export class ChatModule {
       const delta = REP_PLUS.has(lower) ? 1 : -1;
       try {
         const rep = await this.store.rep(peer, u, target, delta, REP_COOLDOWN_MIN);
+        if (delta > 0 && target > 0) {
+          await winSparks(this.store, peer, target, WIN.thanks, this.clock());
+          await closer(this.store, peer, u, target, NEAR.thanks, this.clock());
+        }
         return { text: `${delta > 0 ? "👍" : "👎"} ${await this.link(u)} ${delta > 0 ? "повышает" : "понижает"} репутацию ${await this.link(target, "dat")}. Теперь: ${rep > 0 ? "+" : ""}${rep}` };
       } catch (e) {
         const code = (e as Error).message;
@@ -420,18 +428,14 @@ export class ChatModule {
         throw e;
       }
     }
-    if (w0 === "реп" || w0 === "репутация") {
-      const who = target ?? u;
-      const mem = await this.store.chatMember(peer, who);
-      return { text: `⭐ Репутация ${await this.link(who, "gen")}: ${mem.rep > 0 ? "+" : ""}${mem.rep}` };
-    }
+    if ((w0 === "реп" || w0 === "репутация") && (words.length === 1 || target)) return this.stats(peer, target ?? u, u);
     if (w01 === "топ реп" || w01 === "топ репутации") return this.top(peer, "rep");
     if ((w0 === "актив" || w01 === "топ актив") && /^(день|сегодня|неделя|неделю)$/.test(words[w0 === "актив" ? 1 : 2] ?? "")) {
       const week = /^нед/.test(words[w0 === "актив" ? 1 : 2]);
       return this.topPeriod(peer, week ? 7 : 1);
     }
     if (w01 === "топ актив" || w0 === "актив" || w01 === "топ активности") return this.top(peer, "msgs");
-    if (w0 === "стата" || w01 === "кто я" || w0 === "статистика") return this.stats(peer, target ?? u);
+    if (w0 === "стата" || w01 === "кто я" || w0 === "статистика") return this.stats(peer, target ?? u, u);
 
     // --- браки ---
     if (w0 === "брак" || w0 === "пожениться" || w01 === "сделать предложение") {
@@ -779,6 +783,7 @@ export class ChatModule {
       return { text: `💔 ${await this.link(r.to_id)} отказывает ${await this.link(r.from_id, "dat")}. Бывает…`, snack: "Предложение отклонено" };
     }
     await this.store.loveOn(r.peer_id, r.from_id, r.to_id, true).catch((e) => console.error("love", e));
+    await closer(this.store, r.peer_id, r.from_id, r.to_id, NEAR.wed, this.clock(), NEAR.wedCap);
     return {
       text: `💒 Летописец торжественно записывает: ${await this.link(r.from_id)} и ${await this.link(r.to_id)} теперь в браке! 🎉\nГорько! 🥂`,
       snack: "Поздравляем!",
@@ -910,10 +915,10 @@ export class ChatModule {
       [t("game", "🎮 Игры"), t("more", "🧰 Ещё")],
     ];
     const body: Record<string, Button[][]> = {
-      act: [[k("rep", "⭐ Топ реп"), k("msgs", "💬 Актив")], [k("week", "📅 За неделю"), k("chats", "🏆 Беседы")], [k("me", "📇 Моя стата")]],
+      act: [[k("rep", "⭐ Топ реп"), k("msgs", "💬 Актив")], [k("week", "📅 За неделю"), btn.cb("🏡 Дом беседы", { a: "hb" })], [btn.cb("📇 Моя карточка", { a: "isM" }, "primary")]],
       mar: [[k("pet", "🐾 Питомец", "positive"), k("saga", "📜 Летопись", "primary")], [btn.cb("💞 Отношения", { a: "gfR" }), btn.cb("🎁 Подарки", { a: "gfL" })], [btn.cb("🎭 РП", { a: "rpl", t: "" })]],
       fun: [[k("quiz", "❓ Викторина", "positive"), k("rr", "🔫 Рулетка", "negative")], [k("fun", "🎉 Компания", "positive"), k("hd", "🌟 Герой дня")], [btn.cb("🎇 Искры беседы", { a: "cm", t: "fun2" }, "primary")]],
-      fun2: [[btn.cb("🎇 Мои искры", { a: "isM" }, "positive"), btn.cb("🏆 Топ уровней", { a: "isT" })], [btn.cb("🎯 Бинго", { a: "isB" }, "primary"), btn.cb("📰 Газета", { a: "npG" })],
+      fun2: [[btn.cb("📇 Моя карточка", { a: "isM" }, "positive"), btn.cb("🏆 Топ уровней", { a: "isT" })], [btn.cb("🎯 Бинго", { a: "isB" }, "primary"), btn.cb("📰 Газета", { a: "npG" })],
         [btn.cb("🎄 Ёлка", { a: "trV" }, "positive"), btn.cb("💌 Записка", { a: "whA" })], [k("chart", "📊 График")], [btn.cb("◀ Меню", { a: "cm", t: "fun" })]],
       game: [[k("raid", "👹 Набег", "negative"), k("hunt", "🏹 Охота", "positive")], [k("dig", "🗺 Клад", "primary"), k("dun", "🕳 Подземелье", "primary")], [btn.cb("🎮 Ещё игры", { a: "cm", t: "game2" })]],
       game2: [[k("prd", "🐲 Рейд", "negative"), k("tour", "🏅 Турнир")], [k("shadow", "🎭 Тень"), k("words", "🔤 Слова")], [k("war", "⚔ Земли"), k("fort", "🏰 Застава")],
@@ -995,29 +1000,8 @@ export class ChatModule {
     };
   }
 
-  private async stats(peer: number, who: number): Promise<View> {
-    const m: ChatMember = await this.store.chatMember(peer, who);
-    const c = await this.store.chat(peer);
-    const hero = await this.store.getPlayer(who);
-    const lines = [
-      `📇 ${await this.link(who)}`,
-      `💬 Сообщений: ${fmt(m.msgs)} (#${m.rank_msgs} в беседе)`,
-      `⭐ Репутация: ${m.rep > 0 ? "+" : ""}${m.rep}`,
-      `⚠ Варны: ${m.warns}/${c.warn_limit}${m.muted_until ? `\n🔇 Мут до ${new Date(m.muted_until).toLocaleString("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}` : ""}`,
-      `💍 ${m.partner ? `В браке с ${await this.link(m.partner, "ins")} - ${Math.floor((Date.now() - Date.parse(m.since!)) / 86_400_000)} дн.` : "Не в браке"}`,
-    ];
-    const rank = c.admins.includes(who) ? 5 : Math.min(4, m.role);
-    if (rank >= 1) lines.push(`${RANK_EMOJI[rank]} Ранг ${rank}: ${rankName(rank, c.ext?.rnames)}`);
-    if (m.ext?.badge) lines[0] = `${lines[0]} ${m.ext.badge}`;
-    if (m.ext?.immune) lines.push(`🛡 Иммунитет до ранга ${m.ext.immune}`);
-    if (m.ext?.bd) lines.push(`🎂 День рождения: ${m.ext.bd.slice(3)}.${m.ext.bd.slice(0, 2)}`);
-    if (m.nick) lines.splice(1, 0, `🏷 Прозвище: ${m.nick}`);
-    if (m.about) lines.push(`📝 О себе: ${m.about}`);
-    if (m.awards?.length) lines.push(`🏅 Награды (${m.awards.length}): ${m.awards.slice(-3).map((a) => a.n).join(", ")}${m.awards.length > 3 ? "…" : ""}`);
-    if (m.first_seen) lines.push(`📅 В беседе с ${new Date(m.first_seen).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" })}`);
-    if (m.invited_by) lines.push(`🤝 Пригласил: ${await this.link(m.invited_by)}`);
-    if (hero) lines.push(`⚔ Герой: ${CLASSES[hero.cls]?.emoji ?? ""} ${hero.name}, ${hero.level} ур.`);
-    return { text: lines.join("\n") };
+  private stats(peer: number, who: number, me: number): Promise<View> {
+    return this.hub.card(peer, who, me);
   }
 
   target(m: IncomingMessage, text: string): number | null {
@@ -1136,7 +1120,7 @@ export class ChatModule {
 }
 
 export const CHAT_WORDS = new Set([
-  "рп", "реп", "репутация", "топ реп", "топ репутации", "топ актив", "актив", "топ активности", "стата", "статистика", "кто я",
+  "рп", "реп", "репутация", "топ реп", "топ репутации", "топ актив", "актив", "топ активности", "стата", "статистика", "кто я", "я", "моя карточка", "дом беседы",
   "брак", "пожениться", "сделать предложение", "развод", "развестись", "браки",
   "кто", "шанс", "вероятность", "выбери", "ролл", "roll",
   "викторина", "пара дня", "герой дня", "рулетка",
