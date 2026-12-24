@@ -1,5 +1,5 @@
-// Новые страницы на входе. Дату регистрации ВК не отдаёт, но номера выдаются по порядку:
-// смотрим, когда поставили первые фото соседи по номеру. Раньше регистрации фото не поставить.
+// Новые страницы на входе. Дату регистрации ВК не отдаёт, но номера выдаются по порядку, а часть страниц
+// бросают в первый же день. Поэтому у ровесников самые старые «последние заходы» стоят стеной в день создания.
 import type { IncomingMessage, View } from "./bot.ts";
 import { type ChatModule, humanMinutes } from "./chat.ts";
 import { GameError } from "./engine.ts";
@@ -8,10 +8,14 @@ import type { Ask } from "./packs.ts";
 import type { ChatExt, Store } from "./store.ts";
 import { btn, inline, type Payload, type VkApi } from "./vk.ts";
 
-const DAY = 86_400_000;
-/** near - сколько соседей с каждой стороны; few - меньше фото не хватает для оценки; mute - мут до решения, минут; known - после стольких сообщений человек уже свой */
 export const NP_ACT = { t: "сказать админам", m: "мут до решения", k: "исключить" };
-export const NP = { calls: 25, few: 8, mute: 3 * 1440, known: 10 };
+/** calls - по 100 соседей в каждом; few - меньше заходов не хватает для оценки; wall - ширина «стены», дней; mute - мут до решения, минут;
+ *  known - после стольких сообщений человек уже свой; max - номера выше непонятны */
+export const NP = { calls: 25, few: 20, wall: 0.5, mute: 3 * 1440, known: 10, max: 2_000_000_000 };
+/** Проверенная точка: номер, когда выдан (секунды), сколько номеров выдают за день. По ней оцениваем тех, кому больше месяца. */
+export const LINE: Mark = { id: 1_135_600_000, at: Date.UTC(2026, 10, 26, 12) / 1000 };
+export const PER_DAY = 58_600;
+export interface Mark { id: number; at: number }
 
 /** Когда соседи по номеру заходили в последний раз, секунды по возрастанию. ВК показывает только заходы за месяц. */
 export async function nearSeen(vk: VkApi, id: number): Promise<number[]> {
@@ -20,17 +24,36 @@ export async function nearSeen(vk: VkApi, id: number): Promise<number[]> {
   const r = await vk.call<unknown>("execute", { code: `return [${get.join(",")}];` }) as { response: (number | null)[][] | null };
   return (r.response ?? []).flat().filter((x): x is number => Number(x) > 0).sort((a, b) => a - b);
 }
-/** Сколько дней странице, примерно. null - не понять. */
-export function pageDays(l: number[], now: number): number | null {
-  return l.length < NP.few ? null : Math.max(0, Math.floor((now / 1000 - l[Math.floor(l.length * 0.01)]) / 86_400));
+/** День создания по «стене» самых старых заходов, секунды. null - стены нет: странице больше месяца. */
+export function wall(l: number[]): number | null {
+  const a = l[0], b = l[Math.max(4, Math.floor(l.length * 0.1))];
+  return b - a <= NP.wall * 86_400 ? a : null;
+}
+/** Оценка по точкам: между соседними по прямой, за краями по обычной скорости. */
+export function byLine(id: number, marks: Mark[]): number {
+  const l = [LINE, ...marks].sort((x, y) => x.id - y.id), k = l.findIndex((x) => x.id > id), a = l[k - 1], b = l[k];
+  if (a && b) return a.at + (b.at - a.at) * (id - a.id) / (b.id - a.id);
+  const e = a ?? b ?? l.at(-1)!;
+  return e.at + (id - e.id) / PER_DAY * 86_400;
 }
 const about = (d: number) => (d < 1 ? "меньше дня" : d < 60 ? `около ${d} ${plural(d, "дня", "дней", "дней")}` : `около ${Math.round(d / 30)} мес.`);
 
 export class NewPage {
   readonly id = "np";
   constructor(private c: ChatModule, private st: Store, private vk: VkApi, private now: () => number) {}
-  /** отдельно, чтобы подменить в тестах */
-  days = async (id: number): Promise<number | null> => pageDays(await nearSeen(this.vk, id), this.now());
+  /** Сколько дней странице, примерно. null - не понять. Отдельным полем, чтобы подменить в тестах. */
+  days = async (id: number): Promise<number | null> => {
+    if (id > NP.max) return null;
+    const now = this.now() / 1000, age = (at: number) => (now - at) / 86_400;
+    if (id < LINE.id - 120 * PER_DAY) return Math.floor(age(byLine(id, []))); // давние: незачем спрашивать ВК
+    const l = await nearSeen(this.vk, id);
+    if (l.length < NP.few) return null;
+    const marks = JSON.parse((await this.st.kvGet("np_marks")) || "[]") as Mark[], at = wall(l);
+    if (at === null) return Math.max(30, Math.floor(age(byLine(id, marks))));
+    // свежая точка пригодится, когда этим страницам станет больше месяца
+    if (!marks.some((x) => Math.abs(x.id - id) < 7 * PER_DAY)) await this.st.kvSet("np_marks", JSON.stringify([...marks, { id, at }].slice(-60)));
+    return Math.max(0, Math.floor(age(at)));
+  };
 
   async command(x: Ask): Promise<View | null> {
     if (!x.inChat) return null;

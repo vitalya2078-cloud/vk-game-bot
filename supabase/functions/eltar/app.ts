@@ -4,7 +4,6 @@ import { blog } from "./blog.ts";
 import { refreshWidget, widgetConnect, type WidgetCtx } from "./widget.ts";
 import postgres from "npm:postgres@3.4.5";
 import { sendStory } from "./stories.ts";
-import { nearSeen } from "./newpage.ts";
 import { channelPost, keyOk, loadPosts, queuePosts } from "./posts.ts";
 import { BatchVk } from "./batch.ts";
 import { Bot } from "./bot.ts";
@@ -373,13 +372,8 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
     if (url.searchParams.get("pages")) {
       if (!(await keyOk(store, req.headers.get("x-key") ?? ""))) return text("нет доступа");
       await store.kvSet("post_key", "");
-      const vk = new VkClient(VK_TOKEN), out: string[] = [];
-      for (const id of url.searchParams.get("pages")!.split(",").map(Number).slice(0, 12)) {
-        const at = Date.now(), l = await nearSeen(vk, id).catch((e) => (e as Error).message);
-        if (typeof l === "string") { out.push(`${id}: ошибка ${l}`); continue; }
-        const q = (x: number) => ((at / 1000 - (l[Math.floor(l.length * x)] ?? 0)) / 86400).toFixed(1);
-        out.push(`${id}: заходов ${l.length}, дней назад: ${[0, 0.005, 0.01, 0.02, 0.03, 0.05, 0.1, 0.25, 0.5].map(q).join(" ")}, ${Date.now() - at} мс`);
-      }
+      const out: string[] = [];
+      for (const id of url.searchParams.get("pages")!.split(",").map(Number).slice(0, 12)) out.push(`${id}: дней ${await bot.chat.newpage?.days(id).catch((e) => (e as Error).message)}`);
       return text(out.join("\n"));
     }
     if (url.searchParams.get("posts") === "load") return text(await loadPosts(store, req.headers.get("x-key") ?? "", await req.text()));

@@ -1,9 +1,9 @@
 // Новые страницы на входе: оценка возраста, мут до решения, исключение, исключения из правила.
 import { assertEquals, assertMatch, assertNotMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
-import { nearDates, pageDays } from "../supabase/functions/eltar/newpage.ts";
+import { byLine, LINE, PER_DAY } from "../supabase/functions/eltar/newpage.ts";
 
-const CHAT = 2000000001, ADMIN = 1, A = 10, NEW = 77, DAY = 86_400_000;
+const CHAT = 2000000001, ADMIN = 1, A = 10, NEW = 77;
 type T = Awaited<ReturnType<typeof makeBot>>;
 const make = async (np: { d: number; a: string } | null, days: number | null) => {
   const t = await makeBot({ owner: 900, start: Date.now() });
@@ -20,17 +20,33 @@ const muted = async (t: T) => !!(await t.store.chatMember(CHAT, NEW)).muted_unti
 const kicked = (t: T) => t.vk.calls.some((c) => c.method === "messages.removeChatUser");
 const btn = (t: T, k: string) => t.vk.calls.filter((c) => c.params.keyboard).toReversed().flatMap((c) => kbPayloads(c.params)).find((p) => p.m === "np" && p.k === k)!;
 
-Deno.test("возраст: по фото соседей; выбросы и малое число фото", async () => {
-  const now = Date.UTC(2026, 11, 25), at = (d: number) => (now - d * DAY) / 1000;
-  const l = (n: number, d: number) => Array.from({ length: n }, (_, i) => at(d - (d * i) / n));
-  assertEquals(pageDays({ l: l(7, 5), own: 0 }, now), null);
-  assertEquals(pageDays({ l: l(20, 5), own: 0 }, now), 5);
-  assertEquals(pageDays({ l: l(20, 5), own: at(40) }, now), 40); // своё фото старше: странице не меньше
-  assertEquals(pageDays({ l: [at(900), at(800), ...l(98, 20)], own: 0 }, now), 20);
-  let code = "";
-  const r = await nearDates({ call: (_: string, p: any) => { code = p.code; return Promise.resolve({ response: { i: [5, 6, 7], d: [30, null, 10] }, errors: [] }); } } as any, 5);
-  assertEquals(r, { l: [10, 30], own: 30 });
-  assertMatch(code, /"user_ids":"5,4,6,3,7,2,8,1,9,10,/); // без нуля и отрицательных
+Deno.test("возраст: стена заходов, линия номеров, непонятное", async () => {
+  const start = Date.UTC(2026, 11, 25), t = await makeBot({ start }), np = t.bot.chat.newpage!, at = (d: number) => start / 1000 - d * 86400;
+  let seen: number[] = [], code = "", n = 0;
+  (np as any).vk = { call: (_: string, p: any) => { code = p.code; n++; return Promise.resolve({ response: [[null, ...seen.toReversed()], []], errors: [] }); } };
+  // четверть бросила страницу в первый день, остальные заходят
+  seen = [...Array.from({ length: 10 }, (_, i) => at(12 - i / 100)), ...Array.from({ length: 30 }, (_, i) => at(11 - i / 3))];
+  assertEquals(await np.days(1_136_580_000), 12);
+  assertEquals(JSON.parse((await t.store.kvGet("np_marks"))!).length, 1);
+  assertEquals(code.match(/API\.users\.get/g)!.length, 25);
+  assertMatch(code, /^return \[API\.users\.get\(\{"user_ids":"1136578750,/);
+  // заходы размазаны на месяц: стены нет, странице больше месяца
+  seen = Array.from({ length: 60 }, (_, i) => at(29.9 - i / 2));
+  assertEquals(await np.days(1_135_500_000), 30);
+  assertEquals(await np.days(1_133_500_000), 64);
+  seen = seen.slice(0, 19);
+  assertEquals(await np.days(1_136_000_000), null); // мало данных
+  n = 0;
+  assertEquals((await np.days(550_304_008))! > 365, true);
+  assertEquals(await np.days(200_012_355_455), null);
+  assertEquals(n, 0); // давних и непонятных ВК не спрашиваем
+  await t.db.close();
+});
+Deno.test("точки: между ними по прямой, за краем по скорости", () => {
+  const m = { id: LINE.id + 1_000_000, at: LINE.at + 10 * 86400 };
+  assertEquals(byLine(LINE.id + 500_000, [m]), LINE.at + 5 * 86400);
+  assertEquals(byLine(m.id + PER_DAY, [m]), m.at + 86400);
+  assertEquals(byLine(LINE.id - PER_DAY, [m]), LINE.at - 86400);
 });
 Deno.test("мут до решения: пустить даёт обычную встречу, второй раз не проверяем", async () => {
   const t = await make({ d: 30, a: "m" }, 2);
