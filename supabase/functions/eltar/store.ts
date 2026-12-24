@@ -163,6 +163,7 @@ export interface UnionGuard {
   id: number; name: string; owner: number; staff: number[]; on: number[];
   bans: { id: number; why: string | null; until: string | null }[];
 }
+export type NpAct = "t" | "m" | "k";
 export interface ChatExt {
   aliases?: Record<string, string>; off?: string[]; words?: { w: string; x?: boolean }[];
   rnames?: Record<string, string>; linked?: number[]; letters?: boolean; lblock?: number[]; lts?: number;
@@ -177,7 +178,7 @@ export interface ChatExt {
   say?: number; fd?: number;
   /** идёт марафон; начинать его могут все; срок брака в днях */
   /** новые страницы: моложе d дней; t - сказать админам, m - мут до решения, k - исключить */
-  np?: { d: number; a: "t" | "m" | "k" };
+  np?: { d: number; a: NpAct };
   mr?: number; mra?: boolean; mt?: number;
   qq?: number; mus?: boolean; mem?: boolean; rpic?: boolean; show?: boolean; nt?: boolean;
   /** false - администратор выключил РП-действия 18+ */
