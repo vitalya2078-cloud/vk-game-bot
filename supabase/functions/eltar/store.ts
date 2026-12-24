@@ -887,6 +887,10 @@ export class Store {
   arenaAdjust(id: number, delta: number): Promise<{ arena: number } | null> {
     return this.rpc("g_arena_adjust", { p_id: id, p_delta: delta });
   }
+  /** живые игроки по победам за текущую неделю */
+  async weekTop(week: number, limit = 5): Promise<{ name: string; level: number; n: number }[]> {
+    return ((await this.rpc("g_week_top", { p_week: week, p_limit: limit })) ?? []).map((x: any) => ({ name: String(x.name), level: Number(x.level), n: Number(x.n) }));
+  }
   async seasonNow(): Promise<number> {
     return Number(await this.rpc("g_season_now", {}));
   }

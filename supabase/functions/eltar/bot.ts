@@ -3,6 +3,7 @@
 // не засоряют чат. Payload кнопок проверяется: пользователь может подменить его вручную.
 
 import { Wall, WALL_OFF } from "./wall.ts";
+import { WIDGET, widgetStatus } from "./widget.ts";
 import {
   BALANCE, CLASS_COMBAT, CLASSES, ClassId, GAME_NAME, GATHER, GATHER_HOURS, GatherKind, GEAR, Kind, KINDS, NAMED_SETS, TRICKS, WEAPON_TRICK, LocationDef, LOCATIONS, RARITIES,
   SCALE, SLOT_INFO, Slot, SLOTS, STAT_INFO, STAT_KEYS, StatKey, TRIAL, CONSUMABLES, ConsKind,
@@ -4282,6 +4283,7 @@ export class Bot {
         "• adm-find имя - найти героя",
         "• adm-errors - последние ошибки бота",
         "• adm-комменты выкл - не отвечать в комментариях группы",
+        "• adm-виджет - виджет в шапке группы",
         "• adm-letters - жалобы на письма в бутылках",
         "",
         "👤 Игроки",
@@ -4552,6 +4554,11 @@ export class Bot {
       const on = /^вкл/i.test(parts[1] ?? ""), off = /^выкл/i.test(parts[1] ?? "");
       if (on || off) await this.store.kvSet(WALL_OFF, off ? "1" : "");
       return { text: `💬 Ответы в комментариях группы: ${(await this.store.kvGet(WALL_OFF)) ? "выключены" : "включены"}.\n\nПоменять: «adm-комменты вкл» или «adm-комменты выкл».` };
+    }
+    if (op === "adm-виджет") {
+      const on = /^вкл/i.test(parts[1] ?? ""), off = /^выкл/i.test(parts[1] ?? "");
+      if (on || off) await this.store.kvSet(WIDGET.off, off ? "1" : "");
+      return { text: await widgetStatus(this.store) };
     }
     if (op === "adm-letters") return this.bottle.judge();
     if (op === "adm-errors") {

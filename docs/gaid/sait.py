@@ -35,6 +35,7 @@ def put(n,s): open(O+n,'w').write(s)
 b=open(G+'index.html').read()
 b=b.replace('</style></head><body>',NCSS+'</style></head><body>'+CLEAN+nav('kniga'),1)
 b=re.sub(r'<meta property="og:image"[^>]*>',f'<meta property="og:url" content="{U}kniga.html"><meta property="og:image" content="{U}img/loc_8.webp">',b).replace('<title>Хроники Эльтара: гайды и команды','<title>Книга Летописца: все команды бота')
+for f in ('vidzhet.html','bridge.js'): shutil.copy(H+'/'+f,O+f)  # страница мини-приложения ВК, в меню сайта её нет
 put('kniga.html',hero(b,'gaid'))
 b=open(G+'rp.html').read().replace('</style></head><body>',NCSS+'</style></head><body>'+CLEAN+nav('rp'),1)
 b=re.sub(r'<meta property="og:image"[^>]*>',f'<meta property="og:url" content="{U}rp.html"><meta property="og:image" content="{U}img/tavern.webp">',b)

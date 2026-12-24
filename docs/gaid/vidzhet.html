@@ -1,0 +1,19 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Виджет «Хроники Эльтара»</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#15112b;color:#f5ecd2;font:18px/1.45 Georgia,serif;padding:24px 16px}main{max-width:520px;margin:auto}h1{color:#f6d58a;font-size:28px;margin:0 0 6px}p{margin:0 0 16px}.s{background:#efe0b8;color:#2c1d14;border:3px solid #8a5a20;border-radius:8px;padding:14px 16px;margin:0 0 14px}.s b{display:block;font-size:20px}.s.ok{background:#cfe0b4}button{display:block;width:100%;margin-top:10px;min-height:48px;padding:10px;font:bold 18px Georgia,serif;color:#fff6e0;background:#a02525;border:2px solid #d9a441;border-radius:6px;cursor:pointer}button:disabled{background:#6b6257;border-color:#8b8276;cursor:default}button:focus-visible{outline:3px solid #3b63b8;outline-offset:2px}.m{margin:8px 0 0;font-size:16px;color:#8b1c1c}.ok .m{color:#24592c}</style></head><body><main>
+<h1>Виджет группы</h1><p id="top">Нажмите три кнопки по очереди. Дальше бот обновляет виджет сам.</p>
+<div class="s" id="s1"><b>1. Добавить приложение в группу</b>Выберите «Хроники Эльтара».<button>Добавить</button><div class="m" role="status"></div></div>
+<div class="s" id="s2"><b>2. Разрешить обновлять виджет</b>Доступ только к виджету, к сообщениям и стене его нет.<button disabled>Разрешить</button><div class="m" role="status"></div></div>
+<div class="s" id="s3"><b>3. Поставить виджет</b>ВК покажет, как он будет выглядеть.<button disabled>Поставить</button><div class="m" role="status"></div></div>
+</main><script src="bridge.js"></script><script>
+(function(){
+var G=244347792,API='https://borubfgvjhntepnijxxo.supabase.co/functions/v1/eltar/widget';
+var q=new URLSearchParams(location.search),app=+q.get('vk_app_id'),B=window.vkBridge,view=null;
+var el=function(n,s){return document.querySelector('#s'+n+' '+s)};
+function why(e){var d=e&&(e.error_data||e)||{};return String(d.error_reason&&(d.error_reason.error_msg||d.error_reason)||d.error_description||d.error_msg||e&&e.message||'ВК не ответил')}
+function step(n,fn){var b=el(n,'button'),m=el(n,'.m');b.onclick=function(){b.disabled=true;m.textContent='Ждём ответа…';fn().then(function(t){document.getElementById('s'+n).classList.add('ok');m.textContent=t;b.disabled=false;var x=n<3&&el(n+1,'button');if(x)x.disabled=false},function(e){m.textContent='Не вышло: '+why(e);b.disabled=false;if(n===1)el(2,'button').disabled=false})}}
+if(!app||!B){document.getElementById('top').textContent='Эта страница работает только внутри ВКонтакте, из приложения группы.';el(1,'button').disabled=true;return}
+B.send('VKWebAppInit');
+step(1,function(){return B.send('VKWebAppAddToCommunity').then(function(r){if(+r.group_id!==G)throw new Error('выбрана другая группа, нужна «Хроники Эльтара»');return'Готово, приложение в группе.'})});
+step(2,function(){return B.send('VKWebAppGetCommunityToken',{app_id:app,group_id:G,scope:'app_widget'}).then(function(r){return fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:r.access_token})})}).then(function(r){return r.json()}).then(function(x){if(x.error)throw new Error(x.error);view=x;return'Готово, доступ получен.'})});
+step(3,function(){return B.send('VKWebAppShowCommunityWidgetPreviewBox',{group_id:G,type:view.type,code:view.code}).then(function(r){if(!r.result)throw new Error('виджет не сохранён');return'Готово! Откройте группу и посмотрите.'})});
+})()</script></body></html>

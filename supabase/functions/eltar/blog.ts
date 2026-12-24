@@ -8,12 +8,18 @@ async function print(s: string): Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 24);
 }
 
-export async function blog(req: Request, store: Store, salt: string, now = Date.now()): Promise<Response> {
+/** Отвечаем только своему сайту. */
+export function cors(req: Request): { ok: boolean; headers: Record<string, string> } {
   const origin = req.headers.get("origin") ?? "", ok = origin === BLOG.site || LOCAL.test(origin);
   const headers: Record<string, string> = {
     "cache-control": "no-store", vary: "Origin",
     ...(ok ? { "access-control-allow-origin": origin, "access-control-allow-methods": "POST, OPTIONS", "access-control-allow-headers": "content-type", "access-control-max-age": "86400" } : {}),
   };
+  return { ok, headers };
+}
+
+export async function blog(req: Request, store: Store, salt: string, now = Date.now()): Promise<Response> {
+  const { ok, headers } = cors(req);
   if (!ok) return Response.json({ error: "чужой сайт" }, { status: 403, headers });
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (req.method !== "POST") return Response.json({ error: "только POST" }, { status: 405, headers });

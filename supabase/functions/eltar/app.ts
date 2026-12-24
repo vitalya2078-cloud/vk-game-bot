@@ -1,6 +1,7 @@
 // Приложение бота: события ВК, расписания, настройка сообщества. Одинаково работает в Supabase (index.ts) и на своём сервере (server/main.ts).
 
 import { blog } from "./blog.ts";
+import { refreshWidget, widgetConnect, type WidgetCtx } from "./widget.ts";
 import postgres from "npm:postgres@3.4.5";
 import { sendStory } from "./stories.ts";
 import { loadPosts, queuePosts } from "./posts.ts";
@@ -96,6 +97,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
   }
 
   const isGameAdmin = async (id: number) => ADMIN_IDS.includes(id) || (await store.isAdmin(id).catch(() => false));
+  const widget: WidgetCtx = { store, now: Date.now, groupId: () => myGroupId(), api: (t) => new VkClient(t) };
   const adminVk = () => userVk(store, VKID_APP);
   const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, ownerId: OWNER_ID, groupId: () => myGroupId().catch(() => 0), userVk: adminVk, rateLimit: 12, webUrl: WEB_URL, miniApp: mini.secret ? mini.app : 0, npc: !!o.dbUrl });
   const api = webApi({ bot, store, webUrl: WEB_URL, mini, busy: moved });
@@ -197,6 +199,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
     if (!VK_TOKEN) return text("ELTAR_VK_TOKEN не задан в секретах функции", 500);
     const url = new URL(req.url);
     if (url.pathname.endsWith("/api")) return api(req); // игра в браузере
+    if (url.pathname.endsWith("/widget")) return widgetConnect(req, widget); // ключ виджета из мини-приложения
     if (url.pathname.endsWith("/blog")) return blog(req, store, await vkSecret()); // счётчики новостей на сайте
     if (req.method === "GET" && (await moved())) return text("бот переехал на свой сервер"); // расписания Supabase больше ничего не делают
     if (req.method === "GET") {
@@ -346,7 +349,8 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
       }
       if (url.searchParams.get("cover") === "live") {
         try {
-          return text(await refreshLiveCover(vk, store, await myGroupId(), url.searchParams.get("force") === "1"));
+          const w = await refreshWidget(widget).catch((e) => `виджет: ошибка - ${(e as Error).message}`);
+          return text(`${w}\n${await refreshLiveCover(vk, store, await myGroupId(), url.searchParams.get("force") === "1")}`);
         } catch (e) {
           console.error("cover", e);
           return text(`живая обложка: ошибка - ${(e as Error).message}`, 500);
