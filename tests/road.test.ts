@@ -156,6 +156,19 @@ Deno.test("через бота: первый бой, встреча, вопро�
   await t.press(U, { a: "nx" });
   assertMatch(any().message, /Глава I[\s\S]*Улики: 1 из 3/);
   await t.db.query("update eltar.players set data = jsonb_set(jsonb_set(data, '{hp}', '10'), '{bst}', $2::jsonb), level = 3 where id = $1", [U, JSON.stringify({ [LOCATIONS[0].mobs[0].key]: 15 })]);
+  // почти без здоровья: ни «Всё равно в бой», ни отказа, только то, что поможет
+  const pots = (n: number, hp: number) => t.db.query("update eltar.players set data = data || jsonb_build_object('hp', $2::int, 'potions', jsonb_build_object('small', $3::int, 'big', 0)) where id = $1", [U, hp, n]);
+  for (const go of [{ a: "go", l: 1 }, { a: "go", l: 1, b: 1 }, { a: "go", l: 1, b: 1, ok: 1 }]) {
+    await pots(2, 10);
+    await t.press(U, go);
+    assertMatch(any().message, /Сначала залечите раны[\s\S]*Полное здоровье через/);
+    assert(kbPayloads(any()).some((p) => p.a === "drink") && !kbPayloads(any()).some((p) => p.a === "go"));
+    await pots(0, 10);
+    await t.press(U, go);
+    assert(kbPayloads(any()).some((p) => p.a === "shop") && !kbPayloads(any()).some((p) => p.a === "go" || p.a === "drink"));
+    assertEquals((await t.store.getPlayer(U))!.data.battle ?? null, null);
+  }
+  await pots(2, 60);
   await t.press(U, { a: "go", l: 1, b: 1 });
   assertMatch(any().message, /не залечили раны/);
   assertEquals((await t.store.getPlayer(U))!.data.battle ?? null, null);

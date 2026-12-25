@@ -2315,6 +2315,11 @@ export class Bot {
       case "trS": return this.trialGo(u, o);
       case "lock": return { text: "", snack: `Откроется с ${locationById(Number(p.l)).minLevel} уровня.` };
       case "go": {
+        // меньше 15% здоровья бой всё равно не начнётся (startBattle): вместо отказа то, что поможет
+        if (!player.data.battle && Number(p.l) !== TRIAL.id && player.level >= locationById(Number(p.l)).minLevel) {
+          const max = stats(await this.look(player)).maxHp;
+          if (player.data.hp < max * 0.15) return this.tooWeak(player, max, o);
+        }
         if (Number(p.b) === 1 && !p.ok && !player.data.battle) {
           const s = stats(await this.look(player));
           if (player.data.hp < s.maxHp * 0.7) {
@@ -3923,6 +3928,17 @@ export class Bot {
   }
 
   /** Кнопка «🧪 Выпить» вне боя: есть зелья и здоровье не полное. */
+  /** Раненому не до боя: зелье, а если зелий нет - лавка и время до полного здоровья. */
+  private tooWeak(p: Player, max: number, o?: number): View {
+    const drink = this.drinkButton(p, "map", o), shop = !drink && secOpen(p, "shop");
+    return {
+      text: ["🩹 Сначала залечите раны.", "", `❤ ${bar(p.data.hp, max)} ${fmt(p.data.hp)}/${fmt(max)}`, "",
+        drink ? "Выпейте зелье, и можно снова в дорогу." : shop ? "Зелья закончились, новые есть в лавке." : "Зелий нет, но раны заживают сами.",
+        `🌙 Полное здоровье через ${mins(minutesToHp(p))}`].join("\n"),
+      kb: inline(drink ? [[drink]] : shop ? [[btn.cb("🏪 Лавка", this.pl({ a: "shop" }, o), "positive")]] : []),
+    };
+  }
+
   private drinkButton(p: Player, back: string, o?: number): Button | null {
     const pots = p.data.potions.small + p.data.potions.big;
     if (p.data.battle || !pots || p.data.hp >= stats(p).maxHp) return null;
