@@ -48,7 +48,7 @@ def menu(k,ref):
       f'<p class="menu-dop">Игра и бот для бесед живут в сообщениях ВКонтакте.</p><a class="kn v" href="{GR}">Группа ВКонтакте</a></nav>'
       f'<a class="kn m" data-qa="cta-bot" href="{BOT}{ref}">Играть</a><a class="burger" data-qa="menu-knopka" href="#karta" aria-label="Меню"><i></i><i></i><i></i></a></header>')
 def podval(k,ref): return (f'<footer class="podval"><div><div><p class="imya">Хроники Эльтара</p><p>Фэнтези в сообщениях ВКонтакте. Эля, он же Летописец, можно позвать и в свою беседу.</p>'
-      +('' if k=='index' else f'<div class="dve"><a class="kn" data-qa="cta-bot" href="{BOT}{ref}">Начать играть</a><a class="kn v" data-qa="cta-chat" href="{GR}">Позвать в беседу</a></div>')+'</div>'
+      +('' if k in ('index','mir','besedy','statya') else f'<div class="dve"><a class="kn" data-qa="cta-bot" href="{BOT}{ref}">Начать играть</a><a class="kn v" data-qa="cta-chat" href="{GR}">Позвать в беседу</a></div>')+'</div>'
       f'<nav class="karta" id="karta" aria-label="Карта сайта"><a href="./">Главная</a>{ssylki(k)}<a href="{GR}">Группа ВКонтакте</a></nav></div></footer>')
 # сервер не разрешает браузеру хранить файлы, поэтому шрифты просим сразу, не дожидаясь разбора стилей
 SHRIFTY=('golos-cyrillic','golos-latin','brygada-cyrillic','brygada-latin')
