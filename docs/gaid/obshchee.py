@@ -35,19 +35,30 @@ IC=dict(kniga='<path d="M4 5c3-1.500 6-1 8 1 2-2 5-2.500 8-1v14c-3-1.500-6-1-8 1
  l='<path d="M7 10v11H3V10zM7 10l5-8c2 0 3 1.400 2.600 3.500L14 9h5.500c1.500 0 2.400 1.300 2 2.700l-2 7.300c-.3 1.200-1.200 2-2.500 2H7"/>')
 def ic(k,cl=''): return f'<svg class="ik{" "+cl if cl else ""}" viewBox="0 0 24 24" aria-hidden="true">{IC[k]}</svg>'
 
-MENU=[('kniga','Команды'),('rp','РП'),('igrat','Играть'),('statya','Начало'),('novosti','Новости')]
+# Страницы сайта по порядку меню. mir и besedy ещё не готовы: как только сборка начнёт их класть, допишите имя в GOTOVY,
+# и они сами появятся в меню и подвале, а ссылки главной поведут на них (см. kuda)
+STRANITSY=[('mir','Мир и герои'),('besedy','Для бесед'),('statya','С чего начать'),('kniga','Команды'),('rp','РП'),('novosti','Новости')]
+GOTOVY={'statya','kniga','rp','novosti'}
+MENU=[(k,t) for k,t in STRANITSY if k in GOTOVY]
+def kuda(k,yakor='',zapas='statya.html'): return f'{k}.html{yakor}' if k in GOTOVY else zapas
+ZNAK='<svg viewBox="0 0 28 33" aria-hidden="true"><path fill="#FFB347" d="M15.500 0c1.400 4.600 9.500 9 9.500 18.500a11 11 0 0 1-22 0c0-4.600 2.600-6.700 4-10.600 1.900 1.300 2.600 3.300 2.600 5.200C12.200 9.800 14.800 6.400 15.500 0z"/><path fill="#FFE7A3" d="M15 13.500c.7 3.900 4.800 5.200 4.800 9.700a5.800 5.800 0 0 1-11.600 0c0-2.600 1.300-3.900 2.600-5.800.7.700 1.300 1.900 1.300 2.600 1.300-1.300 2.900-3.300 2.900-6.500z"/></svg>'
+def ssylki(k=''): return ''.join(f'<a href="{i}.html"{" aria-current=page" if i==k else ""}>{t}</a>' for i,t in MENU)
 def menu(k,ref):
-    a=lambda i,t:f'<a class="igrat" data-qa="cta-bot" href="{BOT}{ref}">{ic(i)}{t}</a>' if i=='igrat' else f'<a href="{i}.html"{" aria-current=page" if i==k else ""}>{ic(i)}{t}</a>'
-    return f'<header class="verhn"><a class="znak" href="./">Хроники Эльтара</a><nav class="menu" data-qa="nav" aria-label="Страницы сайта">{"".join(a(*x) for x in MENU)}</nav></header>'
-PODVAL=f'<footer class="podval"><div><p><b>Эля можно позвать в свою беседу.</b> На странице группы нажмите «Добавить в чат».</p><p><a class="dal" href="statya.html#r4">Как это сделать по шагам</a></p></div><a class="kn v" data-qa="cta-chat" href="{GR}">Позвать в беседу</a></footer>'
+    """шапка: на компьютере меню строкой, на телефоне за кнопкой. Без JS кнопка ведёт к карте сайта в подвале"""
+    return (f'<header class="shapka"><a class="znak" href="./">{ZNAK}Хроники Эльтара</a><nav class="menu" id="menu" data-qa="nav" aria-label="Страницы сайта">{ssylki(k)}'
+      f'<p class="menu-dop">Игра и бот для бесед живут в сообщениях ВКонтакте.</p><a class="kn v" href="{GR}">Группа ВКонтакте</a></nav>'
+      f'<a class="kn m" data-qa="cta-bot" href="{BOT}{ref}">Играть</a><a class="burger" data-qa="menu-knopka" href="#karta" aria-label="Меню"><i></i><i></i><i></i></a></header>')
+def podval(k,ref): return (f'<footer class="podval"><div><div><p class="imya">Хроники Эльтара</p><p>Фэнтези в сообщениях ВКонтакте. Эля, он же Летописец, можно позвать и в свою беседу.</p>'
+      +('' if k=='index' else f'<div class="dve"><a class="kn" data-qa="cta-bot" href="{BOT}{ref}">Начать играть</a><a class="kn v" data-qa="cta-chat" href="{GR}">Позвать в беседу</a></div>')+'</div>'
+      f'<nav class="karta" id="karta" aria-label="Карта сайта"><a href="./">Главная</a>{ssylki(k)}<a href="{GR}">Группа ВКонтакте</a></nav></div></footer>')
 # сервер не разрешает браузеру хранить файлы, поэтому шрифты просим сразу, не дожидаясь разбора стилей
-SHRIFTY=('rubik-cyrillic','rubik-latin','alegreya-sc-cyrillic-800-normal','alegreya-sc-latin-800-normal')
+SHRIFTY=('golos-cyrillic','golos-latin','brygada-cyrillic','brygada-latin')
 PRE=''.join(f'<link rel="preload" href="fonts/{f}.woff2" as="font" type="font/woff2" crossorigin>' for f in SHRIFTY)
 def head(t,d,url,ogimg,css,pre='',tip='website',golova=''):
-    return f'''<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>{E(t)}</title><meta name="description" content="{E(d)}">{golova}<link rel="canonical" href="{U}{url}"><meta property="og:type" content="{tip}"><meta property="og:site_name" content="Хроники Эльтара"><meta property="og:locale" content="ru_RU"><meta property="og:title" content="{E(t)}"><meta property="og:description" content="{E(d)}"><meta property="og:url" content="{U}{url}"><meta property="og:image" content="{U}{ogimg}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{E(t)}"><meta name="twitter:description" content="{E(d)}"><meta name="twitter:image" content="{U}{ogimg}"><meta name="theme-color" content="#211566"><link rel="icon" href="img/znachok.svg" type="image/svg+xml"><link rel="icon" href="img/znachok-48.png" sizes="48x48" type="image/png"><link rel="apple-touch-icon" href="img/znachok-180.png">{PRE}{pre}<style>
+    return f'''<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>{E(t)}</title><meta name="description" content="{E(d)}">{golova}<link rel="canonical" href="{U}{url}"><meta property="og:type" content="{tip}"><meta property="og:site_name" content="Хроники Эльтара"><meta property="og:locale" content="ru_RU"><meta property="og:title" content="{E(t)}"><meta property="og:description" content="{E(d)}"><meta property="og:url" content="{U}{url}"><meta property="og:image" content="{U}{ogimg}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{E(t)}"><meta name="twitter:description" content="{E(d)}"><meta name="twitter:image" content="{U}{ogimg}"><meta name="theme-color" content="#0D0F24"><link rel="icon" href="img/znachok.svg" type="image/svg+xml"><link rel="icon" href="img/znachok-48.png" sizes="48x48" type="image/png"><link rel="apple-touch-icon" href="img/znachok-180.png">{PRE}{pre}<style>
 {css}</style><script>document.documentElement.className='js'</script></head>'''
-def stranitsa(golova,cls,k,ref,telo,js='',data='',podval=PODVAL):
+def stranitsa(golova,cls,k,ref,telo,js='',data=''):
     return f'''{golova}<body class="{cls}" data-bot="{BOT}{ref}"{data}><a class="k-delu" href="#glavnoe">К содержанию</a>{menu(k,ref)}
 {telo}
-{podval}<script>{skript("obshchee")}{js}</script></body></html>'''
+{podval(k,ref)}<script>{skript("obshchee")}{js}</script></body></html>'''
 def cmd(c,t='',dop='',cl=''): return f'<button class="cmd{" "+cl if cl else ""}" type="button" data-qa="cmd" data-cmd="{E(c)}"><b>{E(c)}</b>{t}</button>'

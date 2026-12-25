@@ -1,14 +1,14 @@
 /* Книга команд и РП: разделы и поиск */
 (function(){
 var D=document,$=function(s,r){return [].slice.call((r||D).querySelectorAll(s))},one=function(s){return D.querySelector(s)};
-var B=D.body,rp=B.dataset.gde==='rp',secs=$('.razdel'),chasti=$('.chast'),tabs=$('.knigi a'),q=one('#q'),verh=one('.verh'),telo=one('.telo'),glav=one('main'),shir=matchMedia('(min-width:900px)');
+var B=D.body,rp=B.dataset.gde==='rp',secs=$('.razdel'),chasti=$('.chast'),tabs=$('.knigi a'),q=one('#q'),verh=one('.verh'),telo=one('.telo'),glav=one('main'),shir=matchMedia('(min-width:900px)'),shap=one('.shapka');
 var IM={igra:'Игра',beseda:'Беседа',admin:'Админу',rp:'РП'};
 
 /* липкая полоса становится плотной, только когда прилипла */
-function pril(){var l=shir.matches?57:0;verh.classList.toggle('pril',verh.getBoundingClientRect().top<=l+.5&&scrollY>8)}
+function pril(){var l=shap.offsetHeight;verh.classList.toggle('pril',verh.getBoundingClientRect().top<=l+.5&&scrollY>8)}
 addEventListener('scroll',pril,{passive:true});
-function otstup(){return (shir.matches?57:0)+verh.offsetHeight}
-function kNachalu(){var l=shir.matches?57:0,y=glav.getBoundingClientRect().top;if(y<l-1)scrollTo(0,y+scrollY-l)}
+function otstup(){return shap.offsetHeight+verh.offsetHeight}
+function kNachalu(){var l=shap.offsetHeight,y=glav.getBoundingClientRect().top;if(y<l-1)scrollTo(0,y+scrollY-l)}
 
 /* --- разделы: на компьютере список слева и один раздел, на телефоне раскрываются на месте --- */
 function pokaz(s,svern){var k=s.dataset.kniga;
