@@ -100,7 +100,7 @@ export class Dosug {
   private b(l: string, x: string, color?: "primary" | "positive" | "negative", e: Record<string, string | number> = {}): Button {
     return btn.cb(l, { a: "zx", x, ...e }, color);
   }
-  private hub = () => btn.cb("🎈 Досуг", { a: "zz" });
+  private hub = () => btn.cb("🎈 Забавы", { a: "zz" });
   private share = (link: string): Button => btn.link("📤 Поделиться", `https://vk.com/share.php?url=${encodeURIComponent(link)}`);
   private link = async (p: Player | null, tag: string) => `https://vk.me/club${await this.c.groupId()}?ref=${p?.num ? `r${p.num}-` : ""}${tag}`;
   private async me(u: number): Promise<Me> { return (await this.c.store.meGet(u))?.data ?? {}; }
@@ -126,7 +126,7 @@ export class Dosug {
     const m = await this.me(u), now = this.c.now(), d = dayNo(now), wd = m.wd?.d === d ? m.wd : null, wordOn = !wd || (!wd.ok && wd.g.length < DS.tries), caseOn = m.bc?.w !== weekId(now), y = this.year();
     return {
       text: [
-        "🎈 Досуг", "Без боёв и без спешки. Герой не нужен.", "", "🔤 Слово дня", `      ${wordOn ? "пять букв, шесть попыток" : wd!.ok ? "сегодня угадано" : "завтра новое"}`, "🕵 Дело недели", `      ${caseOn ? "каждый день новая улика" : "вы дали ответ"}`,
+        "🎈 Забавы", "Без боёв и без спешки. Герой не нужен.", "", "🔤 Слово дня", `      ${wordOn ? "пять букв, шесть попыток" : wd!.ok ? "сегодня угадано" : "завтра новое"}`, "🕵 Дело недели", `      ${caseOn ? "каждый день новая улика" : "вы дали ответ"}`,
         "👥 С другом", "      морской бой, крестики, знания", "🔢 Пятнашки", "      соберите ряд от 1 до 8", "🏘 Деревушка", "      строить и знакомиться с жителями", "🐣 Малыш", "      кормить, играть, наряжать", "✨ Для себя", "      дневник, привычки, сказка на ночь", "🏮 Сага", "      большая история, где всё решаете вы",
         ...(y ? ["🎆 Итоги года", `      ваш ${y} в Эльтаре`] : []),
       ].join("\n"),

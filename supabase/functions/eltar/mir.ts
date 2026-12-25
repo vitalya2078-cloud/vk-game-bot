@@ -14,7 +14,7 @@ import { GOLD_SEND } from "./meta2.ts";
 import { sendTo } from "./outbox.ts";
 import { mskDay, mskHour, questReward } from "./progress.ts";
 import { MERC_IDS, MercId, MERCS, PAIRS, pairsOf, SQ, squadSize } from "./squad.ts";
-import { cvRange } from "./trakt.ts";
+import { CV, cvRange } from "./trakt.ts";
 import { bar, btn, Button, fmt, inline, Payload } from "./vk.ts";
 import { dilemmaOf, DILEMMAS, WorldState, worldOutcome } from "./worldvote.ts";
 import type { View } from "./bot.ts";
@@ -114,7 +114,7 @@ export class Mir {
       [MZ.level, this.b("🌀 Лабиринт", { a: "mz" }, o, k(!z?.e))], [WV.level, this.b("⚖ Судьба", { a: "wv" }, o, k(voteOpen(p, now)))],
       [SQ.level, this.b("⚔ Отряд", { a: "sq" }, o)], [HD.level, this.b("🎯 Головы", { a: "hd" }, o)],
       [ML.level, this.b("📨 Вести", { a: "ml" }, o, mailReady(p) || mailNew(p) ? "positive" : "secondary")], [CU.level, this.b("🚩 Битва групп", { a: "cu" }, o, cuPrize(p, now) ? "positive" : "secondary")],
-      [0, this.b("🐉 Вызов", { a: "vz" }, o)], [0, this.b("📣 Группа", { a: "ga" }, o)], [ML.level, this.b("📯 Молва", { a: "mo" }, o)],
+      [0, this.b("🐉 Вызов", { a: "vz" }, o)], [7, this.b("🏗 Стройка", { a: "bd" }, o)], [CV.level, this.b("🛤 Тракт", { a: "trk" }, o)],
     ];
     const list = all.filter(([l]) => p.data.rb || p.level >= l).map((q) => q[1]), rows: Button[][] = [];
     for (let i = 0; i < list.length; i += 2) rows.push(list.slice(i, i + 2));
@@ -326,7 +326,7 @@ export class Mir {
     const l = letterOf(p), now = this.c.now();
     if (!l) {
       const t = p.data.ml?.t ?? now;
-      return { text: [...pre, ...(pre.length ? ["", "━━━━━━━━━━━━"] : []), "📨 Вести", "", "Новых писем нет.", t > now ? `Почтальон обещал быть через ${span(t - now)}.` : "Почтальон уже в пути."].join("\n"), kb: inline([]) };
+      return { text: [...pre, ...(pre.length ? ["", "━━━━━━━━━━━━"] : []), "📨 Вести", "", "Новых писем нет.", t > now ? `Почтальон обещал быть через ${span(t - now)}.` : "Почтальон уже в пути."].join("\n"), kb: inline([[this.b("📯 Молва", { a: "mo" }, o)]]) };
     }
     const f = FROM[l.w], n = mailDone(p), ready = mailReady(p), on = !!p.data.ml!.ok, q = questReward(p.level);
     return {
@@ -334,7 +334,7 @@ export class Mir {
         `📨 ${f.e} ${f.n}, ${f.t}`, "", l.text(p), "", "━━━━━━━━━━━━", `📌 ${l.t}: ${on ? `${n} из ${l.k}` : l.k}`, "",
         "За помощь:", `• +${fmt(Math.round(q.gold * ML.gold))} 🪙`, `• +${fmt(Math.round(q.xp * ML.xp))} ✨`, `• +${ML.stones} 🔮`,
       ].join("\n"),
-      kb: inline([ready ? [this.b("🎁 Получить ответ", { a: "mlG" }, o, "positive")] : on ? [this.b(l.b, l.a, o, "primary")] : [this.b("🤝 Помочь", { a: "mlA" }, o, "positive")]]),
+      kb: inline([ready ? [this.b("🎁 Получить ответ", { a: "mlG" }, o, "positive")] : on ? [this.b(l.b, l.a, o, "primary")] : [this.b("🤝 Помочь", { a: "mlA" }, o, "positive")], [this.b("📯 Молва", { a: "mo" }, o)]]),
     };
   }
 
@@ -358,7 +358,7 @@ export class Mir {
         ...(t.top.length ? ["", "🏆 Таблица недели:", ...t.top.map((x, i) => `${MEDAL[i] ?? `${i + 1}.`} ${x.name}: ${x.pts}`)] : []), "",
         `Победа: +${CU.win}, поражение: +${CU.loss}`, `В счёт идут ${CU.best} лучших бойцов`, `Награда каждому, кто провёл ${CU.need} боя`, `⏳ До итогов: ${days(weekLeft(now))}`,
       ].join("\n"),
-      kb: inline([...(prize ? [[this.b("🎁 Награда недели", { a: "cuG" }, o, "positive")]] : []), ...(mine && left > 0 ? [[this.b("⚔ В бой за своих", { a: "cuF" }, o, "negative")]] : [])]),
+      kb: inline([...(prize ? [[this.b("🎁 Награда недели", { a: "cuG" }, o, "positive")]] : []), ...(mine && left > 0 ? [[this.b("⚔ В бой за своих", { a: "cuF" }, o, "negative")]] : []), [this.b("📣 Группа", { a: "ga" }, o)]]),
     };
   }
   /** «сообщество vk.com/имя»: выставить группу или вступить. */

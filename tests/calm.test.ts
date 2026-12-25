@@ -145,7 +145,7 @@ Deno.test("мирный новичок: одна кнопка, шесть шаг
   assert(said(t).some((x) => /Утро у Тихой заводи/.test(x.message)) && said(t).some((x) => /селится у Тихой заводи/.test(x.message)));
   const low = said(t).filter((x) => x.keyboard?.inline === false).at(-1)!;
   const names = low.keyboard.buttons.flat().map((b: any) => b.action.label);
-  assert(names.includes("🌾 Уют") && names.includes("📜 Дела") && !names.includes("⚔ Бой"), names.join());
+  assert(names.includes("🎲 Досуг") && names.includes("📜 Дела") && !names.includes("⚔ Походы"), names.join());
   assert(low.keyboard.buttons.every((r: any) => rowFits(r)));
   assert(isCalm((await t.store.getPlayer(A))!));
   // шаг 1: рыба
@@ -202,7 +202,7 @@ Deno.test("обычный герой: Уют с 3 уровня, харчевня
   assertMatch(await say("харчевня"), /🔒[\s\S]*на 5 уровне/);
   assertMatch(await say("мирная жизнь"), /Мирная жизнь: выключена/);
   await t.db.query("update eltar.players set level = 9, data = data || jsonb_build_object('sn', 9) where id = $1", [A]);
-  for (const [w, re] of [["уют", /🌾 Уют/], ["истории", /Погасший маяк/], ["харчевня", /Ваша харчевня/], ["загадка дня", /Загадка дня №/]] as const) assertMatch(await say(w), re, w);
+  for (const [w, re] of [["уют", /🎲 Досуг/], ["истории", /Погасший маяк/], ["харчевня", /Ваша харчевня/], ["загадка дня", /Загадка дня №/]] as const) assertMatch(await say(w), re, w);
   await t.press(A, { a: "innU" });
   t.advance(3000);
   await t.press(A, { a: "innY", l: 1 });

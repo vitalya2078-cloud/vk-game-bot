@@ -73,7 +73,7 @@ Deno.test("пятнашки решаемы, корабли не касаются
 
 Deno.test("без героя: слово дня, дневник, привычки, письмо, гороскоп, сказка", async () => {
   const t = await makeBot({ start: Date.UTC(2026, 11, 23, 9) }), { say, go } = kit(t), day = Math.floor((Date.UTC(2026, 11, 23, 9) + 3 * HOUR) / DAY), w = wordOf(day);
-  assertMatch(await say(A, "досуг"), /🎈 Досуг[\s\S]*Итоги года/);
+  assertMatch(await say(A, "досуг"), /🎈 Забавы[\s\S]*Итоги года/);
   assert(kbPayloads(last(t)).some((x) => x.a === "start"));
   for (const k of Object.keys(DOSUG_WORDS)) { await say(C, k); assertNotMatch(last(t).message, /не понял|устарела/i, k); if (/отмен|Выйти/.test(JSON.stringify(last(t).keyboard))) await go(C, "stop"); }
   await go(C, "stop");

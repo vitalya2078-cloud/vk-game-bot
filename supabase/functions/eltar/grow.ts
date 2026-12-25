@@ -2,13 +2,13 @@
 import { CALM_OPEN, isCalm } from "./calm.ts";
 import type { Player } from "./engine.ts";
 import { LESSONS } from "./lessons.ts";
-import { EARLY, Look, openedAt, Place, PLACES, SECT, secOpen, shutAt, TREE } from "./nav.ts";
+import { ALL, EARLY, Look, NEST, openedAt, Place, PLACES, SECT, secOpen, shutAt, TREE } from "./nav.ts";
 import { btn, Button, inline, Keyboard, rowFits } from "./vk.ts";
 
 type P = Record<string, string | number>;
 interface Screen { text: string; kb: Keyboard }
 
-const leafOf = (k: string) => TREE.flatMap((b) => b.in.map((l) => ({ l, b }))).find((x) => x.l.a.a === k && x.l.a.a !== "cat");
+const leafOf = (k: string) => ALL.flatMap((b) => b.in.map((l) => ({ l, b }))).find((x) => x.l.a.a === k && x.l.a.a !== "cat");
 const isPlace = (k: string): k is Place => k in SECT;
 const FIND = { e: "🗺", t: "что в каком разделе лежит" };
 const sect = (k: Place) => k === "find" ? FIND : TREE.find((b) => b.k === k)!;
@@ -36,8 +36,8 @@ export function growNews(p: Player, from: number, fair = false): { sect: Place[]
   if (!list.length) return null;
   const line = (k: string) => {
     const b = isPlace(k) ? null : leafOf(k)?.b;
-    // в праздник место настроек внизу занимает ярмарка
-    if (k === "more" && fair) return [lessonName(k), `      ${about(k)}: на «Карте», пока внизу ярмарка`];
+    // настройки живут на Главной, а в праздник туда уходит и карта: её место внизу занимает ярмарка
+    if (k === "more" || (k === "find" && fair)) return [lessonName(k), `      ${about(k)}: кнопка на «Главной»`];
     return [lessonName(k), `      ${about(k)}${b ? `, раздел «${PLACES[b.k].b}»` : ""}`];
   };
   // много нового сразу (герой вырос на несколько уровней): кнопок не больше восьми, остальное в «Уроках»
@@ -73,7 +73,8 @@ export function lessonView(p: Player, k: string): Screen {
 export function lessonsView(p: Player, s?: string): Screen {
   const GROUPS: { k: string; b: string; in: string[] }[] = [
     { k: "menu", b: "🧭 Разделы", in: Object.keys(SECT).filter((k) => k !== "uy") },
-    ...TREE.map((b) => ({ k: b.k as string, b: `${b.e} ${PLACES[b.k].b}`, in: [...(b.k === "uy" ? ["uy"] : []), ...b.in.map((l) => String(l.a.a))].filter((a, i, l) => l.indexOf(a) === i && (a === "uy" || !(a in SECT))) })),
+    ...TREE.map((b) => ({ k: b.k as string, b: `${b.e} ${PLACES[b.k].b}`, in: [...(b.k === "uy" ? ["uy"] : []), ...b.in.filter((l) => l.a.a !== "trk").flatMap((l) => [String(l.a.a), ...(NEST.find((n) => n.k === l.a.a)?.in ?? []).map((n) => String(n.a.a))])].filter((a, i, l) => l.indexOf(a) === i && (a === "uy" || !(a in SECT))) })),
+    { k: "trk", b: "🛤 Тракт", in: ["trk", ...NEST.find((n) => n.k === "trk")!.in.map((l) => String(l.a.a))] },
   ].map((g) => ({ ...g, in: g.in.filter((k) => known(p, k)) })).filter((g) => g.in.length);
   const g = GROUPS.find((x) => x.k === s);
   if (g) return { text: [`🎓 Уроки: ${g.b}`, "", ...g.in.flatMap((k) => [lessonName(k), `      ${about(k)}`])].join("\n"), kb: inline([...pairs(g.in.map(open)), [btn.cb("◀ Уроки", { a: "ls" })]]) };
@@ -100,6 +101,6 @@ export function shutView(p: Player, x: P): Screen | null {
       `🔒 ${name === k ? "Эта страница" : name}`, "", `Откроется на ${l} уровне. Сейчас у вас ${p.level}, осталось: ${left}.`, "",
       isCalm(p) ? "Опыт дают рыбалка, гости и загадки. Летописец сам позовёт, когда придёт время." : "Быстрее всего уровень растёт в боях. Летописец сам позовёт, когда придёт время.",
     ].join("\n"),
-    kb: inline([[isCalm(p) ? btn.cb("🌾 Уют", { a: "cat", c: "uy" }, "positive") : btn.cb("⚔ В бой", { a: "map" }, "positive"), btn.cb("🏠 Главная", { a: "home" }, "primary")]]),
+    kb: inline([[isCalm(p) ? btn.cb("🎲 Досуг", { a: "cat", c: "uy" }, "positive") : btn.cb("⚔ В бой", { a: "map" }, "positive"), btn.cb("🏠 Главная", { a: "home" }, "primary")]]),
   };
 }

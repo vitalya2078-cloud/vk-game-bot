@@ -227,7 +227,7 @@ export class Durak {
     return s.d.length * 1000 + s.tb.flat().length * 100 + s.h[s.p[0]].length;
   }
   private soloEnd(l: string[]): View {
-    return { text: l.join("\n"), kb: inline([[btn.cb("🃏 Ещё партию", { a: "dkS", x: "new" }, "positive"), btn.cb("🎲 Досуг", { a: "zz" })]]) };
+    return { text: l.join("\n"), kb: inline([[btn.cb("🃏 Ещё партию", { a: "dkS", x: "new" }, "positive"), btn.cb("🎈 Забавы", { a: "zz" })]]) };
   }
   private soloView(s: DurakState, u: number, say: string[], snack?: string): View {
     const v = this.ver(s), o = options(s, u).slice(0, 8), def = open(s), b = (l: string, x: string, c: "secondary" | "positive" | "negative" | "primary" = "secondary") => btn.cb(l, { a: "dkS", x, v }, c);

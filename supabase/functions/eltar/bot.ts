@@ -31,7 +31,7 @@ import { UnionModule } from "./union.ts";
 import { boonOf } from "./boons.ts";
 import { CLASS_LINE, LAND_TEXT } from "./talk.ts";
 import { chapterLines, chapterNow, fateOpen, Road, roadWin } from "./road.ts";
-import { answer, AUTO_FROM, closest, crumb, EARLY, find, fixLayout, gradual, hubOf, KB_VER, lockOf, Look, nextTips, panel, parentOf, picOf, PLACES, restText, rootOf, shortOf, TREE, SECT, secOpen, shutAt, similar, step, stepClaim, stepReward, STEPS, stepSync, tipCtx, tips } from "./nav.ts";
+import { ALL, answer, AUTO_FROM, closest, crumb, EARLY, find, fixLayout, gradual, hubOf, KB_VER, lockOf, Look, lowList, nextTips, panel, parentOf, picOf, PLACES, restText, rootOf, shortOf, TREE, SECT, secOpen, shutAt, similar, step, stepClaim, stepReward, STEPS, stepSync, tipCtx, tips } from "./nav.ts";
 import { growNews, lessonsView, lessonView, shutView, stage } from "./grow.ts";
 import { needSnack, signed } from "./snack.ts";
 import { rich } from "./rich.ts";
@@ -1365,7 +1365,7 @@ export class Bot {
       ...(place && !top && !(mine && root) ? [btn.cb(`◀ ${PLACES[place].b}`, PLACES[place].a)] : []),
       ...(gift ? [gift] : low === undefined ? [home] : []),
     ];
-    const below = mine && hub ? (hub === "home" ? [...TREE.map((b) => b.k), ...(secOpen(p, "rk") ? [] : ["find" as const])].filter((k) => secOpen(p, k)).map((k) => PLACES[k].a as Payload) : panel(p, hub).map((l) => l.a as Payload)).map((x) => JSON.stringify(x)) : [];
+    const below = mine && hub ? (hub === "home" ? this.low(p).map((l) => l.a as Payload) : panel(p, hub).map((l) => l.a as Payload)).map((x) => JSON.stringify(x)) : [];
     const link = (b: Button) => {
       const { o: _, ...x } = read(b), key = JSON.stringify(x);
       if (x.a === undefined) return false;
@@ -1432,10 +1432,17 @@ export class Bot {
       delete q.data.kbs;
     });
     if (shown.kb && !(shown.kb as Keyboard).inline) return; // только что и показали
+    const news: [string, boolean, string[]][] = [
+      ["map", true, ["⚔ Походы", secOpen(p, "mir") ? "      бывший «Бой», внутри и Раскол" : "      бывший «Бой»"]],
+      ["mir", false, ["🌍 Мир", "      сюда переехали Тракт и Стройка"]],
+      ["life", !lockOf(p, { a: "way" }), ["📜 Дела", "      здесь теперь Путь месяца и Альбом"]],
+      ["uy", true, ["🎲 Досуг", "      бывший «Уют», внутри и Игры"]],
+      ["soc", true, ["👥 Люди", "      бывшие «Друзья»"]],
+    ];
     await this.send(u, {
       text: [
-        "🧭 Внизу новая кнопка.", "", "🌾 Уют", "      загадка дня, истории с выбором и ваша харчевня", "", ...(secOpen(p, "rk") ? ["🗺 Карта переехала на Главную."] : []),
-        ...(eventActive(this.now()) ? ["", "⚙ Настройки до конца праздника ждут на карте."] : []),
+        "🧭 Кнопок внизу стало меньше, и они крупнее.", "", ...news.filter(([k, on]) => secOpen(p, k) && (on || k === "mir")).flatMap(([, , l]) => l), "",
+        ...(secOpen(p, "more") ? ["⚙ Настройки ждут на Главной."] : []), "Команды словами работают как прежде.",
       ].join("\n"),
       kb: this.mainKeyboard(p),
     });
@@ -1476,12 +1483,6 @@ export class Bot {
     const first: Tip | undefined = st
       ? st.ready ? { b: "🎁 Забрать подарок", a: { a: "tut", i: st.i }, why: stepReward(st.s), c: "positive" } : { b: st.s.b, a: st.s.a, why: st.s.hint, c: "positive" }
       : list[0];
-    const hot = new Set(all.filter((t) => t.c === "positive").map((t) => rootOf(t.a)).filter((k) => secOpen(p, k)));
-    const door = (k: string) => {
-      const x = TREE.find((b) => b.k === k)!;
-      return btn.cb(`${x.e} ${PLACES[x.k].b}`, PLACES[x.k].a, hot.has(x.k) ? "positive" : "primary");
-    };
-    const doors = (...ks: string[]) => ks.filter((k) => secOpen(p, k)).map(door);
     const talk = !st && !d.battle && !lockOf(p, { a: "mo" }) && secOpen(p, "mir") ? topRumor(await this.rumors(), p) : undefined;
     const calm = isCalm(p), goal = st || calm ? null : chapterNow(p), back = d.wel ? welcomeLines(p, this.now(), await this.mir.news().catch(() => [])) : [];
     return {
@@ -1498,9 +1499,8 @@ export class Bot {
         ...(first ? [[btn.cb(first.b, first.a, first.c ?? "positive")]] : []),
         ...(got.length ? [[btn.cb(`🎁 Забрать всё: ${got.length}`, { a: "all" }, "positive")]] : []),
         ...(secOpen(p, "life") ? [[btn.cb(todayLabel(p, this.now()), { a: "q" }, readyKeys(p).some((k) => k[0] === "q") ? "positive" : "primary")]] : []),
-        [door(calm ? "uy" : "map"), door("hero"), door("gear")], doors("shop", "life", !calm && secOpen(p, "rk") ? "rk" : "gm"),
-        // у взрослого героя место карты внизу занял Раскол: карта живёт здесь
-        [...doors(...(first ? [] : ["soc"]), ...(got.length ? [] : ["trk"])), ...(secOpen(p, "rk") ? [btn.cb("🗺 Карта", PLACES.find.a)] : doors("mir"))],
+        // разделы внизу; здесь то, чему внизу нет места
+        ...(secOpen(p, "more") ? [[btn.cb("⚙ Настройки", PLACES.more.a), ...(eventActive(this.now()) ? [btn.cb("🗺 Карта", PLACES.find.a)] : [])]] : []),
       ]),
       photo: this.attachment(`cls_${p.cls}`),
     };
@@ -1536,15 +1536,14 @@ export class Bot {
 
   /** 🗺 Карта: разделы, а внутри раздела - всё, что в нём лежит, с кнопками прямо туда. */
   private treeView(p: Player, k?: string): View {
-    const x = TREE.find((b) => b.k === k);
+    const x = ALL.find((b) => b.k === k);
     if (!x) {
       return {
         text: [
           "🗺 Карта игры", "", "🏠 Главная", ...TREE.flatMap((b, i) => [`${i === TREE.length - 1 ? "┗" : "┣"} ${secOpen(p, b.k) ? b.e : "🔒"} ${PLACES[b.k].b}`, `${i === TREE.length - 1 ? "    " : "┃"}      ${secOpen(p, b.k) ? b.t : `откроется на ${SECT[b.k]} уровне`}`]), "",
           "Нажмите на раздел, и карта покажет, что внутри.", "", "🔎 Или просто напишите, что ищете: «продать», «заточка», «питомец».",
         ].join("\n"),
-        // десять кнопок на сообщение: чего здесь нет, то всегда есть внизу
-        kb: inline([0, 2, 4, 6, 8].map((i) => TREE.filter((b) => b.k !== "hero" && b.k !== (isCalm(p) ? "uy" : "map") && secOpen(p, b.k)).slice(i, i + 2).map((b) => btn.cb(`${b.e} ${PLACES[b.k].b}`, { a: "find", s: b.k }, "primary")))),
+        kb: inline([0, 2, 4, 6, 8].map((i) => TREE.filter((b) => secOpen(p, b.k)).slice(i, i + 2).map((b) => btn.cb(`${b.e} ${PLACES[b.k].b}`, { a: "find", s: b.k }, "primary")))),
       };
     }
     // короткие подписи парами, длинные - на весь ряд
@@ -2079,7 +2078,7 @@ export class Bot {
     if (a === "luk" || a === "qz" || a === "qzQ" || a === "mtQ" || a === "zz" || a === "zx") {
       if (player?.banned) throw new GameError("Ваш герой заблокирован.");
       if (a === "luk") return this.quizzes.luck(u, player, inChat);
-      if (inChat && a[0] === "z") return this.toDm("🎈 Досуг живёт в сообщениях сообщества: там всё видно только вам. Герой не нужен, напишите «досуг». А для беседы есть «Эль, ещё игры».");
+      if (inChat && a[0] === "z") return this.toDm("🎈 Забавы живут в сообщениях сообщества: там всё видно только вам. Герой не нужен, напишите «досуг». А для беседы есть «Эль, ещё игры».");
       if (a === "zz") return this.dosug.menu(u, player);
       if (a === "zx") return this.dosug.open(u, player, peer, String(p.x), p);
       if (inChat) return this.toDm("🔮 Тесты проходят в сообщениях сообщества: там всё видно только вам. Герой не нужен, напишите «тесты».");
@@ -2208,6 +2207,7 @@ export class Bot {
       case "gather": return this.gatherView(player, o);
       case "gs": return this.doGather(u, String(p.k) as GatherKind, Number(p.h), o);
       case "all": return this.collect(u);
+      case "trk": return gradual(player, await this.trakt.menu(player, o));
       case "gc": return this.doClaim(u, o);
       case "daily": return this.doDaily(u, o);
       case "refill": return this.doRefill(u, o);
@@ -2786,7 +2786,7 @@ export class Bot {
     if (isCalm(p)) {
       return {
         text: ["🌾 Утро у Тихой заводи. Туман над водой, поплавок ещё сухой, а в печи уже потрескивает.", "", "Драться сегодня никто не просит.", "", ...(s ? [`🎁 За первую рыбу: ${stepReward(s.s)}`] : [])].join("\n"),
-        kb: inline([[btn.cb("🎣 К заводи", { a: "fsh" }, "positive")], [btn.cb("🌾 Уют", { a: "cat", c: "uy" }, "primary")]]),
+        kb: inline([[btn.cb("🎣 К заводи", { a: "fsh" }, "positive")], [btn.cb("🎲 Досуг", { a: "cat", c: "uy" }, "primary")]]),
         photo: this.attachment("fishing"),
       };
     }
@@ -2801,27 +2801,19 @@ export class Bot {
     };
   }
 
+  private low(p?: Look) {
+    return lowList(p, eventActive(this.now()) ? { b: `${EVENT.emoji} Ярмарка`, a: { a: "ev" } } : undefined);
+  }
+
   /**
-   * Нижние кнопки: ряды 2-3-3-3-2: Главная и 12 разделов дерева (TREE в nav.ts); карта - до Раскола внизу, потом на Главной.
-   * В праздник место Настроек занимает ярмарка: Настройки остаются на карте.
+   * Нижние кнопки: пять рядов по две - Главная, Карта и 8 разделов дерева (TREE в nav.ts). Настройки - на Главной.
+   * В праздник место Карты занимает ярмарка, а карта уходит на Главную.
    * Разделы появляются по мере роста героя (SECT в nav.ts); без героя - все.
-   * Подписи короткие, чтобы не обрезались. Остальное - внутри разделов, сообщение правится на месте.
    */
   mainKeyboard(p?: Look): Keyboard {
-    const on = (k: string, ...b: Button[]) => secOpen(p, k) ? b : [];
-    const trk = btn.text("🛤 Тракт", { a: "cat", c: "trk" }, "primary"), mir = btn.text("🌍 Мир", { a: "cat", c: "mir" }, "primary");
-    const soc = btn.text("👥 Друзья", { a: "cat", c: "soc" }), opt = btn.text("⚙ Настройки", { a: "cat", c: "more" });
-    const map = btn.text("🗺 Карта", { a: "find" }), rk = secOpen(p, "rk"), calm = !!p && isCalm(p);
-    // мирному герою вместо боя сразу «Уют», а бой уходит на его место
-    const uy = btn.text("🌾 Уют", { a: "cat", c: "uy" }, "primary"), war = btn.text("⚔ Бой", { a: "map" }, "negative");
-    return persistent([
-      // место Раскола до поры занимает карта, а у новичка - помощь
-      [btn.text("🏠 Главная", { a: "home" }, "positive"), rk ? btn.text("🌋 Раскол", { a: "rk" }, "negative") : secOpen(p, "find") ? map : btn.text("❓ Помощь", { a: "hlp" })],
-      [calm ? uy : war, btn.text("👤 Герой", { a: "hero" }, "primary"), btn.text("🎒 Вещи", { a: "cat", c: "gear" }, "primary")],
-      [...on("shop", btn.text("🏪 Лавка", { a: "shop" }, "primary")), ...on("life", btn.text("📜 Дела", { a: "cat", c: "life" }, "primary")), ...on("gm", btn.text("🎲 Игры", { a: "gm" }, "primary"))],
-      [...on("trk", trk), ...on("mir", mir), ...(calm ? on("mir", war) : on("uy", uy))],
-      [...on("soc", soc), ...on("more", eventActive(this.now()) ? btn.text(`${EVENT.emoji} Ярмарка`, { a: "ev" }, "positive") : opt)],
-    ].filter((r) => r.length));
+    const l = this.low(p).map((x) => btn.text(x.b, x.a as Payload, x.c)), rows: Button[][] = [];
+    for (let i = 0; i < l.length; i += 2) rows.push(l.slice(i, i + 2));
+    return persistent(rows);
   }
 
   /** Разделы главного меню. Каждая функция игры доступна отсюда кнопкой. */
@@ -2869,7 +2861,7 @@ export class Bot {
           [b(`${TRIAL.emoji} Башня`, { a: "tri" }), b("🤖 Автобой", { a: "ab" })],
           [b("👬 Вдвоём", { a: "duo" }), b("🏟 Арена", { a: "arena" }, "primary")],
           [...(dm ? [b("🤺 Дуэль", { a: "dlF" }, "primary")] : []), b("🏆 Топ", { a: "top" })],
-          [b("◀ Бой", { a: "map" })],
+          [b("◀ Походы", { a: "map" })],
         ]),
       };
     }
@@ -2906,7 +2898,7 @@ export class Bot {
       const fr = p.data.fr?.length ?? 0, inc = p.data.frIn?.length ?? 0;
       return {
         text: [
-          ...head("👥 Друзья и общение"),
+          ...head("👥 Люди"),
           `🆔 Ваш ID: ${p.num ?? "?"}`,
           `👥 Друзей: ${fr}`,
           ...(inc ? [`📨 Заявок: ${inc} ❗`] : []),

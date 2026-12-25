@@ -278,7 +278,7 @@ export class Features {
     const rows: Button[][] = [];
     if (left > 0 && foes.length) rows.push(foes.map((f, i) => btn.cb(`⚔ ${i + 1}`, this.c.pl({ a: "arF", t: f.id }, o), "primary")));
     rows.push([btn.cb("🔄 Другие", this.c.pl({ a: "arena" }, o)), btn.cb("🏆 Топ арены", this.c.pl({ a: "top", t: "arena" }, o))]);
-    rows.push([btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o))]);
+    if (o === undefined) rows.push([btn.cb("🤺 Дуэль с другом", { a: "dlF" })]);
     return { text: lines.join("\n"), kb: inline(rows) };
   }
 

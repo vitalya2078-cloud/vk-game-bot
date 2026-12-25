@@ -235,7 +235,7 @@ export class Bonds {
         can.length ? "Кого попросить:" : `Попросите героя с ${MENTOR.from} уровня: «наставник 12», где 12 - его ID.`);
       rows.push(...this.grid(can.map((f) => btn.cb(f.name.slice(0, 13), { a: "mnQ", t: f.id }, "primary"))));
     } else lines.push(men ? "Вы прошли весь путь ученика." : `В ученики берут до ${MENTOR.below} уровня.`, `С ${MENTOR.from} уровня сможете сами стать наставником.`);
-    rows.push([btn.cb("👥 Друзья", { a: "cat", c: "soc" })]);
+    rows.push([btn.cb("👥 Люди", { a: "cat", c: "soc" })]);
     return { text: lines.join("\n"), kb: inline(rows) };
   }
 

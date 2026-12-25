@@ -16,7 +16,7 @@ import type { View } from "./bot.ts";
 const H = 3_600_000, MSK = 3 * H;
 
 export const TRAKT_WORDS: Record<string, string> = {
-  "тракт": "cat:trk", "караван": "cv", "караваны": "cv", "обоз": "cv", "охрана": "cvL", "ограбить": "cvL",
+  "тракт": "trk", "караван": "cv", "караваны": "cv", "обоз": "cv", "охрана": "cvL", "ограбить": "cvL",
   "осада": "sg", "замок гильдий": "sg", "штурм": "sg", "лига": "lg", "лиги": "lg", "лига скачек": "lg",
   "ремесло": "rm", "профессия": "rm", "профессии": "rm", "лавка мастеров": "rmS", "мастера": "rmS",
 };
@@ -260,8 +260,7 @@ export class Trakt {
       kb: inline([
         [this.b("🐫 Караваны", { a: "cv" }, o, "primary"), this.b("🏰 Осада", { a: "sg" }, o, sgOpen(now) ? "negative" : "primary")],
         [this.b("🏆 Лиги", { a: "lg" }, o), this.b("⚒ Ремесло", { a: "rm" }, o)],
-        [this.b("🗡 Легенда", { a: "lw" }, o), this.b("📔 Альбом", { a: "col" }, o)],
-        [this.b("📆 Путь месяца", { a: "way" }, o)],
+        [this.b("🗡 Легенда", { a: "lw" }, o), this.b("🏪 Мастера", { a: "rmS" }, o)],
       ]),
     };
   }

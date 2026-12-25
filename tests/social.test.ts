@@ -162,19 +162,20 @@ Deno.test("в беседе письма и друзья не работают - 
   await t.db.close();
 });
 
-Deno.test("главное меню: ряды 2-3-3-3-2, разделы правят сообщение на месте, «Пригласить» в «Друзьях»", async () => {
+Deno.test("главное меню: пять рядов по две, разделы правят сообщение на месте, «Пригласить» в «Людях»", async () => {
   const t = await setup();
   const menu = t.bot.mainKeyboard();
   const rows = menu.buttons.map((r: any[]) => r.length);
   const xmas = menu.buttons.flat().some((b: any) => /"ev"/.test(b.action.payload)); // в праздник Ярмарка вместо Опций
-  assertEquals(rows, [2, 3, 3, 3, 2]);
+  assertEquals(rows, [2, 2, 2, 2, 2]);
   assert(menu.buttons.every((r: any) => rowFits(r)), "подписи не обрезаются");
   const cats = menu.buttons.flat().map((b: any) => JSON.parse(b.action.payload)).filter((p: any) => p.a === "cat").map((p: any) => p.c);
-  assertEquals(cats, xmas ? ["gear", "life", "trk", "mir", "uy", "soc"] : ["gear", "life", "trk", "mir", "uy", "soc", "more"]);
+  assertEquals(cats, ["gear", "life", "mir", "uy", "soc"]);
+  assertEquals(menu.buttons.flat().some((b: any) => /"find"/.test(b.action.payload)), !xmas, "в праздник вместо Карты Ярмарка");
   // кнопка нижнего меню - новое сообщение с категорией
   await t.msg(A, "👥 Друзья", { payload: JSON.stringify({ a: "cat", c: "soc" }) });
   const soc = lastTo(t, A);
-  assertMatch(soc.message, /Друзья и общение/);
+  assertMatch(soc.message, /👥 Люди/);
   assert(kbPayloads(soc).some((p) => p.a === "inv") && kbPayloads(soc).some((p) => p.a === "fr"));
   // внутри категории - правка того же сообщения
   await t.press(A, { a: "inv" });
@@ -195,7 +196,7 @@ Deno.test("меню: из разделов нижнего меню доступ�
   await t.db.query(`update eltar.players set level = 80, data = jsonb_set(jsonb_set(data, '{energy}', '1'), '{hp}', '5') where id = ${A}`);
   const seen = new Set<string>();
   for (const b of t.bot.mainKeyboard().buttons.flat()) seen.add(JSON.parse(String(b.action.payload)).a);
-  for (const q of [{ a: "find" }, { a: "hero" }, { a: "shop" }, { a: "gm" }, ...["gear", "pvp", "dev", "soc", "life", "more"].map((c) => ({ a: "cat", c }))]) {
+  for (const q of [{ a: "find" }, { a: "hero" }, { a: "shop" }, { a: "gm" }, { a: "arena" }, ...["gear", "pvp", "dev", "soc", "life", "more"].map((c) => ({ a: "cat", c }))]) {
     await t.press(A, q);
     for (const p of offers(t)) seen.add(p.k ? `${p.a}:${p.k}` : p.a);
   }

@@ -40,24 +40,24 @@ type Color = "primary" | "positive" | "negative" | "secondary";
 export interface Tip { b: string; a: P; why: string; c?: Color }
 
 /** Версия нижней клавиатуры: подняли - каждый игрок один раз получит новую при следующем нажатии. */
-export const KB_VER = 11;
+export const KB_VER = 12;
 
 // ---------------- где что лежит ----------------
 
 /**
- * Дерево игры: 🏠 Главная → 9 разделов → экраны. У каждого экрана ровно одно место, туда и ведёт «◀».
+ * Дерево игры: 🏠 Главная → 8 разделов и настройки → экраны. У каждого экрана ровно одно место, туда и ведёт «◀».
  * По этому же дереву рисуются «🗺 Карта» и строка «📍 Вещи › Кузница» над экраном.
  */
 export const PLACES = {
   home: { b: "Главная", a: { a: "home" } }, find: { b: "Карта", a: { a: "find" } },
-  map: { b: "Бой", a: { a: "map" } }, pvp: { b: "Все бои", a: { a: "cat", c: "pvp" } },
+  map: { b: "Походы", a: { a: "map" } }, arena: { b: "Арена", a: { a: "arena" } }, pvp: { b: "Все бои", a: { a: "cat", c: "pvp" } },
   hero: { b: "Герой", a: { a: "hero" } }, dev: { b: "Развитие", a: { a: "cat", c: "dev" } },
   gear: { b: "Вещи", a: { a: "cat", c: "gear" } }, shop: { b: "Лавка", a: { a: "shop" } },
   life: { b: "Дела", a: { a: "cat", c: "life" } }, gm: { b: "Игры", a: { a: "gm" } },
-  trk: { b: "Тракт", a: { a: "cat", c: "trk" } }, cv: { b: "Караваны", a: { a: "cv" } }, lg: { b: "Лиги", a: { a: "lg" } }, rm: { b: "Ремесло", a: { a: "rm" } }, col: { b: "Альбом", a: { a: "col" } },
-  mir: { b: "Мир", a: { a: "cat", c: "mir" } }, uy: { b: "Уют", a: { a: "cat", c: "uy" } }, tl: { b: "Истории", a: { a: "tl" } }, inn: { b: "Харчевня", a: { a: "inn" } }, sr: { b: "Соль и звёзды", a: { a: "sr" } }, fw: { b: "Сад", a: { a: "fw" } }, fwE: { b: "Обмен", a: { a: "fwE" } }, fd: { b: "Находки", a: { a: "fd" } }, zz: { b: "Досуг", a: { a: "zz" } }, qz: { b: "Тесты", a: { a: "qz" } }, bt: { b: "Бутылка", a: { a: "bt" } },
+  trk: { b: "Тракт", a: { a: "trk" } }, way: { b: "Путь месяца", a: { a: "way" } }, ml: { b: "Вести", a: { a: "ml" } }, cu: { b: "Битва групп", a: { a: "cu" } }, cv: { b: "Караваны", a: { a: "cv" } }, lg: { b: "Лиги", a: { a: "lg" } }, rm: { b: "Ремесло", a: { a: "rm" } }, col: { b: "Альбом", a: { a: "col" } },
+  mir: { b: "Мир", a: { a: "cat", c: "mir" } }, uy: { b: "Досуг", a: { a: "cat", c: "uy" } }, tl: { b: "Истории", a: { a: "tl" } }, inn: { b: "Харчевня", a: { a: "inn" } }, sr: { b: "Соль и звёзды", a: { a: "sr" } }, fw: { b: "Сад", a: { a: "fw" } }, fwE: { b: "Обмен", a: { a: "fwE" } }, fd: { b: "Находки", a: { a: "fd" } }, zz: { b: "Забавы", a: { a: "zz" } }, qz: { b: "Тесты", a: { a: "qz" } }, bt: { b: "Бутылка", a: { a: "bt" } },
   rk: { b: "Раскол", a: { a: "rk" } }, nbr: { b: "Берег", a: { a: "nbr" } }, fc: { b: "Сторона", a: { a: "fc" } }, wr: { b: "Война", a: { a: "wr" } },
-  soc: { b: "Друзья", a: { a: "cat", c: "soc" } }, more: { b: "Настройки", a: { a: "cat", c: "more" } },
+  soc: { b: "Люди", a: { a: "cat", c: "soc" } }, more: { b: "Настройки", a: { a: "cat", c: "more" } },
   hs: { b: "Дом", a: { a: "hs" } }, hr: { b: "Конюшня", a: { a: "hr" } }, set: { b: "Комплекты", a: { a: "set" } },
   pets: { b: "Питомцы", a: { a: "pets" } }, bag: { b: "Сумка", a: { a: "bag" } }, forge: { b: "Кузница", a: { a: "forge" } }, mkt: { b: "Рынок", a: { a: "mkt" } }, auc: { b: "Аукцион", a: { a: "auc" } },
   wb: { b: "Босс мира", a: { a: "wb" } }, wbL: { b: "История", a: { a: "wbL" } }, guild: { b: "Гильдия", a: { a: "guild" } }, ghL: { b: "Гильдии", a: { a: "ghL" } }, ghA: { b: "Заявки", a: { a: "ghA" } }, ach: { b: "Достижения", a: { a: "ach" } },
@@ -66,20 +66,20 @@ export type Place = keyof typeof PLACES;
 
 /** Экраны каждого места. */
 const INSIDE: Partial<Record<Place, string>> = {
-  home: "rk map hero shop gm nx find ev evB",
-  map: "rd rdX ab abl abloc hn hnS hnC rf wb wbH wbC tri arena arF top dlF duo",
+  home: "map hero shop nx find ev evB",
+  map: "rd rdX ab abl abloc hn hnS hnC rf wb wbH wbC tri arena top duo rk", arena: "arF dlF",
   hero: "sk skS skC tal tp tr pets ach heroF aw awP bst story ch rb card", pets: "ptc pp pf pE pS pSk pSr",
   hs: "hsR hsT hsP",
   gear: "bag forge mkt auc set eqB junk hr", hr: "hrS hrB hrF hrG hrT hrR hrN hrM hrL", set: "setL setW setV",
   bag: "it eq sell sl", forge: "cgV cg rrV fg fgV fgT", mkt: "lot my buy cnl", auc: "auL auM",
   shop: "shP bgV bg stk bc bp elx elB res rsT chs chO lux lxB lxT bnk bkM alch cr",
-  life: "daily q qc ct fsh fsC hs hsG hsU gather gs gc ex exG exC exR wk pgf bd bdG bdC bdL",
+  life: "daily q qc ct fsh fsC hs hsG hsU gather gs gc ex exG exC exR pgf way col", way: "wayC wk",
   gm: "tavern gmS sl0 slG bj bjG bjH bjS rc rcG dr drG drP drT lk lkG lkP lkX mi miG miP miT mg mgG mgP",
-  trk: "cv sg sgH sgT lg rm lw lwS lwN lwU col way wayC", cv: "cvS cvL cvV cvG cvR", lg: "lgC", rm: "rmP rmW rmU rmS rmB rmL rmX", col: "colC",
-  mir: "mz mzS mzM wv wvV sq sqH hd hdG ml mlA mlG cu cuF cuG vz vzS vzH ga mo npN",
+  trk: "cv sg sgH sgT lg rm lw lwS lwN lwU", cv: "cvS cvL cvV cvG cvR", lg: "lgC", rm: "rmP rmW rmU rmS rmB rmL rmX", col: "colC",
+  mir: "trk mz mzS mzM wv wvV sq sqH hd hdG ml cu vz vzS vzH bd bdG bdC bdL", ml: "mlA mlG mo npN", cu: "cuF cuG ga",
   rk: "nbr rl rlO rlU fc fcJ fcT fcD wr ra raR raG ep epG", nbr: "nbC", fc: "fcS fcB fcL", wr: "wrL wrS wrB",
   soc: "fr inv mn fam faC guild", guild: "gb gbH gw ghL ghA", ghL: "ghV", ghA: "ghC ghN", wb: "wbL", wbL: "wbD", ach: "ttl ts",
-  uy: "uyM uyS rdl rdlH rdlA tl inn fw fd bt zz", zz: "zx qz luk", qz: "qzQ mtQ", tl: "sr tlO tlG", fw: "fwP fwH fwC fwS fwE", fwE: "fwG fwT fwB", fd: "fdV fdR", bt: "btW btO btA btN btB btX", inn: "innS innU innY",
+  uy: "gm uyM uyS rdl rdlH rdlA tl inn fw fd bt zz", zz: "zx qz luk", qz: "qzQ mtQ", tl: "sr tlO tlG", fw: "fwP fwH fwC fwS fwE", fwE: "fwG fwT fwB", fd: "fdV fdR", bt: "btW btO btA btN btB btX", inn: "innS innU innY",
   more: "pass hlp help about pio fund brg",
 };
 const PARENT: Record<string, Place> = {};
@@ -87,7 +87,7 @@ for (const [k, v] of Object.entries(INSIDE)) for (const a of v.split(" ")) PAREN
 /** Куда вернуться с экрана. */
 export function parentOf(x: P): Place | undefined {
   const a = String(x.a);
-  if (a === "cat") return x.c === "dev" ? "hero" : x.c === "pvp" ? "map" : "home";
+  if (a === "cat") return x.c === "dev" ? "hero" : x.c === "pvp" ? "map" : x.c === "trk" ? "mir" : "home";
   if (a === "find" && x.s) return "find";
   if (a === "how") return x.k === "nick" || x.k === "promo" ? "more" : "soc";
   return PARENT[a];
@@ -104,10 +104,10 @@ export interface Branch { k: Place; e: string; t: string; in: Leaf[] }
 const leaf = (b: string, a: string | P, t: string): Leaf => ({ b, a: typeof a === "string" ? { a } : a, t });
 /** Карта игры: что в каком разделе лежит. До 9 строк в разделе - столько кнопок помещается на экран. */
 export const TREE: Branch[] = [
-  { k: "map", e: "⚔", t: "земли, боссы, арена", in: [
-    leaf("🗺 Земли", "map", "походы за опытом и вещами"), leaf("🐾 Охота дня", "hn", "пять боёв и вожак"), leaf("🤖 Автобой", "ab", "герой сражается сам"),
-    leaf(`${TRIAL.emoji} Башня`, "tri", "волны врагов"), leaf("🐲 Босс мира", "wb", "бьём всем миром"), leaf("🏟 Арена", "arena", "бои по рейтингу"),
-    leaf("🤺 Дуэль", "dlF", "вызов другу"), leaf("👬 Вдвоём", "duo", "подземелье с другом"), leaf("🏆 Топ", "top", "лучшие герои"),
+  { k: "map", e: "⚔", t: "земли, новый берег, боссы, арена", in: [
+    leaf("🗺 Земли", "map", "бои за опыт и вещи"), leaf("🌋 Раскол", "rk", "новый берег, война сторон, рейды"), leaf("🐾 Охота дня", "hn", "пять боёв и вожак"), leaf("🤖 Автобой", "ab", "герой сражается сам"),
+    leaf(`${TRIAL.emoji} Башня`, "tri", "волны врагов"), leaf("🐲 Босс мира", "wb", "бьём всем миром"), leaf("🏟 Арена", "arena", "бои по рейтингу и дуэли"),
+    leaf("👬 Вдвоём", "duo", "подземелье с другом"), leaf("🏆 Топ", "top", "лучшие герои"),
   ] },
   { k: "hero", e: "👤", t: "сила, таланты, питомцы", in: [
     leaf("📊 Характеристики", "heroF", "всё о герое"), leaf("🔥 Умения", "sk", "три умения для боя"), leaf("🌟 Таланты", "tal", "бонусы по мере роста"), leaf("🐾 Питомцы", "pets", "спутники с бонусами"),
@@ -126,32 +126,20 @@ export const TREE: Branch[] = [
   { k: "life", e: "📜", t: "дар, задания, рыбалка, дом", in: [
     leaf("🎁 Дар", "daily", "подарок каждый день"), leaf("🧭 Сегодня", "q", "пять дел на день"), leaf("🎯 Контракты", "ct", "охота недели"),
     leaf("⛏ Промысел", "gather", "руда и травы"), leaf("🎣 Рыбалка", "fsh", "ловите рыбу без энергии"), leaf("🏡 Дом", "hs", "комнаты и урожай"),
-    leaf("🐾 Походы", "ex", "питомцы ищут ресурсы"), leaf("🏗 Стройка", "bd", "строим всем миром"), leaf("📅 Неделя", "wk", "ваши успехи"),
+    leaf("🐾 Вылазки", "ex", "питомцы ищут ресурсы"), leaf("📆 Путь месяца", "way", "награды за дела и ваша неделя"), leaf("📔 Альбом", "col", "все виды вещей"),
   ] },
-  { k: "gm", e: "🎲", t: "таверна и мини-игры", in: [
-    leaf("🎲 Кости", "tavern", "кто выбросит больше"), leaf("🎰 Руны", "sl0", "три в ряд и клад дракона"), leaf("🃏 Двадцать одно", "bj", "обыграйте Борна"),
-    leaf("🐺 Гонки", "rc", "ставка на зверя"), leaf("🚪 Двери", "dr", "чем дальше, тем богаче"), leaf("🔐 Замок", "lk", "подберите руны"),
-    leaf("💣 Копи", "mi", "поле с ловушками"), leaf("🧙 Фальк", "mg", "разгадайте чары"),
-  ] },
-  { k: "trk", e: "🛤", t: "караваны, осада, ремесло", in: [
-    leaf("🐫 Караваны", "cv", "везти товар, грабить, охранять"), leaf("🏰 Осада", "sg", "гильдии бьются за замок"), leaf("🏆 Лиги", "lg", "скачки и арена с равными"),
-    leaf("⚒ Ремесло", "rm", "делать товар и продавать"), leaf("🏪 Мастера", "rmS", "товары от игроков"), leaf("🗡 Легенда", "lw", "оружие класса с историей"),
-    leaf("📔 Альбом", "col", "все виды вещей"), leaf("📆 Путь месяца", "way", "награды за дела"),
-  ] },
-  { k: "mir", e: "🌍", t: "лабиринт, судьба мира, отряд", in: [
+  { k: "mir", e: "🌍", t: "тракт, лабиринт, судьба мира", in: [
+    leaf("🛤 Тракт", "trk", "караваны, осада, лиги, ремесло"),
     leaf("🌀 Лабиринт", "mz", "новая карта каждый день"), leaf("⚖ Судьба мира", "wv", "решаем вместе, куда идёт сюжет"), leaf("⚔ Отряд", "sq", "нанять спутников в бой"),
     leaf("🎯 Головы", "hd", "охота за наградой"), leaf("📨 Вести", "ml", "письма и поручения"), leaf("🚩 Битва групп", "cu", "ваша группа ВК против других"),
-    leaf("🐉 Вызов", "vz", "пять ударов и ссылка другу"), leaf("📣 Группа", "ga", "золото за комментарии"), leaf("📯 Молва", "mo", "чем заняты странники"),
+    leaf("🐉 Вызов", "vz", "пять ударов и ссылка другу"), leaf("🏗 Стройка", "bd", "строим всем миром"),
   ] },
-  { k: "uy", e: "🌾", t: "загадка, истории, харчевня", in: [
+  { k: "uy", e: "🎲", t: "игры, загадка, истории, харчевня", in: [
+    leaf("🎲 Игры", "gm", "таверна и мини-игры"),
     leaf("🧩 Загадка", "rdl", "одна на всех, каждый день"), leaf("📚 Истории", "tl", "решают ваши ответы"), leaf("🍲 Харчевня", "inn", "накормить гостей"),
     leaf("🌻 Сад", "fw", "вывести редкие цветы"), leaf("🖼 Находки", "fd", "рыбы, цветы, открытки"), leaf("🍾 Бутылка", "bt", "письмо незнакомцу"),
-    leaf("🎈 Досуг", "zz", "слово дня, игры с другом, тесты"),
+    leaf("🎈 Забавы", "zz", "слово дня, игры с другом, тесты"),
     leaf("🌾 Мирно", "uyM", "играть без боёв"),
-  ] },
-  { k: "rk", e: "🌋", t: "новый берег, война сторон, рейды", in: [
-    leaf("🏖 Берег", "nbr", "пять земель и боссы в три фазы"), leaf("⚔ Война", "wr", "чьи земли и битва каждый вечер"), leaf("⚑ Моя сторона", "fc", "звание, поручение, лавка"),
-    leaf("🐲 Рейд", "ra", "отрядом на врага недели"), leaf("💠 Реликвии", "rl", "вещи, меняющие бой"), leaf("📆 Эпоха", "ep", "кто удержит берег"),
   ] },
   { k: "soc", e: "👥", t: "гильдия, семья, письма", in: [
     leaf("👥 Мои друзья", "fr", "список и заявки"), leaf("🤝 Пригласить", "inv", "награды за друзей"), leaf("🏰 Гильдия", "guild", "союз героев"),
@@ -164,10 +152,42 @@ export const TREE: Branch[] = [
     leaf("🏁 Конкурс", "pio", "первые герои Эльтара"), leaf("📖 Об игре", "about", "что это за мир"),
   ] },
 ];
+/** Большие экраны внутри разделов: своих нижних кнопок у них нет, всё открывается под сообщением. */
+export const NEST: Branch[] = [
+  { k: "gm", e: "🎲", t: "таверна и мини-игры", in: [
+    leaf("🎲 Кости", "tavern", "кто выбросит больше"), leaf("🎰 Руны", "sl0", "три в ряд и клад дракона"), leaf("🃏 Двадцать одно", "bj", "обыграйте Борна"),
+    leaf("🐺 Гонки", "rc", "ставка на зверя"), leaf("🚪 Двери", "dr", "чем дальше, тем богаче"), leaf("🔐 Замок", "lk", "подберите руны"),
+    leaf("💣 Копи", "mi", "поле с ловушками"), leaf("🧙 Фальк", "mg", "разгадайте чары"),
+  ] },
+  { k: "trk", e: "🛤", t: "караваны, осада, ремесло", in: [
+    leaf("🐫 Караваны", "cv", "везти товар, грабить, охранять"), leaf("🏰 Осада", "sg", "гильдии бьются за замок"), leaf("🏆 Лиги", "lg", "скачки и арена с равными"),
+    leaf("⚒ Ремесло", "rm", "делать товар и продавать"), leaf("🏪 Мастера", "rmS", "товары от игроков"), leaf("🗡 Легенда", "lw", "оружие класса с историей"),
+  ] },
+  { k: "rk", e: "🌋", t: "новый берег, война сторон, рейды", in: [
+    leaf("🏖 Берег", "nbr", "пять земель и боссы в три фазы"), leaf("⚔ Война", "wr", "чьи земли и битва каждый вечер"), leaf("⚑ Моя сторона", "fc", "звание, поручение, лавка"),
+    leaf("🐲 Рейд", "ra", "отрядом на врага недели"), leaf("💠 Реликвии", "rl", "вещи, меняющие бой"), leaf("📆 Эпоха", "ep", "кто удержит берег"),
+  ] },
+  { k: "arena", e: "🏟", t: "", in: [leaf("🤺 Дуэль", "dlF", "вызов другу")] },
+  { k: "way", e: "📆", t: "", in: [leaf("📅 Неделя", "wk", "ваши успехи")] },
+  { k: "ml", e: "📨", t: "", in: [leaf("📯 Молва", "mo", "чем заняты странники")] },
+  { k: "cu", e: "🚩", t: "", in: [leaf("📣 Группа", "ga", "золото за комментарии")] },
+];
+export const ALL = [...TREE, ...NEST];
 const same = (x: P, y: P) => x.a === y.a && (x.a !== "how" || x.k === y.k) && x.a !== "cat";
 const words = (s: string) => s.replace(/^[^\p{L}]+/u, "");
 /** Короткие подписи для нижних кнопок: по две в ряд, до 13 знаков. */
 const SHORT: Record<string, string> = { way: "📆 Путь",  heroF: "👤 Герой", aw: "✨ Пробудить", eqB: "⚡ Лучшее", bj: "🃏 21", wv: "⚖ Судьба", cu: "🚩 Битва", fc: "⚑ Сторона" };
+/** Нижние кнопки: Главная, Карта (в праздник Ярмарка) и разделы парами. У новичка вместо карты помощь. */
+export function lowList(p: Look | undefined, fair?: { b: string; a: P }): { b: string; a: P; c: Color }[] {
+  const calm = !!p && isCalm(p as Player), at = (k: Place) => TREE.find((x) => x.k === k)!;
+  const order: Place[] = [calm ? "uy" : "map", "hero", "gear", "shop", "life", "mir", calm ? "map" : "uy", "soc"];
+  return [
+    { b: "🏠 Главная", a: PLACES.home.a, c: "positive" },
+    !secOpen(p, "find") ? { b: "❓ Помощь", a: { a: "hlp" }, c: "secondary" } : fair ? { ...fair, c: "positive" } : { b: "🗺 Карта", a: PLACES.find.a, c: "secondary" },
+    // мирного героя бои не ждут раньше, чем он освоится
+    ...order.filter((k) => secOpen(p, k) && !(calm && k === "map" && !secOpen(p, "mir"))).map((k) => ({ b: `${at(k).e} ${PLACES[k].b}`, a: PLACES[k].a as P, c: (k === "map" ? "negative" : "primary") as Color })),
+  ];
+}
 export const shortOf = (l: Leaf): string => SHORT[String(l.a.a)] ?? l.b;
 /** Нижние кнопки раздела: всё, что в нём открыто. */
 export function panel(p: Player, k: Place): { b: string; a: P }[] {
@@ -177,11 +197,11 @@ export function panel(p: Player, k: Place): { b: string; a: P }[] {
 /** Раздел, если экран - его первая страница (на ней и меняются нижние кнопки). */
 export function hubOf(x: P): Place | undefined {
   const a = String(x.a);
-  return a === "home" ? "home" : a === "more" ? "more" : ["map", "hero", "shop", "gm", "rk", "cat"].includes(a) ? rootOf(x) : undefined;
+  return a === "home" ? "home" : a === "more" ? "more" : ["map", "hero", "shop"].includes(a) || (a === "cat" && x.c !== "trk") ? rootOf(x) : undefined;
 }
 /** Строка над экраном: «📍 Вещи › Кузница». Пусто, если экран открыт прямо с главной. */
 export function crumb(x: P): string {
-  const own = Object.values(TREE).flatMap((b) => b.in).find((l) => same(l.a, x) && l.a.a !== "map");
+  const own = ALL.flatMap((b) => b.in).find((l) => same(l.a, x) && l.a.a !== "map");
   const names = [...pathOf(x).map((k) => PLACES[k].b as string), ...(own ? [words(own.b)] : x.a === "cat" && (x.c === "dev" || x.c === "pvp") ? [PLACES[x.c as Place].b] : [])];
   const uniq = names.filter((n, i) => n !== names[i - 1]);
   return uniq.length > 1 && x.a !== "find" ? `📍 ${uniq.join(" › ")}` : "";
@@ -189,7 +209,7 @@ export function crumb(x: P): string {
 /** Раздел, в котором лежит экран: для ❗ на главной. */
 export const rootOf = (x: P): Place => pathOf(x)[0] ?? (TREE.find((b) => JSON.stringify(PLACES[b.k].a) === JSON.stringify({ a: x.a, ...(x.c ? { c: x.c } : {}) }))?.k ?? "home");
 /** С какого уровня раздел появляется внизу, на главной и на карте. Новичку сначала хватает боя, героя и вещей. */
-export const SECT: Partial<Record<Place, number>> = { shop: 2, life: 2, find: 3, more: 3, soc: 3, uy: 3, gm: 4, mir: 5, trk: 8, rk: WAR.level };
+export const SECT: Partial<Record<Place, number>> = { shop: 2, life: 2, find: 3, more: 3, soc: 3, uy: 3, mir: 5 };
 /** Что нужно знать о герое, чтобы нарисовать ему меню. */
 export type Look = { level: number; data: { rb?: number; clm?: { on?: 1 } } };
 /** Открыт ли раздел герою. Без героя - всё меню целиком. */
@@ -206,7 +226,7 @@ export const AUTO_FROM = 4;
 export const EARLY: Record<string, { l: number; t: string }> = {
   rdl: { l: 3, t: "🧩 Загадка дня" }, tl: { l: 3, t: "📚 Истории" }, inn: { l: INN.level, t: "🍲 Харчевня" }, fw: { l: GARDEN.level, t: "🌻 Сад" }, fd: { l: 4, t: "🖼 Находки" }, bt: { l: 6, t: "🍾 Бутылка" },
   sk: { l: 4, t: "🔥 Второе умение" }, forge: { l: 2, t: "⚒ Кузница" }, fsh: { l: 2, t: "🎣 Рыбалка" }, story: { l: 3, t: "📖 Летопись" },
-  ct: { l: 6, t: "🎯 Контракты" }, wk: { l: 7, t: "📅 Неделя" }, bd: { l: 7, t: "🏗 Стройка" }, pets: { l: 3, t: "🐾 Питомцы" }, ex: { l: 6, t: "🐾 Походы питомцев" }, wbL: { l: 3, t: "" }, card: { l: 7, t: "🖼 Карточка" }, ttl: { l: 7, t: "🎖 Титулы" },
+  ct: { l: 6, t: "🎯 Контракты" }, wk: { l: 8, t: "📅 Неделя" }, gm: { l: 4, t: "🎲 Игры" }, trk: { l: 8, t: "🛤 Тракт" }, bd: { l: 7, t: "🏗 Стройка" }, pets: { l: 3, t: "🐾 Питомцы" }, ex: { l: 6, t: "🐾 Вылазки" }, wbL: { l: 3, t: "" }, card: { l: 7, t: "🖼 Карточка" }, ttl: { l: 7, t: "🎖 Титулы" },
   hs: { l: 5, t: "🏡 Дом" }, hr: { l: 7, t: "🐎 Конюшня" }, hrR: { l: 7, t: "🏇 Скачки" }, mkt: { l: 6, t: "⚖ Рынок" }, tri: { l: 5, t: "🗼 Башня" }, duo: { l: 7, t: "👬 Поход вдвоём" }, arena: { l: 5, t: "🏟 Арена" }, dlF: { l: 7, t: "🤺 Дуэли" }, guild: { l: 6, t: "🏰 Гильдия" }, bst: { l: 6, t: "📚 Бестиарий" }, mn: { l: 8, t: "🎓 Наставник" },
   wv: { l: 5, t: "⚖ Судьба мира" }, mz: { l: 5, t: "🌀 Лабиринт" }, ml: { l: 6, t: "📨 Вести" }, mo: { l: 6, t: "📯 Молва" }, cu: { l: 7, t: "🚩 Битва групп" }, sq: { l: SQ.level, t: "⚔ Отряд" }, hd: { l: HD.level, t: "🎯 Головы" },
   way: { l: 8, t: "📆 Путь месяца" }, col: { l: 9, t: "📔 Альбом" }, lg: { l: 8, t: "🏆 Лиги" }, cv: { l: CV.level, t: "🐫 Караваны" }, sg: { l: SG.level, t: "🏰 Осада" }, rm: { l: PF.level, t: "⚒ Ремесло" }, rmS: { l: PF.level, t: "" }, lw: { l: LW.level, t: "🗡 Легенда" },
@@ -236,10 +256,10 @@ export function shutAt(p: Player, x: P): number {
   const a = String(x.a);
   // мирной жизнью можно заняться на любом уровне: так просят те, кому не по душе бои
   if (p.data.rb || a === "uyM" || ALWAYS.has(a) || owned(p, a)) return 0;
-  const k = a === "dice" ? "gm" : TREE.find((b) => JSON.stringify(PLACES[b.k].a) === JSON.stringify({ a, ...(x.c ? { c: x.c } : {}) }) || b.in.some((l) => l.a.a === a && a !== "cat"))?.k;
+  const k = a === "dice" ? "gm" : ALL.find((b) => JSON.stringify(PLACES[b.k].a) === JSON.stringify({ a, ...(x.c ? { c: x.c } : {}) }) || b.in.some((l) => l.a.a === a && a !== "cat"))?.k;
   // настройки, пропуск и помощь нужны всем и всегда
   const calm = isCalm(p), own = (x: string) => calm && CALM_OPEN.has(x);
-  const need = Math.max(own(a) ? 0 : EARLY[a]?.l ?? 0, k && k !== "more" && !own(k) ? SECT[k] ?? 0 : 0);
+  const need = Math.max(own(a) ? 0 : EARLY[a]?.l ?? 0, k && k !== "more" && !own(k) ? SECT[k] ?? EARLY[k]?.l ?? 0 : 0);
   return p.level < need ? need : 0;
 }
 
@@ -290,7 +310,7 @@ export const CALM_STEPS: Step[] = [
   { t: "Ответьте на загадку дня", hint: "Она одна на весь Эльтар и меняется каждую ночь.", b: "🧩 Загадка", a: { a: "rdl" }, done: (p) => (p.data.c?.riddle ?? 0) > 0, gold: 80 },
   { t: "Заберите дар дня", hint: "Он ждёт каждый день, на седьмой дают кристаллы.", b: "🎁 Забрать дар", a: { a: "daily" }, done: (p) => !!p.data.daily, gold: 50, xp: 20 },
   { t: "Дочитайте историю", hint: "Пять минут, без боёв, а чем кончится, решаете вы.", b: "📚 Истории", a: { a: "tl" }, done: (p) => (p.data.c?.tale ?? 0) > 0, gold: 100 },
-  { t: "Дорастите до 5 уровня", hint: "Рыба, гости и загадки дают опыт каждый день.", b: "🌾 Уют", a: { a: "cat", c: "uy" }, done: (p) => p.level >= 5, gold: 200, gems: 5 },
+  { t: "Дорастите до 5 уровня", hint: "Рыба, гости и загадки дают опыт каждый день.", b: "🎲 Досуг", a: { a: "cat", c: "uy" }, done: (p) => p.level >= 5, gold: 200, gems: 5 },
 ];
 export const stepsOf = (p: Player): Step[] => (isCalm(p) ? CALM_STEPS : STEPS);
 
@@ -539,12 +559,12 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["слово дня", "вордли"], b: "🔤 Слово дня", a: { a: "zx", x: "wd" }, t: "пять букв, шесть попыток" },
   { w: ["дурак"], b: "🃏 Дурак", a: { a: "dkS" }, t: "подкидной с Эль" },
   { w: ["морск", "крестик", "дуэль знан"], b: "👥 С другом", a: { a: "zx", x: "gm" }, t: "морской бой, крестики, знания" },
-  { w: ["досуг", "дневник", "привычк", "гороскоп", "деревушк", "малыш", "пятнаш", "сказк"], b: "🎈 Досуг", a: { a: "zz" }, t: "слово дня, игры, дневник, сказка" },
+  { w: ["досуг", "дневник", "привычк", "гороскоп", "деревушк", "малыш", "пятнаш", "сказк"], b: "🎈 Забавы", a: { a: "zz" }, t: "слово дня, игры, дневник, сказка" },
   { w: ["предсказ", "печень", "гадан"], b: "🥠 Печенька", a: { a: "luk" }, t: "предсказание на день" },
   { w: ["харчев", "гост", "готов", "кухн", "повар"], b: "🍲 Харчевня", a: { a: "inn" }, t: "накормить гостей" },
-  { w: ["мирн", "спокой", "уют"], b: "🌾 Уют", a: { a: "cat", c: "uy" }, t: "загадка, истории, харчевня" },
-  { w: ["мир"], b: "🌍 Мир", a: { a: "cat", c: "mir" }, t: "лабиринт, отряд, судьба мира" },
-  { w: ["тракт"], b: "🛤 Тракт", a: { a: "cat", c: "trk" }, t: "караваны, осада, ремесло" },
+  { w: ["мирн", "спокой", "уют"], b: "🎲 Досуг", a: { a: "cat", c: "uy" }, t: "игры, загадка, истории, харчевня" },
+  { w: ["мир"], b: "🌍 Мир", a: { a: "cat", c: "mir" }, t: "тракт, лабиринт, судьба мира" },
+  { w: ["тракт"], b: "🛤 Тракт", a: { a: "trk" }, t: "караваны, осада, ремесло" },
   { w: ["караван", "обоз", "граб", "разбой", "охран"], b: "🐫 Караваны", a: { a: "cv" }, t: "везти товар, грабить, охранять" },
   { w: ["осад", "штурм", "крепост"], b: "🏰 Осада", a: { a: "sg" }, t: "гильдии бьются за замок" },
   { w: ["лиг"], b: "🏆 Лиги", a: { a: "lg" }, t: "скачки и арена с равными" },
@@ -569,7 +589,7 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["питом", "животн", "зверь"], b: "🐾 Питомцы", a: { a: "pets" }, t: "спутники с бонусами" },
   { w: ["рыб", "удоч", "порыбач", "наживк", "улов"], b: "🎣 Рыбалка", a: { a: "fsh" }, t: "лови рыбу без энергии" },
   { w: ["дом", "комнат", "постро", "грядк", "урожа", "кладов", "налог"], b: "🏡 Дом", a: { a: "hs" }, t: "комнаты и бонусы" },
-  { w: ["экспедиц", "путешеств"], b: "🐾 Походы питомцев", a: { a: "ex" }, t: "питомцы ищут ресурсы" },
+  { w: ["экспедиц", "путешеств"], b: "🐾 Вылазки", a: { a: "ex" }, t: "питомцы ищут ресурсы" },
   { w: ["корм", "покорм"], b: "🐾 Питомцы", a: { a: "pets" }, t: "накормить и вырастить" },
   { w: ["контракт"], b: "🎯 Контракты", a: { a: "ct" }, t: "охота недели" },
   { w: ["комплект", "набор", "сет"], b: "🧩 Комплекты", a: { a: "set" }, t: "бонусы за набор вещей" },

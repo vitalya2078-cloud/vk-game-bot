@@ -4,7 +4,7 @@ import { MEDIA_KEYS } from "../supabase/functions/eltar/media.ts";
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { rowFits } from "../supabase/functions/eltar/vk.ts";
 import { kbPayloads, makeBot, offers } from "./harness.ts";
-import { crumb, find, FIND, lockOf, parentOf, pathOf, PLACES, rootOf, STEPS, TREE } from "../supabase/functions/eltar/nav.ts";
+import { ALL, crumb, find, FIND, lockOf, parentOf, pathOf, PLACES, rootOf, STEPS, TREE } from "../supabase/functions/eltar/nav.ts";
 import { newPlayerData } from "../supabase/functions/eltar/engine.ts";
 
 const A = 901, B = 902;
@@ -92,7 +92,7 @@ Deno.test("готовые дела сверху; старый герой: нов
   d.gather = { kind: "ore", start: 0, end: 1 } as typeof d.gather;
   await t.store.createPlayer(B, "Ветеран", "mage", 100, d);
   await t.press(B, { a: "nx" });
-  const sent = t.vk.calls.filter((c) => c.method === "messages.send" && /Внизу новая кнопка/.test(c.params.message));
+  const sent = t.vk.calls.filter((c) => c.method === "messages.send" && /Кнопок внизу стало меньше/.test(c.params.message));
   assertEquals(sent.length, 1);
   assertEquals(kbPayloads(sent[0].params)[0].a, "home");
   assertEquals(kbPayloads(t.vk.last("messages.edit")).slice(0, 2).map((p) => p.a), ["gc", "daily"]);
@@ -100,7 +100,7 @@ Deno.test("готовые дела сверху; старый герой: нов
   await t.press(B, { a: "gc" });
   assert(t.vk.calls.flatMap((c) => kbPayloads(c.params)).some((p) => p.a === "cat"), "под итогом - дорога в «Дела»");
   assertEquals(kbPayloads(t.vk.last("messages.send")), [{ a: "rw" }], "промысел закрыл задание дня: весть с наградой");
-  assert(!t.vk.sent().some((x) => /Внизу новая кнопка/.test(x)));
+  assert(!t.vk.sent().some((x) => /Кнопок внизу стало меньше/.test(x)));
   await t.db.query("update eltar.players set data = jsonb_set(data, '{energy}', '0') where id = $1", [B]);
   await t.db.close();
 });
@@ -196,17 +196,19 @@ async function hero(t: T, lv: number) {
 }
 
 Deno.test("дерево: каждый экран карты лежит там, где нарисован, и путь ведёт к главной", () => {
+  assertEquals(TREE.length, 9, "восемь разделов и настройки");
   for (const b of TREE) {
     assert(b.in.length <= 9, `${b.k}: кнопки не поместятся`);
     for (const l of b.in) if (l.a.a !== "map" && l.a.a !== "cat") assertEquals(rootOf(l.a), b.k, l.b);
   }
-  const all = TREE.flatMap((b) => b.in.map((l) => JSON.stringify(l.a)));
+  for (const b of ALL.slice(TREE.length)) for (const l of b.in) assert(pathOf(l.a).includes(b.k), l.b);
+  const all = ALL.flatMap((b) => b.in.map((l) => JSON.stringify(l.a)));
   assertEquals(new Set(all).size, all.length, "у функции одно место");
   for (const x of Object.values(PLACES)) assert(x.a.a === "home" || parentOf(x.a), x.b);
   assertEquals(crumb({ a: "forge" }), "📍 Вещи › Кузница");
   assertEquals(crumb({ a: "rrV", i: 1 }), "📍 Вещи › Кузница");
   assertEquals(crumb({ a: "tal" }), "📍 Герой › Таланты");
-  assertEquals(crumb({ a: "wbD", b: 1 }), "📍 Бой › Босс мира › История");
+  assertEquals(crumb({ a: "wbD", b: 1 }), "📍 Походы › Босс мира › История");
   assertEquals([crumb({ a: "hero" }), crumb({ a: "home" }), crumb({ a: "cat", c: "gear" })], ["", "", ""]);
   assertEquals(pathOf({ a: "how", k: "nick" }), ["more"]);
 });
@@ -221,9 +223,9 @@ Deno.test("главная: герой, важное дело, все разде�
   }
   // под главной - дела, двери в разделы внизу
   assert(!acts(t).includes("hero") && !acts(t).includes("trk"), "разделы внизу, а не под сообщением");
-  assert(acts(t).includes("find"), "карту внизу сменил Раскол: она на Главной");
+  assert(acts(t).includes("cat"), "настройки - на Главной");
   const doors = t.bot.mainKeyboard().buttons.flat().map((b: any) => JSON.parse(b.action.payload)).map((p: any) => (p.a === "cat" ? p.c : p.a));
-  for (const b of TREE) assert(doors.includes(b.k), b.k);
+  for (const b of TREE) assertEquals(doors.includes(b.k), b.k !== "more", b.k);
   for (const b of TREE) {
     t.advance(3000);
     await t.press(A, { a: "find", s: b.k });

@@ -54,7 +54,7 @@ Deno.test("через бота: у новичка пять кнопок, с ур
   const t = await makeBot({ grow: true });
   await t.press(A, { a: "cls", c: "warrior" });
   await t.press(A, { a: "nmK" });
-  assertEquals(names(low(t)), ["🏠 Главная", "❓ Помощь", "⚔ Бой", "👤 Герой", "🎒 Вещи"]);
+  assertEquals(names(low(t)), ["🏠 Главная", "❓ Помощь", "⚔ Походы", "👤 Герой", "🎒 Вещи"]);
   t.advance(3000);
   await t.press(A, { a: "home" });
   assert(!offers(t).some((p) => p.a === "cat" && ["trk", "mir", "soc", "life"].includes(p.c)), "закрытых разделов на главной нет");
@@ -64,7 +64,7 @@ Deno.test("через бота: у новичка пять кнопок, с ур
   await t.press(A, { a: "hero" });
   const news = said(t).slice(-2);
   assertMatch(news[0].message, /🔓 2 уровень[\s\S]*Лавка[\s\S]*Дела/);
-  assert(names(news[0]).includes("🏪 Лавка") && !names(news[0]).includes("🛤 Тракт"));
+  assert(names(news[0]).includes("🏪 Лавка") && !names(news[0]).includes("🌍 Мир"));
   assertMatch(news[1].message, /Летописец учит новому[\s\S]*Кузница/);
   const go = kbPayloads(news[1]).find((x) => x.k === "forge")!;
   t.advance(3000);
@@ -92,13 +92,13 @@ Deno.test("через бота: у новичка пять кнопок, с ур
   }
   t.advance(3000);
   await t.msg(A, "карта");
-  assertMatch(said(t).at(-1)!.message, /🔒 Тракт[\s\S]*откроется на 8 уровне/);
+  assertMatch(said(t).at(-1)!.message, /🔒 Мир[\s\S]*откроется на 5 уровне/);
   await t.msg(A, "уроки");
   assertMatch(said(t).at(-1)!.message, /🎓 Уроки/);
   await level(t, 60);
   t.advance(3000);
   await t.press(A, { a: "home" });
-  assertEquals(names(low(t)).length, 13, "взрослому герою всё меню");
+  assertEquals(names(low(t)).length, 10, "взрослому герою всё меню");
   await t.db.close();
 });
 
