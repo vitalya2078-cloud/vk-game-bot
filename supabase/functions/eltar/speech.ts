@@ -88,6 +88,7 @@ const SPECIAL = whole(String.raw`(?:мут|варн|кик) рандом(?: ${DU
  */
 export function said(text: string, raw = text): Said {
   const t = text.trim(), l = t.replace(/ё/gi, "е"), one = l.replace(/[^\S\n]+/g, " ");
+  if (/^название\s/i.test(one)) return "talk"; // меняет имя беседы: только с «Эль»
   const p = one.match(PUNISH), f = p ? null : FORMS.find(([w]) => w.test(one));
   if (!p && !f) return "ok";
   if (/\?[\s!?).]*$/.test(one)) return "talk"; // вопрос не приказ: «бан @кто-то?»
@@ -104,7 +105,6 @@ export function said(text: string, raw = text): Said {
   if (f![1].test(one)) return "ok";
   if (/^(?:приветствие|прощание)\s/i.test(one)) return /\{(?:имя|name|дней|дни)\}/i.test(one) || /^\+/.test(raw.trim()) ? "ok" : "talk";
   if (/^правила\s/i.test(one)) return /^\+/.test(raw.trim()) ? "ok" : "talk";
-  if (/^название\s/i.test(one)) return "talk"; // меняет имя беседы: только с «Эль»
   const n = one.match(BY_NAME);
   if (n) {
     const w = words(one.slice(n[0].length));
