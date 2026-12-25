@@ -33,8 +33,8 @@ const sends = (t: Awaited<ReturnType<typeof makeBot>>) => t.vk.calls.filter((c) 
 Deno.test("задания дня: одинаковые в течение дня, прогресс по счётчикам, награда и бонус за все", () => {
   const p = fake();
   const q1 = ensureQuests(p, T0);
-  assertEquals(q1.list.length, 3);
-  assertEquals(new Set(q1.list.map((q) => q.id)).size, 3);
+  assertEquals(q1.list.length, 2, "на 1 уровне рыбалка ещё закрыта");
+  assertEquals(new Set(q1.list.map((q) => q.id)).size, 2);
   const ids = q1.list.map((q) => q.id).join();
   assertEquals(ensureQuests(p, T0 + HOUR).list.map((q) => q.id).join(), ids, "в тот же день те же задания");
   assertRejects(async () => claimQuest(p, 0, T0), Error, "не выполнено");
@@ -47,9 +47,8 @@ Deno.test("задания дня: одинаковые в течение дня,
   }
   const gold0 = p.gold, gems0 = p.gems;
   claimQuest(p, 0, T0);
-  claimQuest(p, 1, T0);
-  const last = claimQuest(p, 2, T0);
-  assertEquals(last.gems, 2, "бонус за все три");
+  const last = claimQuest(p, 1, T0);
+  assertEquals(last.gems, 2, "бонус за все");
   assert(p.gold > gold0);
   assertEquals(p.gems, gems0 + 2);
   assertRejects(async () => claimQuest(p, 0, T0), Error, "уже получена");
@@ -157,7 +156,7 @@ Deno.test("задания через бота: экран, прогресс от
   await t.msg(U, "задания");
   assertMatch(lastMsg(t), /🧭 Сегодня, /);
   const p = (await t.store.getPlayer(U))!;
-  assertEquals(p.data.q?.list.length, 3);
+  assertEquals(p.data.q?.list.length, 2, "рыбалка новичку ещё закрыта");
   // выполнить первое задание напрямую в базе (как будто набил счётчик)
   const q = p.data.q!.list[0];
   await t.db.query(

@@ -1121,9 +1121,15 @@ export class Bot {
     if (!text || m.reply_message || m.fwd_messages?.length) return null;
     const at = byLabel(text) ?? (eventActive(this.now()) && /^\P{L}*ярмарка$/iu.test(text) ? { a: "ev" } : undefined);
     if (!at && !care(text)) return null;
+    if (at?.a === "how" && /^промокод$/i.test(text)) return null; // у слова своя команда: владельцу она показывает список кодов
     const p = await this.store.getPlayer(u);
     // выбирает имя или отвечает на письмо: это его слова, а не кнопка
     if (p && (p.banned || p.data.askName || this.hall.waiting(p) || this.bottle.waiting(p) !== null || this.social.replyTarget(p))) return null;
+    // «Досуг» ждёт запись или слово: «спасибо» пойдёт в дневник, «сумка» станет попыткой
+    if (/^\p{L}/u.test(text)) {
+      const own = await this.dosug.input(u, p, text, !!at);
+      if (own) return own;
+    }
     // без героя и до открытия раздела «досуг» ведёт в «Забавы»: они доступны всем
     if (at) return !p || (at.c === "uy" && !secOpen(p, "uy")) ? null : { at, ...(await this.route(u, u, at)) };
     return care(text)!({ id: p?.num, fight: !!p?.data.battle, low: p ? this.mainKeyboard(p) : undefined });

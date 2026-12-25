@@ -79,7 +79,8 @@ Deno.test("приглашения: раз в сутки, днём, без отв
     assertEquals(await run(q, 4, true), []);
   }
   assertEquals(await run(human(2), 3, true), []);
-  const kid = human(4);
+  for (let i = 0; i < 300; i++) assertEquals(await npcCall(store, human(4), T0 - 3 * H, T0, rng), null, "«Люди» ещё закрыты: дружить не зовём");
+  const kid = human(9);
   kid.data.nc = undefined;
   let v = null;
   while (!v) v = await npcCall(store, kid, T0 - 3 * H, T0, rng);
