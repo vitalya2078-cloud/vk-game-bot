@@ -51,6 +51,7 @@ import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
 import { COLLECT, gained, isPrize, prizes } from "./collect.ts";
 import { needName, TALK_MS, withName } from "./call.ts";
+import { almost, restOk, said as spoken, sureName, tidy } from "./speech.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
 import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
 import { habit, shortList } from "./habit.ts";
@@ -768,7 +769,7 @@ export class Bot {
     const by = await this.store.chatMember(j.peer, j.u);
     if (!jobOk(j.cmd) || by.banned || by.ext?.left_at || (await this.chat.extra.prepare(j.peer, j.cmd)).off) return;
     const say = j.cmd.match(/^напиши\s+([\s\S]+)$/i);
-    if (say) return this.chat.say(j.peer, say[1].replace(/@/g, ""));
+    if (say) return void (await this.chat.say(j.peer, say[1].replace(/@/g, "")));
     const m = { from_id: j.u, peer_id: j.peer, text: j.cmd } as IncomingMessage, game = ChatGames.WORDS[j.cmd.toLowerCase()];
     const v = game ? await this.playGame(j.u, j.peer, game) : (await this.chatNet(m, j.cmd, true)) ?? (await this.chat.command(m, j.cmd));
     if (v?.text) await this.publish(j.peer, { ...v, priv: false, note: false, fresh: true });
@@ -977,6 +978,12 @@ export class Bot {
             if (read.comma && await this.first(m.peer_id)) await this.personal(m.from_id, m.peer_id, { text: `🔕 «${pr.off}» в этой беседе выключили админы.`, note: true });
             return;
           }
+          pr.text = tidy(pr.text, addressed);
+          if (!addressed) {
+            const cmd = await this.meant(m, pr.text, text);
+            if (cmd === null) return this.nearly(m, pr.text); // обычная речь: «бан бы тебе», «капча достала»
+            pr.text = cmd;
+          }
           const wait = await this.chat.order.blocked(m.peer_id, m.from_id, pr.text);
           if (wait) return this.personal(m.from_id, m.peer_id, { text: wait, note: true });
           if (addressed) this.talking(m.peer_id, m.from_id);
@@ -1046,6 +1053,25 @@ export class Bot {
     const now = this.now();
     if (this.talks.size > 2000) for (const [k, t] of this.talks) if (now - t > TALK_MS) this.talks.delete(k);
     this.talks.set(`${peer}:${u}`, now);
+  }
+  /** Модерация и тексты беседы без «Эль»: только чёткая команда. null - это разговор. */
+  private async meant(m: IncomingMessage, text: string, raw: string): Promise<string | null> {
+    const own = (await this.chat.extra.ext(m.peer_id)).aliases ?? {}, whole = raw.toLowerCase().replace(/ё/g, "е").trim();
+    if (Object.keys(own).some((a) => a.toLowerCase().replace(/ё/g, "е") === whole)) return text; // своё слово беседы
+    const k = spoken(text, raw);
+    if (k !== "name") return k === "ok" ? text : null;
+    const v = await this.chat.shield.byName(m, text);
+    return (v !== text ? restOk(v) : sureName(text) && !this.chat.target(m, text)) ? v : null;
+  }
+  /** Админ ответил человеку «варн достал»: в беседе молчим, а в личке один раз говорим, как наказать с любой причиной. */
+  private async nearly(m: IncomingMessage, text: string): Promise<void> {
+    const to = this.chat.target(m, text);
+    if (!to || to === m.from_id || !almost(text)) return;
+    const me = await this.chat.perms(m.peer_id, m.from_id);
+    if (me.rank < 1 || (await this.store.chatMember(m.peer_id, m.from_id)).ext?.ph) return;
+    await this.store.memberExt(m.peer_id, m.from_id, { ph: true });
+    const w = text.trim().slice(0, 60).replace(/[\[\]|@*]/g, ""), verb = w.split(/\s/)[0].toLowerCase();
+    await this.send(m.from_id, { text: `🤔 «${w}»: я не понял, это команда или разговор, и никого не тронул.\n\nСо сроком или обычной причиной имя не нужно: «${verb}», «${verb} спам»${verb === "кик" ? "" : `, «${verb} 1д достал»`}.\nС любой другой причиной позовите меня: «Эль, ${w}».\n\nБольше об этом не напомню.` }).catch(() => {});
   }
   /** Простое слово без обращения: молчим. Один раз на беседу рассказываем, как теперь звать. */
   private async unasked(m: IncomingMessage, text: string): Promise<boolean> {
@@ -2028,7 +2054,7 @@ export class Bot {
       return inChat && v.text ? this.toAdmin(u, peer, v) : v;
     }
     if (a === "cmA") return this.chatMenuAction(u, peer, String(p.t ?? "act"), String(p.k ?? ""));
-    if (a === "ap" || a === "apy" || a === "why" || (a === "ag" && inChat)) return this.chat.warden.press(u, peer, p);
+    if (a === "ap" || a === "apy" || a === "why" || a === "ag") return this.chat.warden.press(u, peer, p);
     if (a === "ck" && !inChat) {
       // пульт настроек беседы в личке админа
       if (!(Number(p.c) >= CHAT_PEER)) throw new GameError("Кнопка устарела.");
@@ -2101,6 +2127,9 @@ export class Bot {
     if (a === "anU" && inChat) return this.chat.news.use(peer, u);
     if (a === "anG" && inChat) return this.chat.news.share(peer, u, !!p.on);
     if (a === "cap") return this.chat.captchaPass(u, peer);
+    if (a === "anX" && inChat) return this.chat.news.undo(peer, u, Number(p.n));
+    if (a === "txB") return this.chat.textBack(u, Number(p.c) || peer, String(p.k), Number(p.n));
+    if (a === "dv" && inChat) return this.chat.divorceAnswer(u, peer, Number(p.w), !!Number(p.y));
     if (a === "cs") return this.chat.settingsToggle(u, peer, String(p.k));
     if (a === "pv") return this.chat.tools.vote(u, peer, Number(p.i), Number(p.v));
     if (a === "pc") return this.chat.tools.closePoll(u, peer, Number(p.i));

@@ -54,7 +54,9 @@ export class Marathon implements Pack {
     throw new GameError("Кнопка устарела.");
   }
   private async start(u: number, peer: number): Promise<View> {
-    if (!(await this.c.extra.ext(peer)).mra) await this.c.need(peer, u, "settings");
+    if (!(await this.c.extra.ext(peer)).mra && !(await this.c.need(peer, u, "settings").then(() => true, () => false))) {
+      throw new GameError("🏁 Марафон запускают админы беседы. Позовите их, а играть смогут все.");
+    }
     const old = await this.st.tblGet<MaraState>(peer, "mara");
     if (old && Date.parse(old.until) <= this.now()) await this.st.tblSave(old.id, old.version, old.state, true, Date.parse(old.until));
     const s: MaraState = { by: u, i: 0, o: [], h: 0, at: 0, n: 0, m: 0, k: 1, s: {}, was: [] };

@@ -521,7 +521,9 @@ export class ChatPanel {
     const cmd = spec.cmd(text);
     try {
       const r = await this.c.command({ from_id: u, peer_id: peer, text: cmd } as IncomingMessage, cmd);
-      return done(r?.text ?? "Готово.");
+      const v = await done(r?.text ?? "Готово."), undo = (r?.kb as Keyboard | undefined)?.buttons ?? [], kb = v.kb as Keyboard | undefined;
+      if (page === "txt" && kb && undo.length && kb.buttons.length < 5) kb.buttons.unshift(...undo); // «Вернуть прежние»
+      return v;
     } catch (e) {
       if (e instanceof GameError) return done(`⚠ ${e.message}`);
       throw e;

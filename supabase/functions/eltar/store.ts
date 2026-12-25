@@ -149,6 +149,8 @@ export interface MemberExt {
   nt?: { all?: 1; u?: number[]; w?: string[] }; pn?: { n: number; at: number }; br?: { n: number; at: number };
   /** шуточная свадьба на день */
   dw?: { u: number; at: number };
+  /** админу уже объяснили в личке, как наказывать с любой причиной */
+  ph?: boolean;
   /** роли в беседе (person.ts) */
   rl?: string[]; no18?: boolean; motto?: string; ttl?: string;
   /** записки без подписи: до какого времени закрыты и сколько за день */
@@ -164,7 +166,7 @@ export interface MemberExt {
   /** новичок: когда вошёл и ещё молчит, когда предупредили; до какого времени ждём анкету */
   jn?: string; jw?: string; aw?: string;
   /** ждём возраст голосовым с этого времени («!» в начале - уже напомнили); голосовое пришло, админ ещё не решил */
-  ag?: string; av?: boolean;
+  ag?: string; /** возраст назван, решают админы: метка вопроса */ av?: string | boolean; /** напомнили про кнопку капчи */ cp?: boolean;
 }
 /** Доп. настройки беседы: алиасы, отключённые команды, запретные слова, названия рангов, привязки, переписка. */
 export interface PersonCard { about?: string; nick?: string; motto?: string; bd?: string; by?: number }

@@ -9,15 +9,20 @@ import { GameError } from "./engine.ts";
 import type { View } from "./bot.ts";
 import type { ChatRow, Store } from "./store.ts";
 import { btn, Button, fmt, inline } from "./vk.ts";
+import { looksIntro } from "./intro.ts";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 /** Сколько ждём текст анкеты после кнопки; варианты срока на пульте (0 - выключено). */
 const ASK_MS = 10 * 60_000;
+/** Сколько после входа узнаём рассказ о себе в обычном сообщении. Метка в том же поле aw, но на век раньше: просьбу по кнопке с ней не спутать. */
+const AUTO_MS = DAY, AUTO = 36_525 * DAY;
 export const QUIET_STEPS = [0, 3, 7, 14, 30];
 /** За сколько до исключения предупреждаем: за сутки, при сроке в один день - за полдня. */
 const LINE = "━━━━━━━━━━━━";
 export const warnLead = (d: number) => (d > 1 ? DAY : DAY / 2);
 const days = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "день" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "дня" : "дней"}`;
+
+const mark = (s: string) => [...s].reduce((a, c) => (a * 31 + c.codePointAt(0)!) % 1_000_003, 7);
 
 export class Newcomers {
   constructor(private c: ChatModule, private store: Store, private now: () => number = Date.now) {}
@@ -25,31 +30,33 @@ export class Newcomers {
   /** Показывать ли, кто пришёл: да, пока админ не выключил. */
   private on = (c: ChatRow) => c.ext?.card !== false;
 
-  /** Вошёл участник. null - админ выключил приветствие. */
-  async greet(peer: number, user: number, by: number, captchaMin: number, ask: string | null = null): Promise<View | null> {
-    const chat = await this.store.chat(peer), nk = chat.ext?.nk;
-    await this.store.memberExt(peer, user, { jn: new Date(this.now()).toISOString(), jw: null }).catch((e) => console.error("jn", e));
-    const hi = chat.ext?.hi !== false;
-    if (!hi && !chat.captcha && !nk && !ask) return null;
-    if (hi) await this.hint(peer, chat);
-    const [who, me] = await Promise.all([this.c.link(user), this.store.cardOf(peer, user)]), own = hi ? chat.welcome : null;
-    const hello = own ? own.replace(/\{имя\}|\{name\}/gi, who) + (/\{имя\}|\{name\}/i.test(own) ? "" : `\n\n👋 ${who}`) : `👋 ${who}, ${me.msgs ? "с возвращением" : "добро пожаловать"}!`;
+  /** Вошёл участник: приветствие и одна просьба. null - админ выключил приветствие. passed - капча позади. */
+  async greet(peer: number, user: number, by: number, captchaMin: number, ask: string | null = null, passed = false): Promise<View | null> {
+    const chat = await this.store.chat(peer), hi = chat.ext?.hi !== false;
+    if (!passed) await this.store.memberExt(peer, user, { jn: new Date(this.now()).toISOString(), jw: null }).catch((e) => console.error("jn", e));
+    if (hi && !passed) await this.hint(peer, chat);
+    const who = await this.c.link(user);
+    // сначала проверка, а приветствие и просьба придут после неё: человеку одно дело за раз
+    if (chat.captcha && !passed) {
+      return { text: `👋 ${who}, рад видеть!\n\n🤖 Нажмите кнопку в течение ${captchaMin} мин.: так я пойму, что вы не бот. Без этого исключу из беседы.`, kb: inline([[btn.cb("✅ Я не бот", { a: "cap", o: user }, "positive")]]), fresh: true };
+    }
+    if (!hi && !ask) return passed ? { text: `✅ ${who}, добро пожаловать!` } : null;
+    const me = await this.store.cardOf(peer, user), own = hi ? chat.welcome : null;
+    const hello = own ? own.replace(/\{имя\}|\{name\}/gi, who) + (/\{имя\}|\{name\}/i.test(own) ? "" : `\n\n👋 ${who}`) : `👋 ${who}, ${me.msgs && !passed ? "с возвращением" : "добро пожаловать"}!`;
     const lines = [hello], rows: Button[][] = [], rules = btn.cb("📜 Правила", { a: "cmA", t: "-", k: "rules" });
     if (hi) {
-      const f = this.on(chat) ? await this.facts(user) : null;
-      if (f) lines.push("", ...(by > 0 && by !== user ? [`🤝 По приглашению: ${await this.c.link(by)}`] : []), ...f.lines);
-      const old = !!me.about || !!(await this.store.saved(user, peer))?.about;
-      if (old) lines.push("", "📜 Ваша анкета сохранилась. Показать её здесь или написать новую?");
-      else lines.push("", ...(own ? [] : ["Расскажите о себе: как зовут, откуда, чем увлекаетесь."]), "Нажмите «📝 О себе» и напишите ответ, анкету увидят все в беседе."); // в своём тексте админ уже сказал, о чём рассказать
-      if (old) rows.push([btn.cb("📜 Показать мою анкету", { a: "anU" }, "positive")], [btn.cb("✏ Создать новую", { a: "anq" }), ...(chat.rules ? [rules] : [])]);
-      else rows.push([btn.cb("📝 О себе", { a: "anq" }, "primary"), ...(chat.rules ? [rules] : f && !f.hero ? [await this.c.dmLink()] : [])]);
-    }
-    if (ask) lines.push("", ask);
-    if (nk) lines.push("", `⏳ Напишите в беседу хотя бы одно сообщение за ${days(nk.d)}, иначе место освободится.`);
-    if (chat.captcha) {
-      lines.push("", `🤖 Подтвердите, что вы человек: нажмите кнопку в течение ${captchaMin} мин., иначе я исключу вас из беседы.`);
-      rows.unshift([btn.cb("✅ Я не бот", { a: "cap", o: user }, "positive")]);
-    }
+      const f = this.on(chat) ? await this.facts(user) : null, known = [...(f && by > 0 && by !== user ? [`🤝 По приглашению: ${await this.c.link(by)}`] : []), ...(f ? f.lines.filter((x) => f.hero || !x.startsWith("⚔")) : [])];
+      if (known.length) lines.push("", ...known);
+      const old = !!me.about || !!(await this.store.saved(user, peer))?.about, voice = !!chat.ext?.age?.v;
+      if (old) {
+        lines.push("", ask ?? "📜 Ваша анкета сохранилась. Показать её здесь?");
+        rows.push([btn.cb("📜 Показать мою анкету", { a: "anU" }, "positive")], [btn.cb("✏ Создать новую", { a: "anq" }), ...(chat.rules ? [rules] : [])]);
+      } else {
+        lines.push("", ask ? (voice ? "📝 Расскажите о себе, а возраст назовите голосовым сообщением." : "📝 Расскажите о себе одним сообщением: имя, возраст, город, увлечения.") : "📝 Расскажите о себе одним сообщением: имя, город, увлечения.");
+        rows.push([btn.cb("📝 О себе", { a: "anq" }, "primary"), ...(chat.rules ? [rules] : f && !f.hero ? [await this.c.dmLink()] : [])]);
+        await this.store.memberExt(peer, user, { aw: new Date(this.now() + AUTO_MS - AUTO).toISOString() }).catch((e) => console.error("aw", e));
+      }
+    } else if (ask) lines.push("", ask);
     return { text: lines.join("\n"), ...(rows.length ? { kb: inline(rows) } : {}), fresh: true };
   }
 
@@ -109,12 +116,32 @@ export class Newcomers {
   }
 
   /** Сообщение того, от кого ждём анкету. null - это не анкета. */
-  async input(peer: number, user: number, until: string | undefined, text: string): Promise<string | null> {
+  async input(peer: number, user: number, until: string | undefined, text: string): Promise<View | null> {
     if (!until || !text || /^[\/!]|^(эль|летописец)(?![а-яё])/i.test(text)) return null;
+    if (Date.parse(until) < this.now() - AUTO / 2) return this.auto(peer, user, Date.parse(until) + AUTO, text);
     await this.store.memberExt(peer, user, { aw: null });
     if (Date.parse(until) < this.now()) return null;
-    if (/^(отмена|отменить|стоп)$/i.test(text)) return "✖ Хорошо, в другой раз.";
-    return this.save(peer, user, text);
+    if (/^(отмена|отменить|стоп)$/i.test(text)) return { text: "✖ Хорошо, в другой раз." };
+    return { text: await this.save(peer, user, text) };
+  }
+
+  /** Новичок рассказал о себе обычным сообщением: записываем сами, под ответом кнопка «Убрать». */
+  private async auto(peer: number, user: number, until: number, text: string): Promise<View | null> {
+    const late = this.now() > until;
+    if (!late && !looksIntro(text)) return null;
+    await this.store.memberExt(peer, user, { aw: null });
+    if (late || (await this.store.cardOf(peer, user)).about) return null;
+    await this.save(peer, user, text);
+    const v = (await this.store.chatMember(peer, user)).about ?? "";
+    return { text: `📝 ${await this.c.link(user)}, приятно познакомиться! Записал это в вашу анкету.`, kb: inline([[btn.cb("Убрать", { a: "anX", o: user, n: mark(v) })]]) };
+  }
+  /** «Убрать»: только ту запись, под которой стоит кнопка. */
+  async undo(peer: number, user: number, n: number): Promise<View> {
+    const v = (await this.store.chatMember(peer, user)).about;
+    if (!v) return { text: "", snack: "Анкета уже пустая" };
+    if (mark(v) !== n) return { text: "", snack: "Анкету с тех пор меняли. Посмотреть: «Эль, анкета»" };
+    await this.store.memberSet(peer, user, "about", "");
+    return { text: "📝 Убрал, анкета пустая. Захотите рассказать сами: «Эль, анкета».", snack: "Анкета убрана" };
   }
 
   async save(peer: number, user: number, text: string): Promise<string> {
@@ -247,7 +274,6 @@ export class Newcomers {
             continue;
           }
           if (!x.warned) {
-            await this.store.memberExt(peer, x.user_id, { jw: new Date(now).toISOString() });
             warn.push(x.user_id);
             continue;
           }
@@ -258,7 +284,8 @@ export class Newcomers {
         }
         const names = async (ids: number[]) => (await Promise.all(ids.map((id) => this.c.link(id)))).join(", ");
         const d = list[0].d;
-        if (warn.length) await this.c.say(peer, `⏳ ${await names(warn)}\n\nВы ещё ничего не написали. Скажите беседе хоть слово за ${d > 1 ? "сутки" : "12 часов"}, иначе место освободится.`, true);
+        // отметку ставим, только когда предупреждение дошло: без него никого не исключаем
+        if (warn.length && await this.c.say(peer, `⏳ ${await names(warn)}\n\nВы ещё ничего не написали. Скажите беседе хоть слово за ${d > 1 ? "сутки" : "12 часов"}, иначе место освободится.`, true)) for (const id of warn) await this.store.memberExt(peer, id, { jw: new Date(now).toISOString() });
         if (out.length) await this.c.say(peer, `🚪 Так и не сказали ни слова и покинули беседу: ${await names(out)}`);
         kicked += out.length;
       } catch (e) {

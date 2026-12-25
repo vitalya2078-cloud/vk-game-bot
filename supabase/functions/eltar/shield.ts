@@ -116,6 +116,8 @@ export class Shield {
       if (!target) throw new GameError("С кого? Ответьте на сообщение: «снять все варны».");
       const me = await this.c.need(peer, u, "warn");
       await this.stronger(peer, me.rank, target);
+      const none = await this.c.noWarns(peer, target);
+      if (none) return none;
       const r = await this.store.warn(peer, target, -100);
       this.c.log(peer, u, target, "unwarn", "все");
       return { text: `✅ С ${await this.c.link(target, "gen")} сняты все варны: ${r.warns}/${r.limit}.` };
@@ -123,8 +125,10 @@ export class Shield {
     const few = clean.toLowerCase().match(/^снять (?:варн\S* (\d{1,2})|(\d{1,2}) варн\S*)$/);
     if (few) {
       if (!target) throw new GameError("С кого? Ответьте на сообщение: «снять варн 2».");
-      const me = await this.c.need(peer, u, "warn"), k = Number(few[1] ?? few[2]);
+      const me = await this.c.need(peer, u, "warn"), had = (await this.store.chatMember(peer, target)).warns, k = Math.min(Math.max(1, Number(few[1] ?? few[2])), had);
       await this.stronger(peer, me.rank, target);
+      const none = await this.c.noWarns(peer, target);
+      if (none) return none;
       const r = await this.store.warn(peer, target, -Math.max(1, k));
       this.c.log(peer, u, target, "unwarn", `${k}`);
       return { text: `✅ С ${await this.c.link(target, "gen")} снято варнов: ${k}. Осталось: ${r.warns}/${r.limit}.` };
