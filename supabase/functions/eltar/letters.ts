@@ -2,6 +2,7 @@
 
 import { addXp, counter, GameError, Player } from "./engine.ts";
 import { isCalm } from "./calm.ts";
+import { isOpen } from "./levels.ts";
 import type { CounterKey } from "./meta.ts";
 import { questReward } from "./progress.ts";
 
@@ -112,7 +113,7 @@ export const mailNew = (p: Player): boolean => !!letterOf(p) && !p.data.ml?.ok;
 
 /** Пора ли почтальону: письмо приходит само, по одному. Когда все прочитаны, круг начинается заново. */
 export function mailSync(p: Player, now: number): void {
-  if (p.level < ML.level || letterOf(p)) return;
+  if (p.level < ML.level || !isOpen(p, "ml") || letterOf(p)) return;
   const m = p.data.ml ??= { t: now, got: [] };
   if (now < m.t) return;
   // мирному герою о битвах не пишут

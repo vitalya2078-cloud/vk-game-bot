@@ -1,6 +1,7 @@
 // Чтобы не искать кнопки: «Что дальше» (готовые дела героя), первые шаги новичка с подарками, поиск раздела по слову.
 
 import { CALM_OPEN, isCalm, WARLIKE } from "./calm.ts";
+import { CLUB_FROM, isOpen, LEVELS, Look, needAt } from "./levels.ts";
 import { INN, innNow } from "./inn.ts";
 import { GARDEN, ripe } from "./garden.ts";
 import { FIND_PAGES, findReady } from "./finds.ts";
@@ -144,7 +145,7 @@ export const TREE: Branch[] = [
   { k: "soc", e: "👥", t: "гильдия, семья, письма", in: [
     leaf("👥 Мои друзья", "fr", "список и заявки"), leaf("🤝 Пригласить", "inv", "награды за друзей"), leaf("🏰 Гильдия", "guild", "союз героев"),
     leaf("🎓 Наставник", "mn", "награды обоим"), leaf("💞 Семья", "fam", "общий очаг"), leaf("✉ Письмо", { a: "how", k: "pm" }, "написать игроку"),
-    leaf("🎁 Подарок", { a: "how", k: "gift" }, "кристаллы другу"), leaf("💰 Перевод", { a: "how", k: "send" }, "золото другу"), leaf("🔎 Найти", { a: "how", k: "find" }, "профиль по ID"),
+    leaf("🎁 Подарить", { a: "how", k: "gift" }, "кристаллы другу"), leaf("💰 Перевод", { a: "how", k: "send" }, "золото другу"), leaf("🔎 Игрок", { a: "how", k: "find" }, "профиль по ID"),
   ] },
   { k: "more", e: "⚙", t: "ник, напоминания, помощь", in: [
     leaf("🔔 Напоминания", { a: "cat", c: "more" }, "включить и выключить"), leaf("💳 Пропуск", "pass", "кристаллы и подарки"), leaf("✏ Ник", { a: "how", k: "nick" }, "сменить имя"),
@@ -188,6 +189,20 @@ export function lowList(p: Look | undefined, fair?: { b: string; a: P }): { b: s
     ...order.filter((k) => secOpen(p, k) && !(calm && k === "map" && !secOpen(p, "mir"))).map((k) => ({ b: `${at(k).e} ${PLACES[k].b}`, a: PLACES[k].a as P, c: (k === "map" ? "negative" : "primary") as Color })),
   ];
 }
+const bare = (s: string) => words(s).toLowerCase().replace(/ё/g, "е").trim();
+/** Подписи нижних кнопок: набранная руками, с эмодзи или без, подпись открывает то же, что и сама кнопка. */
+let labels: Map<string, P> | null = null;
+export function byLabel(text: string): P | undefined {
+  if (!labels) {
+    labels = new Map();
+    const add = (b: string, a: P) => { if (!labels!.has(bare(b))) labels!.set(bare(b), a); };
+    for (const l of lowList(undefined)) add(l.b, l.a);
+    for (const b of TREE) for (const l of b.in) if (l.a.a !== "cat") add(shortOf(l), l.a.a === "heroF" ? { a: "hero" } : l.a);
+    add("❓ Помощь", { a: "hlp" });
+  }
+  // «⚔ Походы» и «походы», но не «!походы» и не «походы 5»
+  return /^[^\p{L}\p{N}!/.,?«"(-]*\p{L}[\p{L} ]*$/u.test(text.trim()) ? labels.get(bare(text)) : undefined;
+}
 export const shortOf = (l: Leaf): string => SHORT[String(l.a.a)] ?? l.b;
 /** Нижние кнопки раздела: всё, что в нём открыто. */
 export function panel(p: Player, k: Place): { b: string; a: P }[] {
@@ -208,37 +223,33 @@ export function crumb(x: P): string {
 }
 /** Раздел, в котором лежит экран: для ❗ на главной. */
 export const rootOf = (x: P): Place => pathOf(x)[0] ?? (TREE.find((b) => JSON.stringify(PLACES[b.k].a) === JSON.stringify({ a: x.a, ...(x.c ? { c: x.c } : {}) }))?.k ?? "home");
-/** С какого уровня раздел появляется внизу, на главной и на карте. Новичку сначала хватает боя, героя и вещей. */
-export const SECT: Partial<Record<Place, number>> = { shop: 2, life: 2, find: 3, more: 3, soc: 3, uy: 3, mir: 5 };
-/** Что нужно знать о герое, чтобы нарисовать ему меню. */
-export type Look = { level: number; data: { rb?: number; clm?: { on?: 1 } } };
+/** Разделы, которые появляются внизу, на главной и на карте не сразу. Новичку сначала хватает боя, героя и вещей. */
+export const SECT: Partial<Record<Place, number>> = Object.fromEntries((["shop", "life", "more", "uy", "find", "soc", "mir"] as Place[]).map((k) => [k, LEVELS[k]]));
+export type { Look };
 /** Открыт ли раздел герою. Без героя - всё меню целиком. */
-export const secOpen = (p: Look | undefined, k: string): boolean => !p || !!p.data.rb || (isCalm(p) && CALM_OPEN.has(k)) || p.level >= (SECT[k as Place] ?? 1);
+export const secOpen = (p: Look | undefined, k: string): boolean => !(k in SECT) || isOpen(p, k);
 /** С какого уровня откроется строка карты; 0 - уже открыта. */
-export const lockOf = (p: Player, x: P): number => tooEarly(p, x.a) ? EARLY[String(x.a)].l : 0;
+export const lockOf = (p: Player, x: P): number => tooEarly(p, x.a) ? needAt(p, String(x.a)) : 0;
 
 // ---------------- разделы открываются по мере роста ----------------
 
-/** С какого уровня новичку показывают автобой: сперва он учится драться сам. */
-export const AUTO_FROM = 4;
-
-/** С какого уровня кнопка появляется в меню. Команды и поиск работают и раньше: прячем лишнее, а не запрещаем. */
-export const EARLY: Record<string, { l: number; t: string }> = {
-  rdl: { l: 3, t: "🧩 Загадка дня" }, tl: { l: 3, t: "📚 Истории" }, inn: { l: INN.level, t: "🍲 Харчевня" }, fw: { l: GARDEN.level, t: "🌻 Сад" }, fd: { l: 4, t: "🖼 Находки" }, bt: { l: 6, t: "🍾 Бутылка" },
-  sk: { l: 4, t: "🔥 Второе умение" }, forge: { l: 2, t: "⚒ Кузница" }, fsh: { l: 2, t: "🎣 Рыбалка" }, story: { l: 3, t: "📖 Летопись" },
-  ct: { l: 6, t: "🎯 Контракты" }, wk: { l: 8, t: "📅 Неделя" }, gm: { l: 4, t: "🎲 Игры" }, trk: { l: 8, t: "🛤 Тракт" }, bd: { l: 7, t: "🏗 Стройка" }, pets: { l: 3, t: "🐾 Питомцы" }, ex: { l: 6, t: "🐾 Вылазки" }, wbL: { l: 3, t: "" }, card: { l: 7, t: "🖼 Карточка" }, ttl: { l: 7, t: "🎖 Титулы" },
-  hs: { l: 5, t: "🏡 Дом" }, hr: { l: 7, t: "🐎 Конюшня" }, hrR: { l: 7, t: "🏇 Скачки" }, mkt: { l: 6, t: "⚖ Рынок" }, tri: { l: 5, t: "🗼 Башня" }, duo: { l: 7, t: "👬 Поход вдвоём" }, arena: { l: 5, t: "🏟 Арена" }, dlF: { l: 7, t: "🤺 Дуэли" }, guild: { l: 6, t: "🏰 Гильдия" }, bst: { l: 6, t: "📚 Бестиарий" }, mn: { l: 8, t: "🎓 Наставник" },
-  wv: { l: 5, t: "⚖ Судьба мира" }, mz: { l: 5, t: "🌀 Лабиринт" }, ml: { l: 6, t: "📨 Вести" }, mo: { l: 6, t: "📯 Молва" }, cu: { l: 7, t: "🚩 Битва групп" }, sq: { l: SQ.level, t: "⚔ Отряд" }, hd: { l: HD.level, t: "🎯 Головы" },
-  way: { l: 8, t: "📆 Путь месяца" }, col: { l: 9, t: "📔 Альбом" }, lg: { l: 8, t: "🏆 Лиги" }, cv: { l: CV.level, t: "🐫 Караваны" }, sg: { l: SG.level, t: "🏰 Осада" }, rm: { l: PF.level, t: "⚒ Ремесло" }, rmS: { l: PF.level, t: "" }, lw: { l: LW.level, t: "🗡 Легенда" },
-  auc: { l: 9, t: "🔨 Аукцион" }, set: { l: 8, t: "🧩 Комплекты" }, fam: { l: 9, t: "" },
-  ...Object.fromEntries(["nbr", "wr", "fc", "ra", "rl", "ep"].map((k) => [k, { l: k === "ra" ? RAID.level : WAR.level, t: k === "ra" ? "🐲 Рейды" : "" }])), rk: { l: WAR.level, t: "🌋 Раскол" },
-  ab: { l: AUTO_FROM, t: "🤖 Автобой" }, hn: { l: HUNT.level, t: "🐾 Охота дня" },
-  aw: { l: AWAKEN_LEVEL, t: "✨ Пробуждение" }, rb: { l: 80, t: "♻ Новый путь" },
-};
-const tooEarly = (p: Player, a: unknown) => !(a === "ab" && p.data.ab) && !(isCalm(p) && CALM_OPEN.has(String(a))) && !p.data.rb && p.level < (EARLY[String(a)]?.l ?? 0);
+/**
+ * Что открывается по уровню и как называется в вестях; без имени - молча. l - уровень новой таблицы (levels.ts), у прежних героев свой: needAt.
+ */
+export const EARLY: Record<string, { l: number; t: string }> = Object.fromEntries(Object.entries({
+  rdl: "🧩 Загадка дня", tl: "📚 Истории", inn: "🍲 Харчевня", fw: "🌻 Сад", fd: "🖼 Находки", bt: "🍾 Бутылка",
+  sk: "🔥 Второе умение", forge: "⚒ Кузница", fsh: "🎣 Рыбалка", story: "📖 Летопись",
+  ct: "🎯 Контракты", wk: "📅 Неделя", gm: "🎲 Игры", trk: "🛤 Тракт", bd: "🏗 Стройка", pets: "🐾 Питомцы", ex: "🐾 Вылазки", wbL: "", card: "🖼 Карточка", ttl: "🎖 Титулы",
+  hs: "🏡 Дом", hr: "🐎 Конюшня", hrR: "🏇 Скачки", mkt: "⚖ Рынок", tri: "🗼 Башня", duo: "👬 Поход вдвоём", arena: "🏟 Арена", dlF: "🤺 Дуэли", guild: "🏰 Гильдия", bst: "📚 Бестиарий", mn: "🎓 Наставник",
+  wv: "⚖ Судьба мира", mz: "🌀 Лабиринт", ml: "📨 Вести", mo: "📯 Молва", cu: "🚩 Битва групп", sq: "⚔ Отряд", hd: "🎯 Головы",
+  way: "📆 Путь месяца", col: "📔 Альбом", lg: "🏆 Лиги", cv: "🐫 Караваны", sg: "🏰 Осада", rm: "⚒ Ремесло", rmS: "", lw: "🗡 Легенда",
+  auc: "🔨 Аукцион", set: "🧩 Комплекты", fam: "", nbr: "", wr: "", fc: "", ra: "🐲 Рейды", rl: "", ep: "", rk: "🌋 Раскол",
+  ab: "🤖 Автобой", hn: "🐾 Охота дня", aw: "✨ Пробуждение", rb: "♻ Новый путь",
+}).map(([k, t]) => [k, { l: LEVELS[k], t }]));
+const tooEarly = (p: Player, a: unknown) => String(a) in EARLY && !isOpen(p, String(a)) && !owned(p, String(a));
 
 /** Это нужно новичку с первых минут или ничего не открывает: никогда не запираем. */
-const ALWAYS = new Set(["daily", "gather", "q", "inv", "how", "map", "hero", "home"]);
+const ALWAYS = new Set(["ga", "daily", "gather", "q", "inv", "how", "map", "hero", "home"]);
 /** Герой уже владеет этим: запирать своё нельзя, даже если уровень мал. */
 const owned = (p: Player, a: string): boolean => {
   const d = p.data;
@@ -249,7 +260,9 @@ const owned = (p: Player, a: string): boolean => {
   if (a === "pets" || a === "ex") return !!d.pets?.length;
   if (a === "mn") return !!(d.men || d.menIn?.length);
   if (a === "fam") return !!d.fam;
-  return a === "fr" && !!d.frIn?.length;
+  // знамя взяли по ссылке группы: битва ждёт, даже если остальной «Мир» ещё закрыт
+  if (a === "cu") return !!d.cu?.c && p.level >= CLUB_FROM;
+  return a === "fr" && !!(d.frIn?.length || d.fr?.length);
 };
 /** Закрыто ли место: уровень, на котором откроется, или 0. Кнопки внутри уже открытых экранов и ответы другим игрокам не трогаем. */
 export function shutAt(p: Player, x: P): number {
@@ -258,9 +271,7 @@ export function shutAt(p: Player, x: P): number {
   if (p.data.rb || a === "uyM" || ALWAYS.has(a) || owned(p, a)) return 0;
   const k = a === "dice" ? "gm" : ALL.find((b) => JSON.stringify(PLACES[b.k].a) === JSON.stringify({ a, ...(x.c ? { c: x.c } : {}) }) || b.in.some((l) => l.a.a === a && a !== "cat"))?.k;
   // настройки, пропуск и помощь нужны всем и всегда
-  const calm = isCalm(p), own = (x: string) => calm && CALM_OPEN.has(x);
-  const need = Math.max(own(a) ? 0 : EARLY[a]?.l ?? 0, k && k !== "more" && !own(k) ? SECT[k] ?? EARLY[k]?.l ?? 0 : 0);
-  return p.level < need ? need : 0;
+  return Math.max(...[a, k && k !== "more" ? k : ""].map((x) => (x in EARLY || x in SECT) && !isOpen(p, x) ? needAt(p, x) : 0));
 }
 
 /** Меню раздела для этого героя: без кнопок и строк, до которых он ещё не дорос. */
@@ -276,18 +287,17 @@ export function gradual<V extends { text: string; kb?: unknown }>(p: Player, v: 
     return false;
   })).filter((r) => r.length);
   if (!hidden.size) return v;
-  const next = Math.min(...[...hidden.values()].map((a) => EARLY[a].l));
-  const soon = [...hidden.values()].filter((a) => EARLY[a].l === next && EARLY[a].t).map((a) => EARLY[a].t);
+  const next = Math.min(...[...hidden.values()].map((a) => needAt(p, a)));
+  const soon = [...hidden.values()].filter((a) => needAt(p, a) === next && EARLY[a].t).map((a) => EARLY[a].t);
   // строка раздела: «⚒ Кузница - ...»; сводки вида «Друзей: 0» не трогаем
   const text = v.text.split("\n").filter((l) => !(/ - /.test(l) && hidden.has(word(l)))).join("\n").replace(/\n{3,}/g, "\n\n");
   return { ...v, text: soon.length ? `${text.trimEnd()}\n\n🔓 С ${next} уровня:\n${soon.map((x) => `      ${x}`).join("\n")}` : text, kb: { ...kb, buttons: rows } };
 }
 
 /** Что открылось с новыми уровнями: разделы и функции (ключи для уроков). */
-export function openedAt(from: number, to: number, calm = false): { sect: Place[]; fn: string[] } {
-  const now = (l: number) => l > from && l <= to, tell = (k: string) => !calm || !(CALM_OPEN.has(k) || WARLIKE.has(k));
-  const sect = (Object.keys(SECT) as Place[]).filter((k) => now(SECT[k]!) && tell(k));
-  return { sect, fn: Object.keys(EARLY).filter((k) => tell(k) && EARLY[k].t && now(EARLY[k].l) && !(k in SECT)) };
+export function openedAt(p: Player, from: number): { sect: Place[]; fn: string[] } {
+  const calm = isCalm(p), fresh = (k: string) => needAt(p, k) > from && needAt(p, k) <= p.level && !(calm && (CALM_OPEN.has(k) || WARLIKE.has(k)));
+  return { sect: (Object.keys(SECT) as Place[]).filter(fresh), fn: Object.keys(EARLY).filter((k) => EARLY[k].t && fresh(k) && !(k in SECT)) };
 }
 
 // ---------------- первые шаги ----------------
@@ -430,22 +440,22 @@ export function tips(p: Player, x: TipCtx): Tip[] {
     const hunt = huntOf(p, x.now), go = d.energy >= BALANCE.fightEnergy || mounted(d);
     add(!weak && go && huntOpen(p, x.now), "🐾 Охота дня", { a: "hn" }, hunt ? `след: ${hunt.n} из ${HUNT.fights}` : "пять боёв, развилки и вожак", "primary");
     add(!weak && go, "🗺 Земли", { a: "map" }, mounted(d) ? `верхом: ${d.hr!.n} без энергии` : `энергии: ${d.energy}`, "primary");
-    add(d.energy >= TRIAL.energy && p.level >= 5 && trialLeft(p, x.now) > 0, "🗼 Башня Испытаний", { a: "tri" }, `попыток: ${free(p) ? "без счёта" : trialLeft(p, x.now)}`);
+    add(d.energy >= TRIAL.energy && trialLeft(p, x.now) > 0, "🗼 Башня Испытаний", { a: "tri" }, `попыток: ${free(p) ? "без счёта" : trialLeft(p, x.now)}`);
   }
   add(!d.bnk?.g && p.gold > questReward(p.level).gold * 15, "🏦 Спрятать золото", { a: "bnk" }, "в банке оно в безопасности и растёт");
-  add((calm || p.level >= EARLY.rdl.l) && riddleOpen(p, x.now), "🧩 Загадка дня", { a: "rdl" }, "одна на весь Эльтар");
-  add((calm || p.level >= INN.level) && innNow(p, x.now).c >= 2, "🍲 Гости в харчевне", { a: "inn" }, `ждут ужина: ${innNow(p, x.now).c}`);
-  add((calm || p.level >= GARDEN.level) && ripe(p, x.now) > 0, "🧺 Собрать цветы", { a: "fw" }, `распустилось: ${ripe(p, x.now)}`, "positive");
-  add((calm || p.level >= EARLY.fd.l) && FIND_PAGES.some((f) => findReady(p, f.k)), "🎁 Награда находок", { a: "fd" }, "страница собрана", "positive");
+  add(riddleOpen(p, x.now), "🧩 Загадка дня", { a: "rdl" }, "одна на весь Эльтар");
+  add(innNow(p, x.now).c >= 2, "🍲 Гости в харчевне", { a: "inn" }, `ждут ужина: ${innNow(p, x.now).c}`);
+  add(ripe(p, x.now) > 0, "🧺 Собрать цветы", { a: "fw" }, `распустилось: ${ripe(p, x.now)}`, "positive");
+  add(FIND_PAGES.some((f) => findReady(p, f.k)), "🎁 Награда находок", { a: "fd" }, "страница собрана", "positive");
   add(!!d.tls?.e.z1 && !!nextChapter(p, x.now), "📖 Новая глава", { a: "sr" }, `«${nextChapter(p, x.now)?.n}»`);
   add(!d.gather, "⛏ Начать промысел", { a: "gather" }, "ресурсы, пока вас нет");
   const grow = (d.pets ?? []).find((id) => stageLack(p, id)?.length === 0), wise = (d.pets ?? []).find((id) => petPoints(d, id) > 0);
   add(grow, "✨ Вырастить питомца", { a: "ptc", t: grow ?? "" }, "готов к новой стадии", "positive");
   add(wise, "🎓 Обучить питомца", { a: "pS", t: wise ?? "" }, "есть очки навыков");
   add(idlePets(p).length, "🐾 Поход питомца", { a: "ex" }, "принесёт золото, руду или травы");
-  add(p.level >= MZ.level && !d.battle && !mazeNow(p, x.now)?.e, "🌀 Лабиринт дня", { a: "mz" }, mazeNow(p, x.now) ? "факел ещё горит" : "одна карта на всех, один заход", "primary");
+  add(!d.battle && !mazeNow(p, x.now)?.e, "🌀 Лабиринт дня", { a: "mz" }, mazeNow(p, x.now) ? "факел ещё горит" : "одна карта на всех, один заход", "primary");
   add(mailNew(p), "📨 Прочитать письмо", { a: "ml" }, `пишет ${letterOf(p) ? FROM[letterOf(p)!.w].n : ""}`, "primary");
-  add(p.level >= EARLY.wv.l && d.wvD !== weekId(x.now), "⚖ Решить судьбу мира", { a: "wv" }, "голос раз в неделю", "primary");
+  add(d.wvD !== weekId(x.now), "⚖ Решить судьбу мира", { a: "wv" }, "голос раз в неделю", "primary");
   add(baitLeft(p, x.now) >= 3, "🎣 Порыбачить", { a: "fsh" }, `наживок: ${free(p) ? "без счёта" : baitLeft(p, x.now)}, без энергии`);
   add(mailReady(p), "📨 Ответ на письмо", { a: "ml" }, "поручение выполнено", "positive");
   add(d.cu?.w && d.cu.w < weekId(x.now), "🚩 Награда битвы групп", { a: "cu" }, "неделя окончена", "positive");
@@ -464,8 +474,8 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   add(!d.hr && p.level >= STABLE.level && p.gold >= BREEDS[0].price, "🐎 Купить лошадь", { a: "hr" }, "бои без энергии, быстрый промысел и скачки");
   add((calm || p.level >= HOME.level) && canBuild(p), d.home ? "🏡 Улучшить дом" : "🏡 Построить дом", { a: "hs" }, d.home ? "мастера свободны, ресурсов хватает" : "бонусы и свой урожай");
   add(taxOpen(p) && !tidyNow(d) && !d.home?.st && p.gold >= homeTax(p) * 2, "🕯 Налог на дом", { a: "hsT" }, "неделя бонусов к опыту и здоровью");
-  add(p.level >= ARENA.minLevel && arenaLeft(p, x.now) > 0, "🏟 Арена", { a: "arena" }, "бои за рейтинг, без энергии");
-  add(p.level >= 5 && !p.guild_id, "🏰 Вступить в гильдию", { a: "guild" }, "прибавка к золоту и опыту");
+  add(arenaLeft(p, x.now) > 0, "🏟 Арена", { a: "arena" }, "бои за рейтинг, без энергии");
+  add(!p.guild_id, "🏰 Вступить в гильдию", { a: "guild" }, "прибавка к золоту и опыту");
   // во что герой ещё не посвящён, туда не зовём
   return out.filter((t) => !shutAt(p, t.a));
 }

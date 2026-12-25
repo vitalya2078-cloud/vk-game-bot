@@ -9,6 +9,7 @@ import {
   Room, ROOM_KEYS, roomCost, roomLevel, ROOMS, bestNamed, landSet, namedSet, setName, SetStep, TRIP,
 } from "./meta3.ts";
 import { CALM, calmXp, isCalm } from "./calm.ts";
+import { isOpen } from "./levels.ts";
 import { givePet, mskDay, questProgress, questReward } from "./progress.ts";
 import { btn, Button, fmt, inline } from "./vk.ts";
 import type { View } from "./bot.ts";
@@ -177,6 +178,8 @@ export function payTax(p: Player, now: number, seen: number): { gold: number; un
 /** Контракты недели: три чудища из открытых земель. Старые с понедельника сменяются. */
 export function contracts(p: Player, now: number): NonNullable<Player["data"]["ct"]> {
   const w = weekId(now);
+  // до открытия раздела охота не идёт: иначе весть о награде ведёт в закрытое
+  if (!isOpen(p, "ct")) return { w, l: [] };
   if (p.data.ct?.w === w && !(p.data.ct.l.length && p.data.ct.l[0].lv < CONTRACT.minLevel && p.level >= CONTRACT.minLevel)) return p.data.ct;
   const lands = LOCATIONS.filter((l) => p.level >= l.minLevel).slice(-3);
   const pool = lands.flatMap((l) => l.mobs.map((m) => ({ m: m.key, l: l.id })));

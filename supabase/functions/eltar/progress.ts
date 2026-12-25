@@ -4,6 +4,7 @@
 import { CALM_DEALS, isCalm } from "./calm.ts";
 import { debtOf, HOME_TAX, taxNeeded, tripsOf } from "./meta3.ts";
 import { BALANCE, TRIAL } from "./content.ts";
+import { isOpen } from "./levels.ts";
 import { addXp, Battle, bump, counter, GameError, landsStudied, Player, Rng, stats, trialBegin } from "./engine.ts";
 import { EXTRA_TITLES } from "./meta2.ts";
 import {
@@ -43,11 +44,11 @@ export function ensureQuests(p: Player, now: number): NonNullable<Player["data"]
   const day = mskDay(now);
   if (p.data.q?.day === day) return p.data.q;
   const calm = isCalm(p); // мирному герою - только мирные дела, и открыты они раньше
-  const pool = QUESTS.filter((q) => (calm ? CALM_DEALS.has(q.counter) && (q.id !== "craft" || p.level >= 3) : p.level >= (q.minLevel ?? 1)));
+  const pool = QUESTS.filter((q) => (calm ? CALM_DEALS.has(q.counter) && (q.id !== "craft" || p.level >= 3) : p.level >= (q.minLevel ?? 1) && (!q.at || isOpen(p, q.at))));
   const picked: typeof pool = [];
   let seed = hash(`${day}:${p.id}`);
-  const used = new Set<string>();
-  while (picked.length < QUEST_COUNT && picked.length < pool.length) {
+  const used = new Set<string>(), max = Math.min(QUEST_COUNT, new Set(pool.map((q) => q.counter)).size);
+  while (picked.length < max) {
     seed = Math.imul(seed ^ (seed >>> 13), 1103515245) + 12345 >>> 0;
     const q = pool[seed % pool.length];
     // два задания на один счётчик не даём

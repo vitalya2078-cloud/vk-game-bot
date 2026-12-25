@@ -14,7 +14,7 @@ import { riftHint, WIND_HINT } from "./foes.ts";
 import { PETS } from "./meta.ts";
 import { EVENT } from "./meta2.ts";
 import { petLevel } from "./meta3.ts";
-import { AUTO_FROM, EARLY, nextTips, step, stepReward, STEPS, tipCtx, tips } from "./nav.ts";
+import { lockOf, nextTips, step, stepReward, STEPS, tipCtx, tips } from "./nav.ts";
 import { titleOf, trialLeft } from "./progress.ts";
 import { chapterNow, clues } from "./road.ts";
 import type { Store, WebRow } from "./store.ts";
@@ -160,7 +160,7 @@ function battleOf(p: Player, fresh: string[]) {
     log: b.log.map(plain), fresh,
     potions: { left: Math.max(0, limit - (b.pu ?? 0)), limit, have: p.data.potions.small + p.data.potions.big },
     cons: (Object.keys(CONSUMABLES) as ConsKind[]).filter((k) => p.data.cons?.[k]).map((k) => ({ k, e: CONSUMABLES[k].e, name: CONSUMABLES[k].name, n: p.data.cons![k]! })),
-    canAuto: !m.boss && !b.tw && !b.hn && (p.level >= AUTO_FROM || !!p.data.ab), canFlee: !b.tw, hunt: !!b.hn, rift: riftHint(b),
+    canAuto: !m.boss && !b.tw && !b.hn && !lockOf(p, { a: "ab" }), canFlee: !b.tw, hunt: !!b.hn, rift: riftHint(b),
     tower: b.tw ? { wave: b.tw, xp: b.tb?.xp ?? 0, gold: b.tb?.gold ?? 0, boons: (b.bn ?? []).map(boon), offer: b.gf ? b.gf.map(boon) : null } : null,
     first: firstFight(p), pic: LOCATIONS.some((l) => m.boss && l.boss.key === m.key) ? `boss_${m.key}` : `loc_${b.loc}`,
   };
@@ -215,8 +215,8 @@ export function webState(r: WebRow, now: number, fresh: string[] = []) {
       };
     }),
     places: PLACES.filter(([a]) => a !== "ev" || eventActive(now)).map(([a, emoji, name, on]) => {
-      const need = d.rb ? 0 : EARLY[a]?.l ?? 0;
-      return { key: a, name, emoji, p: { a } as Payload, dot: !!on?.split(" ").some((t) => dots.has(t)), ...(p.level < need ? { locked: need } : {}) };
+      const need = lockOf(p, { a });
+      return { key: a, name, emoji, p: { a } as Payload, dot: !!on?.split(" ").some((t) => dots.has(t)), ...(need ? { locked: need } : {}) };
     }),
     next: nextTips(p, all).map((t) => ({ b: t.b, p: t.a, why: t.why })),
     daily: { ready: now - (d.daily?.last ?? 0) >= 20 * 3_600_000 },

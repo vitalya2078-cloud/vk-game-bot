@@ -294,6 +294,8 @@ export interface PlayerData {
   /** сколько раз открывал уроки (для сводки) */
   lsn?: number;
   sn?: number;
+  /** разделы открываются по новой таблице (levels.ts); нет отметки - герой создан раньше и живёт по прежней */
+  ot?: 1;
   /** полученные ступени наград за приглашения (число друзей) */
   refM?: number[];
   /** без лимитов (владелец игры): энергия, атаки, попытки, сумка, ставки, переводы */
@@ -450,7 +452,7 @@ export function newPlayerData(now: number): PlayerData {
   return {
     hp: 1e9, hpTs: now, energy: BALANCE.energyMax, enTs: now,
     inv: [], eq: {}, potions: { small: BALANCE.startPotions, big: 0 }, mats: { ore: 0, herb: 0 },
-    battle: null, gather: null, wins: 0, kills: 0, bosses: 0, deaths: 0, pvpL: 0, nextItemId: 1, sn: 1,
+    battle: null, gather: null, wins: 0, kills: 0, bosses: 0, deaths: 0, pvpL: 0, nextItemId: 1, sn: 1, ot: 1,
   };
 }
 

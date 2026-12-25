@@ -2,9 +2,9 @@
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
 import { newPlayerData, Player } from "../supabase/functions/eltar/engine.ts";
-import { EARLY, KB_VER } from "../supabase/functions/eltar/nav.ts";
+import { KB_VER } from "../supabase/functions/eltar/nav.ts";
 import { NPC, NPC_COUNT, newNpc, npcBoss } from "../supabase/functions/eltar/npc.ts";
-import { addRumors, answer, awake, CALL, metFight, metOf, MET_MAX, npcCall, OPEN, readRumors, Rumor, RUMOR, shiftOf, soulOf, SOULS, topicOf } from "../supabase/functions/eltar/npclife.ts";
+import { addRumors, answer, awake, CALL, metFight, metOf, MET_MAX, npcCall, readRumors, Rumor, RUMOR, shiftOf, soulOf, SOULS, topicOf } from "../supabase/functions/eltar/npclife.ts";
 
 const T0 = Date.UTC(2026, 11, 23, 9), A = 921, H = 3_600_000; // 12:00 по Москве
 const ids = Array.from({ length: NPC_COUNT }, (_, i) => NPC.from + i);
@@ -106,7 +106,6 @@ Deno.test("босс: бот дерётся по-настоящему, на ко�
   weak.level = 5;
   weak.data.eq = {};
   assert(!npcBoss(weak, 5, rng), "слабому босс не по зубам");
-  for (const [k, l] of Object.entries(OPEN)) assertEquals(EARLY[k].l, l, k);
 });
 
 Deno.test("молва: сверху важное, без повторов, старое уходит", () => {

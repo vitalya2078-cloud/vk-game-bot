@@ -208,7 +208,7 @@
 
 **Мир треснул, и из трещины поднялась земля**
 
-Берег открыт с 10 уровня. Враги здесь всегда вам под стать, а каждый босс меняет повадки по ходу боя. Следующая земля открывается, когда падёт хозяин прошлой.
+Берег открыт с 22 уровня. Враги здесь всегда вам под стать, а каждый босс меняет повадки по ходу боя. Следующая земля открывается, когда падёт хозяин прошлой.
 
 - 🏖 **Стеклянный берег.** Под стеклом всё ещё плывут корабли. Хозяин: Капитан Безбрежный.
 - 🌳 **Медный лес.** Листья звенят, как монеты. Собирать их не советуют. Хозяйка: Мать Шестерён.
@@ -294,7 +294,7 @@
 
 ### 🏰 Гильдия
 
-Раздел открывается с 6 уровня. У гильдии общая казна, а с ростом гильдии её герои получают больше золота и опыта. Каждую неделю приходит страж, его бьют всем составом. С 10 уровня можно выйти на осаду замка.
+Раздел открывается с 10 уровня. У гильдии общая казна, а с ростом гильдии её герои получают больше золота и опыта. Каждую неделю приходит страж, его бьют всем составом. С 31 уровня можно выйти на осаду замка.
 
 ### 🕳 Подземелье
 
@@ -302,7 +302,7 @@
 
 ### 🐲 Рейд
 
-С 15 уровня, отряд от пяти до десяти. Танк держит удар, лекарь держит отряд, бойцы бьют. Враг меняется каждый понедельник: Прародитель Глубин, Колосс без хозяина или Змей Шва.
+С 26 уровня, отряд от пяти до десяти. Танк держит удар, лекарь держит отряд, бойцы бьют. Враг меняется каждый понедельник: Прародитель Глубин, Колосс без хозяина или Змей Шва.
 
 Нет компании? С вами пойдут странники.
 
@@ -314,7 +314,7 @@
 - Характеры классов: `supabase/functions/eltar/bot.ts:244`
 - Пробуждение, 20 уровень, два пути: `supabase/functions/eltar/meta2.ts:109`, `supabase/functions/eltar/meta2.ts:112`
 - Земли, уровни, хозяева: `supabase/functions/eltar/content.ts:129`. 15 побед до босса: `supabase/functions/eltar/content.ts:476`. Тексты земель и реплики: `supabase/functions/eltar/talk.ts:6`
-- Новый берег, земли и боссы: `supabase/functions/eltar/shore.ts:9`, с 10 уровня: `supabase/functions/eltar/shore.ts:31`, порядок: `supabase/functions/eltar/shore.ts:37`, враги под уровень и три фазы: `supabase/functions/eltar/shore.ts:1`
+- Новый берег, земли и боссы: `supabase/functions/eltar/shore.ts:9`, с 22 уровня: `supabase/functions/eltar/shore.ts:31`, порядок: `supabase/functions/eltar/shore.ts:37`, враги под уровень и три фазы: `supabase/functions/eltar/shore.ts:1`
 - Три стороны: `supabase/functions/eltar/war.ts:14`, `supabase/functions/eltar/war.ts:18`, `supabase/functions/eltar/war.ts:22`. Битва 19:00-21:00: `supabase/functions/eltar/lessons.ts:82`, `supabase/functions/eltar/war.ts:33`
 - Мировые боссы: `supabase/functions/eltar/meta.ts:331`. Раз в 2-3 дня: `supabase/functions/eltar/features.ts:366`. По меркам уровня: `supabase/functions/eltar/features.ts:393`
 - Зимний праздник до 10 января: `supabase/functions/eltar/meta2.ts:34`, Стужень как босс праздника: `supabase/functions/eltar/meta2.ts:39`, `supabase/functions/eltar/world.ts:212`
@@ -327,6 +327,6 @@
 - Харчевня: `supabase/functions/eltar/inn.ts:12`
 - Истории: `supabase/functions/eltar/tales.ts:15`, `supabase/functions/eltar/tales.ts:32`, `supabase/functions/eltar/tales.ts:49`, `supabase/functions/eltar/tales.ts:65`, `supabase/functions/eltar/dosug.ts:458`, сериал `docs/gaid/1-igra.txt:223`
 - Вечер: `docs/gaid/1-igra.txt:200`, `docs/gaid/1-igra.txt:201`, `docs/gaid/1-igra.txt:210`, `docs/gaid/1-igra.txt:214`
-- Гильдия, с 6 уровня: `supabase/functions/eltar/nav.ts:230`, казна: `supabase/functions/eltar/bot.ts:2677`, прибавка: `supabase/functions/eltar/content.ts:505`, страж: `docs/gaid/1-igra.txt:181`, осада: `docs/gaid/1-igra.txt:113`
+- Гильдия, с 10 уровня: `supabase/functions/eltar/nav.ts:230`, казна: `supabase/functions/eltar/bot.ts:2677`, прибавка: `supabase/functions/eltar/content.ts:505`, страж: `docs/gaid/1-igra.txt:181`, осада: `docs/gaid/1-igra.txt:113`
 - Подземелье: `supabase/functions/eltar/meta2.ts:155`, `docs/gaid/2-beseda.txt:88`
 - Рейд: `supabase/functions/eltar/raid.ts:15`, роли: `supabase/functions/eltar/raid.ts:1`, враги: `supabase/functions/eltar/raid.ts:19`, смена по понедельникам: `supabase/functions/eltar/raid.ts:23`, странники: `supabase/functions/eltar/raskol.ts:356`
