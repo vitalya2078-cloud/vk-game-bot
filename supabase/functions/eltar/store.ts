@@ -2029,6 +2029,15 @@ export class Store {
   kvSet(key: string, value: string): Promise<unknown> {
     return this.rpc("g_kv_set", { p_key: key, p_value: value });
   }
+  missAdd(word: string): Promise<unknown> {
+    return this.rpc("g_miss_add", { p_word: word });
+  }
+  async missTop(limit: number): Promise<{ word: string; n: number }[]> {
+    return (await this.rpc("g_miss_top", { p_limit: limit })) ?? [];
+  }
+  missClear(): Promise<unknown> {
+    return this.rpc("g_miss_clear", {});
+  }
   async errorsSince(minutes: number): Promise<number> {
     return Number((await this.rpc("g_errors_since", { p_minutes: minutes }))?.n ?? 0);
   }

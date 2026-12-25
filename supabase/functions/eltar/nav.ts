@@ -640,7 +640,7 @@ export function dist(a: string, b: string, max = 3): number {
   return Math.min(p1[b.length], max + 1);
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/ё/g, "е").trim();
+export const norm = (s: string) => s.toLowerCase().replace(/ё/g, "е").trim();
 
 const EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`", RU = "йцукенгшщзхъфывапролджэячсмитьбюё";
 /** Забыли переключить раскладку: «kfdrf» → «лавка». */

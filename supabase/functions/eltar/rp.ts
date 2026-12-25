@@ -14,6 +14,7 @@ import { btn, inline, type Payload } from "./vk.ts";
 import { RP_GROUPS, RP_HOT } from "./rptext.ts";
 import { RP_MORE, RP_MORE_HOT } from "./rptext2.ts";
 import { RP_ALSO, RP_THIRD, RP_THIRD_HOT } from "./rptext3.ts";
+import { RP_SHORT } from "./rpkor.ts";
 
 export interface RpAct { words: string[]; emoji: string; to: string[]; solo: string[]; group: string }
 const key = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
@@ -60,6 +61,14 @@ export function rpFind(s: string, hot = false): { act: RpAct; rest: string } | n
   }
   return null;
 }
+const LONG = new Map(Object.entries(RP_SHORT).map(([w, s]) => [s, w]));
+/** Короткое слово действия: «рп обн» вместо «рп обнять». Без «рп» не работает, чтобы не путать с разговором. */
+export const rpShort = (a: RpAct): string | null => RP_SHORT[`${a.group === "hot" ? "18 " : ""}${key(a.words[0])}`] ?? null;
+function rpByShort(s: string): { act: RpAct; rest: string } | null {
+  const w = s.trim().split(/\s+/), to = LONG.get(key(w[0] ?? "").replace(/[.,!?:;]+$/, ""));
+  const act = to && (to.startsWith("18 ") ? HOT_WORD.get(to.slice(3)) : BY_WORD.get(to));
+  return act ? { act, rest: w.slice(1).join(" ") } : null;
+}
 /** Слова раздела 18+, даже если они начинаются с обычного: «потрогать» можно, «потрогать за грудь» только там. */
 const hotOnly = (s: string) => {
   const h = rpFind(s, true), o = rpFind(s);
@@ -78,7 +87,8 @@ const PAGE = 25, MAX_OWN = 50;
 const fromStart = (text: string, q: string) => ` ${key(text).replace(/[^а-яёa-z0-9]+/g, " ")}`.includes(` ${q}`);
 /** В самих фразах ищем слово с коротким окончанием: «кот» находит «котом», но не «который» */
 const inText = (text: string, q: string) => key(text).replace(/[^а-яёa-z0-9]+/g, " ").split(" ").some((w) => w.startsWith(q) && w.length <= q.length + 3) || (q.includes(" ") && fromStart(text, q));
-const line = (a: RpAct) => `${a.emoji} ${a.words.filter((w, i) => a.words.findIndex((x) => key(x) === key(w)) === i).slice(0, 2).join(", ")}`;
+const line = (a: RpAct) => `${lineOf(a)}${rpShort(a) ? ` · ${rpShort(a)}` : ""}`;
+const lineOf = (a: RpAct) => `${a.emoji} ${a.words.filter((w, i) => a.words.findIndex((x) => key(x) === key(w)) === i).slice(0, 2).join(", ")}`;
 
 /** Список действий: сначала разделы, внутри раздела - страницы. */
 export function rpView(tab = "", hot = false, page = 0, own: RpRow[] = [], common: RpRow[] = []): View {
@@ -92,7 +102,7 @@ export function rpView(tab = "", hot = false, page = 0, own: RpRow[] = [], commo
       text: [
         `🎭 РП-действия: ${RP_LIST.length + (hot ? RP_HOT_LIST.length : 0) + mine.length}`, "",
         "Ответьте на сообщение или перешлите его:",
-        "«рп обнять»", "«рп букет с праздником!»", "«рп обнять всех»", "«рп случайно»", "",
+        "«рп обнять» или коротко «рп обн»", "«рп букет с праздником!»", "«рп обнять всех»", "«рп случайно»", "",
         "🔎 «рп найти торт» - поиск по списку",
         "⭐ «рп мои» - любимые и последние",
         "🏆 «рп топ» - неделя беседы",
@@ -228,9 +238,10 @@ export class RolePlay {
     if (!hit) {
       const own = await this.c.store.rpList(m.peer_id), k = key(said).replace(/[.,!?:;]+(?= |$)/g, "");
       const pick = (l: RpRow[]) => l.filter((r) => k === r.word || k.startsWith(`${r.word} `)).sort((x, y) => y.word.length - x.word.length)[0];
-      const row = pick(own) ?? pick((await this.pool?.common()) ?? []);
+      const short = rpByShort(said), row = pick(own) ?? pick((await this.pool?.common()) ?? []);
       if (row?.off) return { text: "🎭 Эту команду скрыли по жалобам.", note: true };
       if (row) hit = { act: ownAct(row), rest: said.trim().split(/\s+/).slice(row.word.split(" ").length).join(" ") };
+      else if (!bare && short) hit = short;
       else if (rpFind(said, true)) return { text: OFF_18, note: true };
       else {
         // «сделать массажик ножек»: ищем знакомое действие внутри фразы, потом опечатку в первом слове

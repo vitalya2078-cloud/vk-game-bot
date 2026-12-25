@@ -51,6 +51,7 @@ import { Dosug, DOSUG_WORDS } from "./dosug.ts";
 import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
 import { COLLECT, gained, isPrize, prizes } from "./collect.ts";
+import { helpOn, Missed } from "./missed.ts";
 import { almost, restOk, said as spoken, sureName, tidy } from "./speech.ts";
 import { needName, TALK_MS, withName, OWN } from "./call.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
@@ -389,6 +390,7 @@ export class Bot {
 
   private userVk: () => Promise<VkApi | null>;
   private groupIdFn: () => Promise<number>;
+  private missed: Missed;
   private media: Record<string, { p: string; k: string | null }> = {};
   private mediaTs = -Infinity;
   /** обратно: вложение или id фото ВК → ключ картинки (сайт показывает свои файлы) */
@@ -566,6 +568,7 @@ export class Bot {
     const social = { ...pals, name: async (u: number) => (await this.store.getPlayer(u))?.name ?? (await this.chat.names([u])).get(u) ?? "Друг" };
     this.quizzes = new Quizzes(social);
     this.dosug = new Dosug({ ...social, draw: async (peer, card) => this.upload(peer, await renderVictory(null, card)) });
+    this.missed = new Missed(this.store, this.now);
     this.bottle = new Bottle({ ...pals, owner: () => this.ownerIdFn() });
     this.hall = new Hall({ ...pals, news: (peer, text, skip) => this.guildNews(peer, text, skip) });
     this.skillbook = new SkillBook({ mutate: (id, fn) => this.mutate(id, fn), pl: (p, o) => this.pl(p, o) });
@@ -817,6 +820,7 @@ export class Bot {
     const wr = await this.raskol.sweep(!!this.npc).catch((e) => (console.error("raskol", e), [] as string[]));
     const ev = await this.uevents.sweep().catch((e) => (console.error("uevents", e), 0));
     const npc = !this.npc ? "" : await npcSweep({ store: this.store, rng: this.rng, now: this.now }).catch((e) => (console.error("npc", e), "боты: ошибка"));
+    const ms = await this.ownerIdFn().then((o) => o ? this.missed.weekly((v) => this.send(o, v)) : "").catch((e) => (console.error("missed", e), ""));
     const out = await runTick({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
       news: () => this.mir.news(), npc: !!this.npc,
@@ -829,7 +833,7 @@ export class Bot {
         return "сводка: отправлена владельцу";
       },
     });
-    return [out, ...ds, ...(gh ? [gh] : []), ...wr, ...(npc ? [npc] : []), ...(quiet ? [`тихие новички: исключено ${quiet}`] : []), ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...(auc ? [`аукцион: завершено ${auc}`] : []), ...trk, ...hd, ...life].join("\n");
+    return [out, ...(ms ? [ms] : []), ...ds, ...(gh ? [gh] : []), ...wr, ...(npc ? [npc] : []), ...(quiet ? [`тихие новички: исключено ${quiet}`] : []), ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...(auc ? [`аукцион: завершено ${auc}`] : []), ...trk, ...hd, ...life].join("\n");
   }
 
   /** Отметить заход: один раз в день на человека. Учёт не должен мешать игре. */
@@ -912,6 +916,7 @@ export class Bot {
         console.error("guard", e);
       }
     }
+    if (inChat && raw && !m.payload) await this.missed.hear(m.peer_id, m.from_id, raw, await this.groupIdFn().catch(() => 0)).catch((e) => console.error("missed", e));
     if (!inChat && !m.payload) {
       const mv = await this.moving.input(m, raw).catch((e) => ({ text: this.errorText(e) }));
       if (mv) return this.send(m.peer_id, mv);
@@ -986,7 +991,8 @@ export class Bot {
       } else {
         if (inChat) {
           // алиасы беседы и отключённые команды
-          let pr = await this.chat.extra.prepare(m.peer_id, text);
+          const mine = await this.chat.extra.prepare(m.peer_id, text);
+          let pr = addressed && mine.text === text && !mine.off ? { ...mine, text: await this.missed.fix(text) } : mine;
           const full = habit(pr.text);
           // «рул» - это тоже «рулетка»: отключение и лимиты действуют и на короткое слово
           if (!pr.off && full !== pr.text) pr = { ...pr, off: (await this.chat.extra.prepare(m.peer_id, full)).off, text: full };
@@ -1011,7 +1017,9 @@ export class Bot {
         const tab = inChat && addressed && !(m.reply_message && /кто/i.test(text)) ? TAB_WORDS.find(([re]) => re.test(bare(text)))?.[1] : undefined, set = inChat && addressed ? SET_WORDS[bare(text)] : undefined;
         const game = inChat && addressed ? ChatGames.WORDS[text.toLowerCase()] : undefined;
         // справка в беседе - и без обращения, и тем, у кого нет героя
-        if (tab) view = tab === "help" ? guideChat(await this.dmLink()) : { ...this.chatMenu(tab), fresh: true };
+        const about = !inChat || addressed ? helpOn(text, inChat, inChat && /^\S+\s/.test(text) && (await this.chat.extra.ext(m.peer_id)).rp18 !== false) : null;
+        if (about) view = about;
+        else if (tab) view = tab === "help" ? guideChat(await this.dmLink()) : { ...this.chatMenu(tab), fresh: true };
         else if (set) view = await this.openPanel(m.from_id, m.peer_id, set);
         else if (inChat && /^(помощь|справка|help)$/i.test(text)) view = guideChat(await this.dmLink());
         else if (inChat && /^команды$/i.test(text)) view = guideChat(await this.dmLink());
@@ -1024,7 +1032,10 @@ export class Bot {
         else if (game) view = { ...(await this.playGame(m.from_id, m.peer_id, game)), fresh: true };
         else view = (inChat ? await this.chatNet(m, text, addressed) : (await this.helpers.command(m.from_id, text.toLowerCase().replace(/ё/g, "е").trim())) ?? (await this.plainWord(m, text)) ?? (await this.dosugText(m.from_id, text))) ?? (await this.chat.command(m, text)) ?? (unknown = true, await this.command(m, text, addressed, inChat && read.named && !read.comma));
         // звали прямо, а команды такой нет: молчать невежливо, но и повторяться часто незачем
-        if (inChat && read.comma && unknown && !view.text && !view.snack && await this.first(m.peer_id)) view = this.puzzled();
+        if (inChat && read.comma && unknown && !view.text && !view.snack) {
+          await this.missed.note(m.peer_id, m.from_id, text).catch((e) => console.error("missed", e));
+          if (await this.first(m.peer_id)) view = this.puzzled();
+        }
       }
       if (inChat && !payload && view.text && this.chat.forAdmin(m.peer_id, m.from_id, text, view)) view = await this.toAdmin(m.from_id, m.peer_id, view);
       else if (inChat && !payload && view.text) view = await this.hint(m.from_id, m.peer_id, view);
@@ -2067,6 +2078,10 @@ export class Bot {
     if ((a === "trH" || a === "trC") && inChat) return this.chatlife.season.press(peer, u, a);
     if (/^(?:anV|awV|bk[OV])$/.test(String(a)) && inChat) return this.chat.person.press(peer, u, p);
     if ((a === "pd" || /^cr[jlm]$/.test(String(a))) && inChat) return this.chat.circles.press(peer, u, p);
+    if (a === "ms") {
+      if (inChat || u !== await this.ownerIdFn()) throw new GameError("Эта кнопка только для владельца бота.");
+      return this.missed.press(p);
+    }
     if (a === "pk") return this.chat.packPress(u, peer, p);
     if (a === "hp") {
       if (inChat) return this.toDm("🙋 Вопрос человеку задают в сообщениях сообщества.");
@@ -4827,6 +4842,8 @@ export class Bot {
         "📊 Сведения",
         "• adm - статистика игры",
         "• adm-сводка - сводка за сутки (сама приходит каждое утро после 9:00)",
+        "• adm-слова - каких команд людям не хватило, список сам приходит по понедельникам",
+        "• adm-слово репы = топ реп - второе имя для команды",
         "• adm-сага - докуда дочитали сагу и где бросают",
         "• adm-ссылка indi - ссылка для рекламы с меткой поста",
         "• adm-источники - сколько людей пришло с каждой метки",
@@ -5156,6 +5173,7 @@ export class Bot {
     if (op === "adm-сводка" || op === "adm-report") {
       return { text: await this.dailyReport() };
     }
+    if (op === "adm-слово" || op === "adm-слова") return this.missed.admin(parts.slice(1).join(" "));
     if (op === "adm-сага") return { text: await this.dosug.sagaStats() };
     if (op === "adm-источники" || op === "adm-src") {
       const rows = await this.store.srcReport(mskDay(this.now()), 60, 25);

@@ -68,7 +68,7 @@ function stroka(p,w){var x=p[1],li=D.createElement('li'),b=x.b.cloneNode(true),c
   if(!rp){b.innerHTML='<b></b><span><em></em> </span>';b.firstChild.textContent=c;b.lastChild.firstChild.textContent=IM[x.k];b.lastChild.append(x.t);if(c.length>13)b.classList.add('dl')}
   else if(!b.querySelector('i')){b.innerHTML='<i></i><b></b>';b.lastChild.textContent=c}
   else if(p[0]>=2&&x.c.indexOf(w)<0){t=x.s.filter(function(s){return s.indexOf(w)>=0&&!/[её]б(а|у|ну)|ху[йеяё]|пизд|бля/.test(s)})[0];if(t){m=D.createElement('small');m.textContent=t;b.querySelector('b').append(m)}}
-  li.append(b);if(rp&&x.t){m=D.createElement('span');m.textContent=x.t;li.append(m)}return li}
+  li.append(b);if(rp&&x.t){m=D.createElement('span');m.textContent=x.t;li.append(m)}m=x.b.closest('li').querySelector('.podr');if(m)li.append(m.cloneNode());return li}
 function iskat(){var w=bezObr(q.value),est2=!!N(q.value);B.classList.toggle('ishchet',est2);steret.hidden=!q.value;telo.hidden=est2;vyd.hidden=!est2;pusto.hidden=true;vyd.textContent='';if(!est2){skolko.textContent='';return}
   if(!baza.length)sobrat();
   var r=nayti(w,ball),pochti=0,rz=w.length<3?[]:secs.filter(function(s){return est((s.dataset.imya+'|'+(s.dataset.s||'')).split('|'),function(t){return (' '+N(t)).indexOf(' '+w)>=0})}).slice(0,3);

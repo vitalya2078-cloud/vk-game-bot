@@ -85,3 +85,8 @@ li>.cmd.dl{grid-template-columns:minmax(0,1fr) 18px;grid-gap:1px 12px;padding:6p
 html:not(.js) .tolko-js{display:none}
 @media(min-width:600px){.spisok .deys{grid-template-columns:repeat(2,minmax(0,1fr));grid-column-gap:28px}}
 @media(min-width:1181px){.spisok .deys{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* стрелка справа: своя страница у каждой команды */
+.razdel li,.itogi li{position:relative}.podr{position:absolute;right:-10px;top:0;width:44px;height:44px;border-radius:8px}
+.podr::after{content:"";position:absolute;left:17px;top:17px;width:9px;height:9px;border:solid var(--lin2);border-width:2px 2px 0 0;transform:rotate(45deg)}.podr:hover::after{border-color:var(--zol)}
+.razdel li,.itogi li{padding-right:34px}

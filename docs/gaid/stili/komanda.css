@@ -1,0 +1,15 @@
+/* Страница одной команды или одного РП-действия: шапка без рисунка, дальше блоки столбиком */
+.p-kom .golova{max-width:calc(760px + 2*var(--pol));padding-top:4px;padding-bottom:4px}.p-kom .golova h1{max-width:none;overflow-wrap:anywhere}.p-kom .golova h1 i{font-style:normal;font-size:.82em}
+.p-kom .golova p{color:var(--t2)}
+.p-kom main{max-width:calc(760px + 2*var(--pol));margin:0 auto;padding:4px var(--pol) 60px}
+.nazad{display:inline-flex;align-items:center;min-height:44px;margin-bottom:0;font-size:15.5px;color:var(--t2);text-decoration:none}.nazad:hover{color:var(--zol)}.nazad .ik{width:18px;height:18px;margin-right:4px}
+.bl{margin-top:34px}.bl h2{font-size:25px}.gde{margin-top:8px;color:var(--t2);line-height:1.5}.gde b{font-weight:600;color:var(--t)}
+.kak-p{margin-top:12px;border-top:1px solid var(--lin)}.kak-p li{padding:4px 0 13px;border-bottom:1px solid var(--lin)}
+.kak-p .cmd{display:flex;align-items:center;width:100%;min-height:44px}.kak-p .cmd b{font:700 21px/1.15 var(--zag);overflow-wrap:anywhere}.kak-p .cmd::after{content:"Скопировать";margin-left:auto;padding-left:14px;font-size:14px;color:var(--t2)}.kak-p .cmd.ok::after{content:"Скопировано";color:var(--ok)}
+.kak-p p{color:var(--t2);line-height:1.45}.kak-p em{display:inline-block;padding:0 8px;border-radius:9px;background:var(--panel);font-style:normal;font-size:13.5px;color:var(--t)}
+.sl{display:flex;flex-wrap:wrap;margin:8px -4px 0}.bl .sl .cmd{min-height:44px;margin:4px;padding:8px 16px;border-radius:22px;background:var(--panel)}.bl .sl .cmd b{font-size:16px;text-decoration:none}
+.bl .l{margin-top:12px}.bl .l li{position:relative;padding-left:20px;line-height:1.5}.bl .l li+li{margin-top:8px}.bl .l li::before{content:"";position:absolute;left:3px;top:.65em;width:6px;height:6px;border-radius:50%;background:var(--lin2)}.bl .l b{font-weight:600}
+.bl .chat{margin-top:14px;max-width:520px}.p-kom .msg.el p{overflow-wrap:anywhere}.p-kom .perepiska{padding-bottom:18px}
+.ryadom p{display:flex;flex-wrap:wrap;margin:8px -4px 0}.ryadom a{display:flex;align-items:center;min-height:44px;margin:4px;padding:6px 16px;border:1px solid var(--lin2);border-radius:22px;text-decoration:none;line-height:1.2}.ryadom a:hover{border-color:var(--zol);color:var(--zol)}
+.ask .kn{margin-top:16px}
+@media(min-width:900px){.p-kom .golova{padding-top:16px}.p-kom .golova h1{font-size:46px}.bl{margin-top:44px}.bl h2{font-size:29px}}
