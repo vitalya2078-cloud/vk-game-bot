@@ -266,8 +266,8 @@ export const checkMiss = (c: ChatRow) => CHECKS.filter((id) => !optOn(OPTS[id], 
 
 /** Готовые наборы: одно нажатие вместо десяти. Тексты, баны, ранги и слова не трогают. */
 export const PRESETS: Record<string, { b: string; what: string[]; set: Record<string, string> }> = {
-  ord: { b: "🛡 Порядок", what: ["ссылки, мат и флуд убираю", "чужих ботов не пускаю", "варны: мут, мут на день, бан"], set: { links: "all", mat: "1", flood: "6", bots: "1", ladder: "mid", apl: "1", leave: "1" } },
+  ord: { b: "🛡 Порядок", what: ["ссылки, мат и флуд убираю", "чужих ботов не пускаю", "варны: мут, мут на день, бан"], set: { links: "all", mat: "1", flood: "6", bots: "1", ladder: "mid", apl: "1" } },
   fun: { b: "🎮 Игры", what: ["сообщения не удаляю", "внизу четыре кнопки с играми"], set: { links: "0", mat: "0", flood: "0", bots: "0", captcha: "0", kb: "four" } },
-  talk: { b: "🔞 Общение", what: ["возраст новичка за сутки", "молчунам напоминаю раз в 7 дней", "ссылки, флуд и чужих ботов убираю"], set: { links: "all", mat: "0", flood: "6", bots: "1", age: "24", silent: "7", leave: "1", hot: "1", bare: "1" } },
+  talk: { b: "🔞 Общение", what: ["возраст новичка за сутки", "молчунам напоминаю раз в 7 дней", "ссылки, флуд и чужих ботов убираю"], set: { links: "all", mat: "0", flood: "6", bots: "1", age: "24", silent: "7", hot: "1", bare: "1" } },
   all: { b: "✨ Всё сразу", what: ["ссылки и флуд убираю", "чужих ботов не пускаю", "внизу четыре кнопки с играми"], set: { links: "all", mat: "0", flood: "6", bots: "1", kb: "four", weekly: "1" } },
 };

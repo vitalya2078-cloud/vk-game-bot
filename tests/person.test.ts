@@ -152,6 +152,12 @@ Deno.test("выход: прощаемся и исключаем; свой тек
   const t = await make();
   const leave = (id: number, by = id) => t.msg(by, "", { peer_id: CHAT, action: { type: "chat_kick_user", member_id: id } });
   const kicks = () => t.vk.calls.filter((c: { method: string }) => c.method === "messages.removeChatUser").length;
+  // новая беседа: вышедших не исключаем, пока админ сам не включит
+  await say(t, A, "привет");
+  await leave(A);
+  assertMatch(last(t), /покидает беседу/);
+  assertEquals([kicks(), /только по приглашению/.test(last(t))], [0, false]);
+  await say(t, ADMIN, "Эль, автокик вкл");
   await say(t, A, "привет");
   await say(t, B, "привет");
   await t.db.query("update eltar.chat_members set first_seen = first_seen - interval '12 days' where user_id = $1", [A]);
