@@ -9,7 +9,7 @@ import { type Ask, MEDALS, type Pack } from "./packs.ts";
 import { mskDay } from "./progress.ts";
 import type { Store } from "./store.ts";
 import { btn, fmt, inline, type Payload } from "./vk.ts";
-import { bossDef, hitsOf, NY_BOSS } from "./world.ts";
+import { bossDef, hitsOf, NY_BOSS, nyGate, nyGateLine, nyShut } from "./world.ts";
 
 const H = 3_600_000, MSK = 3 * H;
 export const SNOW = { perDay: 10, hit: 0.6, sparks: 20, minThrows: 5, hour: 22 };
@@ -125,11 +125,11 @@ export class NewYearBoss implements Pack {
   private table = (peer: number, b: { id: number; ends_at: string }) => this.st.tblOpen<NyState>(peer, "ny", { b: b.id, n: 0, p: {} }, Date.parse(b.ends_at));
 
   private async view(t: TableRow<NyState>, b: NonNullable<Awaited<ReturnType<Store["wbState"]>>>, last = ""): Promise<View> {
-    const d = bossDef(b.key), left = Math.max(0, Date.parse(b.ends_at) - this.now()), pct = Math.max(1, Math.ceil(b.hp / b.max_hp * 100)), full = Math.round(pct / 10);
+    const d = bossDef(b.key), left = Math.max(0, Date.parse(b.ends_at) - this.now()), pct = Math.max(1, Math.ceil(b.hp / b.max_hp * 100)), full = Math.round(pct / 10), gate = nyGate(b, this.now());
     const top = Object.entries(t.state.p).sort((x, y) => y[1] - x[1]).slice(0, 5), n = await this.c.names(top.map(([u]) => Number(u))), k = Object.keys(t.state.p).length;
     return {
       text: [
-        `${d.emoji} ${b.name}`, d.about, "", `❤ ${"▰".repeat(full)}${"▱".repeat(10 - full)} ${pct}%`, `⏳ Уйдёт через ${Math.floor(left / 24 / H)} д ${Math.floor(left / H) % 24} ч`, "",
+        `${d.emoji} ${b.name}`, d.about, "", `❤ ${"▰".repeat(full)}${"▱".repeat(10 - full)} ${pct}%`, ...(gate ? [nyGateLine(gate)] : []), `⏳ Уйдёт через ${Math.floor(left / 24 / H)} д ${Math.floor(left / H) % 24} ч`, "",
         `⚔ Урон нашей беседы: ${fmt(t.state.n)}`, ...(k ? [`👥 Бойцов отсюда: ${k}`, "", ...top.map(([u, x], i) => `${MEDALS(i)} ${n.get(Number(u))}: ${fmt(x)}`)] : []), "",
         ...(last ? [last, ""] : []), `Его бьют все беседы и вся игра сразу. У каждого героя ${hitsOf(b.key)} атак.`, "Одолеем: участникам титул «Хранитель Полуночи».",
       ].join("\n"),
@@ -142,6 +142,8 @@ export class NewYearBoss implements Pack {
     if (!b || p.k !== "hit") return { text: "", snack: "Этот босс уже ушёл" };
     const me = await this.st.getPlayer(u);
     if (!me) return { text: "", snack: "Нужен герой: напишите мне в личку «начать»" };
+    const gate = nyGate(b, this.now());
+    if (gate?.shut) return { text: "", snack: nyShut(gate.when) };
     const r = await this.hit(u);
     for (let i = 0; i < 8; i++) {
       const t = await this.table(peer, b);

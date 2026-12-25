@@ -31,6 +31,17 @@ export function nyWindow(now: number): { year: number; from: number; to: number 
   }
   return { year: y0 + 1, from: Date.UTC(y0 + 1, 11, 30, 7), to: Date.UTC(y0 + 2, 0, 3, 19) };
 }
+/** Замки новогоднего босса: до этого часа здоровье не падает ниже доли. Добить его можно только после полуночи 1 января. */
+const NY_GATES: [hours: number, share: number, when: string][] = [[24, 0.6, "10 утра 31 декабря"], [38, 0.25, "полуночи 1 января"]];
+/** Действующий замок: floor - ниже этого сейчас не сбить, shut - уже упёрлись, when - с какого часа бить дальше. */
+export function nyGate(b: { key: string; hp: number; max_hp: number }, now: number): { floor: number; share: number; when: string; shut: boolean } | null {
+  const { from } = nyWindow(now), g = b.key === NY_BOSS && now >= from ? NY_GATES.find(([h]) => now < from + h * HOUR) : undefined;
+  if (!g) return null;
+  const floor = Math.ceil(b.max_hp * g[1]);
+  return { floor, share: g[1], when: g[2], shut: b.hp <= floor };
+}
+export const nyShut = (when: string) => `🔒 Часы замерли. Бить дальше можно с ${when}. Атаки целы.`;
+export const nyGateLine = (g: { share: number; when: string; shut: boolean }) => g.shut ? nyShut(g.when) : `🔒 До ${g.when} здоровье не упадёт ниже ${Math.round(g.share * 100)}%.`;
 export const hitsOf = (key: string): number => bossDef(key).hits ?? WB.maxHits;
 
 /** Урон одной атаки по боссу: умение + два удара (броня босса - как у врага того же уровня). share - вклад для мирового босса. */
@@ -213,7 +224,7 @@ export async function maybeSpawn(d: TickDeps, force = false): Promise<string | n
     "В одиночку его не одолеть: зовите друзей.",
     "Удар считается по меркам вашего уровня: новичок и ветеран полезны одинаково.",
     "Награда каждому по вкладу, тройке лучших - трофеи. В бой: «босс».",
-    ...(big ? ["Одолеем: всем участникам титул «Хранитель Полуночи». Бить можно и из беседы: «Эль, босс»."] : []),
+    ...(big ? ["Одолеем: всем участникам титул «Хранитель Полуночи». Бить можно и из беседы: «Эль, босс».", "Последний удар возможен только после полуночи 1 января."] : []),
     "",
     "Отключить напоминания: «уведомления выкл».",
   ].join("\n"));

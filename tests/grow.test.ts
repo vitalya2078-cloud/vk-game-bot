@@ -151,7 +151,7 @@ Deno.test("названия: в один экран ведёт одна подп
   for (const f of Deno.readDirSync(dir)) {
     if (!f.name.endsWith(".ts") || f.name === "web.ts") continue;
     for (const m of (await Deno.readTextFile(new URL(f.name, dir))).matchAll(/(?:\.(?:cb|text|b)|leaf|\bb|cb)\(\s*"([^"]+)",\s*(?:this\.(?:c\.)?pl\()?(?:\{ a: )?"(\w+)"(?: \}|,)/g)) {
-      if (!one.includes(m[2]) || /^◀|[✅🎁❗]/u.test(m[1]) || !/\p{L}/u.test(m[1]) || / [Зз]а |Старее|Обновить/.test(m[1])) continue;
+      if (!one.includes(m[2]) || /^◀|[✅🎁❗🔒]/u.test(m[1]) || !/\p{L}/u.test(m[1]) || / [Зз]а |Старее|Обновить/.test(m[1])) continue;
       by.set(m[2], (by.get(m[2]) ?? new Set()).add(m[1]));
     }
   }

@@ -122,6 +122,24 @@ Deno.test("Новогодний босс: приходит 30 декабря, б
   await t.press(A, hit, CHAT);
   assertMatch(snack(t), /Осталось атак: 39/);
   assertMatch(JSON.stringify(t.vk.calls.at(-1)) + last(t) + JSON.stringify(t.vk.last("messages.edit") ?? ""), /Урон нашей беседы/);
+  // замки: до утра 31-го не ниже 60%, до полуночи 1 января не ниже 25%, атаки и энергия не сгорают
+  assertMatch(last(t) + JSON.stringify(t.vk.last("messages.edit") ?? ""), /До 10 утра 31 декабря здоровье не упадёт ниже 60%/);
+  const max = Number((await now()).max_hp), hp = async () => Number((await t.db.query<any>("select hp from eltar.world_boss order by id desc limit 1")).rows[0].hp);
+  for (const [share, when, h] of [[0.6, /10 утра 31 декабря/, 24], [0.25, /полуночи 1 января/, 14]] as const) {
+    const floor = Math.ceil(max * share);
+    await t.db.exec(`update eltar.world_boss set hp = ${floor + 5} where ended_at is null`);
+    await t.press(A, hit, CHAT);
+    assertEquals(await hp(), floor);
+    const e0 = (await t.store.getPlayer(A))!.data.energy, h0 = (await t.store.wbState(A))!.my_hits;
+    await t.press(A, hit, CHAT);
+    assertMatch(snack(t), when);
+    assert(t.vk.last("messages.sendMessageEventAnswer").event_data.text.length <= 90);
+    await t.press(A, { a: "wbH", n: 5 });
+    await t.press(A, { a: "wb" });
+    assertMatch(last(t) + JSON.stringify(t.vk.last("messages.edit") ?? ""), /Часы замерли/);
+    assertEquals([await hp(), (await t.store.getPlayer(A))!.data.energy, (await t.store.wbState(A))!.my_hits], [floor, e0, h0]);
+    t.advance(h * 3_600_000);
+  }
   await t.db.exec("update eltar.world_boss set hp = 1 where ended_at is null");
   await t.press(B, hit, CHAT);
   assertMatch(snack(t), /Последний удар/);
@@ -130,7 +148,7 @@ Deno.test("Новогодний босс: приходит 30 декабря, б
   await t.press(A, { a: "wbC" });
   assert((await t.store.getPlayer(A))!.data.xt?.includes("noon"));
   await t.db.exec("update eltar.world_boss set ended_at = now() - interval '20 hours'");
-  t.advance(DAY);
+  t.advance(DAY + 10 * 3_600_000); // днём: ночью боссы не приходят
   await t.bot.tick();
   assert((await now()).key !== NY_BOSS); // второй раз за праздник не приходит
   await t.db.close();

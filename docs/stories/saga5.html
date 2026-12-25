@@ -1,0 +1,53 @@
+<!DOCTYPE html><meta charset=utf-8><style>
+@font-face{font-family:C;src:url(../../assets/fonts/CormorantSC-Bold.ttf)}@font-face{font-family:P;src:url(../../assets/fonts/Philosopher-Regular.ttf)}@font-face{font-family:PB;src:url(../../assets/fonts/Philosopher-Bold.ttf)}
+body{margin:0;width:1080px;height:1920px;position:relative;overflow:hidden;background:#000}canvas{position:absolute;inset:0}
+.t{position:absolute;left:70px;right:70px;text-align:center;color:#f7ead0}
+.k{top:285px;font:40px P;color:#f0cf8e;text-shadow:0 2px 14px #04101a,0 0 30px #04101a}
+h1.t{top:335px;margin:0;font:bold 152px/.9 C;color:#ffe2a0;text-shadow:0 4px 0 #5b3510,0 6px 40px #020a12,0 0 80px #020a12}
+.q{top:1448px;font:52px/1.24 P;text-shadow:0 2px 6px #000,0 0 26px #000,0 0 50px #000}
+.a{top:1604px;font:40px PB;color:#ffd584;text-shadow:0 2px 6px #000,0 0 26px #000}
+</style><canvas width=1080 height=1920></canvas>
+<div class="t k">Сага «Сорок три фонаря», последняя глава</div><h1 class=t>День<br>Имени</h1>
+<div class="t q">«Срок», говорит река.<br>Второй попытки не&nbsp;дадут</div><div class="t a">Финал уже в игре, напишите боту «сага»</div>
+<script>
+const c=document.querySelector('canvas').getContext('2d'),W=1080,H=1920;let sd=31;const R=()=>(sd=(sd*16807)%2147483647)/2147483647,rr=(a,b)=>a+R()*(b-a);
+const poly=(pts,f)=>{c.beginPath();pts.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.closePath();if(f){c.fillStyle=f;c.fill()}};
+const grad=(x0,y0,x1,y1,st)=>{const g=c.createLinearGradient(x0,y0,x1,y1);st.forEach(s=>g.addColorStop(...s));return g};
+const glow=(x,y,r,col,a)=>{const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(${col},${a})`);g.addColorStop(.35,`rgba(${col},${a*.35})`);g.addColorStop(1,`rgba(${col},0)`);c.globalCompositeOperation='lighter';c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r);c.globalCompositeOperation='source-over'};
+const grain=()=>{const im=c.getImageData(0,0,W,H);for(let i=0;i<im.data.length;i+=4){const n=(R()-.5)*11;im.data[i]+=n;im.data[i+1]+=n;im.data[i+2]+=n}c.putImageData(im,0,0)};
+const line=(p,col,w)=>{c.strokeStyle=col;c.lineWidth=w;c.lineCap=c.lineJoin='round';c.beginPath();p.forEach((q,i)=>i?c.lineTo(...q):c.moveTo(...q));c.stroke()};
+
+const vx=540,vy=985,F=600,P=(x,y,z)=>[vx+x/z*F,vy+y/z*F];
+c.fillStyle=grad(0,0,0,vy,[[0,'#04081c'],[.6,'#0b1638'],[1,'#1c3358']]);c.fillRect(0,0,W,vy);
+for(let i=0;i<240;i++){c.fillStyle=`rgba(210,225,255,${rr(.15,.8)})`;c.beginPath();c.arc(rr(0,W),rr(0,900),rr(.7,2.3),0,7);c.fill()}
+// дальний берег с крышами
+for(let i=0;i<22;i++){const x=i*52+rr(-14,14),w=rr(24,44),t=vy-rr(16,44);poly([[x-w,vy+2],[x-w,t],[x,t-rr(14,30)],[x+w,t],[x+w,vy+2]],'#0a1026');if(R()<.6){c.fillStyle='#ffc873';c.fillRect(x-5,t+6,9,11)}}
+// вода
+c.fillStyle=grad(0,vy,0,H,[[0,'#1b3a5c'],[.12,'#0d2142'],[.5,'#071128'],[1,'#030612']]);c.fillRect(0,vy,W,H-vy);
+for(let i=0;i<2600;i++){const z=Math.pow(rr(.62,3.2),1.6),x=rr(-2.4,2.4)*z*.6,[px,py]=P(x,.5,z),w=rr(.05,.4)/z*F;line([[px-w/2,py],[px+w/2,py]],`rgba(120,180,220,${rr(.04,.26)})`,rr(1,3)/Math.sqrt(z))}
+// столб воды
+const cx=540,tp=648,bot=1012;glow(cx,840,430,'90,190,240',.55);glow(cx,bot,300,'120,220,255',.6);
+const wdt=y=>{const t=(y-tp)/(bot-tp);return 48+20*Math.sin(t*5.2)+92*Math.pow(t,3.2)-26*Math.pow(1-t,3)};
+const L=[],Rr=[];for(let y=tp;y<=bot;y+=4){const s=Math.sin(y/46)*9;L.push([cx-wdt(y)+s,y]);Rr.unshift([cx+wdt(y)+s,y])}
+c.save();c.beginPath();L.concat(Rr).forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.quadraticCurveTo(cx+30,tp-34,cx-6,tp-26);c.closePath();c.fillStyle=grad(cx-110,0,cx+110,0,[[0,'#2f7fa8'],[.3,'#bdeeff'],[.5,'#4fa6cf'],[.75,'#184f7d'],[1,'#6fc4e6']]);c.fill();c.clip();
+for(let i=0;i<120;i++){const x0=rr(-120,120),ph=rr(0,6);c.strokeStyle=R()<.6?`rgba(230,250,255,${rr(.12,.5)})`:`rgba(5,30,60,${rr(.15,.45)})`;c.lineWidth=rr(1,5);c.beginPath();for(let y=tp-30;y<bot+10;y+=10){const t=(y-tp)/(bot-tp),x=cx+x0*(.4+.8*t*t)+Math.sin(y/42+ph)*15;y>tp-30?c.lineTo(x,y):c.moveTo(x,y)}c.stroke()}c.restore();
+for(let i=0;i<90;i++){const a=rr(-Math.PI,0),r=rr(60,250);c.fillStyle=`rgba(210,245,255,${rr(.2,.8)})`;c.beginPath();c.arc(cx+Math.cos(a)*r*.75,bot-30+Math.sin(a)*r*.7,rr(1.5,6),0,7);c.fill()}
+for(let i=0;i<6;i++){c.strokeStyle=`rgba(190,240,255,${.5-i*.07})`;c.lineWidth=3;c.beginPath();c.ellipse(cx,bot+4,150+i*44,12+i*6,0,0,7);c.stroke()}
+// мост: настил вровень с водой
+const Y=.5,near=.62,far=2.9;
+for(let z=far;z>near;z*=.95){const z2=z*.95,b=rr(.8,1.15),f=Math.min(1,(z-near)/2.2);poly([P(-.42,Y,z),P(.42,Y,z),P(.42,Y,z2),P(-.42,Y,z2)],`rgb(${(74-26*f)*b},${(52-8*f)*b},${(50+16*f)*b})`);line([P(-.42,Y,z2),P(.42,Y,z2)],'rgba(8,6,16,.7)',3/z)}
+{const a=P(-.42,Y,near),b=P(.42,Y,near),d=P(.42,Y,far),e=P(-.42,Y,far);poly([a,b,d,e],grad(0,vy,0,1500,[[0,'rgba(140,220,255,.55)'],[.4,'rgba(90,170,230,.12)'],[1,'rgba(0,0,0,0)']]))}
+const lamps=[];for(let z=far;z>.8;z*=.79)for(const s of[-1,1])lamps.push([s,z]);
+for(const s of[-1,1]){line([P(.44*s,Y-.17,far),P(.44*s,Y-.17,near)],'#1c1424',9);line([P(.44*s,Y-.085,far),P(.44*s,Y-.085,near)],'#1c1424',6);for(let z=far;z>near;z*=.9)line([P(.44*s,Y,z),P(.44*s,Y-.18,z)],'#1c1424',9/z)}
+// отражений больше, чем фонарей
+for(let i=0;i<34;i++){const s=i%2?1:-1,z=rr(.95,3),[x,y]=P(s*rr(.6,1.45)*Math.min(z,1.7)*.62,Y,z);if(x<20||x>1060)continue;const u=F/z;glow(x,y+u*.03,u*.13,'255,175,85',.55);for(let k=0;k<7;k++){c.fillStyle=`rgba(255,205,130,${.75-k*.1})`;c.beginPath();c.ellipse(x+rr(-1,1)*u*.008,y+k*u*.017,u*(.026-k*.0025),u*.0055,0,0,7);c.fill()}}
+lamps.forEach(([s,z])=>{const [x,y]=P(.44*s,Y,z),u=F/z*.62,t=y-u*.85;c.fillStyle='#120d1c';c.fillRect(x-u*.02,t,u*.04,u*.85);glow(x,t-u*.1,u*.75,'255,160,70',.6);poly([[x-u*.06,t],[x+u*.06,t],[x+u*.095,t-u*.2],[x-u*.095,t-u*.2]],'#ffe0a0');line([[x-u*.06,t],[x-u*.095,t-u*.2],[x+u*.095,t-u*.2],[x+u*.06,t]],'#120d1c',u*.018);poly([[x-u*.13,t-u*.2],[x+u*.13,t-u*.2],[x+u*.02,t-u*.31],[x-u*.02,t-u*.31]],'#120d1c')});
+// люди спиной к нам
+const man=(x,y,u,o={})=>{c.save();c.translate(x,y);c.scale(o.d||1,1);const k=o.c||'#0f0b1a';c.fillStyle=k;c.beginPath();c.moveTo(-u*.16,0);c.quadraticCurveTo(-u*.21,-u*.4,-u*.13,-u*.72);c.quadraticCurveTo(0,-u*.86,u*.13,-u*.72);c.quadraticCurveTo(u*.21,-u*.4,u*.16,0);c.fill();c.beginPath();c.arc(0,-u*.87,u*.083,0,7);c.fill();if(o.hat){c.beginPath();c.ellipse(0,-u*.92,u*.15,u*.022,0,0,7);c.fill();c.fillRect(-u*.08,-u*1.02,u*.16,u*.1)}if(o.braid){line([[-u*.05,-u*.84],[-u*.08,-u*.62]],k,u*.035);line([[u*.05,-u*.84],[u*.08,-u*.62]],k,u*.035)}
+c.strokeStyle=`rgba(150,225,255,.75)`;c.lineWidth=u*.012;c.beginPath();c.arc(0,-u*.87,u*.078,-2.5,-.64);c.moveTo(-u*.125,-u*.71);c.quadraticCurveTo(-u*.05,-u*.8,0,-u*.795);c.quadraticCurveTo(u*.05,-u*.8,u*.125,-u*.71);c.stroke();
+if(o.l){line([[u*.11,-u*.66],[u*.27,-u*.6]],k,u*.05);line([[u*.27,-u*.6],[u*.27,-u*.52]],k,3);c.restore();const lx=x+(o.d||1)*u*.27,ly=y-u*.45;glow(lx,ly,u*.45,'255,165,75',.75);c.fillStyle='#ffe3a6';c.fillRect(lx-u*.035,ly-u*.06,u*.07,u*.11);line([[lx-u*.05,ly-u*.065],[lx+u*.05,ly-u*.065]],'#120d1c',5);line([[lx-u*.045,ly+u*.055],[lx+u*.045,ly+u*.055]],'#120d1c',5)}else c.restore()};
+man(540,1262,235,{c:'#0b0816'});
+[[90,1500,300,{l:1}],[262,1470,285,{braid:1}],[830,1470,290,{hat:1,l:1,d:-1}],[1000,1510,310,{}],[395,1530,300,{hat:1}],[700,1530,290,{braid:1,l:1}]].forEach(a=>man(...a));
+c.fillStyle=grad(0,1300,0,H,[[0,'rgba(4,5,16,0)'],[.13,'rgba(4,5,16,.8)'],[.29,'rgba(4,5,16,.97)'],[1,'rgba(3,4,12,.99)']]);c.fillRect(0,1300,W,H-1300);
+c.fillStyle=grad(0,0,0,640,[[0,'rgba(3,6,20,.6)'],[1,'rgba(3,6,20,0)']]);c.fillRect(0,0,W,640);grain();document.title='ok';
+</script>

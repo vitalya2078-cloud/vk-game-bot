@@ -1,0 +1,28 @@
+<!DOCTYPE html><meta charset=utf-8><style>
+@font-face{font-family:C;src:url(../../assets/fonts/CormorantSC-Bold.ttf)}@font-face{font-family:P;src:url(../../assets/fonts/Philosopher-Regular.ttf)}@font-face{font-family:PB;src:url(../../assets/fonts/Philosopher-Bold.ttf)}
+body{margin:0;width:1080px;height:1920px;position:relative;overflow:hidden;background:#000}canvas{position:absolute;inset:0}
+.t{position:absolute;left:70px;right:70px;text-align:center;color:#f7ead0}
+.k{top:285px;font:40px P;color:#f0cf8e;text-shadow:0 2px 14px #04101a,0 0 30px #04101a}
+h1.t{top:335px;margin:0;font:bold 152px/.9 C;color:#ffe2a0;text-shadow:0 4px 0 #5b3510,0 6px 40px #020a12,0 0 80px #020a12}
+.q{top:1448px;font:52px/1.24 P;text-shadow:0 2px 6px #000,0 0 26px #000,0 0 50px #000}
+.a{top:1604px;font:40px PB;color:#ffd584;text-shadow:0 2px 6px #000,0 0 26px #000}
+</style><canvas width=1080 height=1920></canvas>
+<div class="t k">Новогодний босс</div><h1 class=t>Часохват</h1>
+<div class="t q">Остановил стрелки на башне. Пока&nbsp;он&nbsp;цел, новый год не&nbsp;наступит</div><div class="t a">До вечера 3 января, напишите боту «босс»</div>
+<script>
+const c=document.querySelector('canvas').getContext('2d'),W=1080,H=1920;let sd=11;const R=()=>(sd=(sd*16807)%2147483647)/2147483647,rr=(a,b)=>a+R()*(b-a);
+const poly=(pts,f)=>{c.beginPath();pts.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.closePath();if(f){c.fillStyle=f;c.fill()}};
+const grad=(x0,y0,x1,y1,st)=>{const g=c.createLinearGradient(x0,y0,x1,y1);st.forEach(s=>g.addColorStop(...s));return g};
+const glow=(x,y,r,col,a)=>{const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(${col},${a})`);g.addColorStop(.35,`rgba(${col},${a*.35})`);g.addColorStop(1,`rgba(${col},0)`);c.globalCompositeOperation='lighter';c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r);c.globalCompositeOperation='source-over'};
+const grain=()=>{const im=c.getImageData(0,0,W,H);for(let i=0;i<im.data.length;i+=4){const n=(R()-.5)*11;im.data[i]+=n;im.data[i+1]+=n;im.data[i+2]+=n}c.putImageData(im,0,0)};
+const line=(p,col,w)=>{c.strokeStyle=col;c.lineWidth=w;c.lineCap=c.lineJoin='round';c.beginPath();p.forEach((q,i)=>i?c.lineTo(...q):c.moveTo(...q));c.stroke()};
+
+const im=new Image();im.onload=()=>{
+c.fillStyle=grad(0,0,0,H,[[0,'#050a24'],[.2,'#0d1440'],[.3,'#141a4d'],[.7,'#0b0d2c'],[1,'#05061a']]);c.fillRect(0,0,W,H);
+// сияние над титулом
+[['64,220,170',.16,120],['120,90,230',.2,260],['64,220,170',.12,420]].forEach(([col,a,y0],k)=>{for(let x=0;x<W;x+=6){const y=y0+Math.sin(x/170+k*2)*46+Math.sin(x/61+k)*14,h=170+60*Math.sin(x/90+k);c.globalCompositeOperation='lighter';c.fillStyle=grad(0,y-h,0,y+30,[[0,`rgba(${col},0)`],[.8,`rgba(${col},${a})`],[1,`rgba(${col},0)`]]);c.fillRect(x,y-h,7,h+30)}});c.globalCompositeOperation='source-over';
+const o=document.createElement('canvas');o.width=W;o.height=1081;const q=o.getContext('2d');q.drawImage(im,0,0);q.globalCompositeOperation='destination-in';let g=q.createLinearGradient(0,0,0,1081);[[0,'rgba(0,0,0,0)'],[.09,'#000'],[.72,'#000'],[1,'rgba(0,0,0,0)']].forEach(s=>g.addColorStop(...s));q.fillStyle=g;q.fillRect(0,0,W,1081);
+c.drawImage(o,0,490);
+for(let i=0;i<260;i++){const r=R()<.12?rr(4,9):rr(1,3.4);c.fillStyle=`rgba(225,235,255,${rr(.15,.7)*(r>4?.45:1)})`;c.beginPath();c.arc(rr(0,W),rr(0,1500),r,0,7);c.fill()}
+c.fillStyle=grad(0,1290,0,H,[[0,'rgba(5,6,24,0)'],[.28,'rgba(5,6,24,.86)'],[1,'rgba(4,5,18,1)']]);c.fillRect(0,1290,W,H-1290);grain();document.title='ok'};im.src='midnight-art.jpg';
+</script>

@@ -17,7 +17,7 @@ import {
 } from "./progress.ts";
 import type { Store, WbRow, WbState } from "./store.ts";
 import { bar, btn, Button, fmt, inline, pager, Keyboard, mention, Payload, VkApi } from "./vk.ts";
-import { applyWbReward, bossDef, finalizeBosses, hitsOf, sendTo, wbDamage } from "./world.ts";
+import { applyWbReward, bossDef, finalizeBosses, hitsOf, nyGate, nyGateLine, nyShut, sendTo, wbDamage } from "./world.ts";
 import { EXTRA_TITLES } from "./meta2.ts";
 import type { View } from "./bot.ts";
 
@@ -352,7 +352,8 @@ export class Features {
       photo = this.c.attachment(def.img);
       lines.push(...this.bossLines(st, def.emoji, def.about, free(p)));
       const left = free(p) ? 1 : hitsOf(st.key) - st.my_hits;
-      rows.push([
+      if (left > 0 && nyGate(st, this.c.now())?.shut) rows.push([btn.cb("🔒 Часы замерли", this.c.pl({ a: "wb" }, o))]);
+      else rows.push([
         left > 0 ? btn.cb(`⚔ Атаковать (−${WB.energy} ⚡)`, this.c.pl({ a: "wbH" }, o), "negative") : btn.cb("✅ Атаки кончились", this.c.pl({ a: "wb" }, o)),
         ...(left > 1 || free(p) ? [btn.cb("⚔ ×5", this.c.pl({ a: "wbH", n: 5 }, o), "negative")] : []),
         btn.cb("🔄", this.c.pl({ a: "wb" }, o)),
@@ -375,13 +376,14 @@ export class Features {
   private bossLines(st: WbState, emoji: string, about: string, unl = false): string[] {
     const left = Math.max(0, Date.parse(st.ends_at) - this.c.now());
     const h = Math.floor(left / 3_600_000), m = Math.floor((left % 3_600_000) / 60_000);
-    const pct = Math.max(0, Math.round((st.hp / st.max_hp) * 100));
+    const pct = Math.max(0, Math.round((st.hp / st.max_hp) * 100)), gate = nyGate(st, this.c.now());
     return [
       `${emoji} МИРОВОЙ БОСС: ${st.name}`,
       about,
       "",
       `❤ ${bar(st.hp, st.max_hp, 12)} ${pct}%`,
       `${fmt(st.hp)} / ${fmt(st.max_hp)}`,
+      ...(gate ? [nyGateLine(gate)] : []),
       `⏳ Уйдёт через ${h} ч ${m} мин`,
       `⚔ Сражаются: ${st.fighters}`,
       "",
@@ -399,6 +401,8 @@ export class Features {
     const unl = !!me0 && free(me0);
     const max = hitsOf(st.key);
     if (!unl && st.my_hits >= max) throw new GameError(`Ваши ${max} атак по этому боссу сделаны. Дальше бьют остальные.`);
+    const gate = nyGate(st, this.c.now());
+    if (gate?.shut) throw new GameError(nyShut(gate.when)); // энергию и атаку не тратим
     const { r } = await this.c.mutate(u, (p) => {
       if (p.data.battle) throw new GameError("Сначала закончите бой в походе.");
       if (p.data.energy < WB.energy) throw new GameError(`Нужно ${WB.energy} ⚡ энергии.`);
@@ -408,7 +412,7 @@ export class Features {
     });
     let hit;
     try {
-      hit = await this.c.store.wbHit(u, r.share, unl ? 0 : max);
+      hit = await this.c.store.wbHit(u, gate ? Math.min(r.share, st.hp - gate.floor) : r.share, unl ? 0 : max);
     } catch (e) {
       // босс ушёл между проверкой и ударом - вернуть энергию
       await this.c.mutate(u, (p) => {

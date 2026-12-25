@@ -1,0 +1,56 @@
+<!DOCTYPE html><meta charset=utf-8><style>
+@font-face{font-family:C;src:url(../../assets/fonts/CormorantSC-Bold.ttf)}@font-face{font-family:P;src:url(../../assets/fonts/Philosopher-Regular.ttf)}@font-face{font-family:PB;src:url(../../assets/fonts/Philosopher-Bold.ttf)}
+body{margin:0;width:1080px;height:1920px;position:relative;overflow:hidden;background:#000}canvas{position:absolute;inset:0}
+.t{position:absolute;left:70px;right:70px;text-align:center;color:#f7ead0}
+.k{top:285px;font:40px P;color:#f0cf8e;text-shadow:0 2px 14px #04101a,0 0 30px #04101a}
+h1.t{top:335px;margin:0;font:bold 152px/.9 C;color:#ffe2a0;text-shadow:0 4px 0 #5b3510,0 6px 40px #020a12,0 0 80px #020a12}
+.q{top:1448px;font:52px/1.24 P;text-shadow:0 2px 6px #000,0 0 26px #000,0 0 50px #000}
+.a{top:1604px;font:40px PB;color:#ffd584;text-shadow:0 2px 6px #000,0 0 26px #000}
+</style><canvas width=1080 height=1920></canvas>
+<div class="t k">Сага «Сорок три фонаря», глава четвёртая</div><h1 class=t>Последний<br>день</h1>
+<div class="t q">Сосед приподнимает шапку:<br>«К&nbsp;кому приехали?»</div><div class="t a">Уже в игре, напишите боту «сага»</div>
+<script>
+document.fonts.load("46px PB","Сдаётся").then(()=>{
+const c=document.querySelector('canvas').getContext('2d'),W=1080,H=1920;let sd=23;const R=()=>(sd=(sd*16807)%2147483647)/2147483647,rr=(a,b)=>a+R()*(b-a);
+const poly=(pts,f)=>{c.beginPath();pts.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.closePath();if(f){c.fillStyle=f;c.fill()}};
+const grad=(x0,y0,x1,y1,st)=>{const g=c.createLinearGradient(x0,y0,x1,y1);st.forEach(s=>g.addColorStop(...s));return g};
+const glow=(x,y,r,col,a)=>{const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(${col},${a})`);g.addColorStop(.35,`rgba(${col},${a*.35})`);g.addColorStop(1,`rgba(${col},0)`);c.globalCompositeOperation='lighter';c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r);c.globalCompositeOperation='source-over'};
+const grain=()=>{const im=c.getImageData(0,0,W,H);for(let i=0;i<im.data.length;i+=4){const n=(R()-.5)*11;im.data[i]+=n;im.data[i+1]+=n;im.data[i+2]+=n}c.putImageData(im,0,0)};
+const line=(p,col,w)=>{c.strokeStyle=col;c.lineWidth=w;c.lineCap=c.lineJoin='round';c.beginPath();p.forEach((q,i)=>i?c.lineTo(...q):c.moveTo(...q));c.stroke()};
+
+c.fillStyle=grad(0,0,0,1200,[[0,'#101c3a'],[.3,'#2b3560'],[.52,'#6d5680'],[.7,'#c97a74'],[.86,'#f3b078'],[1,'#ffdca0']]);c.fillRect(0,0,W,H);
+glow(170,1010,760,'255,190,110',.75);glow(170,1010,190,'255,240,200',.9);
+// облака
+for(let i=0;i<26;i++){const x=rr(-100,W),y=rr(620,930),w=rr(140,460);c.fillStyle=`rgba(${R()<.5?'255,200,160':'150,110,150'},${rr(.05,.16)})`;c.beginPath();c.ellipse(x,y,w,rr(5,15),0,0,7);c.fill()}
+// дальние крыши и дымок пекарни
+const roofs=(y,col,h,n)=>{for(let i=0;i<n;i++){const x=i*W/(n-1)+rr(-30,30),w=rr(90,150),t=y-rr(.5,1)*h;poly([[x-w,y+300],[x-w,t],[x,t-rr(60,100)],[x+w,t],[x+w,y+300]],col);c.fillStyle=col;const cx=x+w*.45;c.fillRect(cx,t-90,24,80);if(R()<.75)for(let k=0;k<26;k++){c.fillStyle=`rgba(255,225,200,${.11*(1-k/26)})`;c.beginPath();c.arc(cx+12+Math.sin(k/4+i)*k*1.3+k*2,t-95-k*11,8+k*1.6,0,7);c.fill()}}};
+roofs(1120,'#a06a76',90,7);roofs(1180,'#6e4a63',110,6);
+// мостовая
+const vy=1110,F=520,P=(x,z)=>[600+x/z*F,vy+F*.62/z];c.fillStyle='#4b3a4c';c.fillRect(0,1230,W,H);
+for(let z=3.2;z>.32;z*=.94){const z2=z*.94;for(let k=-16;k<16;k++){const x=k*.2+(Math.round(Math.log(z)*50)%2)*.1,b=rr(.78,1.16),l=Math.max(0,1-Math.abs(P(x,z)[0]-200)/900);poly([P(x+.012,z*.995),P(x+.188,z*.995),P(x+.188,z2*1.01),P(x+.012,z2*1.01)],`rgb(${(92+70*l)*b},${(68+44*l)*b},${(82+10*l)*b})`)}}
+// дом
+const X0=360,X1=1010,T=850,B=1318,A=655,mx=(X0+X1)/2,wood='#3a2430';
+poly([[X0,B],[X0,T],[mx,A],[X1,T],[X1,B]],grad(X0,0,X1,0,[[0,'#d9a58c'],[.4,'#a87a80'],[1,'#6a4f6b']]));
+const beam=(p)=>line(p,wood,15);beam([[X0+6,B],[X0+6,T]]);beam([[X1-6,B],[X1-6,T]]);beam([[X0,T+8],[X1,T+8]]);beam([[X0,1062],[X1,1062]]);beam([[mx,A+60],[mx,T]]);beam([[X0+90,T],[mx,A+130]]);beam([[X1-90,T],[mx,A+130]]);[X0+218,X1-218].forEach(x=>beam([[x,T],[x,B]]));
+poly([[X0-52,T+34],[mx,A-34],[X1+52,T+34],[X1+34,T+58],[mx,A+22],[X0-34,T+58]],'#4a2c3b');line([[X0-52,T+34],[mx,A-34]],'#ffce96',5);
+// закрытые ставни
+const shut=(x,y,w,h)=>{c.fillStyle='#2a1a28';c.fillRect(x-7,y-7,w+14,h+14);for(const s of[0,1]){c.fillStyle=s?'#4c5b74':'#5f7089';c.fillRect(x+s*w/2+2,y,w/2-4,h);c.strokeStyle='rgba(20,18,34,.45)';c.lineWidth=3;for(let k=1;k<9;k++){c.beginPath();c.moveTo(x+s*w/2+9,y+k*h/9);c.lineTo(x+s*w/2+w/2-9,y+k*h/9);c.stroke()}}};
+shut(X0+58,1102,108,128);shut(X1-166,1102,108,128);shut(X0+58,905,108,118);shut(X1-166,905,108,118);shut(mx-54,905,108,118);
+// дверь
+c.fillStyle='#2a1824';c.fillRect(mx-92,1082,184,B-1082);c.fillStyle=grad(mx-78,0,mx+78,0,[[0,'#8d5540'],[1,'#5c3636']]);c.beginPath();c.moveTo(mx-78,B);c.lineTo(mx-78,1130);c.quadraticCurveTo(mx,1070,mx+78,1130);c.lineTo(mx+78,B);c.fill();c.strokeStyle='rgba(30,14,18,.55)';c.lineWidth=4;[-39,0,39].forEach(x=>{c.beginPath();c.moveTo(mx+x,1100);c.lineTo(mx+x,B);c.stroke()});c.fillStyle='#e0b060';c.beginPath();c.arc(mx+58,1258,8,0,7);c.fill();
+c.fillStyle='#7a6070';c.fillRect(mx-112,B-6,224,22);c.fillStyle='#5e4a5c';c.fillRect(mx-130,B+14,260,18);
+// табличка
+line([[mx-84,1176],[mx,1128],[mx+84,1176]],'#e9dcc4',3);c.save();c.translate(mx,1203);c.rotate(-.045);c.shadowColor='rgba(0,0,0,.55)';c.shadowBlur=16;c.shadowOffsetY=7;c.fillStyle='#f4e6c8';c.fillRect(-103,-33,206,66);c.shadowColor='transparent';c.strokeStyle='#7a5236';c.lineWidth=5;c.strokeRect(-97,-27,194,54);c.fillStyle='#3a2028';c.font='46px PB';c.textAlign='center';c.textBaseline='middle';c.fillText('Сдаётся',0,1);c.restore();
+// потухший фонарь у дома
+c.fillStyle='#241824';c.fillRect(330,930,14,410);poly([[304,1342],[370,1342],[350,1300],[324,1300]],'#241824');poly([[310,930],[364,930],[378,846],[296,846]],'#6d6274');line([[310,930],[296,846],[378,846],[364,930],[310,930]],'#241824',7);line([[337,846],[337,930]],'#241824',5);poly([[284,846],[390,846],[346,800],[328,800]],'#241824');
+// сосед с ведром приподнимает шапку
+const m=(x,y,u)=>{c.save();c.translate(x,y);const k='#24182a',e='#ffc88a';c.fillStyle='rgba(30,14,34,.42)';poly([[-u*.13,0],[u*.13,0],[u*.72,u*.34],[u*.46,u*.36]],c.fillStyle);
+c.fillStyle=k;c.beginPath();c.moveTo(-u*.15,0);c.quadraticCurveTo(-u*.2,-u*.4,-u*.13,-u*.72);c.quadraticCurveTo(0,-u*.86,u*.12,-u*.72);c.quadraticCurveTo(u*.17,-u*.4,u*.15,0);c.fill();c.beginPath();c.arc(0,-u*.87,u*.083,0,7);c.fill();
+line([[u*.09,-u*.68],[u*.24,-u*.72],[u*.19,-u*.98]],k,u*.052);c.save();c.translate(u*.13,-u*1.05);c.rotate(.22);c.fillStyle=k;c.beginPath();c.ellipse(0,0,u*.15,u*.022,0,0,7);c.fill();c.fillRect(-u*.08,-u*.11,u*.16,u*.11);c.restore();
+line([[-u*.11,-u*.66],[-u*.2,-u*.44]],k,u*.05);line([[-u*.28,-u*.28],[-u*.2,-u*.43],[-u*.12,-u*.28]],'#4a3844',4);poly([[-u*.3,-u*.29],[-u*.1,-u*.29],[-u*.13,-u*.1],[-u*.27,-u*.1]],'#7e6a72');c.fillStyle='#ffdca8';c.beginPath();c.ellipse(-u*.2,-u*.29,u*.1,u*.018,0,0,7);c.fill();
+c.strokeStyle=e;c.lineWidth=u*.014;c.beginPath();c.moveTo(-u*.07,-u*.91);c.quadraticCurveTo(-u*.1,-u*.86,-u*.06,-u*.81);c.moveTo(-u*.125,-u*.7);c.quadraticCurveTo(-u*.185,-u*.4,-u*.145,-u*.02);c.stroke();c.restore()};
+m(200,1372,400);
+c.fillStyle=grad(0,1335,0,H,[[0,'rgba(18,10,24,0)'],[.2,'rgba(18,10,24,.84)'],[1,'rgba(10,6,16,.98)']]);c.fillRect(0,1335,W,H-1335);
+c.fillStyle=grad(0,0,0,700,[[0,'rgba(8,14,34,.6)'],[.7,'rgba(8,14,34,.3)'],[1,'rgba(8,14,34,0)']]);c.fillRect(0,0,W,700);grain();document.title='ok';
+});
+</script>
