@@ -55,8 +55,8 @@ const QUEST_GO: Record<string, [string, { a: string } & Record<string, string | 
 };
 
 /** Кнопка главной: сколько дел дня сделано. */
-export const todayLabel = (p: Player): string => {
-  const l = p.data.q?.list ?? [];
+export const todayLabel = (p: Player, now: number): string => {
+  const l = ensureQuests({ ...p, data: { ...p.data } }, now).list; // вчерашний счёт и пустой список не показываем
   return `🧭 Сегодня: ${l.filter((q) => q.done || questProgress(p, q) >= q.need).length} из ${l.length}`;
 };
 

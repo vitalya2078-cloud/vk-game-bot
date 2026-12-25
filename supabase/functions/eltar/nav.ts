@@ -10,7 +10,7 @@ import { petPoints } from "./meta3.ts";
 import { idlePets, stageLack, tripsReady } from "./pets.ts";
 import { BALANCE, LOCATIONS, TRIAL } from "./content.ts";
 import { giftReady } from "./donut.ts";
-import { addXp, bestGear, bossReady, free, invMax, makeItem, minutesToEnergy, minutesToFull, minutesToHp, Player, Rng, stats } from "./engine.ts";
+import { addXp, bestGear, bossReady, free, invMax, makeItem, minutesToEnergy, minutesToFull, minutesToHp, Player, Rng, stats, xpToNext } from "./engine.ts";
 import { awakenOpen, weekId } from "./event.ts";
 import { duoCalls, mentorReady } from "./bonds.ts";
 import { HUNT, huntOf, huntOpen } from "./hunt.ts";
@@ -294,12 +294,24 @@ export const CALM_STEPS: Step[] = [
 ];
 export const stepsOf = (p: Player): Step[] => (isCalm(p) ? CALM_STEPS : STEPS);
 
+/** Последний шаг самый долгий: показываем, сколько осталось, и ведём сразу к делу, а не на карту. */
+function lastStep(p: Player, s: Step): Step {
+  const need = Math.max(1, xpToNext(p.level) - p.xp), left = 5 - p.level;
+  const hint = `${left > 1 ? `Осталось уровней: ${left}. ` : ""}До ${p.level + 1} уровня ${fmt(need)} ✨ опыта.`;
+  if (isCalm(p)) return { ...s, hint };
+  const land = LOCATIONS.filter((l) => p.level >= l.minLevel).at(-1)!;
+  return p.data.energy >= BALANCE.fightEnergy
+    ? { ...s, hint: `${hint} За него откроется первый талант.`.replace("За него", left > 1 ? "На 5 уровне" : "Там"), b: "⚔ В бой!", a: { a: "go", l: land.id } }
+    : { ...s, hint: `${hint} Энергия восстановится сама, а пока опыт дают дела дня.`, b: "🧭 Сегодня", a: { a: "q" } };
+}
+
 /** Текущий шаг новичка или null (шаги пройдены или герой создан раньше). */
 export function step(p: Player): { i: number; s: Step; ready: boolean } | null {
   const t = p.data.tut;
   const l = stepsOf(p);
   if (!t || t.n >= l.length) return null;
-  return { i: t.n, s: l[t.n], ready: !!t.ok || l[t.n].done(p) };
+  const ready = !!t.ok || l[t.n].done(p);
+  return { i: t.n, s: t.n === l.length - 1 && !ready ? lastStep(p, l[t.n]) : l[t.n], ready };
 }
 
 /** Запомнить, что шаг сделан: награду можно забрать и позже. */

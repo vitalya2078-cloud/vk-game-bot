@@ -486,7 +486,14 @@ export class ChatTools {
       throw new GameError("Чтобы видеть участников, сделайте бота администратором беседы.");
     }
     const on = list.filter((x) => x.id > 0 && x.online);
-    if (!on.length) return { text: "🟢 Сейчас в сети никого (или ВК скрывает)." };
+    if (!on.length) {
+      // ВК часто прячет, кто в сети: тогда показываем, кто недавно писал
+      const now = Date.now(), here = new Set(list.map((x) => x.id)), ago = (t: number) => t < 60_000 ? "только что" : t < 3_600_000 ? `${Math.floor(t / 60_000)} мин назад` : `${Math.floor(t / 3_600_000)} ч назад`;
+      const last = (await this.store.chatList(peer, "all", 0, 1000)).filter((r) => r.last_msg_at && here.has(r.user_id))
+        .map((r) => ({ u: r.user_id, t: Math.max(0, now - Date.parse(r.last_msg_at!)) })).filter((r) => r.t < 86_400_000).sort((a, b) => a.t - b.t).slice(0, 15);
+      const name = new Map(list.map((x) => [x.id, x.name.replace(/[\[\]|]/g, "")]));
+      return { text: last.length ? ["💬 Недавно писали", "", ...last.map((r) => `[id${r.u}|${name.get(r.u)}]: ${ago(r.t)}`), "", "Кто сейчас в сети, ВК не показывает."].join("\n") : "💬 За сутки в беседе никто не писал, а кто сейчас в сети, ВК не показывает." };
+    }
     return { text: [`🟢 В сети: ${on.length}`, "", on.slice(0, 50).map((x) => `[id${x.id}|${x.name.replace(/[\[\]|]/g, "")}]`).join(", ")].join("\n") };
   }
 

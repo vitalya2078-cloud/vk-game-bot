@@ -49,6 +49,7 @@ import { Quizzes } from "./quiz.ts";
 import { Dosug, DOSUG_WORDS } from "./dosug.ts";
 import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
+import { needName, TALK_MS, withName } from "./call.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
 import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
 import { habit, shortList } from "./habit.ts";
@@ -946,6 +947,9 @@ export class Bot {
           if (pr.off) return;
           const wait = await this.chat.order.blocked(m.peer_id, m.from_id, pr.text);
           if (wait) return this.personal(m.from_id, m.peer_id, { text: wait, note: true });
+          if (addressed) this.talking(m.peer_id, m.from_id);
+          // своё слово беседы (алиас) имени не требует
+          else if (this.strict && habit(text) === pr.text && await this.unasked(m, pr.text)) return;
           text = said = await this.chat.shield.byName(m, pr.text);
         }
         const game = inChat && addressed ? ChatGames.WORDS[text.toLowerCase()] : undefined;
@@ -980,6 +984,28 @@ export class Bot {
     else if (!view.photo && !view.tpl && (view.priv || view.note || (payload?.a ? personalPress(payload) : personalText(said)))) {
       await this.personal(m.from_id, m.peer_id, view);
     } else await this.publish(m.peer_id, { ...view, fresh: true }, undefined, m.from_id);
+  }
+
+  /** Обычные слова без «Эль» не трогаем. В тестах выключено: там беседа с откликом на все команды. */
+  strict = true;
+  private talks = new Map<string, number>();
+  /** Человек обратился или нажал кнопку: пару минут понимаем его и без имени. */
+  private talking(peer: number, u: number): void {
+    const now = this.now();
+    if (this.talks.size > 2000) for (const [k, t] of this.talks) if (now - t > TALK_MS) this.talks.delete(k);
+    this.talks.set(`${peer}:${u}`, now);
+  }
+  /** Простое слово без обращения: молчим. Один раз на беседу рассказываем, как теперь звать. */
+  private async unasked(m: IncomingMessage, text: string): Promise<boolean> {
+    const target = !!this.chat.target(m, text), word = needName(text, target);
+    if (!word || (target && rpFind(text)) || this.now() - (this.talks.get(`${m.peer_id}:${m.from_id}`) ?? -TALK_MS) < TALK_MS) return false;
+    const ext = await this.chat.extra.ext(m.peer_id);
+    if (ext.loose) return false;
+    if (!ext.told && word.length > 2 && word === text.toLowerCase().replace(/ё/g, "е").trim()) {
+      await this.chat.extra.setExt(m.peer_id, { told: true });
+      await this.send(m.peer_id, { text: `🗣 Чтобы не встревать в разговор, на простые слова я теперь отвечаю по имени: «Эль, ${word}».\n\nМодерация, репутация и РП работают как раньше. Админ может вернуть всё в настройках: «Общение», «Отклик».` });
+    }
+    return true;
   }
 
   /** Текст без обращения к боту: «Эль, стата», «эль мут 30м», «/меню». */
@@ -1036,6 +1062,7 @@ export class Bot {
   /** Личный ответ в беседе: у участника одно сообщение. Нажал в своём - правим его, иначе новое внизу, а прежнее исчезает. */
   /** Личное сообщение в беседе: кнопки только для вызвавшего. Чьи они, написано внизу. */
   private async owned(v: View, u = 0): Promise<View> {
+    if (this.strict) v = { ...v, text: withName(v.text).slice(0, 4000) };
     if (!v.kb?.inline) return v;
     const kb = { ...v.kb, buttons: v.kb.buttons.map((r) => r.map((b) => {
       const a = b.action as { type?: string; payload?: string };
@@ -1086,6 +1113,7 @@ export class Bot {
   private async handleEvent(ev: IncomingEvent): Promise<void> {
     await this.loadMedia();
     await this.visit(ev.user_id, ev.peer_id < CHAT_PEER);
+    if (ev.peer_id >= CHAT_PEER) this.talking(ev.peer_id, ev.user_id);
     let payload: Payload = {};
     if (typeof ev.payload === "string") {
       try { payload = JSON.parse(ev.payload); } catch { payload = {}; }
@@ -1467,7 +1495,7 @@ export class Bot {
       ].join("\n"),
       kb: inline([
         ...(first ? [[btn.cb(first.b, first.a, first.c ?? "positive")]] : []),
-        ...(secOpen(p, "life") ? [[btn.cb(todayLabel(p), { a: "q" }, readyKeys(p).some((k) => k[0] === "q") ? "positive" : "primary")]] : []),
+        ...(secOpen(p, "life") ? [[btn.cb(todayLabel(p, this.now()), { a: "q" }, readyKeys(p).some((k) => k[0] === "q") ? "positive" : "primary")]] : []),
         [door(calm ? "uy" : "map"), door("hero"), door("gear")], doors("shop", "life", !calm && secOpen(p, "rk") ? "rk" : "gm"),
         // у взрослого героя место карты внизу занял Раскол: карта живёт здесь
         [...doors(...(first ? [] : ["soc"]), "trk"), ...(secOpen(p, "rk") ? [btn.cb("🗺 Карта", PLACES.find.a)] : doors("mir"))],

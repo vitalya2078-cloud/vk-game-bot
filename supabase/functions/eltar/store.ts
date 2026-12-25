@@ -199,7 +199,7 @@ export interface ChatExt {
   /** записки без подписи включены; не сообщать об уровнях и бинго */
   anon?: boolean; lv?: boolean; bg?: boolean;
   /** антирейд: входов за минуту; действуют общие баны союза; срок новых варнов в минутах; рядом другой чат-менеджер */
-  raid?: number; ub?: string; wmin?: number; quiet?: boolean;
+  raid?: number; ub?: string; wmin?: number; quiet?: boolean; /** отвечать на все команды без «Эль» */ loose?: boolean; /** про обращение по имени уже рассказал */ told?: boolean;
   /** false - новичков не встречаем, с вышедшими не прощаемся; свой текст прощания; админу уже рассказали; что входит в роли */
   hi?: boolean; bye?: boolean; bt?: string; hh?: boolean; roles?: Record<string, string[]>;
   /** репутация: 0 - выключена, 2 - без ограничений, нет - обычная */

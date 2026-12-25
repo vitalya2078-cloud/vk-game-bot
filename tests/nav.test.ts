@@ -60,7 +60,7 @@ Deno.test("первые шаги: каждый шаг кнопкой с одно
   for (let i = 0; i < STEPS.length; i++) {
     await t.press(A, { a: "nx" });
     assertMatch(lastAny(t).message, new RegExp(`Первые шаги: ${i + 1} из 6`));
-    assertEquals(kbPayloads(lastAny(t))[0].a, STEPS[i].a.a);
+    assertEquals(kbPayloads(lastAny(t))[0].a, i === STEPS.length - 1 ? "go" : STEPS[i].a.a); // последний шаг ведёт сразу в бой
     if (i === 0) {
       await t.db.query("update eltar.players set data = jsonb_set(data, '{hp}', '100000') where id = $1", [A]);
       await t.press(A, STEPS[0].a);
