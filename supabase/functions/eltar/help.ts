@@ -9,6 +9,28 @@ import type { View } from "./bot.ts";
 /** «Книга Летописца» - страница со всеми командами (docs/gaid; сайт на ГитВерсе, репозиторий eltar/eltar). Открывается сразу на нужном разделе. */
 export const bookBtn = (part: "igra" | "beseda") => btn.link("📖 Книга команд", `https://eltar.gitverse.site/kniga.html#${part}`);
 
+/** Инструкции в PDF (docs/gaid/knizhki). Одна большая книга и пять отдельных: файл, кнопка, о чём. */
+const PDF = "https://eltar.gitverse.site/knizhki/";
+export const pdfBtn = (f: string, label: string) => btn.link(label, `${PDF}${f}.pdf`);
+export const shelfBtn = btn.cb("📚 Книжки в PDF", { a: "bks" });
+export const isShelfWord = (t: string) => /^(?:инструкци[яи]|книжк[аи]|книга команд|книга летописца|гайды?|руководство|pdf|пдф)$/i.test(t.trim());
+/** Полка с инструкциями. Одинаковая в личке и в беседе. */
+export function shelf(): View {
+  return {
+    text: [
+      "📚 Инструкции в PDF", "", "Открываются в телефоне. Можно скачать, читать без интернета и переслать друзьям.", "",
+      "📕 Книга Летописца: всё вместе", "⚔ Игра: герой, бой и команды", "🚪 Установка: как поставить Эля в беседу и настроить",
+      "💬 Беседа: команды для всех", "🛡 Админу: порядок, защита, помощники", "🎭 РП: все действия по разделам",
+    ].join("\n"),
+    kb: inline([
+      [pdfBtn("kniga-letopisca", "📕 Книга Летописца")],
+      [pdfBtn("put-geroya", "⚔ Игра"), pdfBtn("kak-postavit-elya", "🚪 Установка")],
+      [pdfBtn("komandy-besedy", "💬 Беседа"), pdfBtn("komandy-admina", "🛡 Админу")],
+      [pdfBtn("rp-deystviya", "🎭 РП")],
+    ]),
+  };
+}
+
 // ---------------- путеводитель в личке ----------------
 
 const GUIDE: [string, string, string[]][] = [
@@ -75,7 +97,7 @@ export function guideDm(tab: string): View {
     text: cur[2].join("\n"),
     kb: inline([
       GUIDE.map(([k, l]) => btn.cb(l, { a: "hlp", t: k }, k === cur[0] ? "primary" : "secondary")),
-      [btn.cb("🎓 Уроки", { a: "ls" }), btn.cb("📜 Команды", { a: "help" })], [btn.cb("🙋 Позвать человека", { a: "hp", k: "ask" }, "positive")], [bookBtn("igra")],
+      [btn.cb("🎓 Уроки", { a: "ls" }), btn.cb("📜 Команды", { a: "help" })], [btn.cb("🙋 Позвать человека", { a: "hp", k: "ask" }, "positive")], [bookBtn("igra")], [shelfBtn],
     ]),
   };
 }
@@ -120,9 +142,9 @@ export function guideChat(dm: Button): View {
       "",
       "🛡 Админам: «Эль, настройки»",
       "",
-      "Все команды по разделам и в книге.",
+      "Все команды по разделам и в книге.", "Книжки в PDF: «Эль, инструкции».",
     ].join("\n"),
-    kb: inline([[btn.cb("📋 Меню", { a: "cm", t: "root" }, "primary"), btn.cb("📜 Разделы", { a: "cc", t: "game" })], [bookBtn("beseda")], [dm]]),
+    kb: inline([[btn.cb("📋 Меню", { a: "cm", t: "root" }, "primary"), btn.cb("📜 Разделы", { a: "cc", t: "game" })], [bookBtn("beseda")], [shelfBtn], [dm]]),
   };
 }
 

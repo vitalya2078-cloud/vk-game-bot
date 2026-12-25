@@ -97,3 +97,25 @@ Deno.test("ссылка на «Книгу Летописца» есть в «п�
   assertMatch(JSON.stringify(t.vk.last("messages.edit")), /eltar\.gitverse\.site\/kniga\.html#beseda/);
   await t.db.close();
 });
+
+Deno.test("инструкции в PDF: в личке и в беседе, кнопки ведут на файлы, которые есть", async () => {
+  const t = await makeBot();
+  const links = (m: { keyboard?: unknown }) => {
+    const k = typeof m.keyboard === "string" ? JSON.parse(m.keyboard) : m.keyboard as { buttons: { action: { link?: string } }[][] };
+    return k.buttons.flat().map((b: { action: { link?: string } }) => b.action.link).filter((x?: string) => x?.endsWith(".pdf")) as string[];
+  };
+  for (const w of ["инструкции", "книжка", "пдф"]) {
+    await t.msg(N, w);
+    assertEquals(links(t.vk.last()).length, 6, w);
+  }
+  for (const u of links(t.vk.last())) await Deno.stat(new URL(`../docs/gaid/knizhki/${u.split("/").pop()}`, import.meta.url));
+  t.vk.reset();
+  await t.msg(N, "Эль, инструкция", { peer_id: CHAT });
+  assertEquals(links(t.vk.last()).length, 6);
+  t.vk.reset();
+  await t.msg(N, "инструкция", { peer_id: CHAT }); // слово из разговора бот не подхватывает
+  assert(!t.vk.out().some((m: { message?: string }) => /Инструкции в PDF/.test(m.message ?? "")));
+  await t.press(N, { a: "bks" });
+  assertMatch(t.vk.last("messages.edit").message, /Книга Летописца/);
+  await t.db.close();
+});

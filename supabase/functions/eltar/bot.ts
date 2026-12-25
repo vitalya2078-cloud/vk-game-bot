@@ -25,7 +25,7 @@ import {
 } from "./progress.ts";
 import { AutoModule } from "./auto.ts";
 import { recruitShare, ChatGames } from "./chatgames.ts";
-import { bookBtn, chatCommands, guideChat, guideDm, tileView } from "./help.ts";
+import { bookBtn, chatCommands, guideChat, guideDm, isShelfWord, shelf, tileView } from "./help.ts";
 import { ChatPanel } from "./chat4.ts";
 import { UnionModule } from "./union.ts";
 import { boonOf } from "./boons.ts";
@@ -1092,6 +1092,7 @@ export class Bot {
         else if (tab) view = tab === "help" ? guideChat(await this.dmLink()) : { ...this.chatMenu(tab), fresh: true };
         else if (set) view = await this.openPanel(m.from_id, m.peer_id, set);
         else if (inChat && /^(помощь|справка|help)$/i.test(text)) view = guideChat(await this.dmLink());
+        else if (inChat ? addressed && isShelfWord(bare(text)) : isShelfWord(text)) view = shelf();
         else if (inChat && /^команды$/i.test(text)) view = guideChat(await this.dmLink());
         else if (inChat && /^команды беседы$/i.test(text)) view = chatCommands("game");
         else if (inChat && /^(?:короткие слова|коротко|сокращения)$/i.test(text)) view = { text: shortList(), priv: true };
@@ -2137,6 +2138,7 @@ export class Bot {
     if (inChat && (a === "cls" || a === "clsV" || a === "about")) {
       return this.toDm("🎮 Героя создают в сообщениях сообщества: там вся игра. А в беседе потом можно звать друзей на дуэли, подземелья и турниры.");
     }
+    if (a === "bks") return shelf();
     if (a === "hlp") return inChat ? guideChat(await this.dmLink()) : guideDm(String(p.t ?? "start"));
     if (a === "cc" || (inChat && a === "help")) return chatCommands(String(p.t ?? "game"), Number(p.n) || 0);
     if (a === "rpl") return inChat ? this.chat.rp.view(peer, String(p.t ?? ""), Number(p.n) || 0) : rpView();

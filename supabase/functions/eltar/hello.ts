@@ -2,7 +2,7 @@
 
 import { CHAT_PEER, ChatModule, RIGHTS_PATH } from "./chat.ts";
 import { GameError } from "./engine.ts";
-import { bookBtn } from "./help.ts";
+import { bookBtn, pdfBtn } from "./help.ts";
 import type { ChatRow } from "./store.ts";
 import { btn, Button, inline, type Payload } from "./vk.ts";
 import type { View } from "./bot.ts";
@@ -98,6 +98,6 @@ export function memo(peer: number): View {
       "🚚 Переходите с другого бота", "      переезд: заберу баны, варны, ранги и правила", "",
       "🧭 Показать меня беседе ещё раз", "      знакомство", "", "Всё остальное кнопками: «Эль, настройки».",
     ].join("\n"),
-    kb: inline([[btn.cb("⚙ Настроить", { a: "cw", k: "start", c: peer }, "primary")], [btn.link("📖 Команды админа", "https://eltar.gitverse.site/kniga.html#admin")]]),
+    kb: inline([[btn.cb("⚙ Настроить", { a: "cw", k: "start", c: peer }, "primary")], [btn.link("📖 Команды админа", "https://eltar.gitverse.site/kniga.html#admin")], [pdfBtn("komandy-admina", "📕 Книжка админа в PDF")]]),
   };
 }

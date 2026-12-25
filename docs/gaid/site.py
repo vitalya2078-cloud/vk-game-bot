@@ -116,7 +116,7 @@ for f,k,imya,_,podskazka in KN:
     chasti+=f'<div class="chast" id="{k}"><p class="chast-imya">{imya}</p>{vhod}{glavy}</div>'
 def golova(h,p,k): return f'<div class="golova" data-qa="hero"><div class="art">{img(k,O,lazy=False,dop=" fetchpriority=high")}</div><h1>{h}</h1><p>{p}</p></div>'
 t='Книга Летописца: все команды бота'; d='Все слова, которые понимает бот «Хроники Эльтара», с поиском. Нажмите на команду, и она скопируется.'
-p=stranitsa(head(t,d,'kniga.html',og('svitok',O),CSS),'p-kn','kniga','gaid',golova('Книга Летописца','Все слова, которые понимает Эль. Нажмите на слово, и оно скопируется.','svitok')+f'''<main class="k" id="glavnoe" tabindex="-1"><div class="verh">{poisk("Что вы хотите сделать?")}<nav class="knigi bez-poiska" aria-label="Части книги">{vkladki}</nav></div>
+p=stranitsa(head(t,d,'kniga.html',og('svitok',O),CSS),'p-kn','kniga','gaid',golova('Книга Летописца','Нажмите на слово, и оно скопируется. Удобнее книжкой? <a href="knizhki.html">Есть в PDF</a>','svitok')+f'''<main class="k" id="glavnoe" tabindex="-1"><div class="verh">{poisk("Что вы хотите сделать?")}<nav class="knigi bez-poiska" aria-label="Части книги">{vkladki}</nav></div>
 <p class="kak vo-vremya">В личке просто слово, в беседе через черту: <b>/мут</b></p><div class="bok bez-poiska">{lenty}</div><div class="telo">{chasti}</div>{itogi("Такого слова в книге нет. Попробуйте короче или другими словами. А ещё можно написать боту «помощь», он подскажет.")}</main>''',JS)
 open(O+'kniga.html','w',encoding='utf-8').write(p); print('книга',len(p)//1024,'КБ, команд',p.count('data-qa="cmd"'))
 

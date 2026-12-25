@@ -1,0 +1,13 @@
+/* Книжная полка: большая книга сверху, ниже пять тонких */
+.p-polka main{max-width:calc(var(--shir) + 2*var(--pol));margin:0 auto;padding:12px var(--pol) var(--otstup)}
+.obl{display:block;flex:none;border-radius:4px 8px 8px 4px;overflow:hidden;box-shadow:0 18px 44px rgba(3,4,16,.6),0 0 0 1px rgba(255,196,107,.28)}.obl img{width:100%}
+.p-polka .ves{font-size:15px;color:var(--t2)}.p-polka .dve{margin-top:12px}.p-polka .kn{padding-left:20px;padding-right:20px}
+.glavn .obl{width:min(64vw,250px);margin:6px auto 26px}.glavn h2,.otdel>h2{font-size:clamp(32px,9vw,40px);line-height:1}.glavn p{margin-top:14px;font-size:17.5px;color:var(--t2)}.glavn .ves{margin-top:10px}
+.otdel{margin-top:64px}.otdel li{display:grid;grid-template-columns:104px minmax(0,1fr);grid-gap:18px;align-items:start;padding:22px 0;border-top:1px solid var(--lin)}.otdel ul{margin-top:22px;border-bottom:1px solid var(--lin)}
+.otdel h3{font:700 25px/1.08 var(--zag)}.otdel li p{margin-top:7px;line-height:1.45;color:var(--t2)}.otdel .komu{margin:0 0 3px!important;font-size:15px;color:var(--zol)!important}
+.otdel .odno{display:block}
+@media(max-width:430px){.otdel .kn{min-height:48px;padding:8px 14px;font-size:16px}}
+@media(min-width:900px){
+ .p-polka main{padding-top:44px}.glavn{display:grid;grid-template-columns:330px minmax(0,1fr);grid-gap:72px;align-items:center}.glavn .obl{width:330px;margin:0}.glavn h2,.otdel>h2{font-size:clamp(44px,4.6vw,64px)}.glavn p{font-size:20px;max-width:30em}.glavn .ves{font-size:16px}
+ .otdel{margin-top:112px}.otdel ul{display:grid;grid-template-columns:1fr 1fr;grid-gap:0 56px;margin-top:36px}.otdel li{grid-template-columns:168px minmax(0,1fr);grid-gap:28px;padding:32px 0;align-items:center}.otdel h3{font-size:31px}.otdel .odno{display:flex}
+}

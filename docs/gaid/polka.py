@@ -1,0 +1,19 @@
+"""Книжная полка: страница knizhki.html и сами книжки PDF. Книжки собирает knizhki/sobrat.py, вызывается из sait.py"""
+import json,shutil
+from obshchee import *
+P=H+'knizhki/'; N=json.load(open(P+'polka.json'))
+KNIGI=[('put-geroya','Путь героя','Для тех, кто играет','Как создать героя, как устроен бой, что откроется дальше и все команды игры.'),
+ ('kak-postavit-elya','Эль у ваших ворот','Для хозяина беседы','Как добавить бота, выдать права и настроить беседу. По шагам, хватит телефона.'),
+ ('komandy-besedy','Жизнь беседы','Для участников','Игры, подарки, анкеты, цитаты, напоминания и остальные команды беседы.'),
+ ('komandy-admina','Щит и порядок','Для админов','Наказания, защита от спама, помощники, награды, расписания и союзы.'),
+ ('rp-deystviya','РП-действия','Для всей компании','Все действия по разделам. Удобно листать, когда не знаете, чем ответить.')]
+def polka(O):
+    os.makedirs(O+'knizhki',exist_ok=True)
+    for f in N: shutil.copy(P+f+'.pdf',O+'knizhki/')
+    ves=lambda f:f'{plural(N[f]["str"],"страница","страницы","страниц")}, {f"{N[f]['mb']:g}".replace(".",",")} МБ'
+    def kn(f,t,a=''): return f'<div class="dve"><a class="kn{a}" href="knizhki/{f}.pdf" target="_blank" rel="noopener" aria-label="Читать: {t}">Читать</a><a class="kn v" href="knizhki/{f}.pdf" download aria-label="Скачать: {t}">Скачать</a></div>'
+    b='kniga-letopisca'
+    li=''.join(f'<li><a class="obl" href="knizhki/{f}.pdf" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">{img("kn-"+f,O)}</a><div><p class="komu">{k}</p><h3>{t}</h3><p>{o}</p><p class="ves">PDF, {ves(f)}</p>{kn(f,t)}</div></li>' for f,t,k,o in KNIGI)+'<li class="odno"><div><h3>Ищете одно слово?</h3><p>На странице «Команды» есть поиск. Он быстрее, чем листать книжку.</p><a class="dal" href="kniga.html">Открыть команды</a></div></li>'
+    return f'''<div class="golova" data-qa="hero"><div class="art">{img("gl-v-kniga",O,lazy=False)}</div><h1>Книжная полка</h1><p>Все инструкции к игре и к боту. Читаются без интернета.</p></div>
+<main id="glavnoe" tabindex="-1"><section class="glavn"><a class="obl" href="knizhki/{b}.pdf" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">{img("kn-"+b,O,lazy=False)}</a><div><h2>Книга Летописца</h2><p>Всё под одной обложкой: игра, установка, команды беседы и админа, РП-действия. В содержании можно нажать на главу, и страница откроется сама.</p><p class="ves">PDF, {ves(b)}</p>{kn(b,"Книга Летописца")}</div></section>
+<section class="otdel"><h2>Или только нужное</h2><ul>{li}</ul></section></main>'''

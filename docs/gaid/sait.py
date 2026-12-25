@@ -4,6 +4,7 @@ from obshchee import *
 from glavnaya import glavnaya,SROK
 from mir import mir,SROK_MIR
 from besedy import besedy
+from polka import polka
 from stranitsy import inl,lenta,novost,nachalo,net
 O=os.path.abspath(sys.argv[1])+'/'
 os.makedirs(O+'statya',exist_ok=True); os.makedirs(O+'fonts',exist_ok=True); os.makedirs(O+'img',exist_ok=True)
@@ -51,6 +52,9 @@ telo,PREM,JSM=mir(O)
 put('mir.html',stranitsa(head('Мир и герои: Хроники Эльтара','Восемь классов с умениями, десять земель и их хозяева, новый берег, мировые боссы, питомцы, мирные дела, гильдии и рейды.','mir.html',og('mr-raskol',O),stil('osnova')+stil('tropa')+stil('mir'),PREM).replace("document.documentElement.className='js'</script>","document.documentElement.className='js'</script>"+SROK_MIR),'p-mir','mir','mir',telo,JSM))
 telo,PREB,JSB=besedy(O)
 put('besedy.html',stranitsa(head('Бот Эль для беседы ВКонтакте: Хроники Эльтара','Что умеет Эль в беседе ВК, как его добавить и настроить по шагам: порядок, приветствия, игры, репутация, анкеты, РП.','besedy.html',og('el-zovet',O),stil('osnova')+stil('tropa')+stil('besedy'),PREB).replace('name="theme-color" content="#0D0F24"','name="theme-color" content="#E3E7F4"'),'p-bes','besedy','besedy',telo,JSB,' data-gde="beseda"'))
+
+# --- книжная полка. Разметка в polka.py
+put('knizhki.html',stranitsa(head('Книжная полка: инструкции к боту в PDF','Книга Летописца и пять отдельных книжек: игра, установка в беседу, команды участников, команды админа, РП-действия. Можно скачать.','knizhki.html',og('gl-otryad',O),stil('osnova')+stil('vnutri')+stil('polka')),'p-polka','knizhki','gaid',polka(O)))
 
 # --- «С чего начать» и 404. Разметка в stranitsy.py
 put('statya.html',nachalo(O,OBL)); put('404.html',net(O,OBL))

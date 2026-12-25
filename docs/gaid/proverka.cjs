@@ -30,7 +30,7 @@ const DIR = arg[0] && !arg[0].startsWith('--') ? path.resolve(arg[0]) : null;
 const TXT = path.resolve(val('--texts') || __dirname);
 if (!DIR || !fs.existsSync(DIR + '/index.html')) { console.error('Нужна папка собранного сайта с index.html: node check.cjs <папка>'); process.exit(2) }
 const SITE = 'https://eltar.gitverse.site/', WIDTHS = [320, 360, 390, 768, 1280, 1920];
-const REF = { 'index.html': 'sait', 'mir.html': 'mir', 'besedy.html': 'besedy', 'kniga.html': 'gaid', 'rp.html': 'rp', 'statya.html': 'statya', 'novosti.html': 'novosti' };
+const REF = { 'index.html': 'sait', 'mir.html': 'mir', 'besedy.html': 'besedy', 'kniga.html': 'gaid', 'rp.html': 'rp', 'statya.html': 'statya', 'novosti.html': 'novosti', 'knizhki.html': 'gaid' };
 const seq = (p, n) => Array.from({ length: n }, (_, i) => p + (i + 1));
 // якоря, на которые уже ведут ссылки из бота, постов и новостей
 const OLD = { 'kniga.html': ['igra', 'beseda', 'admin'], 'rp.html': [...seq('rp-', 10), 'rp-18', 'rp-own'], 'statya.html': [...seq('r', 7), 'geroi', 'boy', 'obr'], 'novosti.html': [],
@@ -82,7 +82,7 @@ const PAGES = html.filter(p => !redirect.includes(p) && p !== 'vidzhet.html' && 
 for (const p of ['vidzhet.html', 'bridge.js']) if (has(p) && fs.existsSync(path.join(TXT, p)) && read(path.join(DIR, p)) !== read(path.join(TXT, p))) warn('Файл мини-приложения ВК отличается от исходника, проверьте, что это намеренно', p);
 
 // ---------- сервер ведёт себя как GitVerse: /kniga -> 301 /kniga/ -> 404.html с кодом 200, index.html в папках сам не открывается
-const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml', avif: 'image/avif', gif: 'image/gif', ico: 'image/x-icon', woff2: 'font/woff2', json: 'application/json', xml: 'application/xml', txt: 'text/plain' };
+const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml', avif: 'image/avif', gif: 'image/gif', ico: 'image/x-icon', woff2: 'font/woff2', json: 'application/json', xml: 'application/xml', pdf: 'application/pdf', txt: 'text/plain' };
 const srv = http.createServer((q, r) => {
   let p; try { p = decodeURIComponent(q.url.split('?')[0]) } catch { p = '/404' } const f = p === '/' ? 'index.html' : p.slice(1);
   if (has(f)) { r.writeHead(200, { 'content-type': MIME[f.split('.').pop().toLowerCase()] || 'application/octet-stream' }); return r.end(fs.readFileSync(path.join(DIR, f))) }
@@ -168,7 +168,7 @@ const srv = http.createServer((q, r) => {
       const miss = list.filter(k => !d.qa.includes(k)); if (miss.length) for (const k of miss) err(`Нет data-qa="${k}": связанные с ним проверки пропущены`, p);
       if (d.qa.includes('nav')) {
         for (const t of ['/mir.html', '/besedy.html', '/kniga.html', '/rp.html', '/statya.html', '/novosti.html']) if (!d.navLinks.includes(t)) err('В меню нет ссылки на ' + t, p);
-        if (!d.navTag) err('Меню должно быть <nav aria-label="…">', p); const want = NEWS.includes(p) ? 'novosti.html' : p; if (p !== 'index.html' && REF[want] && !d.cur.some(x => x.endsWith(want))) err('Текущий пункт меню не отмечен aria-current="page"', p);
+        if (!d.navTag) err('Меню должно быть <nav aria-label="…">', p); const want = NEWS.includes(p) ? 'novosti.html' : p; if (p !== 'index.html' && p !== 'knizhki.html' && REF[want] && !d.cur.some(x => x.endsWith(want))) err('Текущий пункт меню не отмечен aria-current="page"', p);
       }
       const ref = REF[p] || (p.startsWith('komanda/') ? 'kniga' : p.startsWith('rp/') ? 'rp' : 'novosti'); if (d.bot.length && !d.bot.every(h => h.startsWith('https://vk.me/eltarhroniks?ref=' + ref))) err(`cta-bot должен вести на https://vk.me/eltarhroniks?ref=${ref}…, сейчас ${d.bot.find(h => !h.startsWith('https://vk.me/eltarhroniks?ref=' + ref))}`, p);
       if (!d.allBot.length) err('На странице нет ни одной ссылки на бота vk.me', p); if (d.chat.some(h => !/^https:\/\/vk\.(com|me)\/|^(statya\.html)?#/.test(h))) err('cta-chat ведёт не в ВК и не на шаги установки: ' + d.chat[0], p);
