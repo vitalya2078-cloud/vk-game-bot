@@ -1,6 +1,7 @@
 // Доступ к базе: все операции - SQL-функции g_* (см. supabase/migrations).
 // В бою используется supabase.rpc, в тестах - PGlite с той же схемой.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { Me, MeRow } from "./dosug.ts";
 import type { LinkRow, LinkState } from "./duels.ts";
 import type { WarState } from "./war.ts";
@@ -22,7 +23,10 @@ import type { Item, Player, PlayerData } from "./engine.ts";
 import { BALANCE, type ClassId } from "./content.ts";
 import type { HallGuild, HallHero } from "./hall.ts";
 
-export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<any>;
+export type Rpc = ((fn: string, args: Record<string, unknown>) => Promise<any>) & {
+  /** несколько чтений одним запросом: ответы в том же порядке */
+  many?: (calls: [fn: string, args: Record<string, unknown>][]) => Promise<any[]>;
+};
 
 const FN_RE = /^[gc]_[a-z_]+$/;
 const ARG_RE = /^p_[a-z_]+$/;
@@ -49,20 +53,26 @@ function literal(v: unknown): string {
  * Имена функций и аргументов проверяются по шаблону, строки экранируются.
  */
 export function buildCall(fn: string, args: Record<string, unknown>): string {
+  return `select ${callOf(fn, args)} as r`;
+}
+function callOf(fn: string, args: Record<string, unknown>): string {
   if (!FN_RE.test(fn)) throw new Error(`bad function name ${fn}`);
   const list = Object.entries(args).map(([k, v]) => {
     if (!ARG_RE.test(k)) throw new Error(`bad arg ${k}`);
     return `${k} => ${literal(v)}`;
   });
-  return `select eltar.${fn}(${list.join(", ")}) as r`;
+  return `eltar.${fn}(${list.join(", ")})`;
 }
 
 /** Rpc поверх любого исполнителя SQL, возвращающего строки. */
 export function sqlRpc(exec: (sql: string) => Promise<{ r: unknown }[]>): Rpc {
-  return async (fn, args) => {
+  const one: Rpc = async (fn, args) => {
     const rows = await exec(buildCall(fn, args));
     return rows[0]?.r ?? null;
   };
+  // jsonb_build_array сохраняет место каждого ответа; пустой ответ - null
+  one.many = async (calls) => ((await exec(`select jsonb_build_array(${calls.map(([fn, args]) => callOf(fn, args)).join(", ")}) as r`))[0]?.r ?? []) as unknown[];
+  return one;
 }
 
 const iso = (t: number) => new Date(t).toISOString();
@@ -280,22 +290,109 @@ const people = (l: any[]): Builder[] => (l ?? []).map((t) => ({ id: Number(t.id)
 
 const KNOWN = /\b([A-Z_]{3,})\b/;
 
+/**
+ * Функции базы, которые точно не меняют ни героев, ни гильдии: после них запомненный герой верен.
+ * После любой другой память событий стирается целиком. Список сверяет с базой tests/memory.test.ts.
+ */
+export const KEEPS: ReadonlySet<string> = new Set([
+  "g_player_get", "g_kv_get", "g_kv_set", "g_me_get", "g_rank", "g_top", "g_wb_state", "g_wb_pending", "g_build_state", "g_media_list", "g_visit", "g_war_add", "g_log_error",
+  "c_on_message", "c_chat", "c_member", "c_person", "c_spark_get", "c_bond_list", "c_circle_of", "c_user_counts", "c_newcomer",
+  "c_card_set", "c_card_get", "c_card_body", "c_card_drop", "c_card_due", "c_card_move",
+]);
+/** Сколько верим запомненному герою, мс: ответ ВК иногда идёт секунды, а за это время в другой копии бота многое меняется. */
+const TRUST = 3000;
+
+/** Герои, прочитанные за одно событие. Наружу отдаются только копии: экран может менять своего героя как угодно. */
+class Memory {
+  on = true;
+  /** растёт с каждой записью: чтение, начатое до неё, не запоминаем */
+  gen = 0;
+  private m = new Map<number, { r: unknown; at: number }>();
+  get(id: number): Player | null | undefined {
+    const x = this.m.get(id);
+    return x && Date.now() - x.at < TRUST ? toPlayer(structuredClone(x.r)) : undefined;
+  }
+  put(id: number, r: unknown): void {
+    this.m.set(id, { r: structuredClone(r), at: Date.now() });
+  }
+  forget(id?: number): void {
+    this.gen++;
+    if (id === undefined) this.m.clear();
+    else this.m.delete(id);
+  }
+}
+
 export class Store {
   constructor(private rpcRaw: Rpc) {}
 
-  private async rpc(fn: string, args: Record<string, unknown>): Promise<any> {
+  // ---------------- память одного события ----------------
+
+  private events = new AsyncLocalStorage<Memory>();
+  private live = new Set<Memory>();
+  /**
+   * Одно событие (сообщение, нажатие): прочитанный герой помнится до его конца. У каждого события память своя.
+   * Вне события и после его конца каждый раз читаем базу.
+   */
+  async event<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.events.getStore()?.on) return fn();
+    const m = new Memory();
+    this.live.add(m);
     try {
+      return await this.events.run(m, fn);
+    } finally {
+      m.on = false;
+      m.forget();
+      this.live.delete(m);
+    }
+  }
+  private memory(): Memory | undefined {
+    const m = this.events.getStore();
+    return m?.on ? m : undefined;
+  }
+  /** Героя (или кого угодно, если без id) изменили: старое забывают все события этого процесса. */
+  private forget(id?: number): void {
+    for (const m of this.live) m.forget(id);
+  }
+
+  /** Чтения, которые начинаются внутри together, уходят в базу одним запросом. */
+  private batch: { fn: string; args: Record<string, unknown>; ok: (v: any) => void; no: (e: unknown) => void }[] | null = null;
+  together<T>(start: () => T): T {
+    if (this.batch || !this.rpcRaw.many) return start();
+    const list = this.batch = [] as NonNullable<Store["batch"]>;
+    try {
+      return start();
+    } finally {
+      this.batch = null;
+      const apart = () => { for (const x of list) this.rpcRaw(x.fn, x.args).then(x.ok, x.no); };
+      if (list.length < 2) apart();
+      // не вышло вместе - по одному: это только чтения, повторить их можно
+      else this.rpcRaw.many(list.map((x) => [x.fn, x.args])).then((r) => list.forEach((x, i) => x.ok(r[i] ?? null)), apart);
+    }
+  }
+
+  private async rpc(fn: string, args: Record<string, unknown>): Promise<any> {
+    const batch = this.batch, writes = !KEEPS.has(fn), who = fn === "g_player_save" ? Number(args.p_id) : undefined;
+    if (writes) this.forget(who);
+    try {
+      if (batch) return await new Promise((ok, no) => batch.push({ fn, args, ok, no }));
       return await this.rpcRaw(fn, args);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       const m = msg.match(KNOWN);
       if (m && m[1] === msg.trim()) throw new DbError(m[1]);
       throw e;
+    } finally {
+      if (writes) this.forget(who);
     }
   }
 
-  async getPlayer(id: number): Promise<Player | null> {
-    return toPlayer(await this.rpc("g_player_get", { p_id: id }));
+  /** fresh - прочитать базу, даже если герой уже запомнен (перед изменением героя - только так). */
+  async getPlayer(id: number, fresh = false): Promise<Player | null> {
+    const m = this.memory(), known = fresh ? undefined : m?.get(id);
+    if (known !== undefined) return known;
+    const gen = m?.gen, r = await this.rpc("g_player_get", { p_id: id });
+    if (m?.on && m.gen === gen) m.put(id, r);
+    return toPlayer(r);
   }
 
   async createPlayer(id: number, name: string, cls: ClassId, gold: number, data: PlayerData): Promise<Player> {
@@ -352,10 +449,13 @@ export class Store {
 
   /** null - запись уже изменилась (version), нужно перечитать и повторить. */
   async savePlayer(p: Player): Promise<Player | null> {
-    return toPlayer(await this.rpc("g_player_save", {
+    const r = await this.rpc("g_player_save", {
       p_id: p.id, p_version: p.version, p_name: p.name, p_level: p.level, p_xp: p.xp,
       p_gold: p.gold, p_gems: p.gems, p_pvp: p.pvp, p_data: p.data,
-    }));
+    });
+    // сохранённый герой и есть самый свежий; уровня гильдии в ответе нет, берём прочитанный вместе с героем
+    if (r && (r.guild_id == null || p.guild_level)) this.memory()?.put(p.id, { ...r, guild_level: p.guild_level ?? null });
+    return toPlayer(r);
   }
 
   // ---------------- карточки беседы (cards.ts) ----------------

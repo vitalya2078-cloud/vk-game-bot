@@ -345,3 +345,56 @@ Deno.test("подсказки: слабого лечим, босса зовём 
     assert(offers(t).some((x) => x.a === "home"), `${a}: есть «Главная»`);
   }
 });
+
+Deno.test("номер хода: двойное нажатие тратит один ход, кнопки без номера работают, чужой номер только показывает бой", async () => {
+  const t = await makeBot({ seed: 8 });
+  await t.press(A, { a: "cls", c: "warrior" });
+  const p0 = (await t.store.getPlayer(A))!;
+  p0.data.kbv = KB_VER;
+  p0.data.energy = 100;
+  await t.store.savePlayer(p0);
+  await t.press(A, { a: "go", l: 1 });
+  const hero0 = async () => (await t.store.getPlayer(A))!;
+  const strong = await hero0(); // враг должен пережить несколько ходов
+  strong.data.battle!.mob.hp = strong.data.battle!.mob.maxHp = 5000;
+  strong.data.hp = 100;
+  await t.store.savePlayer(strong);
+  await t.press(A, { a: "map" });
+  const hit = () => offers(t).find((x) => x.a === "act" && x.x === "hit")!;
+  const b1 = hit();
+  assert(Number.isInteger(b1.n));
+  const turn = async () => (await hero0()).data.battle!.turn, t0 = await turn();
+  // два нажатия разом
+  await Promise.all([t.press(A, b1), t.press(A, b1)]);
+  assertEquals(await turn(), t0 + 1);
+  // и следом: ход не сделан, экран свежий, новая кнопка бьёт
+  const hp = (await hero0()).data.battle!.mob.hp, version = (await hero0()).version;
+  t.vk.reset();
+  await t.press(A, b1);
+  assertEquals([(await hero0()).data.battle!.mob.hp, (await hero0()).version], [hp, version]);
+  assertMatch(String(t.vk.last("messages.sendMessageEventAnswer").event_data.text), /уже сделан/);
+  assertMatch(t.vk.sent().at(-1)!, new RegExp(`Ход ${t0 + 1}`));
+  await t.press(A, hit());
+  assertEquals(await turn(), t0 + 2);
+  // кнопка из старого сообщения: номера нет
+  await t.press(A, { a: "act", x: "hit" });
+  assertEquals(await turn(), t0 + 3);
+  // мусор вместо номера ход не тратит
+  await t.press(A, { a: "act", x: "hit", n: "ы" });
+  assertEquals(await turn(), t0 + 3);
+  // новый враг: номер первого хода прошлого боя к нему не подходит
+  const q = await hero0();
+  q.data.battle!.turn = 1;
+  q.data.battle!.mob.maxHp = 77;
+  await t.store.savePlayer(q);
+  await t.press(A, b1);
+  assertEquals(await turn(), 1);
+  // бой кончился: говорим прямо
+  const z = await hero0();
+  z.data.battle = null;
+  await t.store.savePlayer(z);
+  t.vk.reset();
+  await t.press(A, b1);
+  assertMatch(String(t.vk.last("messages.sendMessageEventAnswer").event_data.text), /Бой уже закончен/);
+  await t.db.close();
+});

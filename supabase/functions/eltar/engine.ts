@@ -1335,6 +1335,9 @@ export function castSkill(p: Player, slot: number, s: Stats, foe: Def, hp: numbe
   return { dmg, heal, weak: !!k.weak, text: `${ELS[k.el].e} ${k.t}: −${dmg}${heal ? `, +${heal} ❤` : ""}` };
 }
 
+/** Номер хода для кнопок: у каждого хода и у каждого врага свой. По нему видно, что кнопка от прошлого хода. */
+export const turnNo = (b: Battle): number => b.turn * 1000 + Math.round(b.mob.maxHp + (b.tw ?? 0)) % 1000;
+
 export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0, auto = 0): TurnResult {
   const d = p.data;
   const b = d.battle;

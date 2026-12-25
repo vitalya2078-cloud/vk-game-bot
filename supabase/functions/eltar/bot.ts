@@ -12,7 +12,7 @@ import {
   SCALE, SLOT_INFO, Slot, SLOTS, STAT_INFO, STAT_KEYS, StatKey, TRIAL, CONSUMABLES, ConsKind,
 } from "./content.ts";
 import {
-  Battle, battleTurn, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
+  Battle, battleTurn, turnNo, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
   autoEquip, bestGear, canMoveUp, FORGE_RUN, forgeExpect, forgeTo, takeBoon, moveUp, MOVE_UP, brewPrice, canMaster, potionPrice, drinkPotion, duelSim, free, invMax, equip, firstFight, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, itemRequiredLevel, locationById, minutesToEnergy,
   critK, minutesToFull, minutesToHp, bossProgress, bossReady, landKills, mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
   startGather, craftCost, kindsFor, stats, tick, TurnResult, upMult, xpToNext, Affix, buyCons, buyStock, findItem, itemStats, shopStock, kindOf, ownKind, rerollCost, rerollItem, Stats, skillEl, skillName
@@ -1050,7 +1050,10 @@ export class Bot {
   }
 
   /** Сообщение участника; в беседе заодно держим живые карточки внизу чата. */
-  async onMessage(m: IncomingMessage): Promise<void> {
+  onMessage(m: IncomingMessage): Promise<void> {
+    return this.store.event(() => this.message1(m));
+  }
+  private async message1(m: IncomingMessage): Promise<void> {
     try {
       await this.handleMessage(m);
     } finally {
@@ -1104,7 +1107,10 @@ export class Bot {
     if (old) await this.cards.remove(chat, [old]);
   }
 
-  async onEvent(ev: IncomingEvent): Promise<void> {
+  onEvent(ev: IncomingEvent): Promise<void> {
+    return this.store.event(() => this.event1(ev));
+  }
+  private async event1(ev: IncomingEvent): Promise<void> {
     try {
       await this.handleEvent(ev);
     } finally {
@@ -1213,7 +1219,10 @@ export class Bot {
    * Нажатие или текст с сайта: тот же путь, что в личке, но экран возвращается, а не уходит в ВК.
    * null - слишком часто. u - только из сессии, peer всегда личка этого игрока.
    */
-  async web(u: number, x: { p: Payload } | { text: string }): Promise<{ view: WebView | null; snack?: string; notes: string[] } | null> {
+  web(u: number, x: { p: Payload } | { text: string }): Promise<{ view: WebView | null; snack?: string; notes: string[] } | null> {
+    return this.store.event(() => this.web1(u, x));
+  }
+  private async web1(u: number, x: { p: Payload } | { text: string }): Promise<{ view: WebView | null; snack?: string; notes: string[] } | null> {
     if (this.tooFast(u)) return null;
     const notes: string[] = [];
     this.news.set(u, notes);
@@ -1465,7 +1474,7 @@ export class Bot {
 
   /** Все дела героя по важности. */
   private async deals(p: Player): Promise<Tip[]> {
-    const [wb, pend, bld] = await Promise.all([this.store.wbState(p.id), this.store.wbPending(p.id), this.store.buildState(p.id)]).catch(() => [null, [], null] as const);
+    const [wb, pend, bld] = await this.store.together(() => Promise.all([this.store.wbState(p.id), this.store.wbPending(p.id), this.store.buildState(p.id)])).catch(() => [null, [], null] as const);
     return tips(p, tipCtx(p, this.now(), wb, pend.map((x) => x.boss), bld?.pend.map((x) => x.id) ?? []));
   }
 
@@ -2166,7 +2175,7 @@ export class Bot {
         }
         return this.fight(u, Number(p.l), o, Number(p.b ?? 0) === 1);
       }
-      case "act": return this.act(u, String(p.x) as BattleAction, o);
+      case "act": return this.act(u, String(p.x) as BattleAction, o, p.n);
       case "ab": return this.auto.open(player, o, p.pg === undefined ? undefined : Number(p.pg));
       case "abl": return this.auto.lands(player, o);
       case "abloc": case "abgo": case "abask":
@@ -2346,7 +2355,7 @@ export class Bot {
   private async mutate<R>(id: number, fn: (p: Player) => R, bg = false): Promise<{ p: Player; r: R; ach: AchDef[] }> {
     const fate = await this.mir.fate();
     for (let i = 0; i < 4; i++) {
-      const p = await this.store.getPlayer(id);
+      const p = await this.store.getPlayer(id, true);
       if (!p) throw new GameError("Сначала создайте героя - напишите «начать».");
       if (p.banned) throw new GameError("Ваш герой заблокирован.");
       const now = this.now();
@@ -3339,11 +3348,14 @@ export class Bot {
     return this.battleView(p, r, [], o);
   }
 
-  private async act(u: number, action: BattleAction, o?: number): Promise<View> {
+  /** n - номер хода с кнопки (turnNo). Второе быстрое нажатие не тратит ход вслепую: показываем, что изменилось. У старых кнопок номера нет. */
+  private async act(u: number, action: BattleAction, o?: number, n?: unknown): Promise<View> {
     if (!["hit", "skill", "skill2", "skill3", "guard", "potion", "flee", "leave", "knife", "scroll"].includes(action)) throw new GameError("Неизвестное действие.");
     let loc = 0;
-    const { p, r: res, ach } = await this.mutate(u, (p) => {
+    const late = new Error("прошлый ход");
+    const done = await this.mutate(u, (p) => {
       if (!p.data.battle) throw new GameError("Бой уже закончен.");
+      if (n !== undefined && Number(n) !== turnNo(p.data.battle)) throw late;
       loc = p.data.battle.loc;
       const boss = p.data.battle.mob.boss, onHunt = !!p.data.battle.hn;
       const tr = battleTurn(p, action, this.rng, guildBonus(p.guild_level));
@@ -3356,7 +3368,16 @@ export class Bot {
       const prize = onHunt && tr.end ? huntDone(p, tr.end, this.rng) : undefined;
       if (tr.end === "win" && !boss && !onHunt && !tr.trial && loc !== TRIAL.id) roadWin(p, loc, this.now(), this.rng);
       return { tr, toys, prize };
+    }).catch((e) => {
+      if (e !== late) throw e;
+      return null;
     });
+    if (!done) {
+      const p = await this.store.getPlayer(u), b = p?.data.battle;
+      if (!b) throw new GameError("Бой уже закончен.");
+      return { ...this.battleView(await this.look(p), b, [], o), snack: "Этот ход уже сделан. Вот что вышло" };
+    }
+    const { p, r: res, ach } = done;
     const r = res.tr;
     if (!r.end) return this.battleView(p, p.data.battle!, r.lines, o);
     return this.battleEnd(p, r, loc, o, ach, res.toys, res.prize);
@@ -3368,6 +3389,7 @@ export class Bot {
     const loc = locationById(b.loc);
     const m = b.mob;
     const log = (fresh.length ? fresh : b.log).slice(-6);
+    const go = (x: string) => this.pl({ a: "act", x, n: turnNo(b) }, o);
     const trial = !!b.tw, rift = riftHint(b), own1 = loadout(p).length === 1;
     // умения на кнопках значками, чтобы экран не рос; под боем - как зовут готовые и чем они сейчас хороши
     const wait = (i: number) => i ? b.cx?.[i - 1] ?? 0 : b.cd;
@@ -3409,21 +3431,21 @@ export class Bot {
           `Дальше ${m.boss ? "👑 " : ""}${m.emoji} ${m.name}, ${m.lvl} ур.`,
         ].join("\n"),
         photo: this.attachment(`loc_${b.loc}`),
-        kb: inline([list.map((x) => btn.cb(`${x.e} ${x.n}`, this.pl({ a: "trG", k: x.id }, o), "positive")), [btn.cb("🏁 Забрать", this.pl({ a: "act", x: "leave" }, o), "negative")]]),
+        kb: inline([list.map((x) => btn.cb(`${x.e} ${x.n}`, this.pl({ a: "trG", k: x.id }, o), "positive")), [btn.cb("🏁 Забрать", go("leave"), "negative")]]),
       };
     }
-    const hit = btn.cb("🗡 Удар", this.pl({ a: "act", x: "hit" }, o), "primary");
-    const guard = btn.cb("🛡 Защита", this.pl({ a: "act", x: "guard" }, o), b.w && b.w.k !== "heal" ? "positive" : "secondary");
+    const hit = btn.cb("🗡 Удар", go("hit"), "primary");
+    const guard = btn.cb("🛡 Защита", go("guard"), b.w && b.w.k !== "heal" ? "positive" : "secondary");
     const own = loadout(p).map((_, i) => {
       const n = wait(i), el = skillEl(p, i);
       const hot = own1 || b.w?.k === "heal" || !!comboOf(b.mk?.e, el) || b.wk === el;
-      return btn.cb(own1 ? (n > 0 ? `⏳${n} ${skillName(p, i).length > 9 ? "Умение" : skillName(p, i)}` : `${ELS[el].e} ${skillName(p, i)}`) : `${icon(i)}${n > 0 ? ` ${n}` : ""}`, this.pl({ a: "act", x: i ? `skill${i + 1}` : "skill" }, o), n > 0 ? "secondary" : hot ? "positive" : "primary");
+      return btn.cb(own1 ? (n > 0 ? `⏳${n} ${skillName(p, i).length > 9 ? "Умение" : skillName(p, i)}` : `${ELS[el].e} ${skillName(p, i)}`) : `${icon(i)}${n > 0 ? ` ${n}` : ""}`, go(i ? `skill${i + 1}` : "skill"), n > 0 ? "secondary" : hot ? "positive" : "primary");
     });
     const pots = p.data.potions.small + p.data.potions.big;
     const potLeft = Math.max(0, potionLimit(b) - (b.pu ?? 0));
-    const potion = this.pl({ a: "act", x: "potion" }, o);
+    const potion = go("potion");
     const cons = (full: boolean) => (Object.keys(CONSUMABLES) as ConsKind[]).filter((k) => (p.data.cons?.[k] ?? 0) > 0)
-      .map((k) => btn.cb(`${CONSUMABLES[k].e} ${full ? `${CONSUMABLES[k].name.split(" ")[0]} ` : ""}×${p.data.cons![k]}`, this.pl({ a: "act", x: k }, o)));
+      .map((k) => btn.cb(`${CONSUMABLES[k].e} ${full ? `${CONSUMABLES[k].name.split(" ")[0]} ` : ""}×${p.data.cons![k]}`, go(k)));
     return {
       text, turn: fresh,
       photo: (b.mob.boss ? this.attachment(`boss_${b.mob.key}`) : undefined) ?? this.attachment(`loc_${b.loc}`),
@@ -3434,8 +3456,8 @@ export class Bot {
         [
           ...(m.boss || trial || b.hn || (p.level < AUTO_FROM && !p.data.ab) ? [] : [btn.cb("🤖 Автобой", this.pl({ a: "ab" }, o))]),
           trial
-            ? btn.cb("🏁 Забрать", this.pl({ a: "act", x: "leave" }, o), "negative")
-            : btn.cb(m.boss ? "🚪 Отступить" : "🏃 Бежать", this.pl({ a: "act", x: "flee" }, o), "negative"),
+            ? btn.cb("🏁 Забрать", go("leave"), "negative")
+            : btn.cb(m.boss ? "🚪 Отступить" : "🏃 Бежать", go("flee"), "negative"),
         ],
       ]),
     };
