@@ -1,7 +1,7 @@
 // Записи на стену группы по графику: отдаём ВК с датой выхода, дальше он публикует сам.
 interface Vk { call<T>(method: string, params: Record<string, unknown>): Promise<T> }
 interface Kv { kvGet(k: string): Promise<string | null | undefined>; kvSet(k: string, v: string): Promise<unknown> }
-export interface QueuedPost { n: number; at: number; text: string; /** картинки: имена файлов из assets/wall, до 10 */ pics?: string[] }
+export interface QueuedPost { n: number; at: number; text: string; /** картинки и гифки: имена файлов из assets/wall, до 10 */ pics?: string[] }
 
 const BASE = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets/wall";
 
@@ -20,6 +20,21 @@ async function photo(vk: Vk, name: string, get: typeof fetch): Promise<string> {
   return `photo${ph.owner_id}_${ph.id}${ph.access_key ? `_${ph.access_key}` : ""}`;
 }
 
+/** Гифка уходит документом: на стене она проигрывается сама. */
+async function gif(vk: Vk, name: string, gid: number, get: typeof fetch): Promise<string> {
+  if (!/^[a-z0-9_-]+\.gif$/.test(name)) throw new Error(`странное имя файла ${name}`);
+  const img = await get(`${BASE}/${name}`);
+  if (!img.ok) throw new Error(`файл ${name}: HTTP ${img.status}`);
+  const server = await vk.call<{ upload_url: string }>("docs.getWallUploadServer", { group_id: gid });
+  const form = new FormData();
+  form.append("file", new Blob([await img.arrayBuffer()], { type: "image/gif" }), name);
+  const up = await (await get(server.upload_url, { method: "POST", body: form })).json().catch(() => null);
+  if (!up?.file) throw new Error(`ВК не принял ${name}`);
+  const d = (await vk.call<{ doc?: { id: number; owner_id: number; access_key?: string } }>("docs.save", { file: up.file, title: "Хроники Эльтара" }))?.doc;
+  if (!d?.id) throw new Error(`ВК не сохранил ${name}`);
+  return `doc${d.owner_id}_${d.id}${d.access_key ? `_${d.access_key}` : ""}`;
+}
+
 /** За один вызов до limit записей. Запись уходит из очереди только после ответа ВК, первая же ошибка останавливает очередь. */
 export async function queuePosts(vk: Vk, kv: Kv, gid: number, now: number, limit = 10, get: typeof fetch = fetch): Promise<string> {
   const raw = (await kv.kvGet("post_queue")) ?? "";
@@ -34,9 +49,9 @@ export async function queuePosts(vk: Vk, kv: Kv, gid: number, now: number, limit
       // ВК через раз отвечает пустотой: пробуем каждую картинку до 4 раз, загруженные сразу запоминаем в очереди
       const pics = p.pics ?? [];
       for (let i = 0; i < pics.length; i++) {
-        for (let k = 1; !pics[i].startsWith("photo-"); k++) {
+        for (let k = 1; !/^(photo|doc)-/.test(pics[i]); k++) {
           try {
-            pics[i] = await photo(vk, pics[i], get);
+            pics[i] = pics[i].endsWith(".gif") ? await gif(vk, pics[i], gid, get) : await photo(vk, pics[i], get);
           } catch (e) {
             if (k >= 4) throw e;
             await new Promise((ok) => setTimeout(ok, 500 * k));
