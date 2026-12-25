@@ -14,6 +14,7 @@ import { treeYear } from "./season.ts";
 import { bingoCard, levelLine, levelOf, LEVELS } from "./sparks.ts";
 import type { Store } from "./store.ts";
 import { btn, fmt, inline } from "./vk.ts";
+import { bdLine } from "./chat3.ts";
 import type { View } from "./bot.ts";
 
 const RANK_EMOJI = ["👤", "🔰", "🛡", "⚔", "👑", "👑"];
@@ -24,8 +25,8 @@ export class Hub {
   /** Карточка участника: всё о нём в этой беседе на одном экране. */
   async card(peer: number, who: number, me: number, rep = false): Promise<View> {
     const day = mskDay(this.now());
-    const [m, c, hero, s, near, cir, n] = await Promise.all([
-      this.st.chatMember(peer, who), this.st.chat(peer), this.st.getPlayer(who), this.st.sparkGet(peer, who, day), this.st.bondList(peer, who, 1), this.st.circleOf(peer, who), this.st.userCounts(peer, who),
+    const [m, c, hero, s, near, cir, n, sum] = await Promise.all([
+      this.st.cardOf(peer, who), this.st.chat(peer), this.st.getPlayer(who), this.st.sparkGet(peer, who, day), this.st.bondList(peer, who, 1), this.st.circleOf(peer, who), this.st.userCounts(peer, who), this.st.newcomer(who),
     ]);
     const rank = c.admins.includes(who) ? 5 : Math.max(0, Math.min(4, m.role)), lvl = levelOf(s.xp), next = LEVELS[lvl + 1], e = m.ext ?? {}, own = who === me;
     const date = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" }), cap = (x: string) => x[0].toUpperCase() + x.slice(1);
@@ -51,6 +52,7 @@ export class Hub {
         "",
         `${levelLine(s.xp)}, ${s.place}-е место`,
         `💬 Сегодня ${fmt(n.d)}, неделя ${fmt(n.w)}, месяц ${fmt(n.m)}, всего ${fmt(m.msgs)}`,
+        ...(sum.all > m.msgs ? [`🌍 Во всех беседах: ${fmt(sum.all)}`] : []),
         `🎇 Искры: ${fmt(s.n)}`,
         ...(m.rep || rep ? [`⭐ Репутация: ${m.rep > 0 ? "+" : ""}${m.rep}`] : []),
         ...(m.warns ? [`⚠ Варны: ${m.warns}/${c.warn_limit}`] : []), ...(mute ? [`🔇 Мут до ${mute}`] : []), ...(e.immune ? [`🛡 Иммунитет до ранга ${e.immune}`] : []),
@@ -59,7 +61,7 @@ export class Hub {
         ...(top.length ? [`🏅 Награды (${top.length})`, ...top.slice(0, 3).map((a) => `      ${awardIcon(a)} ${a.n}`)] : []),
         ...(cir ? [`⛺ Кружок: ${cir.name}`] : []),
         ...(hero ? [`⚔ Герой: ${CLASSES[hero.cls]?.emoji ?? ""} ${hero.name}, ${hero.level} ур.`] : []),
-        ...(e.bd ? [`🎂 День рождения: ${e.bd.slice(3)}.${e.bd.slice(0, 2)}`] : []),
+        ...(e.bd ? [`🎂 День рождения: ${bdLine(e.bd, e.by, this.now())}`] : []),
         ...(m.first_seen ? [`📅 В беседе с ${date(m.first_seen)}, ${long ? `${fmt(long)} ${plural(long, "день", "дня", "дней")}` : "первый день"}`] : []),
         ...(m.invited_by ? [`🤝 По приглашению: ${await this.c.link(m.invited_by)}`] : []),
         ...(!own && m.last_msg_at ? [`🕒 Последнее сообщение: ${this.ago(m.last_msg_at)}`] : []),

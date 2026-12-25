@@ -68,6 +68,17 @@ export function parseBd(s: string): string | null {
   return `${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
+/** Полных лет по московскому дню. */
+export function ageOf(bd: string, by: number, now: number): number {
+  const d = new Date(now + 3 * 3_600_000).toISOString();
+  return Number(d.slice(0, 4)) - by - (d.slice(5, 10) < bd ? 1 : 0);
+}
+/** «20.10, 26 лет» */
+export function bdLine(bd: string, by: number | null | undefined, now: number): string {
+  const n = by ? ageOf(bd, by, now) : 0;
+  return `${bd.slice(3)}.${bd.slice(0, 2)}${n > 0 ? `, ${n} ${n % 10 === 1 && n % 100 !== 11 ? "год" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "года" : "лет"}` : ""}`;
+}
+
 /** Сколько дней от сегодняшнего ММ-ДД до ММ-ДД (0 - сегодня). */
 export function daysUntil(today: string, md: string, year: number): number {
   const at = (y: number, s: string) => Date.UTC(y, Number(s.slice(0, 2)) - 1, Number(s.slice(3, 5)));
@@ -476,13 +487,14 @@ export class ChatExtra {
     if (w01 === "мой др" || w01 === "мой день" || (w0 === "др" && words.length === 2 && parseBd(words[1]))) {
       const v = w0 === "др" ? words[1] : words[w01 === "мой день" ? 3 : 2] ?? "";
       if (/^(удалить|сброс|-)$/.test(v)) {
-        await this.store.memberExt(peer, u, { bd: null });
+        await this.store.memberExt(peer, u, { bd: null, by: null });
         return { text: "🎂 День рождения убран." };
       }
       const bd = parseBd(v);
       if (!bd) throw new GameError("Напишите дату: «мой др 12.05».");
-      await this.store.memberExt(peer, u, { bd });
-      return { text: `🎂 Записал: ${bd.slice(3)}.${bd.slice(0, 2)}. Список: «дни рождения».` };
+      const y = Number(v.match(/[.\/-](\d{4})$/)?.[1]), by = y >= 1920 && ageOf(bd, y, this.c.clock()) >= 5 ? y : null;
+      await this.store.memberExt(peer, u, { bd, by });
+      return { text: `🎂 Записал: ${bdLine(bd, by, this.c.clock())}. Список: «дни рождения».${by ? "\nНе хотите показывать возраст? Напишите дату без года." : ""}` };
     }
     if (w01 === "дни рождения" || (w0 === "др" && words.length === 1) || w01 === "дни рожденья") return this.birthdays(peer);
     if (w0 === "значок" && words.length >= 2) {

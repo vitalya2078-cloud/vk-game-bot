@@ -32,7 +32,7 @@ Deno.test("карточка: кнопки жмёт только вызвавши
   const kb2 = kbPayloads(t.vk.last());
   assert(kb2.every((x) => Number(x.w) === A && x.o === B));
   await t.press(B, kb2[0], CHAT);
-  assertMatch(out(t), /Анкета \[id601[\s\S]*Первая строка\nВторая строка/);
+  assertMatch(out(t), /Анкета: \[id601[\s\S]*Первая строка\nВторая строка/);
   assert(!kbPayloads(t.vk.last()).some((x) => x.a === "anq"), "чужую анкету не меняем");
   const back = kbPayloads(t.vk.last()).find((x) => x.a === "isM")!;
   await t.press(B, back, CHAT);

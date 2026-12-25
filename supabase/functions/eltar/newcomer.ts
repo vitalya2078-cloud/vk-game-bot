@@ -1,5 +1,8 @@
 // Новички беседы: приветствие с карточкой одним сообщением, анкета «о себе» и автокик тех, кто вошёл и молчит.
 
+import { alive } from "./person.ts";
+import { bdLine } from "./chat3.ts";
+import type { PersonCard } from "./store.ts";
 import type { ChatModule } from "./chat.ts";
 import { CLASSES } from "./content.ts";
 import { GameError } from "./engine.ts";
@@ -12,6 +15,7 @@ const HOUR = 3_600_000, DAY = 24 * HOUR;
 const ASK_MS = 10 * 60_000;
 export const QUIET_STEPS = [0, 3, 7, 14, 30];
 /** За сколько до исключения предупреждаем: за сутки, при сроке в один день - за полдня. */
+const LINE = "━━━━━━━━━━━━";
 export const warnLead = (d: number) => (d > 1 ? DAY : DAY / 2);
 const days = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "день" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "дня" : "дней"}`;
 
@@ -28,15 +32,17 @@ export class Newcomers {
     const hi = chat.ext?.hi !== false;
     if (!hi && !chat.captcha && !nk && !ask) return null;
     if (hi) await this.hint(peer, chat);
-    const [who, me] = await Promise.all([this.c.link(user), this.store.chatMember(peer, user)]), own = hi ? chat.welcome : null;
+    const [who, me] = await Promise.all([this.c.link(user), this.store.cardOf(peer, user)]), own = hi ? chat.welcome : null;
     const hello = own ? own.replace(/\{имя\}|\{name\}/gi, who) + (/\{имя\}|\{name\}/i.test(own) ? "" : `\n\n👋 ${who}`) : `👋 ${who}, ${me.msgs ? "с возвращением" : "добро пожаловать"}!`;
     const lines = [hello], rows: Button[][] = [], rules = btn.cb("📜 Правила", { a: "cmA", t: "-", k: "rules" });
     if (hi) {
       const f = this.on(chat) ? await this.facts(user) : null;
       if (f) lines.push("", ...(by > 0 && by !== user ? [`🤝 По приглашению: ${await this.c.link(by)}`] : []), ...f.lines);
-      if (me.about) lines.push("", "📝 Анкета уже есть: «Эль, анкета».");
+      const old = !!me.about || !!(await this.store.saved(user, peer))?.about;
+      if (old) lines.push("", "📜 Ваша анкета сохранилась. Показать её здесь или написать новую?");
       else lines.push("", ...(own ? [] : ["Расскажите о себе: как зовут, откуда, чем увлекаетесь."]), "Нажмите «📝 О себе» и напишите ответ, анкету увидят все в беседе."); // в своём тексте админ уже сказал, о чём рассказать
-      rows.push([btn.cb("📝 О себе", { a: "anq" }, "primary"), ...(chat.rules ? [rules] : f && !f.hero ? [await this.c.dmLink()] : [])]);
+      if (old) rows.push([btn.cb("📜 Показать мою анкету", { a: "anU" }, "positive")], [btn.cb("✏ Создать новую", { a: "anq" }), ...(chat.rules ? [rules] : [])]);
+      else rows.push([btn.cb("📝 О себе", { a: "anq" }, "primary"), ...(chat.rules ? [rules] : f && !f.hero ? [await this.c.dmLink()] : [])]);
     }
     if (ask) lines.push("", ask);
     if (nk) lines.push("", `⏳ Напишите в беседу хотя бы одно сообщение за ${days(nk.d)}, иначе место освободится.`);
@@ -117,21 +123,67 @@ export class Newcomers {
     const v = drop ? "" : text.replace(/[\[\]|@*]/g, " ").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1000);
     if (!drop && !v) throw new GameError("Напишите пару слов о себе.");
     await this.store.memberSet(peer, user, "about", v);
+    await this.store.memberExt(peer, user, { ng: drop ? true : null });
     return drop ? "📝 Анкета убрана." : `📝 ${await this.c.link(user)}, записал. Посмотреть: «Эль, анкета».`;
   }
 
   /** Анкета: свою можно менять, чужую читать. */
   async profile(peer: number, id: number, u: number): Promise<View> {
-    const me = id === u, [who, x, f] = await Promise.all([this.c.link(id, "gen"), this.store.chatMember(peer, id), this.facts(id)]);
+    const me = id === u, [who, x, f] = await Promise.all([this.c.link(id), this.store.cardOf(peer, id), this.facts(id)]), e = x.ext ?? {}, g = x.shared;
+    const aw = alive(x.awards, this.now()).length;
+    const live = !!g && !e.ng, same = live && (["about", "nick"] as const).every((k) => (x[k] ?? "") === (g[k] ?? "")) && (e.motto ?? "") === (g.motto ?? "") && (e.bd ?? "") === (g.bd ?? "") && (e.by ?? 0) === (g.by ?? 0);
+    const any = !!(x.about || x.nick || e.motto || e.bd);
+    const all = !me ? [] : [...(!same && any ? [btn.cb("🌍 Показать везде", { a: "anG", on: 1 }, "positive")] : []), ...(g ? [btn.cb("🔒 Только здесь", { a: "anG", on: 0 })] : [])];
     return {
-      text: [`📇 Анкета ${who}`, "", x.about || (me ? "Вы пока ничего о себе не рассказали." : "Пока ничего о себе не рассказывает."), "", ...f.lines].join("\n"),
-      kb: inline([[...(me ? [btn.cb(x.about ? "✏ Изменить" : "📝 О себе", { a: "anq" }, "primary")] : []), this.c.person.back(id)]]), priv: true,
+      text: [
+        `📜 Анкета: ${who}`, ...(e.motto ? [`🪶 «${e.motto}»`] : []), LINE, "",
+        ...(x.nick || e.bd ? [...(x.nick ? [`🏷 Прозвище: ${x.nick}`] : []), ...(e.bd ? [`🎂 День рождения: ${bdLine(e.bd, e.by, this.now())}`] : []), ""] : []),
+        x.about || (me ? "Вы пока ничего о себе не рассказали." : "Пока ничего о себе не рассказывает."), "", LINE,
+        ...f.lines, ...(aw ? [`🏅 Наград в этой беседе: ${aw}`] : []), ...(x.rep ? [`⭐ Репутация: ${x.rep > 0 ? "+" : ""}${x.rep}`] : []),
+        ...(all.length ? ["", same ? "🌍 Эту анкету видно во всех беседах со мной." : g ? "🌍 Во всех беседах видна ваша общая анкета, а здесь своя." : "🌍 Можно показывать её во всех беседах со мной: заполнять заново не придётся."] : []),
+      ].join("\n"),
+      kb: inline([[...(me ? [btn.cb(x.about ? "✏ Изменить" : "📝 О себе", { a: "anq" }, "primary")] : []), this.c.person.back(id)], ...(all.length ? [all] : [])]), priv: true,
     };
+  }
+
+  /** «Показать мою анкету» под приветствием: сохранённая появляется и в этой беседе, видят её все. */
+  async use(peer: number, u: number): Promise<View> {
+    const [m, v] = await Promise.all([this.store.chatMember(peer, u), this.store.saved(u, peer)]);
+    if (!m.about && !v?.about) return { text: "", snack: "Сохранённой анкеты у вас пока нет: нажмите «О себе»" };
+    if (!m.about && (await this.store.person(u))?.about) await this.store.memberExt(peer, u, { ng: null }); // общая и так видна, копия не нужна
+    else if (!m.about && v) {
+      await this.store.memberSet(peer, u, "about", v.about!);
+      if (v.nick && !m.nick) await this.store.memberSet(peer, u, "nick", v.nick);
+      const e = m.ext ?? {};
+      await this.store.memberExt(peer, u, { ng: null, ...(v.motto && !e.motto ? { motto: v.motto } : {}), ...(v.bd && !e.bd ? { bd: v.bd, by: v.by ?? null } : {}) });
+    }
+    return { ...(await this.profile(peer, u, 0)), priv: undefined, fresh: true };
+  }
+
+  /** Общая анкета: on - то, что видно здесь, показывать во всех беседах; иначе оставить только в этой. */
+  async share(peer: number, u: number, on: boolean): Promise<View> {
+    const x = await this.store.cardOf(peer, u), e = x.ext ?? {};
+    if (on) {
+      const v: PersonCard = { ...(x.about ? { about: x.about } : {}), ...(x.nick ? { nick: x.nick } : {}), ...(e.motto ? { motto: e.motto } : {}), ...(e.bd ? { bd: e.bd } : {}), ...(e.by ? { by: e.by } : {}) };
+      if (!Object.keys(v).length) throw new GameError("Сначала расскажите о себе: «анкета Имя, город, чем увлекаетесь».");
+      await this.store.personSet(u, v);
+      await this.store.memberExt(peer, u, { ng: null });
+    } else if (x.shared) {
+      // здесь всё остаётся как было
+      if (!e.ng) {
+        if (x.about) await this.store.memberSet(peer, u, "about", x.about);
+        if (x.nick) await this.store.memberSet(peer, u, "nick", x.nick);
+        await this.store.memberExt(peer, u, { motto: e.motto ?? null, bd: e.bd ?? null, by: e.by ?? null });
+      }
+      await this.store.personSet(u, null);
+    }
+    return { ...(await this.profile(peer, u, u)), snack: on ? "🌍 Теперь анкету видно везде" : "🔒 Анкета только в этой беседе" };
   }
 
   /** null - это не команда новичков. */
   async command(m: { peer_id: number; from_id: number }, text: string, target: number | null): Promise<View | null> {
     const s = text.toLowerCase().replace(/ё/g, "е").trim(), peer = m.peer_id, u = m.from_id;
+    if (s === "анкета везде" || s === "анкета только здесь") return this.share(peer, u, s === "анкета везде");
     if (s === "анкета" || /^анкета[\s@\[]/.test(s)) {
       const v = this.c.cleanReason(text).slice(6).trim();
       if (v && !target) return { text: await this.save(peer, u, v), priv: true };

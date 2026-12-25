@@ -149,12 +149,15 @@ export interface MemberExt {
   npk?: boolean;
   immune?: number; badge?: string; quiet?: boolean; ignore_until?: string; allow?: string[]; deny?: string[];
   bd?: string; left_at?: string;
+  /** год рождения, если назвали; ng - общую анкету в этой беседе не показывать */
+  by?: number; ng?: boolean;
   /** новичок: когда вошёл и ещё молчит, когда предупредили; до какого времени ждём анкету */
   jn?: string; jw?: string; aw?: string;
   /** ждём возраст голосовым с этого времени («!» в начале - уже напомнили); голосовое пришло, админ ещё не решил */
   ag?: string; av?: boolean;
 }
 /** Доп. настройки беседы: алиасы, отключённые команды, запретные слова, названия рангов, привязки, переписка. */
+export interface PersonCard { about?: string; nick?: string; motto?: string; bd?: string; by?: number }
 export interface RpRow { id: number; word: string; emoji: string; body: string; hot: boolean; off: boolean; author: number }
 export interface RpTop { n: number; acts: { act: string; n: number }[]; who: { id: number; n: number }[]; got: { id: number; n: number }[]; pairs: { a: number; b: number; n: number }[] }
 /** Строка чужого списка при переезде: срок в минутах, число варнов или ранг, причина, прозвище. */
@@ -1195,6 +1198,24 @@ export class Store {
       ban_by: m.ban_by == null ? null : Number(m.ban_by), invited_by: m.invited_by == null ? null : Number(m.invited_by),
       awards: m.awards ?? [], ext: m.ext ?? {},
     };
+  }
+  /** Общая анкета: одна на все беседы. null - человек её не включал. */
+  async person(user: number): Promise<PersonCard | null> {
+    return (await this.rpc("c_person", { p_user: user })) ?? null;
+  }
+  async saved(user: number, peer: number): Promise<PersonCard | null> {
+    return (await this.rpc("c_saved", { p_user: user, p_peer: peer })) ?? null;
+  }
+  personSet(user: number, v: PersonCard | null): Promise<unknown> {
+    return this.rpc("c_person_set", { p_user: user, p_v: v });
+  }
+  /** Участник для карточки: чего он не написал в этой беседе, берём из общей анкеты. */
+  async cardOf(peer: number, user: number): Promise<ChatMember & { shared: PersonCard | null }> {
+    const [m, g] = await Promise.all([this.chatMember(peer, user), this.person(user)]), e = { ...(m.ext ?? {}) };
+    if (!g || e.ng) return { ...m, shared: g };
+    if (!e.motto && g.motto) e.motto = g.motto;
+    if (!e.bd && g.bd) { e.bd = g.bd; if (g.by) e.by = g.by; }
+    return { ...m, about: m.about || g.about || null, nick: m.nick || g.nick || null, ext: e, shared: g };
   }
   async chat(peer: number): Promise<ChatRow> {
     const c = await this.rpc("c_chat", { p_peer: peer });

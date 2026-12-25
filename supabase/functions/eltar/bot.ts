@@ -1915,6 +1915,8 @@ export class Bot {
       if (!inChat) throw new GameError("Анкета живёт в беседах.");
       return this.chat.news.ask(u, peer);
     }
+    if (a === "anU" && inChat) return this.chat.news.use(peer, u);
+    if (a === "anG" && inChat) return this.chat.news.share(peer, u, !!p.on);
     if (a === "cap") return this.chat.captchaPass(u, peer);
     if (a === "cs") return this.chat.settingsToggle(u, peer, String(p.k));
     if (a === "pv") return this.chat.tools.vote(u, peer, Number(p.i), Number(p.v));

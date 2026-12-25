@@ -95,6 +95,7 @@ export class Person {
       const who = t && t > 0 ? t : u;
       if (who !== u) await this.above(peer, u, who, "clean");
       await this.st.memberSet(peer, who, "about", "");
+      await this.st.memberExt(peer, who, { ng: true }); // и общую анкету здесь больше не показываем
       return { text: who === u ? "📝 Анкета убрана." : `📝 Анкета ${await this.c.link(who, "gen")} убрана.` };
     }
     // --- награды ---
