@@ -3,15 +3,15 @@
 
 import { duoLeft } from "./bonds.ts";
 import type { Player, Rng } from "./engine.ts";
+import { isOpen } from "./levels.ts";
 import { isNpc } from "./npc.ts";
 import { mskHour } from "./progress.ts";
 import type { Store } from "./store.ts";
 import { btn, Button, inline, Keyboard } from "./vk.ts";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
-/** С какого уровня открыты дуэли, поход вдвоём и рынок. То же, что EARLY в nav.ts (сверяет тест); импорт оттуда замкнул бы модули в круг. */
-export const OPEN = { dlF: 7, duo: 7, mkt: 6 };
-const shut = (p: Player, k: keyof typeof OPEN) => !p.data.rb && p.level < OPEN[k];
+/** Дуэли, поход вдвоём, рынок и друзья открываются по levels.ts: в закрытое странники не зовут. */
+const shut = (p: Player, k: "dlF" | "duo" | "mkt" | "soc") => !isOpen(p, k);
 export type Soul = "fighter" | "trader" | "quiet" | "joker";
 export const SOULS: Record<Soul, { e: string; n: string; t: string }> = {
   fighter: { e: "🔥", n: "задира", t: "всегда рвётся в бой" }, trader: { e: "🪙", n: "торговец", t: "знает цену всему" },
@@ -216,7 +216,7 @@ export async function npcCall(store: Pick<Store, "npcNear" | "getPlayer">, p: Pl
     foe = pick(rng, near);
   }
   const id = foe.id, m = metOf(p, id), friend = !!d.fr?.includes(id), hike = !shut(p, "duo") && duoLeft(p, now) > 0 && duoLeft(foe, now) > 0;
-  const kind = shut(p, "dlF") ? friend ? null : "friend" : m?.last === "w" ? "again" : hike && rng() < (soulOf(id) === "fighter" ? 0.25 : 0.5) ? "hike" : "duel";
+  const kind = shut(p, "dlF") ? friend || shut(p, "soc") ? null : "friend" : m?.last === "w" ? "again" : hike && rng() < (soulOf(id) === "fighter" ? 0.25 : 0.5) ? "hike" : "duel";
   if (!kind) return null;
   d.nc = { t: now, n: mute + 1 };
   const s = SOULS[soulOf(id)];

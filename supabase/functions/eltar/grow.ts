@@ -1,8 +1,9 @@
 // Игра открывается по мере роста героя: весть о новом и короткие уроки.
-import { CALM_OPEN, isCalm } from "./calm.ts";
+import { isCalm } from "./calm.ts";
 import type { Player } from "./engine.ts";
 import { LESSONS } from "./lessons.ts";
-import { ALL, EARLY, Look, NEST, openedAt, Place, PLACES, SECT, secOpen, shutAt, TREE } from "./nav.ts";
+import { isOpen, needAt } from "./levels.ts";
+import { ALL, EARLY, Look, NEST, openedAt, panel, Place, PLACES, SECT, secOpen, shutAt, TREE } from "./nav.ts";
 import { btn, Button, inline, Keyboard, rowFits } from "./vk.ts";
 
 type P = Record<string, string | number>;
@@ -18,8 +19,7 @@ export function lessonName(k: string): string {
   return isPlace(k) ? `${sect(k).e} ${PLACES[k].b}` : leafOf(k)?.l.b ?? EARLY[k]?.t ?? k;
 }
 const about = (k: string) => isPlace(k) ? sect(k).t : leafOf(k)?.l.t ?? "";
-const levelOf = (k: string) => isPlace(k) ? SECT[k]! : EARLY[k]?.l ?? 1;
-const known = (p: Player, k: string) => !!LESSONS[k] && (!!p.data.rb || (isCalm(p) && CALM_OPEN.has(k)) || p.level >= levelOf(k));
+const known = (p: Player, k: string) => !!LESSONS[k] && isOpen(p, k);
 
 /** Короткие подписи парами, длинные - на весь ряд. */
 function pairs(list: Button[]): Button[][] {
@@ -29,29 +29,32 @@ function pairs(list: Button[]): Button[][] {
 }
 const open = (k: string) => btn.cb(lessonName(k), { a: "ls", k }, "primary");
 
-/** Весть о новом уровне: какие разделы и дела открылись. null - рассказать нечего. */
-export function growNews(p: Player, from: number, fair = false): { sect: Place[]; low?: string; news: Screen } | null {
+/**
+ * Весть о новом уровне: одно сообщение на всё, что открылось. null - рассказать нечего.
+ * low - открылся раздел: вместе с вестью приходят новые нижние кнопки, а их ВК с кнопками под текстом не совмещает.
+ */
+export function growNews(p: Player, from: number, fair = false): { low: boolean; text: string; kb?: Keyboard } | null {
   if (p.data.rb) return null;
-  const x = openedAt(from, p.level, isCalm(p)), list = [...x.sect, ...x.fn].filter((k) => LESSONS[k]);
+  const x = openedAt(p, from), list = [...x.sect, ...x.fn].filter((k) => LESSONS[k]), low = x.sect.length > 0;
   if (!list.length) return null;
+  // много нового сразу (герой вырос на несколько уровней): не больше восьми, остальное в «Уроках»
+  const show = list.slice(0, 8), more = list.length > show.length;
+  const fresh = new Set<string>(x.fn);
   const line = (k: string) => {
     const b = isPlace(k) ? null : leafOf(k)?.b;
     // настройки живут на Главной, а в праздник туда уходит и карта: её место внизу занимает ярмарка
-    if (k === "more" || (k === "find" && fair)) return [lessonName(k), `      ${about(k)}: кнопка на «Главной»`];
-    return [lessonName(k), `      ${about(k)}${b ? `, раздел «${PLACES[b.k].b}»` : ""}`];
+    const where = k === "more" || (k === "find" && fair) ? ", кнопка на «Главной»" : isPlace(k) ? ", кнопка внизу" : b ? `, раздел «${PLACES[b.k].b}»` : "";
+    // у раздела называем то, что в нём уже открыто, а не всё, что когда-нибудь будет
+    const what = isPlace(k) && k !== "find" && k !== "more" ? panel(p, k).filter((l) => !fresh.has(String(l.a.a))).slice(0, 3).map((l) => l.b.replace(/^[^\p{L}]+/u, "").toLowerCase()).join(", ") : about(k);
+    return [lessonName(k), `      ${what || about(k)}${where}`];
   };
-  // много нового сразу (герой вырос на несколько уровней): кнопок не больше восьми, остальное в «Уроках»
-  const show = list.slice(0, 8);
   return {
-    sect: x.sect,
-    ...(x.sect.length ? { low: [`🔓 ${p.level} уровень: внизу новые кнопки`, "", ...x.sect.flatMap(line)].join("\n") } : {}),
-    news: {
-      text: [
-        `🎓 ${p.level} уровень: Летописец учит новому`, "", ...x.fn.filter((k) => show.includes(k)).flatMap(line), ...(x.fn.some((k) => show.includes(k)) ? [""] : []),
-        "Нажмите, и расскажу в трёх строках, как это работает.", ...(list.length > show.length ? ["Остальное ждёт в «Уроках»."] : []),
-      ].join("\n"),
-      kb: inline([...pairs(show.map(open)), ...(list.length > show.length ? [[btn.cb("🎓 Уроки", { a: "ls" })]] : [])].slice(0, 6)),
-    },
+    low,
+    text: [
+      `🔓 ${p.level} уровень: открылось новое`, "", ...show.flatMap(line), "",
+      ...(more ? ["Остальное ждёт в «Уроках»."] : []), low ? "🎓 Как это работает? Напишите «уроки»." : "🎓 Нажмите, и расскажу в трёх строках, как это работает.",
+    ].join("\n"),
+    ...(low ? {} : { kb: inline([...pairs(show.map(open)), ...(more ? [[btn.cb("🎓 Уроки", { a: "ls" })]] : [])].slice(0, 6)) }),
   };
 }
 
@@ -59,9 +62,9 @@ export function growNews(p: Player, from: number, fair = false): { sect: Place[]
 export function lessonView(p: Player, k: string): Screen {
   const t = LESSONS[k];
   if (!t) return lessonsView(p);
-  if (!known(p, k)) return { text: `🔒 ${lessonName(k)}\n\nЭта страница откроется на ${levelOf(k)} уровне.`, kb: inline([[btn.cb("🎓 Уроки", { a: "ls" })]]) };
+  if (!known(p, k)) return { text: `🔒 ${lessonName(k)}\n\nЭта страница откроется на ${needAt(p, k)} уровне.`, kb: inline([[btn.cb("🎓 Уроки", { a: "ls" })]]) };
   // следующий - из того, что открылось на том же уровне
-  const same = [...Object.keys(SECT), ...Object.keys(EARLY)].filter((x, i, a) => a.indexOf(x) === i && levelOf(x) === levelOf(k) && known(p, x)), next = same[same.indexOf(k) + 1];
+  const same = [...Object.keys(SECT), ...Object.keys(EARLY)].filter((x, i, a) => a.indexOf(x) === i && needAt(p, x) === needAt(p, k) && known(p, x)), next = same[same.indexOf(k) + 1];
   const go: P = isPlace(k) ? PLACES[k].a : leafOf(k)?.l.a ?? { a: k };
   return {
     text: [`🎓 Урок: ${lessonName(k)}`, "", `✨ ${t[0]}`, "", `👣 ${t[1]}`, "", `💡 ${t[2]}`].join("\n"),

@@ -19,23 +19,25 @@ export interface QuestDef {
   need: (level: number) => number;
   text: (n: number) => string;
   minLevel?: number;
+  /** место, без которого дела не сделать: пока оно закрыто (levels.ts), дело не выпадает */
+  at?: string;
 }
 
 export const QUESTS: QuestDef[] = [
   { id: "kill", counter: "kills", need: (l) => (l < 3 ? 5 : 8 + Math.min(12, Math.floor(l / 3))), text: (n) => `Победить врагов в походах: ${n}` },
   { id: "kill2", counter: "kills", need: () => 20, text: (n) => `Большая охота: победить ${n} врагов`, minLevel: 3 },
   { id: "boss", counter: "bosses", need: () => 1, text: () => "Одолеть босса земли", minLevel: 5 },
-  { id: "forge", counter: "forge", need: () => 2, text: (n) => `Заточить снаряжение в кузнице: ${n} раза`, minLevel: 3 },
+  { id: "forge", counter: "forge", need: () => 2, text: (n) => `Заточить снаряжение в кузнице: ${n} раза`, minLevel: 3, at: "forge" },
   { id: "gather", counter: "gather", need: () => 1, text: () => "Забрать добычу с промысла" },
-  { id: "craft", counter: "craft", need: () => 2, text: (n) => `Сварить зелья у алхимика: ${n}`, minLevel: 3 },
-  { id: "dice", counter: "dice", need: () => 3, text: (n) => `Сыграть в таверне на золото: ${n} раза`, minLevel: 4 },
-  { id: "fish", counter: "fish", need: () => 3, text: (n) => `Забросить удочку: ${n} раза` },
-  { id: "arena", counter: "arena", need: () => 2, text: (n) => `Сразиться на арене: ${n} раза`, minLevel: 5 },
-  { id: "combo", counter: "combo", need: () => 3, text: (n) => `Собрать связку умений в бою: ${n} раза`, minLevel: 5 },
-  { id: "trial", counter: "trial", need: () => 1, text: () => "Подняться в башню испытаний", minLevel: 5 },
-  { id: "riddle", counter: "riddle", need: () => 1, text: () => "Ответить на загадку дня", minLevel: 3 },
-  { id: "guest", counter: "guest", need: () => 2, text: (n) => `Накормить гостей в харчевне: ${n}`, minLevel: 5 },
-  { id: "flower", counter: "flower", need: () => 2, text: (n) => `Собрать цветы в саду: ${n}`, minLevel: 6 },
+  { id: "craft", counter: "craft", need: () => 2, text: (n) => `Сварить зелья у алхимика: ${n}`, minLevel: 3, at: "shop" },
+  { id: "dice", counter: "dice", need: () => 3, text: (n) => `Сыграть в таверне на золото: ${n} раза`, minLevel: 4, at: "gm" },
+  { id: "fish", counter: "fish", need: () => 3, text: (n) => `Забросить удочку: ${n} раза`, at: "fsh" },
+  { id: "arena", counter: "arena", need: () => 2, text: (n) => `Сразиться на арене: ${n} раза`, minLevel: 5, at: "arena" },
+  { id: "combo", counter: "combo", need: () => 3, text: (n) => `Собрать связку умений в бою: ${n} раза`, minLevel: 5, at: "sk" },
+  { id: "trial", counter: "trial", need: () => 1, text: () => "Подняться в башню испытаний", minLevel: 5, at: "tri" },
+  { id: "riddle", counter: "riddle", need: () => 1, text: () => "Ответить на загадку дня", minLevel: 3, at: "rdl" },
+  { id: "guest", counter: "guest", need: () => 2, text: (n) => `Накормить гостей в харчевне: ${n}`, minLevel: 5, at: "inn" },
+  { id: "flower", counter: "flower", need: () => 2, text: (n) => `Собрать цветы в саду: ${n}`, minLevel: 6, at: "fw" },
 ];
 
 export const QUEST_COUNT = 5;

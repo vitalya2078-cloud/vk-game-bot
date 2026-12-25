@@ -204,7 +204,7 @@ export const buffLines = (p: Player, now: number) => (Object.keys(ELIXIRS) as El
 
 export const ECO_WORDS: Record<string, string> = {
   "банк": "bnk", "вклад": "bnk", "эликсир": "elx", "эликсиры": "elx", "бафф": "elx", "сундук": "chs", "сундуки": "chs",
-  "ресурсы": "res", "скупщик": "res", "роскошь": "lux", "зелья": "shP",
+  "ресурсы": "res", "скупщик": "res", "роскошь": "lux", "зелья": "shP", "снаряжение": "bgV",
 };
 
 // ================= экраны =================

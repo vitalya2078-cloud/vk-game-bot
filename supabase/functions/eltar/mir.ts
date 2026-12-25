@@ -2,6 +2,7 @@
 
 import { CLASSES } from "./content.ts";
 import { DARE, dareHit, dareNew, dareOver, DareState, dareSum, dareTip, MOVES } from "./dare.ts";
+import { CLUB_FROM, isOpen } from "./levels.ts";
 import { duelSim, free, GameError, Player } from "./engine.ts";
 import { weekId } from "./event.ts";
 import type { Ctx } from "./features.ts";
@@ -26,7 +27,7 @@ export const MIR_WORDS: Record<string, string> = {
   "вызов": "vz", "бросить вызов": "vz", "группа": "ga", "активность": "ga", "мир": "cat:mir", "мир эльтара": "cat:mir",
 };
 /** Битва сообществ: боёв в день, очки за победу и участие, сколько лучших бойцов идут в счёт, боёв для награды. */
-export const CU = { level: 5, perDay: 3, win: 3, loss: 1, best: 20, need: 3, gold: [3, 2, 1.5], rest: 0.75, gems: [5, 3, 2] };
+export const CU = { level: CLUB_FROM, perDay: 3, win: 3, loss: 1, best: 20, need: 3, gold: [3, 2, 1.5], rest: 0.75, gems: [5, 3, 2] };
 /** Активность в группе: сколько в день и какая доля задания дня. */
 export const GA = { c: 3, p: 2, talk: 0.12, poll: 0.15, len: 5 };
 /** События ВК, за которые платим. */
@@ -110,19 +111,19 @@ export class Mir {
   async menu(p: Player, o?: number): Promise<View> {
     const now = this.c.now(), x = await this.fate(), z = mazeNow(p, now);
     const k = (open: boolean) => (open ? "positive" : "primary") as "positive" | "primary";
-    const all: [number, Button][] = [
-      [MZ.level, this.b("🌀 Лабиринт", { a: "mz" }, o, k(!z?.e))], [WV.level, this.b("⚖ Судьба", { a: "wv" }, o, k(voteOpen(p, now)))],
-      [SQ.level, this.b("⚔ Отряд", { a: "sq" }, o)], [HD.level, this.b("🎯 Головы", { a: "hd" }, o)],
-      [ML.level, this.b("📨 Вести", { a: "ml" }, o, mailReady(p) || mailNew(p) ? "positive" : "secondary")], [CU.level, this.b("🚩 Битва групп", { a: "cu" }, o, cuPrize(p, now) ? "positive" : "secondary")],
-      [0, this.b("🐉 Вызов", { a: "vz" }, o)], [7, this.b("🏗 Стройка", { a: "bd" }, o)], [CV.level, this.b("🛤 Тракт", { a: "trk" }, o)],
+    const all: [string, Button][] = [
+      ["mz", this.b("🌀 Лабиринт", { a: "mz" }, o, k(!z?.e))], ["wv", this.b("⚖ Судьба", { a: "wv" }, o, k(voteOpen(p, now)))],
+      ["sq", this.b("⚔ Отряд", { a: "sq" }, o)], ["hd", this.b("🎯 Головы", { a: "hd" }, o)],
+      ["ml", this.b("📨 Вести", { a: "ml" }, o, mailReady(p) || mailNew(p) ? "positive" : "secondary")], ["cu", this.b("🚩 Битва групп", { a: "cu" }, o, cuPrize(p, now) ? "positive" : "secondary")],
+      ["vz", this.b("🐉 Вызов", { a: "vz" }, o)], ["bd", this.b("🏗 Стройка", { a: "bd" }, o)], ["trk", this.b("🛤 Тракт", { a: "trk" }, o)],
     ];
-    const list = all.filter(([l]) => p.data.rb || p.level >= l).map((q) => q[1]), rows: Button[][] = [];
+    const list = all.filter(([k]) => isOpen(p, k) || (k === "cu" && p.data.cu?.c)).map((q) => q[1]), rows: Button[][] = [];
     for (let i = 0; i < list.length; i += 2) rows.push(list.slice(i, i + 2));
     return {
       text: [
         "🌍 Мир", "", ...(x ? [`${DILEMMAS[x.i].e} ${DILEMMAS[x.i].o[x.o].now}`] : ["Мир затаил дыхание. Что будет дальше, решать героям."]), "",
-        ...(p.level >= MZ.level ? [z?.e ? `🌀 Лабиринт пройден: ${z.s}` : "🌀 Лабиринт ждёт: один заход в день"] : []),
-        ...(p.level >= WV.level ? [voteOpen(p, now) ? "⚖ Ваш голос ещё не отдан" : "⚖ Ваш голос учтён"] : []),
+        ...(isOpen(p, "mz") ? [z?.e ? `🌀 Лабиринт пройден: ${z.s}` : "🌀 Лабиринт ждёт: один заход в день"] : []),
+        ...(isOpen(p, "wv") ? [voteOpen(p, now) ? "⚖ Ваш голос ещё не отдан" : "⚖ Ваш голос учтён"] : []),
         ...(p.data.sq ? [`⚔ Отряд с вами ещё ${span(p.data.sq.u - now)}`] : []),
         ...(mailNew(p) ? ["📨 Пришло письмо"] : mailReady(p) ? ["📨 Поручение выполнено"] : []),
       ].join("\n"),
@@ -622,6 +623,9 @@ export class Mir {
     if (mskHour(now) < 12 || mskHour(now) >= 21 || !(await this.c.store.claimEvent(`bn:stars:${mskDay(now)}`))) return [];
     let n = 0;
     for (const x of await this.c.store.bnStars(HD.level, HD.stars, mskDay(now - 3 * DAY), now)) {
+      // герою, для которого доска ещё закрыта, о ней не пишем
+      const hero = await this.c.store.getPlayer(x.id);
+      if (!hero || !isOpen(hero, "hd")) continue;
       const b = await this.c.store.bnAdd(x.id, questReward(x.level).gold * HD.purse, 2, now).catch((e) => (console.error("stars", x.id, (e as Error).message), null));
       if (!b) continue;
       n++;

@@ -6,6 +6,7 @@ import { duelSim, free, GameError, Player, power, Rng } from "./engine.ts";
 import { weekId } from "./event.ts";
 import type { Ctx } from "./features.ts";
 import { plural } from "./foes.ts";
+import { isOpen } from "./levels.ts";
 import { span } from "./life.ts";
 import { arenaRating, mskDay, mskHour, questReward } from "./progress.ts";
 import { horseMax, horseSync, raceTime, BREEDS, STABLE } from "./stable.ts";
@@ -394,7 +395,7 @@ export class Trakt {
       throw e;
     }
     // третий удачный налёт подряд злит купцов: они сами назначают награду за голову
-    if (win && p.level >= HD.level && (await this.c.mutate(u, (q) => robHeat(q, now))).r) {
+    if (win && p.level >= HD.level && isOpen(p, "hd") && (await this.c.mutate(u, (q) => robHeat(q, now))).r) {
       const b = await this.c.store.bnAdd(u, questReward(p.level).gold * HD.purse, 1, now).catch((e) => (console.error("rob bounty", (e as Error).message), null));
       if (b) r.log.push(`🎯 Купцы сложились: за вашу голову дают ${fmt(b.gold)} 🪙`);
     }
