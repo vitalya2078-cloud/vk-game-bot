@@ -827,6 +827,7 @@ export class Bot {
       }
       return `убрано ${gone}, осталось ${left}, последний номер ${last}${why ? `, ВК: ${why}` : ""}`;
     }
+    if (cmd === "!ссылка") return (await this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 })).link;
     if (cmd.startsWith("!фото ")) {
       await chatAvatar(this.vk, peer - CHAT_PEER, cmd.slice(6));
       return "аватарка стоит";
