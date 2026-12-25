@@ -14,14 +14,14 @@ vkladki(D.querySelector('.vkladki'),function(b){niz(D.getElementById(b.getAttrib
 
 /* --- переписка --- */
 function niz(r){var p=(r||D).querySelector('.perepiska');if(p)p.scrollTop=p.scrollHeight}
-/* до первой прокрутки земли не рисуются и их картинки не грузятся (stili/glavnaya.css) */
-addEventListener('scroll',function(){H.classList.add('pokr')},{once:true,passive:true});
+/* до первой прокрутки переписка, классы и земли не рисуются, и их картинки не грузятся (stili/glavnaya.css) */
+addEventListener('scroll',function(){H.classList.add('pokr');niz(D.querySelector('.stsena:not([hidden])'))},{once:true,passive:true});
 addEventListener('resize',function(){[].forEach.call(D.querySelectorAll('.stsena,.chat'),niz)});
 var S={};
 /* o: {t: текст, k: ряды кнопок [подпись, цвет, действие], foto: оставить картинку, novoe: отдельным сообщением} */
 function otvet(chat,o){var p=chat.querySelector('.perepiska'),m=$('[data-bot]',p).pop(),f;
   if(o.novoe){f=m;m=f.cloneNode(true);$('.klav',f).forEach(function(x){x.textContent=''});p.append(m);m.classList.add('novoe')}
-  if(!o.foto)$('.pz>img',m).forEach(function(x){x.remove()});
+  if(!o.foto)$('.pz>img,.pz>picture',m).forEach(function(x){x.remove()});
   m.querySelector('.pz>p').textContent=o.t;var k=m.querySelector('.klav');k.textContent='';
   (o.k||[]).forEach(function(r){var d=D.createElement('div');r.forEach(function(b){var e=D.createElement('button');e.type='button';e.className='k '+(b[1]||'');e.textContent=b[0];e.dataset.d=b[2];if(b[3])e.setAttribute('aria-label',b[3]);d.append(e)});k.append(d)});niz(chat);return m}
 
@@ -88,12 +88,18 @@ function shag(){var n=Date.now(),kl=n<V.ot?'b-do':n<V.do?'b-idet':'b-posle';
   $('.vehi li').forEach(function(x,i){x.classList.toggle('byl',n>=V.shagi[i])});
   if(kl==='b-posle'){C.forEach(function(c){c.hidden=true});return}
   var s=Math.max(0,Math.floor(((kl==='b-do'?V.ot:V.do)-n)/1000)),a=[Math.floor(s/86400),Math.floor(s/3600)%24,Math.floor(s/60)%60,s%60];
-  C.forEach(function(c){var t=c.querySelector('.chasy-t'),z=c.querySelector('.tsif'),kr=c.parentNode.classList.contains('vest');c.hidden=false;var nt=kl==='b-do'?'До его прихода':'Уйдёт через';if(t.textContent!==nt)t.textContent=nt;
-    if(kr){var q=(a[0]?a[0]+' '+sl(a[0],slova[0])+' ':'')+a[1]+' ч'+(a[0]?'':' '+a[2]+' мин');if(z.textContent!==q)z.textContent=q;return}
+  C.forEach(function(c){var t=c.querySelector('.chasy-t'),z=c.querySelector('.tsif');c.hidden=false;var nt=kl==='b-do'?'До его прихода':'Уйдёт через';if(t.textContent!==nt)t.textContent=nt;
     if(!z.children.length)a.forEach(function(_,i){var e=D.createElement('i'),m=D.createElement('small');e.append('',m);z.append(e)});
     a.forEach(function(v,i){var e=z.children[i],q=i?String(v).padStart(2,'0'):String(v);if(e.firstChild.nodeType!==3)e.prepend(D.createTextNode(''));if(e.firstChild.data!==q){e.firstChild.data=q;e.lastChild.textContent=sl(v,slova[i])}})});
   setTimeout(shag,1000-n%1000)}
 shag();
+
+/* --- снег над афишей. После праздника вместо снега искры от костров. Рисуем, только пока первый экран виден --- */
+(function(){var c=D.querySelector('.sneg'),x=c.getContext&&c.getContext('2d'),P=[],w,h,vid=true,rab=0,isk=H.classList.contains('b-posle');if(!x||tiho.matches)return;
+  function raz(){var k=Math.min(devicePixelRatio||1,1.5);w=c.clientWidth;h=c.clientHeight;c.width=w*k;c.height=h*k;x.setTransform(k,0,0,k,0,0);var n=Math.min(90,Math.round(w*h/9000));P=[];for(var i=0;i<n;i++)P.push({x:Math.random()*w,y:Math.random()*h,r:.5+Math.random()*Math.random()*1.7,f:Math.random()*6})}
+  function shag(t){rab=0;if(!vid||D.hidden)return;x.clearRect(0,0,w,h);x.fillStyle=isk?'#FFB45A':'#EAF0FF';P.forEach(function(p){p.y+=(isk?-1:1)*(.15+p.r*.22);p.x+=Math.sin(t/1700+p.f)*.25-.08;if(p.y>h+4)p.y=-4;if(p.y<-4)p.y=h+4;if(p.x<-4)p.x=w+4;x.globalAlpha=isk?.25+.5*Math.abs(Math.sin(t/900+p.f)):.3+p.r*.16;x.beginPath();x.arc(p.x,p.y,isk?p.r*.7:p.r,0,7);x.fill()});rab=requestAnimationFrame(shag)}
+  function pusk(){if(!rab)rab=requestAnimationFrame(shag)}raz();pusk();addEventListener('resize',raz);D.addEventListener('visibilitychange',pusk);
+  if(window.IntersectionObserver)new IntersectionObserver(function(e){vid=e[0].isIntersecting;if(vid)pusk()}).observe(c)})();
 
 /* --- сага: какие главы уже открыты. Фонари стоят погашенные; когда ряд целиком на виду, кто-то идёт и зажигает их один за другим --- */
 (function glavy(){$('.glavy li').forEach(function(x){if(Date.now()>=V.glavy[+x.dataset.g]&&!x.classList.contains('otkryta')){x.classList.add('otkryta');x.lastChild.textContent='открыта'}});setTimeout(glavy,30000)})();
