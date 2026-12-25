@@ -68,6 +68,34 @@ export const COVER_KEY = "cover_v2";
 const COVER_URL = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets/cover.jpg";
 
 /** Ставит обложку сообщества (1920×768), если эта версия ещё не стоит. */
+/** Картинки бесед: assets/chats/<имя>.jpg. В ВК уходит файл из репозитория, чужой адрес подставить нельзя. */
+async function chatPic(name: string): Promise<Blob> {
+  if (!/^[a-z0-9-]{1,40}$/.test(name)) throw new Error("имя картинки: латиница, цифры и дефис");
+  const r = await fetch(`${MEDIA_BASE.replace(/media$/, "chats")}/${name}.jpg`);
+  if (!r.ok) throw new Error(`картинка ${name}: HTTP ${r.status}`);
+  return new Blob([await r.arrayBuffer()], { type: "image/jpeg" });
+}
+async function push(url: string, field: string, pic: Blob): Promise<Record<string, string>> {
+  const form = new FormData();
+  form.append(field, pic, "photo.jpg");
+  return await (await fetch(url, { method: "POST", body: form })).json();
+}
+/** Аватарка беседы: бот должен быть в ней администратором. */
+export async function chatAvatar(vk: VkApi, chat: number, name: string): Promise<void> {
+  const pic = await chatPic(name), s = await vk.call<{ upload_url: string }>("photos.getChatUploadServer", { chat_id: chat });
+  const up = await push(s.upload_url, "file", pic);
+  if (!up?.response) throw new Error("ВК не принял картинку");
+  await vk.call("messages.setChatPhoto", { file: up.response });
+}
+/** Картинка к сообщению беседы: вложение «photo…». */
+export async function chatPhoto(vk: VkApi, name: string): Promise<string> {
+  const pic = await chatPic(name), s = await vk.call<{ upload_url: string }>("photos.getMessagesUploadServer", { peer_id: 0 });
+  const up = await push(s.upload_url, "photo", pic);
+  if (!up?.photo || up.photo === "[]") throw new Error("ВК не принял картинку");
+  const p = (await vk.call<{ id: number; owner_id: number; access_key?: string }[]>("photos.saveMessagesPhoto", { photo: up.photo, server: up.server, hash: up.hash }))[0];
+  return `photo${p.owner_id}_${p.id}${p.access_key ? `_${p.access_key}` : ""}`;
+}
+
 export async function uploadCover(vk: VkApi, store: Store, gid: number, force = false): Promise<string> {
   if (!force && (await store.mediaList())[COVER_KEY]) return "обложка: уже стоит";
   const img = await fetch(`${COVER_URL}?${COVER_KEY}`); // параметр - мимо кеша raw.githubusercontent

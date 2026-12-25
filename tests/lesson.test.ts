@@ -43,3 +43,29 @@ Deno.test("показательная чистка: убирает всё до �
   assertEquals(await t.bot.lesson(CHAT, "!чисто"), "убрано 3, осталось 1, последний номер 200, ВК: нельзя");
   await t.db.close();
 });
+
+Deno.test("оформление беседы: аватарка и закреплённые правила с картинкой", async () => {
+  const t = await makeBot({ seed: 3, owner: OWNER }), vk = t.vk as unknown as { call: (m: string, p: Record<string, unknown>) => Promise<unknown> }, was = vk.call.bind(vk), net = globalThis.fetch;
+  t.vk.chatAdmins = [OWNER];
+  await t.bot.lesson(CHAT, "правила Не ругаемся");
+  const did: [string, Record<string, unknown>][] = [];
+  vk.call = (m, p) => {
+    did.push([m, p]);
+    if (/UploadServer$/.test(m)) return Promise.resolve({ upload_url: `https://up.test/${m}` });
+    if (m === "photos.saveMessagesPhoto") return Promise.resolve([{ id: 7, owner_id: -5, access_key: "k" }]);
+    if (m === "messages.send") return Promise.resolve([{ conversation_message_id: 9 }]);
+    return /^messages\./.test(m) ? Promise.resolve(1) : was(m, p);
+  };
+  globalThis.fetch = ((u: string) => Promise.resolve(String(u).includes("raw.") ? new Response("jpg") : Response.json(String(u).includes("Chat") ? { response: "R" } : { photo: "p", server: 1, hash: "h" }))) as typeof fetch;
+  try {
+    assertEquals(await t.bot.lesson(CHAT, "!фото tartar"), "аватарка стоит");
+    assertEquals(did.map((x) => x[0]), ["photos.getChatUploadServer", "messages.setChatPhoto"]);
+    assertEquals([did[0][1].chat_id, did[1][1].file], [81, "R"]);
+    assertEquals(await t.bot.lesson(CHAT, "!правила tartar-shapka"), "правила закреплены");
+    assertEquals(did.find((x) => x[0] === "messages.send")![1].attachment, "photo-5_7_k");
+    assertEquals(did.at(-1)![1].conversation_message_id, 9);
+  } finally {
+    globalThis.fetch = net;
+  }
+  await t.db.close();
+});

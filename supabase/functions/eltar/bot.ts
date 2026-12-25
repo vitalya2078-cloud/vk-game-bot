@@ -51,6 +51,7 @@ import { Dosug, DOSUG_WORDS } from "./dosug.ts";
 import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
 import { COLLECT, gained, isPrize, prizes } from "./collect.ts";
+import { chatAvatar, chatPhoto } from "./media.ts";
 import { OPTS } from "./options.ts";
 import { helpOn, Missed } from "./missed.ts";
 import { almost, restOk, said as spoken, sureName, tidy } from "./speech.ts";
@@ -798,7 +799,7 @@ export class Bot {
   /**
    * Показательная настройка беседы: команды из eltar.kv «cmd_queue» по одной, на глазах у беседы.
    * Очередь ставится только из базы, а выполняется только от имени владельца бота и с его правами в этой беседе.
-   * Служебное: «!чисто» убирает сообщения, «!правила» присылает и закрепляет правила, «!итог» - полный список, «=quick 200» - пункт пульта.
+   * Служебное: «!чисто» убирает сообщения, «!правила» присылает и закрепляет правила, «!фото tartar» ставит аватарку из assets/chats, «!итог» - полный список, «=quick 200» - пункт пульта.
    */
   async lesson(peer: number, cmd: string): Promise<string> {
     const u = await this.ownerIdFn();
@@ -826,10 +827,14 @@ export class Bot {
       }
       return `убрано ${gone}, осталось ${left}, последний номер ${last}${why ? `, ВК: ${why}` : ""}`;
     }
-    if (cmd === "!правила") {
+    if (cmd.startsWith("!фото ")) {
+      await chatAvatar(this.vk, peer - CHAT_PEER, cmd.slice(6));
+      return "аватарка стоит";
+    }
+    if (/^!правила( |$)/.test(cmd)) { // «!правила tartar-shapka»: с картинкой сверху
       const t = (await this.store.chat(peer)).rules;
       if (!t) return "правил нет";
-      const r = await this.vk.call<{ conversation_message_id?: number }[]>("messages.send", { peer_ids: peer, message: `📜 Правила беседы\n\n${t}`, random_id: Math.floor(Math.random() * 2 ** 31) });
+      const r = await this.vk.call<{ conversation_message_id?: number }[]>("messages.send", { peer_ids: peer, message: `📜 Правила беседы\n\n${t}`, ...(cmd.length > 9 ? { attachment: await chatPhoto(this.vk, cmd.slice(9)) } : {}), random_id: Math.floor(Math.random() * 2 ** 31) });
       const id = r?.[0]?.conversation_message_id;
       if (!id) return "правила отправлены, номера нет";
       return await this.vk.call("messages.pin", { peer_id: peer, conversation_message_id: id }).then(() => "правила закреплены", (e) => `закрепить не вышло: ${(e as Error).message}`);
