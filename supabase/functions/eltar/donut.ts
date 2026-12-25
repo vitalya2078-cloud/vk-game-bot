@@ -388,25 +388,29 @@ export class Donut {
       ] : []),
       "",
     ];
-    for (const t of PASS) {
-      const perks = [
-        `сундук ${t.chest} 💎`, `каждый день:\n${giftList(t.gift, "      ").join("\n")}`, `опыт +${Math.round(t.xp * 100)}%`,
-        ...(t.gold ? [`золото +${Math.round(t.gold * 100)}%`] : []),
-        ...(t.refills ? [`⚡ ×${t.refills} в день бесплатно`] : []),
-        ...t.extra,
-      ];
-      lines.push(`${t.emoji} ${t.name}: ${t.price} ₽/мес${cur?.t === t.t ? " ✅" : ""}`, ...perks.map((x) => `   • ${x}`), "");
-    }
-    lines.push(
-      "",
-      "Каждый уровень включает титулы и питомца уровней ниже. Сила в бою за деньги не продаётся: только время и удобство.",
-      "Оформить: на странице сообщества кнопка «VK Донат», выберите уровень.",
-    );
+    for (const t of PASS) lines.push(`${t.emoji} ${t.name}: ${t.price} ₽ в месяц${cur?.t === t.t ? " ✅" : ""}`, `      сразу ${t.chest} 💎`, `      опыт +${Math.round(t.xp * 100)}%`);
+    lines.push("", "Нажмите на уровень, чтобы увидеть всё, что в нём есть.", "Сила в бою за деньги не продаётся: только время и удобство.");
     const rows: Button[][] = [];
     if (cur && giftReady(p, now)) rows.push([btn.cb("🎀 Забрать подарок", this.c.pl({ a: "pgf" }, o), "positive")]);
+    for (let i = 0; i < PASS.length; i += 2) rows.push(PASS.slice(i, i + 2).map((t) => btn.cb(`${t.emoji} ${t.name}`, this.c.pl({ a: "pass", t: t.t }, o))));
     if (gid) rows.push([btn.link("💛 Оформить пропуск", `https://vk.com/club${gid}`)]);
     rows.push([btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o))]);
     return { text: lines.join("\n"), kb: inline(rows) };
+  }
+
+  /** Один уровень пропуска целиком. */
+  async tier(u: number, n: number, o?: number): Promise<View> {
+    const t = PASS.find((x) => x.t === n), p = await this.c.store.getPlayer(u);
+    if (!t) throw new GameError("Кнопка устарела.");
+    const gid = await this.c.groupId().catch(() => 0), mine = !!p && passOf(p, this.c.now())?.t === t.t;
+    return {
+      text: [
+        `${t.emoji} ${t.name}: ${t.price} ₽ в месяц${mine ? " ✅" : ""}`, "", "🎁 Сразу:", `• ${t.chest} 💎`, "", "🎀 Каждый день:", ...giftList(t.gift), "", "⭐ Весь месяц:", `• опыт +${Math.round(t.xp * 100)}%`,
+        ...(t.gold ? [`• золото +${Math.round(t.gold * 100)}%`] : []), ...(t.refills ? [`• бесплатных восполнений ⚡ в день: ${t.refills}`] : []), ...t.extra.map((x) => `• ${x}`),
+        "", "Титулы и питомцы младших уровней тоже ваши.", "Оформить: в группе кнопка «VK Донат», там выберите уровень.",
+      ].join("\n"),
+      kb: inline([...(gid ? [[btn.link("💛 Оформить пропуск", `https://vk.com/club${gid}`)]] : []), [btn.cb("◀ Все уровни", this.c.pl({ a: "pass" }, o))]]),
+    };
   }
 
   /**

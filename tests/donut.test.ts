@@ -187,7 +187,8 @@ Deno.test("пропуск: продление - новый сундук, бес�
   assert(JSON.stringify(t.vk.last("messages.edit").keyboard).includes("💳 Пропуск"));
   await t.msg(V, "пропуск");
   assertMatch(String(t.vk.last().message), /Легенда: 1999 ₽/);
-  assertMatch(String(t.vk.last().message), /• сундук 1300 💎\n\s+• каждый день:\n\s+• 10 💎\n\s+• 1200 🪙/);
+  await t.press(V, { a: "pass", t: 6 });
+  assertMatch(String(t.vk.last("messages.edit").message), /Сразу:\n• 1300 💎\n\n🎀 Каждый день:\n• 10 💎\n• 1200 🪙/);
   await t.bot.onDonut("donut_subscription_create", { user_id: U, amount: 50, amount_without_fee: 45 });
   assertMatch(sendsTo(t, U).at(-1)!, /меньше первого уровня/);
   const d = await t.store.donutGet(U);

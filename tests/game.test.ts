@@ -578,7 +578,8 @@ Deno.test("справка: кнопка в меню, вкладки игра/б�
   let tabs = kbPayloads(v).filter((p) => p.a === "help").map((p) => p.t);
   assertEquals(tabs, ["game", "dev", "soc", "chat"]);
   await t.press(U, { a: "help", t: "chat" });
-  assertMatch(t.vk.last("messages.edit").message, /Команды беседы/);
+  assertMatch(t.vk.last("messages.edit").message, /Летописец в беседе/);
+  assert(kbPayloads(t.vk.last("messages.edit")).some((p) => p.a === "cc"), "полный список - кнопкой");
   await t.db.query("insert into eltar.bot_admins (vk_id) values (" + U + ")");
   await t.msg(U, "команды");
   tabs = kbPayloads(t.vk.last()).filter((p) => p.a === "help").map((p) => p.t);

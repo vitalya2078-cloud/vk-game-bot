@@ -60,7 +60,7 @@ export class ChatPanel {
 
   /** Кнопка пульта ли это (в беседе такие остались только на старой клавиатуре). */
   static isKey(key: string): boolean {
-    return ["set", "txt", "acc", "more", "main", "w+", "w-", "mail", "kb", "anon", "sR", "sQ", "rl", "pr", "ch"].includes(key) || /^(cf|re|rd|t|in|del|show|a|l|nw|kb|rl|rk|s|o|v|p):/.test(key);
+    return ["set", "fine", "txt", "acc", "more", "main", "w+", "w-", "mail", "kb", "anon", "sR", "sQ", "rl", "pr", "ch"].includes(key) || /^(cf|re|rd|t|in|del|show|a|l|nw|kb|rl|rk|s|o|v|p):/.test(key);
   }
 
   /** Записать в кнопки, какой беседой они управляют. */
@@ -131,22 +131,32 @@ export class ChatPanel {
     return btn.cb(label, { a: "ck", k: key }, color);
   }
 
-  private back(to = "set"): Button[] {
-    return to === "set"
-      ? [this.k("⬅ Назад", "set"), this.k("✅ Готово", "main", "primary")]
-      : [this.k("✅ Готово", "main", "primary")];
+  private back(to: "set" | "fine" | "main" = "set"): Button[] {
+    const done = this.k("✅ Готово", "main", "primary");
+    return to === "main" ? [done] : [this.k("⬅ Назад", to), done];
   }
 
   // ---------- пульты ----------
 
-  private homeKb(): Keyboard {
+  /** Точная настройка: все разделы. */
+  private fineKb(): Keyboard {
     const x = (k: string) => this.k(SECTIONS[k].b, `s:${k}`);
     return persistent([
-      [this.k("⚡ Наборы", "pr", "positive"), this.k("🩺 Проверка", "ch"), this.k("📝 Тексты", "txt")],
       [x("def"), x("pun")],
       [x("door"), x("fun")],
-      [x("rp"), x("live"), this.k("🧰 Ещё", "more")],
-      [this.k("🔐 Доступ", "acc"), this.k("✅ Готово", "main", "primary")],
+      [x("rp"), x("live")],
+      [this.k("🔐 Доступ", "acc"), this.k("🧰 Ещё", "more")],
+      this.back(),
+    ]);
+  }
+
+  /** Первый экран: три пути, от быстрого к подробному. */
+  private startKb(): Keyboard {
+    return persistent([
+      [this.k("⚡ Готовый набор", "pr", "positive")],
+      [this.k("🩺 Проверка", "ch"), this.k("📝 Тексты", "txt")],
+      [this.k("🎛 Точная настройка", "fine")],
+      this.back("main"),
     ]);
   }
 
@@ -155,8 +165,8 @@ export class ChatPanel {
     const b = optsOf(s).map(([id, o]) => this.k(`${o.always ? o.e : optOn(o, c) ? "✅" : "❌"} ${o.b}`, `o:${id}`, !o.always && optOn(o, c) ? "positive" : "secondary"));
     const rows: Button[][] = [];
     for (let i = 0; i < b.length; i += 2) rows.push(b.slice(i, i + 2));
-    if (b.length > 8 && b.length % 2) rows.at(-1)!.push(...this.back()); // нижних рядов не больше пяти
-    else rows.push(this.back());
+    if (b.length > 8 && b.length % 2) rows.at(-1)!.push(...this.back("fine")); // нижних рядов не больше пяти
+    else rows.push(this.back("fine"));
     return persistent(rows);
   }
 
@@ -232,7 +242,7 @@ export class ChatPanel {
         return this.k(`${ACC_LABEL[key]}: ${n}`, `a:${key}`, acc[key] !== undefined && acc[key] !== ACCESS[key].d ? "primary" : "secondary");
       }));
     }
-    return persistent([...rows, [this.k("🎭 Роли", "rl"), ...this.back()]]);
+    return persistent([...rows, [this.k("🎭 Роли", "rl"), ...this.back("fine")]]);
   }
 
   /** Роли: что входит в каждую. Наказаний среди прав нет. */
@@ -278,14 +288,14 @@ export class ChatPanel {
       [this.k(`🚫 Слова ${ext.words?.length ?? 0}`, "l:запреты"), this.k("➕ Слово", "in:word", "negative"), this.k("➖ Слово", "in:unword", "positive")],
       [this.k(`⛔ Команды ${ext.off?.length ?? 0}`, "l:отключенные команды"), this.k("➕ Откл.", "in:off", "negative"), this.k("➖ Вкл.", "in:on", "positive")],
       [this.k(`🔀 Алиасы ${Object.keys(ext.aliases ?? {}).length}`, "l:алиасы"), this.k("➕ Алиас", "in:alias", "positive"), btn.cb("🚚 Переезд", { a: "mv", k: "go" })],
-      [this.k(`${dm ? "✅" : "❌"} Личка`, dm ? "l:отвязать" : "l:привязать", dm ? "positive" : "secondary"), ...this.back()],
+      [this.k(`${dm ? "✅" : "❌"} Личка`, dm ? "l:отвязать" : "l:привязать", dm ? "positive" : "secondary"), ...this.back("fine")],
     ]);
   }
 
   /** Короткий ответ на нажатие: только итог и обновлённые кнопки страницы. */
   private async short(peer: number, u: number, page: string, note: string): Promise<View> {
     const c = await this.store.chat(peer);
-    const kb = page === "txt" ? this.txtKb(c) : page === "acc" ? await this.accKb(c) : page === "more" ? this.moreKb(c, u) : page.startsWith("s:") ? this.secKb(page.slice(2), c) : this.homeKb();
+    const kb = page === "txt" ? this.txtKb(c) : page === "acc" ? await this.accKb(c) : page === "more" ? this.moreKb(c, u) : page.startsWith("s:") ? this.secKb(page.slice(2), c) : page === "fine" ? this.fineKb() : this.startKb();
     return { text: note, kb };
   }
 
@@ -327,17 +337,25 @@ export class ChatPanel {
         kb: this.secKb(page.slice(2), c),
       };
     }
-    const brief = (s: string) => optsOf(s).filter(([, o]) => !o.always && optOn(o, c)).map(([, o]) => o.b.toLowerCase()).join(", ") || "всё выключено";
+    const on = (k: string) => optsOf(k).filter(([, o]) => !o.always && optOn(o, c)), name = c.title ? ` «${ChatModule.safeTitle(c.title)}»` : "";
+    if (page === "fine") {
+      const brief = (k: string) => on(k).map(([, o]) => o.b.toLowerCase()).join(", ") || "всё выключено";
+      return {
+        text: ["🎛 Точная настройка", "", ...Object.keys(SECTIONS).flatMap((k) => [SECTIONS[k].t, `      ${brief(k)}`]), "", "🔐 Доступ: кому какие команды", "🧰 Ещё: журнал, баны, запретные слова, алиасы"].join("\n"),
+        kb: this.fineKb(),
+      };
+    }
+    const miss = checkMiss(c).length + (c.rules ? 0 : 1);
     return {
       text: [
-        `⚙ Настройки беседы${c.title ? ` «${ChatModule.safeTitle(c.title)}»` : ""}`, "",
-        ...["def", "pun", "door"].flatMap((k) => [SECTIONS[k].t, `      ${brief(k)}`]), "",
-        "Быстро: «⚡ Наборы», одно нажатие.",
-        "Точно: разделы внизу, там каждая мелочь.", "",
+        `⚙ Настройки беседы${name}`, "",
+        ...(c.bot_admin ? [] : ["⚠ Я не администратор беседы: удалять и исключать пока не смогу.", ""]),
+        "⚡ Готовый набор", "      всё нужное одним нажатием, начните с него", "",
+        "🩺 Проверка", miss ? `      есть что добавить: ${miss}` : "      всё важное уже включено", "",
+        "🎛 Точная настройка", "      каждая мелочь по разделам", "",
         "В беседе этого никто не видит. Закончите: «✅ Готово», и туда уйдёт одно сообщение с итогом.",
-        ...(c.bot_admin ? [] : ["", "⚠ Я не администратор беседы: удалять и исключать пока не смогу."]),
       ].join("\n"),
-      kb: this.homeKb(),
+      kb: this.startKb(),
     };
   }
 
@@ -362,7 +380,7 @@ export class ChatPanel {
 
     // любая другая кнопка отменяет ожидание текста
     if (!key.startsWith("in:") && (await this.getInput(u))) await this.setInput(u, null);
-    if (["set", "txt", "acc", "more"].includes(key) || SECTIONS[key.slice(2)] && key.startsWith("s:")) return this.page(peer, u, key);
+    if (["set", "fine", "txt", "acc", "more"].includes(key) || SECTIONS[key.slice(2)] && key.startsWith("s:")) return this.page(peer, u, key);
     if (key === "pr") return this.presets();
     if (key === "ch") return this.check(peer);
     if (key.startsWith("cf:")) {
@@ -376,7 +394,7 @@ export class ChatPanel {
       if (!p) throw new GameError("Кнопка устарела.");
       let c = c0;
       for (const [id, v] of Object.entries(p.set)) if (!OPTS[id].is(c, v)) c = await this.setOpt(u, peer, id, v);
-      return this.short(peer, u, "set", [`${p.b}: включено`, "", ...p.what.map((w) => `• ${w}`), "", "Поправить мелочи: разделы внизу. Всё верно: «✅ Готово».", ...(c.bot_admin ? [] : ["", "⚠ Удалять и исключать смогу, когда назначите меня администратором."])].join("\n"));
+      return this.short(peer, u, "set", [`${p.b}: включено`, "", ...p.what.map((w) => `• ${w}`), "", "Поправить мелочи: «🎛 Точная настройка».", "Всё верно: «✅ Готово».", ...(c.bot_admin ? [] : ["", "⚠ Удалять и исключать смогу, когда назначите меня администратором."])].join("\n"));
     }
     if (OLD[key]) return this.flip(u, peer, OLD[key]);
     if (key.startsWith("o:")) {

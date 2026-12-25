@@ -287,9 +287,11 @@ Deno.test("меню беседы: вкладка «Ещё», монетка и �
   await say(t, A, "шар пойдём в рейд?");
   assertMatch(lastText(t), /^🔮 /);
   await say(t, A, "команды модерации");
-  const help = lastText(t);
+  // справка листается: на телефоне каждая страница помещается в пару экранов
+  let help = lastText(t);
+  assert(help.split("\n").length < 26, "короткая страница");
+  for (let n = 1; n < 8; n++) help += `\n${(await t.bot.route(A, A, { a: "cc", t: "mod", n })).text}`;
   assertMatch(help, /бан 3д[\s\S]*чистка 20[\s\S]*\+триггер/);
-  assert(help.length < 4000, String(help.length));
   assert(!/—/.test(help), "без длинных тире");
   await t.db.close();
 });

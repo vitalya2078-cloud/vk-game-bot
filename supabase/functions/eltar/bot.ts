@@ -49,6 +49,7 @@ import { Quizzes } from "./quiz.ts";
 import { Dosug, DOSUG_WORDS } from "./dosug.ts";
 import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
+import { COLLECT, gained, isPrize, prizes } from "./collect.ts";
 import { needName, TALK_MS, withName } from "./call.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
 import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
@@ -550,7 +551,7 @@ export class Bot {
     this.chat.watch = (peer, ext) => this.setup.watch(peer, ext);
     this.setup = new ChatSetup({
       store: this.store, chat: this.chat, now: this.now, say: (peer, v) => this.send(peer, v), card: (peer, v) => this.publish(peer, v), dm: (u, v) => this.send(u, v),
-      panel: (u, peer) => this.openPanel(u, peer),
+      panel: (u, peer, page) => this.openPanel(u, peer, page),
       fine: async (u, peer) => {
         await this.chat.need(peer, u, "settings");
         await this.chat.panel.begin(u, peer);
@@ -955,7 +956,8 @@ export class Bot {
         const game = inChat && addressed ? ChatGames.WORDS[text.toLowerCase()] : undefined;
         // справка в беседе - и без обращения, и тем, у кого нет героя
         if (inChat && /^(помощь|справка|help)$/i.test(text)) view = guideChat(await this.dmLink());
-        else if (inChat && /^команды( беседы)?$/i.test(text)) view = chatCommands("game");
+        else if (inChat && /^команды$/i.test(text)) view = guideChat(await this.dmLink());
+        else if (inChat && /^команды беседы$/i.test(text)) view = chatCommands("game");
         else if (inChat && /^(?:короткие слова|коротко|сокращения)$/i.test(text)) view = { text: shortList(), priv: true };
         else if (inChat && /^переезд$/i.test(text)) view = await this.toAdmin(m.from_id, m.peer_id, await this.moving.start(m.peer_id, m.from_id));
         else if (inChat && /^настройки( беседы)?$/i.test(text)) view = await this.openPanel(m.from_id, m.peer_id);
@@ -1470,7 +1472,7 @@ export class Bot {
 
   /** 🏠 Главная: герой, одно важное дело и двери во все разделы. Отсюда начинается любой путь. */
   private async homeView(p: Player): Promise<View> {
-    const all = await this.deals(p), st = step(p), list = nextTips(p, all), s = stats(p), d = p.data;
+    const all = await this.deals(p), st = step(p), got = st || p.data.battle ? [] : prizes(all), list = nextTips(p, all.filter((t) => !got.length || !isPrize(t))), s = stats(p), d = p.data;
     const first: Tip | undefined = st
       ? st.ready ? { b: "🎁 Забрать подарок", a: { a: "tut", i: st.i }, why: stepReward(st.s), c: "positive" } : { b: st.s.b, a: st.s.a, why: st.s.hint, c: "positive" }
       : list[0];
@@ -1489,18 +1491,46 @@ export class Bot {
         ...(calm ? [`✨ Опыт: ${fmt(p.xp)}/${fmt(xpToNext(p.level))}`] : [`❤ Здоровье: ${fmt(d.hp)}/${fmt(s.maxHp)}`, `⚡ Энергия: ${d.energy}/${BALANCE.energyMax}`]), `🪙 Золото: ${fmt(p.gold)}`, `💎 Кристаллы: ${fmt(p.gems)}`, "",
         ...(d.battle ? [] : st ? [`🚀 Первые шаги: ${st.i + 1} из ${STEPS.length}`, ""] : goal ? [...chapterLines(p, bossProgress(p, goal)), ""] : []),
         ...(first ? ["👉 Сейчас важнее всего:", first.b, `      ${first.why}`] : [calm ? "☕ Все дела сделаны. Можно посидеть у огня." : restText(p, this.now(), true)]),
-        ...(hot.size ? ["", "❗ Есть что забрать:", ...TREE.filter((b) => hot.has(b.k)).map((b) => `      ${b.e} ${PLACES[b.k].b}`)] : []),
         ...(talk ? ["", "📯 Молва:", talk.s] : []),
         ...(eventActive(this.now()) && secOpen(p, "more") ? ["", `${EVENT.emoji} Идёт праздник: кнопка внизу`] : []),
       ].join("\n"),
       kb: inline([
         ...(first ? [[btn.cb(first.b, first.a, first.c ?? "positive")]] : []),
+        ...(got.length ? [[btn.cb(`🎁 Забрать всё: ${got.length}`, { a: "all" }, "positive")]] : []),
         ...(secOpen(p, "life") ? [[btn.cb(todayLabel(p, this.now()), { a: "q" }, readyKeys(p).some((k) => k[0] === "q") ? "positive" : "primary")]] : []),
         [door(calm ? "uy" : "map"), door("hero"), door("gear")], doors("shop", "life", !calm && secOpen(p, "rk") ? "rk" : "gm"),
         // у взрослого героя место карты внизу занял Раскол: карта живёт здесь
-        [...doors(...(first ? [] : ["soc"]), "trk"), ...(secOpen(p, "rk") ? [btn.cb("🗺 Карта", PLACES.find.a)] : doors("mir"))],
+        [...doors(...(first ? [] : ["soc"]), ...(got.length ? [] : ["trk"])), ...(secOpen(p, "rk") ? [btn.cb("🗺 Карта", PLACES.find.a)] : doors("mir"))],
       ]),
       photo: this.attachment(`cls_${p.cls}`),
+    };
+  }
+
+  /** 🎁 Забрать всё готовое. Каждая награда - своё действие: не вышла одна, остальные придут. */
+  private async collect(u: number): Promise<View> {
+    const was = await this.store.getPlayer(u);
+    if (!was) throw new GameError("Сначала создайте героя - напишите «начать».");
+    if (was.data.battle) throw new GameError("Сначала закончите бой.");
+    const names: string[] = [], lead: View[] = [];
+    const list = prizes(await this.deals(was)).filter(([a]) => a !== "rw");
+    // дела дня - последними: забранная добыча сама бывает делом
+    for (const [a, name] of [...list, COLLECT.q]) {
+      try {
+        if (a === "rw" && !readyKeys((await this.store.getPlayer(u))!).some((k) => k[0] !== "m")) continue;
+        const v = await this.route(u, u, { a });
+        names.push(name);
+        lead.push(...(v.lead ?? []));
+        await v.after?.().catch((e) => console.error("collect after", e));
+      } catch (e) {
+        if (!(e instanceof GameError)) console.error("collect", a, e);
+      }
+    }
+    if (!names.length) throw new GameError("Всё уже забрано.");
+    const p = (await this.store.getPlayer(u))!, plus = gained(was, p), next = nextTips(p, (await this.deals(p)).filter((t) => !isPrize(t)))[0];
+    return {
+      text: ["🎁 Всё забрано", "", ...names, ...(plus.length ? ["", ...plus] : [])].join("\n"),
+      snack: `🎁 Забрано наград: ${names.length}`, ...(lead.length ? { lead } : {}),
+      kb: inline([...(next ? [[btn.cb(next.b, next.a, next.c ?? "primary")]] : []), [btn.cb(todayLabel(p, this.now()), { a: "q" }, "primary")]]),
     };
   }
 
@@ -1870,7 +1900,7 @@ export class Bot {
       return this.toDm("🎮 Героя создают в сообщениях сообщества: там вся игра. А в беседе потом можно звать друзей на дуэли, подземелья и турниры.");
     }
     if (a === "hlp") return inChat ? guideChat(await this.dmLink()) : guideDm(String(p.t ?? "start"));
-    if (a === "cc" || (inChat && a === "help")) return chatCommands(String(p.t ?? "game"));
+    if (a === "cc" || (inChat && a === "help")) return chatCommands(String(p.t ?? "game"), Number(p.n) || 0);
     if (a === "rpl") return inChat ? this.chat.rp.view(peer, String(p.t ?? ""), Number(p.n) || 0) : rpView();
     if (/^gf[LRSTBYN]$/.test(String(a)) && inChat) return this.gifts.press(peer, u, p);
     if (/^is[MTBS]$/.test(String(a)) && inChat) return this.sparks.press(peer, u, p);
@@ -1994,7 +2024,7 @@ export class Bot {
     if (a === "pr") return this.party.role(u, Number(p.i), String(p.r) as Role);
     if (a === "ps") return this.party.start(u, Number(p.i));
     if (a === "pio") return this.extra.pioneers(o);
-    if (a === "pass") return this.donut.view(u, o);
+    if (a === "pass") return p.t ? this.donut.tier(u, Number(p.t), o) : this.donut.view(u, o);
     if (a === "pgf") return this.donut.gift(u, o);
     if (a === "gsY") return this.treasury.confirm(u, Number(p.t), Number(p.n), String(p.k ?? ""));
     if (a === "gsN") return { text: "Перевод отменён." };
@@ -2177,6 +2207,7 @@ export class Bot {
       case "cr": return this.doCraft(u, p.k === "b" ? "big" : "small", o);
       case "gather": return this.gatherView(player, o);
       case "gs": return this.doGather(u, String(p.k) as GatherKind, Number(p.h), o);
+      case "all": return this.collect(u);
       case "gc": return this.doClaim(u, o);
       case "daily": return this.doDaily(u, o);
       case "refill": return this.doRefill(u, o);
@@ -2276,7 +2307,7 @@ export class Bot {
         const { p: q } = await this.mutate(u, (x) => { if (on) delete x.data.nq; else x.data.nq = true; });
         return on ? this.menuCat(q, "more", u, o, "📯 Странники снова будут звать вас") : { text: "🔕 Странники больше не будут звать вас первыми.\nВернуть: «⚙ Настройки» → «📯 Странники».", kb: NO_KB };
       }
-      case "heroF": return this.hero(player, o, true);
+      case "heroF": return this.hero(player, o, Number(p.t) === 2 ? 2 : 1);
       case "ev": return this.extra.event(player, o);
       case "evB": return this.extra.eventBuy(u, String(p.i), o);
       case "aw": return this.extra.awaken(player, o);
@@ -2962,7 +2993,7 @@ export class Bot {
     ];
   }
 
-  private async hero(raw: Player, o?: number, full = false): Promise<View> {
+  private async hero(raw: Player, o?: number, page: 0 | 1 | 2 = 0): Promise<View> {
     const p = await this.look(raw);
     const s = stats(p);
     const c = CLASSES[p.cls];
@@ -2983,36 +3014,27 @@ export class Bot {
       ...(d.rb ? [`♻ Перерождение: ${"⭐".repeat(d.rb)}`] : []),
       `🆔 ID: ${p.num ?? "?"} (вас найдут так: «профиль ${p.num ?? ""}»)`,
       "",
-      `✨ Опыт: ${bar(p.xp, xpToNext(p.level))} ${fmt(p.xp)}/${fmt(xpToNext(p.level))}`,
-      `❤ Здоровье: ${bar(d.hp, s.maxHp)} ${fmt(d.hp)}/${fmt(s.maxHp)}`,
-      `⚡ Энергия: ${enLine}`,
-      `🪙 Золото: ${fmt(p.gold)}`,
-      `💎 Кристаллы: ${fmt(p.gems)}`,
-      ...(d.bnk?.g ? [`🏦 В банке: ${fmt(d.bnk.g)}`] : []),
-      ...buffLines(p, this.now()),
-      ...(full ? ["", "📊 Характеристики", ...this.statLines(s, p.cls)] : []),
-      `💪 Сила героя: ${fmt(power(p))}${rank ? ` (место в топе: ${rank})` : ""}`,
-      ...(full ? ["", "🎽 Снаряжение", ...eq, "", "🌍 Положение"] : [""]),
-      `🏰 Гильдия: ${guild ? `${guild.name} (ур. ${guild.level})` : "нет"}`,
-      ...(pet ? [`🐾 Питомец: ${pet.emoji} ${pet.name}, ур. ${petLevel(d, pet.id)}`] : []),
-      ...(full ? [`🏟 Арена: ⭐ ${arenaRating(p)}`, `🏆 Сезон «${seasonName(seasonId(this.now()))}»: ${season} очк.`] : []),
-      ...(awakenLine(p) ? [awakenLine(p)!] : []),
-      ...(passLine(p, this.now()) ? [passLine(p, this.now())!] : []),
-      ...(full ? [
+      ...(page === 1 ? [
+        "📊 Характеристики", ...this.statLines(s, p.cls), `💪 Сила героя: ${fmt(power(p))}`,
+      ] : page === 2 ? [
+        "🎽 Снаряжение", ...eq, "", "🎒 Запасы", `🧪 Малые зелья: ${d.potions.small}`, `⚗ Большие зелья: ${d.potions.big}`, `⛏ Руда: ${d.mats.ore}`, `🌿 Травы: ${d.mats.herb}`, `🔮 Камни перемен: ${d.mats.stone ?? 0}`,
+        "", "📜 Подвиги", `🏆 Побед в походах: ${fmt(d.wins)}`, `👑 Боссов повержено: ${d.bosses}`, `🤺 Дуэлей выиграно: ${p.pvp}`, `🏟 Арена: ⭐ ${arenaRating(p)}`,
+        `🍂 Сезон «${seasonName(seasonId(this.now()))}»: ${season} очк.`, `🏅 Достижений: ${(d.ach ?? []).length}/${ACHIEVEMENTS.length}`,
+      ] : [
+        `✨ Опыт: ${bar(p.xp, xpToNext(p.level))} ${fmt(p.xp)}/${fmt(xpToNext(p.level))}`,
+        `❤ Здоровье: ${bar(d.hp, s.maxHp)} ${fmt(d.hp)}/${fmt(s.maxHp)}`,
+        `⚡ Энергия: ${enLine}`,
+        `🪙 Золото: ${fmt(p.gold)}`,
+        `💎 Кристаллы: ${fmt(p.gems)}`,
+        ...(d.bnk?.g ? [`🏦 В банке: ${fmt(d.bnk.g)}`] : []),
+        ...buffLines(p, this.now()),
+        `💪 Сила героя: ${fmt(power(p))}${rank ? ` (место в топе: ${rank})` : ""}`,
         "",
-        "🎒 Запасы",
-        `🧪 Малые зелья: ${d.potions.small}`,
-        `⚗ Большие зелья: ${d.potions.big}`,
-        `⛏ Руда: ${d.mats.ore}`,
-        `🌿 Травы: ${d.mats.herb}`,
-        `🔮 Камни перемен: ${d.mats.stone ?? 0}`,
-        "",
-        "📜 Подвиги",
-        `🏆 Побед в походах: ${fmt(d.wins)}`,
-        `👑 Боссов повержено: ${d.bosses}`,
-        `🤺 Дуэлей выиграно: ${p.pvp}`,
-        `🏅 Достижений: ${(d.ach ?? []).length}/${ACHIEVEMENTS.length}`,
-      ] : []),
+        `🏰 Гильдия: ${guild ? `${guild.name} (ур. ${guild.level})` : "нет"}`,
+        ...(pet ? [`🐾 Питомец: ${pet.emoji} ${pet.name}, ур. ${petLevel(d, pet.id)}`] : []),
+        ...(awakenLine(p) ? [awakenLine(p)!] : []),
+        ...(passLine(p, this.now()) ? [passLine(p, this.now())!] : []),
+      ]),
     ];
     if (d.battle) lines.push("", "⚔ Вы в бою! Враг ждёт вашего хода.");
     if (d.gather) lines.push(this.now() >= d.gather.end ? "📦 Промысел закончен - заберите добычу!" : `${GATHER[d.gather.kind].emoji} На промысле ещё ${Math.ceil((d.gather.end - this.now()) / 60000)} мин.`);
@@ -3034,7 +3056,7 @@ export class Bot {
     rows.push(
       [btn.cb(`🌟 Таланты${talOpen ? " ❗" : ""}`, this.pl({ a: "tal" }, o), talOpen ? "positive" : "primary"), btn.cb("🐾 Питомцы", this.pl({ a: "pets" }, o), "primary")],
       [btn.cb("🏅 Достижения", this.pl({ a: "ach" }, o)), btn.cb(`📈 Развитие${awOpen ? "❗" : ""}`, this.pl({ a: "cat", c: "dev" }, o), awOpen ? "positive" : "secondary")],
-      [full ? btn.cb("◀ Кратко", this.pl({ a: "hero" }, o)) : btn.cb("📊 Все характеристики", this.pl({ a: "heroF" }, o))],
+      [page === 1 ? btn.cb("◀ Кратко", this.pl({ a: "hero" }, o)) : btn.cb("📊 Статы", this.pl({ a: "heroF" }, o)), page === 2 ? btn.cb("◀ Кратко", this.pl({ a: "hero" }, o)) : btn.cb("🎽 Снаряжение", this.pl({ a: "heroF", t: "2" }, o))],
     );
     return { text: lines.join("\n"), kb: inline(rows), photo: this.attachment(`cls_${p.cls}`) };
   }
@@ -3103,7 +3125,7 @@ export class Bot {
   }
 
   /** Пульт настроек уходит админу в личку: нижние кнопки беседы видят все. */
-  private async openPanel(u: number, peer: number, page: "set" | "ch" = "set"): Promise<View> {
+  private async openPanel(u: number, peer: number, page: "set" | "ch" | "fine" = "set"): Promise<View> {
     await this.chat.need(peer, u, "settings");
     await this.chat.panel.begin(u, peer);
     const v = await this.chat.panel.press(u, peer, page);
@@ -4608,7 +4630,11 @@ export class Bot {
     const t = tabs.some(([k]) => k === tab) ? tab : "game";
     let text: string;
     if (t === "chat") {
-      text = this.chat.help().text;
+      text = [
+        "💬 Летописец в беседе", "", "Добавьте меня к друзьям и назначьте администратором.", "",
+        "🎮 Игры: набег, охота, клад, забег", "🎲 Досуг: компания, викторина, сцена", "💞 Вместе: РП, подарки, браки", "⭐ Люди: репутация, анкеты, топы", "🛡 Порядок: муты, варны, защита от ссылок и флуда", "",
+        "Там зовите меня по имени: «Эль, стата».", "Все команды: по разделам или в книге.",
+      ].join("\n");
     } else if (t === "adm") {
       text = [
         "🛠 Команды админа (в личке с ботом)",
@@ -4773,7 +4799,7 @@ export class Bot {
       kb: inline([
         tabs.slice(0, 3).map(([k, l]) => tb(k, l)),
         tabs.slice(3).map(([k, l]) => tb(k, l)),
-        [bookBtn(t === "chat" ? "beseda" : "igra")],
+        [...(t === "chat" ? [btn.cb("📜 Разделы", { a: "cc", t: "game" }, "primary")] : []), bookBtn(t === "chat" ? "beseda" : "igra")],
         [btn.cb("🗺 Земли", this.pl({ a: "map" }, o), "positive"), btn.cb("👤 Герой", this.pl({ a: "hero" }, o))],
       ]),
     };

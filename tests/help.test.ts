@@ -34,12 +34,15 @@ Deno.test("помощь и команды в беседе: без обращен
     await t.msg(N, w, { peer_id: CHAT });
     assertMatch(t.vk.last().message, /Как обратиться/, w);
   }
-  for (const w of ["команды", "Эль, команды", "команды беседы"]) {
+  for (const w of ["команды", "Эль, команды"]) {
     t.vk.reset();
     await t.msg(N, w, { peer_id: CHAT });
-    assertMatch(t.vk.last().message, /Команды беседы[\s\S]*набег/, w);
+    assertMatch(t.vk.last().message, /^❓ Помощь[\s\S]*Эль, набег/, w);
   }
-  const tabs = kbPayloads(t.vk.last()).filter((p) => p.a === "cc");
+  t.vk.reset();
+  await t.msg(N, "команды беседы", { peer_id: CHAT });
+  assertMatch(t.vk.last().message, /Команды беседы[\s\S]*набег/);
+  const tabs = kbPayloads(t.vk.last()).filter((p) => p.a === "cc" && p.n === undefined);
   assertEquals(tabs.map((p) => p.t), ["game", "ppl", "fun", "use"]);
   assert(tabs.every((p) => p.o === N), "без админской вкладки, кнопки только для вызвавшего");
   assertMatch(t.vk.last().message, /👆 Кнопки для: /);

@@ -21,7 +21,7 @@ const known = (c: ChatRow) => !!(c.ext?.inv || c.ext?.kb || c.rules || c.welcome
 export class ChatSetup {
   /** Встречать беседы, о добавлении в которые ВК не сообщил. Включает app.ts. */
   auto = false;
-  constructor(private d: { store: Store; chat: ChatModule; now: () => number; card: (peer: number, v: View) => Promise<unknown>; dm: (u: number, v: View) => Promise<unknown>; panel: (u: number, peer: number) => Promise<View>; fine: (u: number, peer: number) => Promise<View>; say: (peer: number, v: View) => Promise<unknown>; raid: (u: number, peer: number) => Promise<View> }) {}
+  constructor(private d: { store: Store; chat: ChatModule; now: () => number; card: (peer: number, v: View) => Promise<unknown>; dm: (u: number, v: View) => Promise<unknown>; panel: (u: number, peer: number, page?: "set" | "fine") => Promise<View>; fine: (u: number, peer: number) => Promise<View>; say: (peer: number, v: View) => Promise<unknown>; raid: (u: number, peer: number) => Promise<View> }) {}
 
   private async name(peer: number): Promise<string> {
     const t = (await this.d.store.chat(peer)).title;
@@ -79,7 +79,7 @@ export class ChatSetup {
       const on = await this.d.chat.refreshAdmins(peer);
       return { text: "", snack: on ? "✅ Права есть. Повторите команду" : "Прав пока нет: назначьте меня администратором" };
     }
-    if (k === "fine") return this.d.panel(u, peer);
+    if (k === "fine") return this.d.panel(u, peer, "fine");
     const m = MODES[k as Mode];
     if (!m) throw new GameError("Кнопка устарела.");
     await this.d.chat.need(peer, u, "settings");
