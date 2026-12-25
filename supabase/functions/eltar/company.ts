@@ -12,7 +12,7 @@ const MIN = 60_000;
 export const FUN = { minutes: 30, who: 6, prize: 0.3, daily: 5 };
 type Kind = "who" | "tf" | "gs";
 /** i - номер вопроса, v - голоса, c - между кем выбираем, h - открыто подсказок, w - слово и подсказки, win - кто угадал */
-export interface FunState { g: Kind; i: number; v: Record<string, number>; c?: { u: number; n: string }[]; h?: number; w?: string; hs?: string[]; win?: number }
+export interface FunState { g: Kind; i: number; v: Record<string, number>; c?: { u: number; n: string }[]; h?: number; w?: string; hs?: string[]; win?: number; /** кто начал */ o?: number }
 
 export const WHO = [
   "первым уснёт на ночном дежурстве", "заблудится в трёх соснах и скажет, что так короче", "подружится с драконом за один вечер", "съест припасы всего отряда", "откроет сундук с надписью «Не открывать»",
@@ -70,18 +70,16 @@ export class Company {
     return btn.cb(l, { a: "cf", x, ...(i === undefined ? {} : { i }) }, color);
   }
 
-  /** Витрина: что можно сыграть прямо сейчас. Если игра идёт, показываем её. */
-  async menu(peer: number): Promise<View> {
-    const t = await this.d.store.tblGet<FunState>(peer, "fun");
-    if (t && Date.parse(t.until) > this.d.now()) return { ...(await this.view(t)), fresh: true };
+  /** Витрина: что можно сыграть прямо сейчас. */
+  menu(): View {
     return {
       text: ["🎉 Игры для компании", "Герой не нужен, играют все.", "", TITLE.who, "      голосуем, про кого это", "", TITLE.tf, "      верите или нет", "", TITLE.gs, "      три подсказки, ответ пишите в беседу", "", CASE_TITLE, "      у каждого своя улика, вора ищем вместе", "", CROC_TITLE, "      один объясняет слово, остальные угадывают"].join("\n"),
       kb: inline([[this.b(TITLE.who, "who", "primary")], [this.b(TITLE.tf, "tf", "primary")], [this.b(TITLE.gs, "gs", "primary")], [this.b(CASE_TITLE, "case", "primary"), this.b(CROC_TITLE, "croc", "primary")], [btn.cb("🎉 Ещё игры", { a: "pt", x: "menu" }, "positive")]]), priv: true,
     };
   }
 
-  async start(peer: number, g: Kind): Promise<View> {
-    const pick = (n: number) => Math.floor(this.d.rng() * n), st: FunState = { g, i: 0, v: {} };
+  async start(u: number, peer: number, g: Kind): Promise<View> {
+    const pick = (n: number) => Math.floor(this.d.rng() * n), st: FunState = { g, i: 0, v: {}, o: u };
     if (g === "who") {
       // с таким большим числом база просто перемешивает всех, кто писал за неделю, и ничего не запоминает на день
       const ids = (await this.d.store.dailyPick(peer, "fun", 1000)).slice(0, FUN.who);
@@ -95,10 +93,10 @@ export class Company {
     }
     const t = await this.d.store.tblOpen<FunState>(peer, "fun", st, this.d.now() + FUN.minutes * MIN);
     if (t.started && g === "gs") await this.d.chat.extra.setExt(peer, { fg: 1 });
-    return { ...(await this.view(t)), fresh: true, ...(t.started ? {} : { snack: "Сначала закончим эту игру" }) };
+    return { ...(await this.view(t)), fresh: true, started: t.started };
   }
 
-  private async view(t: TableRow<FunState>): Promise<View> {
+  async view(t: TableRow<FunState>): Promise<View> {
     const s = t.state, n = Object.keys(s.v).length, base = { card: `fun:${t.id}`, until: Date.parse(t.until) };
     const end = this.b("🏁 Итог", "end", n ? "positive" : "secondary", t.id);
     if (s.g === "who") {
@@ -116,12 +114,6 @@ export class Company {
   }
 
   async press(u: number, peer: number, x: string, id: number, k: number): Promise<View> {
-    if (x === "who" || x === "tf" || x === "gs") {
-      const old = await this.d.store.tblGet<FunState>(peer, "fun");
-      if (old && Date.parse(old.until) <= this.d.now()) await this.end(old);
-      return this.start(peer, x);
-    }
-    if (x === "menu") return this.menu(peer);
     if (x === "end") {
       const t = await this.d.store.tblGet<FunState>(peer, "fun");
       if (!t || t.id !== id) return { text: "", snack: "Эта игра уже закончилась" };

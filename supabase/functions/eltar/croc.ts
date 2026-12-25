@@ -1,5 +1,6 @@
 // Крокодил: ведущий видит слово только у себя и объясняет его, угадавший становится ведущим.
 
+import { own } from "./call.ts";
 import type { ChatModule } from "./chat.ts";
 import type { TableRow } from "./chatlife.ts";
 import { GameError, Rng } from "./engine.ts";
@@ -42,9 +43,9 @@ export class Croc {
   async start(u: number, peer: number): Promise<View> {
     const w = this.word({ x: [] }), t = await this.d.store.tblOpen<CrocState>(peer, "croc", { l: u, t: this.d.now(), w, x: [], s: {} }, this.d.now() + CROC.idleMin * MIN);
     if (t.started) await this.d.chat.extra.setExt(peer, { cr: 1 });
-    return { ...(await this.view(t)), fresh: true, ...(t.started ? {} : { snack: "Игра уже идёт" }) };
+    return { ...(await this.view(t)), fresh: true, started: t.started };
   }
-  private async view(t: TableRow<CrocState>, pre: string[] = []): Promise<View> {
+  async view(t: TableRow<CrocState>, pre: string[] = []): Promise<View> {
     const s = t.state, top = Object.entries(s.s).sort((a, b) => b[1] - a[1]).slice(0, 5), n = await this.d.names([s.l, ...top.map((x) => Number(x[0]))]);
     return {
       card: `croc:${t.id}`, until: Date.parse(t.until),
@@ -98,9 +99,9 @@ export class Croc {
       return { r: { w }, until };
     });
     if (!r?.saved || !r.r) return null;
-    if (r.r.own) return { ...(await this.view(r.t, [`🙊 Ведущий проговорился: «${r.r.w}». Слово новое!`, ""])), fresh: true };
+    if (r.r.own) return { ...(await this.view(r.t, [`🙊 Ведущий проговорился: «${own(r.r.w)}». Слово новое!`, ""])), fresh: true };
     const pay = await this.d.pay(u, peer), n = (await this.d.names([u])).get(u);
-    return { ...(await this.view(r.t, [`🎉 ${n} угадывает: «${r.r.w}»!${pay.startsWith("+") ? ` ${pay}` : ""}`, ""])), fresh: true };
+    return { ...(await this.view(r.t, [`🎉 ${n} угадывает: «${own(r.r.w)}»!${pay.startsWith("+") ? ` ${pay}` : ""}`, ""])), fresh: true };
   }
 
   async end(t: TableRow<CrocState>): Promise<View | null> {

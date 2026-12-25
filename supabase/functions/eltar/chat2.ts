@@ -3,6 +3,7 @@
 // триггеры-автоответы, заметки, напоминания, опросы и голосование за исключение, монетка и шар.
 // Всё своими словами: команды похожи на привычные чат-менеджерам, тексты и оформление - Летописца.
 
+import { own } from "./call.ts";
 import { CAP_RE } from "./season.ts";
 import { GameError, Rng } from "./engine.ts";
 import { ChatListRow, ChatPoll, DbError, Store } from "./store.ts";
@@ -634,7 +635,7 @@ export class ChatTools {
     if (w.at - Date.now() > 30 * 86_400_000) throw new GameError("Напоминаю не дальше чем на 30 дней вперёд.");
     try {
       const id = await this.store.remindAdd(peer, u, new Date(w.at), plain(w.body, 500));
-      return { text: `⏰ Напомню ${msk(w.at)} (МСК): «${plain(w.body, 500)}».\nНомер ${id}. Список: «напоминания».` };
+      return { text: `⏰ Напомню ${msk(w.at)} (МСК): «${own(plain(w.body, 500))}».\nНомер ${id}. Список: «напоминания».` };
     } catch (e) {
       if (e instanceof DbError && e.code === "LIMIT") throw new GameError("У вас уже 20 напоминаний - удалите лишние: «-напоминание номер».");
       throw e;

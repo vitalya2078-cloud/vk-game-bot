@@ -1,5 +1,6 @@
 // Подарки и отношения в беседах: «подарить розу» ответом, привязанность двоих, «встречаться», полка подарков.
 // Платные подарки - на золото героя, бесплатный - раз в день каждому: дарить может и тот, кто не играет.
+import { own } from "./call.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import type { ChatModule } from "./chat.ts";
 import { GameError } from "./engine.ts";
@@ -137,7 +138,7 @@ export class Gifts {
     const said = words.replace(/^\+\s*/, "").replace(/[@*\[\]|]/g, "").trim().slice(0, 160);
     return {
       text: [
-        `${x.e} ${await this.c.link(u)} дарит ${await this.c.link(to, "dat")} ${x.acc}`, ...(said ? [`💬 «${said}»`] : []), "",
+        `${x.e} ${await this.c.link(u)} дарит ${await this.c.link(to, "dat")} ${x.acc}`, ...(said ? [`💬 «${own(said)}»`] : []), "",
         ...(r.mad ? ["🕊 Обида забыта, мир!"] : []), `💗 Привязанность +${fmt(x.x)}`, ...(x.c ? [r.paid === "spark" ? `🎇 Потрачено искр: ${fmt(x.x)}` : `🪙 Потрачено: ${fmt(x.c)}`] : []),
         ...(up ? ["", `🎉 Новая ступень: «${stageName(xp, love)}»!`] : next ? [`📈 «${stageName(xp, love)}», до следующей ступени: ${fmt(next[0] - xp)}`] : []),
       ].join("\n"),

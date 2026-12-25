@@ -271,7 +271,7 @@ export class UnionModule {
   async post(peer: number, message: string, extra: Record<string, unknown> = {}): Promise<number | null> {
     try {
       const r = await this.d.vk.call<any>("messages.send", {
-        peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), message: message.slice(0, 4000),
+        peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), message: message.replaceAll("\u2060", "").slice(0, 4000),
         disable_mentions: 1, dont_parse_links: 1, ...extra,
       });
       const x = Array.isArray(r) ? r[0] : null;

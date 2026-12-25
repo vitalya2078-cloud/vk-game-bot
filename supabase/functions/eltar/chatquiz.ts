@@ -71,7 +71,7 @@ export class ChatQuiz implements Pack {
       if (Date.parse(old.until) > this.now()) return { ...this.view(old, ["⏳ Этот вопрос ещё ждёт ответа.", ""]), fresh: true };
       await this.late(old);
     }
-    if ((await this.c.extra.ext(peer)).mr) return { text: "🏃 Сейчас идёт марафон: отвечайте на его вопросы. Закончить его: «стоп».", note: true };
+    if ((await this.c.extra.ext(peer)).mr) return { text: "🏃 Сейчас идёт марафон: отвечайте на его вопросы. Закончить его: «Эль, стоп».", note: true };
     const key = `vq:${peer}`, was: number[] = await this.st.kvGet(key).then((x) => JSON.parse(x ?? "[]"), () => []);
     const all = [...BANK.keys(), ...((await this.st.getPlayer(u)) ? OURS.map((_, i) => BASE + i) : [])], free = all.filter((i) => !was.includes(i));
     const i = free[Math.floor(this.rng() * free.length)] ?? 0;

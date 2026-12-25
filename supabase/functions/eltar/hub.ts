@@ -1,5 +1,6 @@
 // Одно целое: карточка участника, дом беседы, общие вкладки недели, искры за игры и привязанность за дела.
 
+import { own as asIs } from "./call.ts";
 import { ChatModule } from "./chat.ts";
 import { rankName } from "./chat2.ts";
 import { alive, awardIcon, rolesOf } from "./person.ts";
@@ -47,7 +48,7 @@ export class Hub {
       text: [
         `📇 ${await this.c.link(who)}${e.badge ? ` ${e.badge}` : ""}`,
         `${RANK_EMOJI[rank]} ${cap(rankName(rank, c.ext?.rnames))}`, ...(roles.length ? [roles.join(", ")] : []),
-        ...(e.ttl ? [`🎖 ${e.ttl}`] : []), ...(e.motto ? [`🪶 «${e.motto}»`] : []), ...(m.nick ? [`🏷 Прозвище: ${m.nick}`] : []),
+        ...(e.ttl ? [`🎖 ${e.ttl}`] : []), ...(e.motto ? [`🪶 «${asIs(e.motto)}»`] : []), ...(m.nick ? [`🏷 Прозвище: ${m.nick}`] : []),
         ...(about ? ["", `📝 ${about.length > 120 ? `${about.slice(0, 120).trim()}…` : about}`] : []),
         "",
         `${levelLine(s.xp)}, ${s.place}-е место`,

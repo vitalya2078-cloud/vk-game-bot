@@ -50,7 +50,7 @@ import { Dosug, DOSUG_WORDS } from "./dosug.ts";
 import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
 import { COLLECT, gained, isPrize, prizes } from "./collect.ts";
-import { needName, TALK_MS, withName } from "./call.ts";
+import { needName, TALK_MS, withName, OWN } from "./call.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
 import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
 import { habit, shortList } from "./habit.ts";
@@ -137,6 +137,8 @@ export interface View {
   at?: Payload;
   kb?: Keyboard;
   tpl?: unknown;
+  /** false - новую игру не начали: место уже занято */
+  started?: boolean;
   /** короткий текст над каруселью; полный text - для запасного варианта с кнопками */
   tplText?: string;
   /** отдельное сообщение перед каруселью (чтобы длинный текст не «слипался» с карточками) */
@@ -226,6 +228,8 @@ const GUILD_RE = /^[\p{L}\p{N} _\-]{3,24}$/u;
 const BAG_PAGE = 5;
 /** дуэли в личке */
 const DUEL_DM = { perDay: 20, ttlMin: 30, stakes: [0, 100, 500, 1000, 5000, 10000] };
+/** Отказ «нужен герой»: в беседе к нему идёт кнопка в личку. */
+const NEED_HERO = /нужен герой|создайте (?:его|героя)|пускают только героев/i;
 /** Обращение к боту по имени в начале сообщения: «Эль» (от Эльтара) или «Летописец». */
 export const BOT_NAME_RE = /^(?:эль|летописец)(?=$|[\s,:!.?])[\s,:!.?]*/i;
 const NO_KB = inline([]); // правка сообщения без кнопок: старые кнопки исчезают
@@ -982,6 +986,7 @@ export class Bot {
       view = { text: this.errorText(e), note: true, ...(inChat && e instanceof GameError && e.kb ? { kb: e.kb as Keyboard } : {}) };
     }
     if (inChat && !view.text && view.snack) view = { text: view.snack, note: true }; // с кнопки это была бы всплывашка
+    if (inChat && view.text && !view.kb && NEED_HERO.test(view.text)) view = { ...view, kb: inline([[await this.dmLink()]]) }; // нужен герой - вот дверь
     if (!view.text) return;
     if (!inChat) {
       const seen = view.at ?? (payload?.a ? payload : payload?.command === "start" ? { a: "start" } : null);
@@ -5101,7 +5106,7 @@ export class Bot {
     }
     // Вступление уже ушло отдельным сообщением - не повторяем его.
     const rest = preSent && v.pre && v.text.startsWith(v.pre) ? v.text.slice(v.pre.length).trim() : v.text;
-    base.message = rest.slice(0, 4000);
+    base.message = rest.replaceAll(OWN, "").slice(0, 4000);
     await this.vk.call("messages.send", {
       ...base, random_id: base.random_id + 7, ...(v.plain ? {} : rich(base.message)),
       ...(v.photo ? { attachment: v.photo } : {}),
