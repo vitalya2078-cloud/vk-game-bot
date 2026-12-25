@@ -173,7 +173,7 @@ export interface ChatExt {
   /** пульт ждёт текст от участника u (приветствие, правила, слово…) */
   inp?: { u: number; k: string; at: number };
   /** идёт игра в слова, идёт «Угадай слово»; слать ли итоги недели; версия нижней клавиатуры */
-  wg?: number; fg?: number; cr?: number; pg?: number; qd?: boolean; bdg?: boolean; weekly?: boolean; kb?: number;
+  wg?: number; fg?: number; /** открыт вопрос викторины */ vq?: number; cr?: number; pg?: number; qd?: boolean; bdg?: boolean; weekly?: boolean; kb?: number;
   /** срок тихим новичкам: дней и когда включили; карточка при входе */
   nk?: { d: number; at: string }; card?: boolean;
   /** вопрос на скорость раз в столько сообщений; false - без полки музыки, без картинок из фото, без картинок к РП; беседа на витрине; кто-то просил не трогать */
@@ -1151,12 +1151,6 @@ export class Store {
   }
   repGive(peer: number, user: number, n: number): Promise<unknown> {
     return this.rpc("c_rep_give", { p_peer: peer, p_user: user, p_n: n });
-  }
-  quizStart(peer: number, q: number, answers: string[], seconds: number): Promise<{ prev_q: number | null }> {
-    return this.rpc("c_quiz_start", { p_peer: peer, p_q: q, p_answers: answers, p_seconds: seconds });
-  }
-  quizAnswer(peer: number, user: number, text: string, seconds: number): Promise<{ q: number; secs: number } | null> {
-    return this.rpc("c_quiz_answer", { p_peer: peer, p_user: user, p_text: text, p_seconds: seconds });
   }
   async dailyPick(peer: number, kind: string, count: number): Promise<number[]> {
     return ((await this.rpc("c_daily_pick", { p_peer: peer, p_kind: kind, p_count: count })) ?? []).map(Number);

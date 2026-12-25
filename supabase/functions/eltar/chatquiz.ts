@@ -1,0 +1,173 @@
+// Викторина беседы: один вопрос на две минуты. Живёт одной карточкой: подсказки и ответ появляются в ней же.
+// Не успели - по расписанию карточка сама показывает ответ. Вопросы общие с марафоном, эльтарские только тем, у кого есть герой.
+
+import type { View } from "./bot.ts";
+import { own } from "./call.ts";
+import type { ChatModule } from "./chat.ts";
+import { normAnswer } from "./chat.ts";
+import type { TableRow } from "./chatlife.ts";
+import { GameError, type Rng } from "./engine.ts";
+import { WIN, winSparks } from "./glue.ts";
+import { QUIZ, QUIZ_GOLD, QUIZ_SECONDS } from "./meta.ts";
+import type { Ask, Pack } from "./packs.ts";
+import { mskDay } from "./progress.ts";
+import { BANK } from "./quizbank.ts";
+import type { Store } from "./store.ts";
+import { btn, type Button, inline, type Payload } from "./vk.ts";
+
+/** last - сколько прошлых вопросов помним; hints - сколько подсказок; give - через сколько секунд сдаться может любой; daily - верных ответов с наградой в день */
+export const VQ = { last: 120, hints: 3, give: 30, daily: 20 };
+/** эльтарские вопросы: первые в списке, дальше там загадки, которые есть и в общем */
+const OURS = QUIZ.slice(0, 18), BASE = 1000;
+/** by - кто спросил; i - вопрос; o - открытые места в ответе; h - подсказок дано; t - когда спросили */
+export interface QuizState { by: number; i: number; o: number[]; h: number; t: number }
+
+export const quizOf = (i: number): { q: string; a: string[] } => (i >= BASE ? OURS[i - BASE] : BANK[i]) ?? BANK[0];
+export const quizRight = (i: number, text: string): boolean => {
+  const said = normAnswer(text);
+  return !!said && quizOf(i).a.some((a) => normAnswer(a) === said);
+};
+const SIGN = /[\p{L}\p{N}]/u;
+const word = (i: number) => quizOf(i).a[0].toUpperCase();
+const hidden = (s: QuizState) => [...word(s.i)].flatMap((c, j) => (SIGN.test(c) && !s.o.includes(j) ? [j] : []));
+const mask = (s: QuizState) => [...word(s.i)].map((c, j) => (!SIGN.test(c) ? (c === " " ? "  " : c) : s.o.includes(j) ? c : "▪")).join(" ");
+const HINT = /^(?:подсказка|подскажи|подскажите)$/, GIVE = /^(?:сдаюсь|сдаемся|сдаёмся|викторина стоп|стоп викторина)$/;
+
+export class ChatQuiz implements Pack {
+  readonly id = "vq";
+  /** подключает бот */
+  send: (peer: number, v: View) => Promise<unknown> = () => Promise.reject(new Error("нет отправки"));
+  sync: (peer: number, slot: string, v: View) => Promise<unknown> = () => Promise.resolve();
+  drop: (peer: number, slot: string) => Promise<unknown> = () => Promise.resolve();
+  close: (peer: number, slot: string, v: View) => Promise<boolean> = () => Promise.resolve(false);
+  constructor(private c: ChatModule, private st: Store, private rng: Rng, private now: () => number) {}
+
+  async command(x: Ask): Promise<View | null> {
+    if (!x.inChat) return null;
+    if (x.t === "викторина") return this.start(x.u, x.peer);
+    return null;
+  }
+  async press(u: number, peer: number, p: Payload): Promise<View> {
+    if (p.k === "new") {
+      if ((await this.c.extra.prepare(peer, "викторина")).off) return { text: "", snack: "Викторину в беседе отключили" };
+      const wait = await this.c.order.blocked(peer, u, "викторина");
+      return wait ? { text: "", snack: wait.slice(0, 90) } : this.start(u, peer);
+    }
+    const t = await this.st.tblGet<QuizState>(peer, "quiz");
+    if (!t || t.id !== Number(p.c)) return { text: "", snack: "Этот вопрос уже закрыт" };
+    if (p.k === "hint") return this.hint(t);
+    if (p.k === "give") return this.give(u, t);
+    throw new GameError("Кнопка устарела.");
+  }
+
+  private b(label: string, k: string, c = 0, color?: Button["color"]): Button {
+    return btn.cb(label, { a: "pk", m: this.id, k, ...(c ? { c } : {}) }, color);
+  }
+  private again = () => inline([[this.b("▶ Ещё вопрос", "new", 0, "positive")]]);
+
+  private async start(u: number, peer: number): Promise<View> {
+    const old = await this.st.tblGet<QuizState>(peer, "quiz");
+    if (old) {
+      if (Date.parse(old.until) > this.now()) return { ...this.view(old, ["⏳ Этот вопрос ещё ждёт ответа.", ""]), fresh: true };
+      await this.late(old);
+    }
+    if ((await this.c.extra.ext(peer)).mr) return { text: "🏃 Сейчас идёт марафон: отвечайте на его вопросы. Закончить его: «стоп».", note: true };
+    const key = `vq:${peer}`, was: number[] = await this.st.kvGet(key).then((x) => JSON.parse(x ?? "[]"), () => []);
+    const all = [...BANK.keys(), ...((await this.st.getPlayer(u)) ? OURS.map((_, i) => BASE + i) : [])], free = all.filter((i) => !was.includes(i));
+    const i = free[Math.floor(this.rng() * free.length)] ?? 0;
+    const t = await this.st.tblOpen<QuizState>(peer, "quiz", { by: u, i, o: [], h: 0, t: this.now() }, this.now() + QUIZ_SECONDS * 1000);
+    if (!t.started) return { ...this.view(t, ["⏳ Этот вопрос ещё ждёт ответа.", ""]), fresh: true };
+    await this.c.extra.setExt(peer, { vq: 1 });
+    await this.st.kvSet(key, JSON.stringify([...was, i].slice(-VQ.last))).catch((e) => console.error("quiz last", e));
+    return { ...this.view(t), fresh: true };
+  }
+
+  private view(t: TableRow<QuizState>, pre: string[] = []): View {
+    const s = t.state, n = hidden(s).length, more = s.h < VQ.hints && n > 1;
+    return {
+      card: `quiz:${t.id}`, until: Date.parse(t.until),
+      text: [
+        ...pre, "❓ Викторина Летописца", "", quizOf(s.i).q, "", ...(s.h ? [`💡 ${mask(s)}`, ""] : []),
+        "Пишите ответ прямо в беседу.", `Первому верному: +1 к репутации, искры и ${QUIZ_GOLD} 🪙 герою.`, `Через ${QUIZ_SECONDS / 60} минуты ответ откроется сам.`,
+      ].join("\n"),
+      kb: inline([[...(more ? [this.b("💡 Подсказка", "hint", t.id, "primary")] : []), this.b("🏳 Сдаёмся", "give", t.id)]]),
+    };
+  }
+
+  private async hint(t: TableRow<QuizState>): Promise<View> {
+    const s = t.state, hid = hidden(s);
+    if (s.h >= VQ.hints || hid.length < 2) return { text: "", snack: "Больше подсказывать нечем" };
+    const open = Math.min(hid.length - 1, Math.max(1, Math.round((hid.length + s.o.length) / 4)));
+    for (let j = 0; j < open; j++) s.o.push(hid.splice(Math.floor(this.rng() * hid.length), 1)[0]);
+    s.h++;
+    if (!(await this.st.tblSave(t.id, t.version, s, false, Date.parse(t.until)))) return { text: "", snack: "Подсказку уже открыли" };
+    return this.view(t);
+  }
+
+  private async give(u: number, t: TableRow<QuizState>): Promise<View> {
+    const left = Math.ceil((t.state.t + VQ.give * 1000 - this.now()) / 1000);
+    if (t.state.by !== u && left > 0) return { text: "", snack: `Дайте другим подумать ещё ${left} сек` };
+    return (await this.stop(t)) ?? { text: "", snack: "Этот вопрос уже закрыт" };
+  }
+  /** Закрыть вопрос и показать ответ. null - уже закрыли без нас. */
+  async stop(t: TableRow<unknown>, how = "🏳 Сдаёмся! Вот ответ."): Promise<View | null> {
+    const s = t.state as QuizState;
+    // подсказка или соседнее нажатие могли сменить версию: перечитываем
+    for (let i = 0, x: TableRow<unknown> | null = t; i < 5 && x?.id === t.id; i++, x = await this.st.tblGet(t.peer_id, "quiz")) {
+      if (!(await this.st.tblSave(x.id, x.version, x.state, true, Date.parse(x.until)))) continue;
+      await this.c.extra.setExt(t.peer_id, { vq: null });
+      return { text: [how, "", quizOf(s.i).q, "", `✅ Ответ: ${quizOf(s.i).a[0]}`].join("\n"), kb: this.again() };
+    }
+    return null;
+  }
+
+  /** Время вопроса вышло: та же карточка показывает ответ. Прошло слишком много (сервер стоял) - закрываем молча. */
+  private async late(t: TableRow<unknown>): Promise<void> {
+    const v = await this.stop(t, "⌛ Время вышло. В этот раз никто не угадал.");
+    if (v) await this.close(t.peer_id, `quiz:${t.id}`, v);
+  }
+  /** Раз в минуту по расписанию. */
+  async sweep(): Promise<number> {
+    const l = await this.st.tblLate("quiz", this.now());
+    for (const t of l) await this.late(t).catch((e) => console.error("quiz late", t.peer_id, e));
+    return l.length;
+  }
+  end(t: TableRow<unknown>): Promise<null> {
+    return this.late(t).then(() => null);
+  }
+
+  /** Сообщение беседы, пока вопрос открыт. true - это был ответ или просьба, дальше не разбираем. */
+  async hear(peer: number, u: number, raw: string): Promise<boolean> {
+    const text = raw.replace(/^(?:\[(?:club|public)\d+\|[^\]]*\][\s,]*|(?:эль|летописец)[\s,]+|[\/!]\s*)/i, "").trim(), low = text.toLowerCase().replace(/[.!?]+$/, "");
+    if (!text || text.length > 60) return false;
+    const t = await this.st.tblGet<QuizState>(peer, "quiz");
+    if (!t) { await this.c.extra.setExt(peer, { vq: null }); return false; }
+    if (HINT.test(low) || GIVE.test(low)) {
+      const v = HINT.test(low) ? await this.hint(t) : await this.give(u, t);
+      if (!v.text) await this.send(peer, { text: `✋ ${v.snack}.`, note: true });
+      else if (v.card) await this.sync(peer, v.card, v);
+      else if (!(await this.close(peer, `quiz:${t.id}`, v))) await this.send(peer, { ...v, fresh: true });
+      return true;
+    }
+    if (!quizRight(t.state.i, text)) return false;
+    let x: TableRow<QuizState> | null = t, won = false;
+    for (let i = 0; i < 5 && x?.id === t.id && !won; i++) {
+      won = await this.st.tblSave(x.id, x.version, x.state, true, Date.parse(x.until));
+      if (!won) x = await this.st.tblGet<QuizState>(peer, "quiz");
+    }
+    if (!won) return true; // опередили на мгновение
+    await this.c.extra.setExt(peer, { vq: null });
+    await this.drop(peer, `quiz:${t.id}`);
+    const q = quizOf(t.state.i), secs = Math.max(1, Math.round((this.now() - t.state.t) / 1000)), got = await this.prize(peer, u);
+    await this.send(peer, {
+      text: ["🎉 Верно!", "", q.q, `✅ Ответ: «${own(q.a[0])}»`, "", `🏆 Первый ответ за ${secs} с: ${await this.c.link(u)}`, `      ${got}`].join("\n"), kb: this.again(), fresh: true,
+    });
+    return true;
+  }
+  private async prize(peer: number, u: number): Promise<string> {
+    if (await this.st.use(peer, u, "верный ответ", VQ.daily, 0, mskDay(this.now()), this.now())) return "награды за викторину на сегодня собраны";
+    await this.st.repGive(peer, u, 1);
+    const hero = await this.st.adminGive(u, QUIZ_GOLD, 0).catch(() => null), sp = await winSparks(this.st, peer, u, WIN.game, this.now());
+    return ["+1 к репутации", ...(sp ? [`+${sp} 🎇`] : []), ...(hero ? [`+${QUIZ_GOLD} 🪙 герою`] : [])].join(", ");
+  }
+}

@@ -40,6 +40,10 @@ export function needName(text: string, target: boolean): string | null {
   return null;
 }
 
+/** Слова человека или ответ игры в кавычках «»: withName их не трогает. Знак невидимый, перед отправкой его убирает spaced(). */
+export const OWN = "\u2060";
+export const own = (s: string): string => OWN + s;
+
 /** Сколько ещё понимаю человека без имени после его обращения или кнопки: разговор уже начат. */
 export const TALK_MS = 3 * 60_000;
 

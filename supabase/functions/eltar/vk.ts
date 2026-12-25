@@ -119,6 +119,7 @@ export const btn = {
 // Подобрано по скриншотам ВК на Android: в ряду из 4 кнопок «🎲 50» влезает, «🎲 100» уже нет.
 /** Пункты списка с пояснениями (строки с отступом) разделяем пустой строкой, чтобы не слипались. */
 export function spaced(text: string): string {
+  text = text.replaceAll("\u2060", "");
   const a = text.split("\n"), sub = (s: string | undefined) => !!s && /^ {6}\S/.test(s);
   const out: string[] = [];
   a.forEach((s, i) => {

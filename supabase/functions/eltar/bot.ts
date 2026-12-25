@@ -71,6 +71,7 @@ import { Helpers, HELPER_OPS } from "./helper.ts";
 import { Pals } from "./pals.ts";
 import { NewYearBoss, Snow } from "./winter.ts";
 import { NewPage } from "./newpage.ts";
+import { ChatQuiz } from "./chatquiz.ts";
 import { Marathon } from "./mara.ts";
 import { Yarns } from "./yarns.ts";
 import { Weddings } from "./wed.ts";
@@ -325,7 +326,6 @@ const ERRORS: Record<string, string> = {
   BUILD_FULL: "Этого уже хватает, несите другое.",
   BUILD_CAP: "Вы дали всё, что можно одному: остальное за другими героями.",
   WB_LIMIT: "Все ваши атаки по этому боссу сделаны. Дальше бьют остальные.",
-  QUIZ_ACTIVE: "Викторина уже идёт - отвечайте!",
   NO_PLAYER: "Игрок не найден.",
   BN_CALM: "За этим героем сейчас не охотятся: награду только что забрали. Попробуйте завтра.",
   BN_GONE: "Эту награду уже забрали.",
@@ -577,6 +577,11 @@ export class Bot {
     this.chat.halls.send = (peer, v) => this.send(peer, v);
     this.chat.mara = new Marathon(this.chat, this.store, this.rng, this.now);
     this.chat.mara.send = (peer, v) => this.publish(peer, v);
+    const vq = this.chat.vq = new ChatQuiz(this.chat, this.store, this.rng, this.now);
+    vq.send = (peer, v) => v.note ? this.send(peer, v) : this.publish(peer, v);
+    vq.sync = (peer, slot, v) => this.cards.sync(peer, slot, v);
+    vq.close = (peer, slot, v) => this.cards.close(peer, slot, v);
+    vq.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
     this.chat.newpage = new NewPage(this.chat, this.store, this.vk, this.now);
     this.chat.scene = new Scene(this.chat, this.store, this.rng, this.now);
     this.chat.scene.send = (peer, v) => this.publish(peer, v);
@@ -589,7 +594,7 @@ export class Bot {
     this.chat.nyBoss.post = (peer, v) => this.publish(peer, v);
     this.chat.nyBoss.pic = (k) => this.attachment(k);
     this.chat.pals = new Pals(this.chat, this.store, this.vk, this.now);
-    this.chat.packs = [this.chat.snow, this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, this.chat.music, this.chat.offers, this.chat.babble, memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
+    this.chat.packs = [this.chat.snow, this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, vq, this.chat.music, this.chat.offers, this.chat.babble, memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
     this.gifts = new Gifts(this.chat, this.store, this.now);
     this.sparks = new Sparks(this.chat, this.store, this.now);
     this.chat.hub = new Hub(this.chat, this.store, this.now);
@@ -730,6 +735,7 @@ export class Bot {
   async remindSweep(): Promise<number> {
     const n = await this.chat.tools.remindSweep();
     await this.setup.sweep().catch((e) => console.error("setup sweep", e));
+    await this.chat.vq!.sweep().catch((e) => console.error("quiz sweep", e));
     await this.games.raidSweep().catch((e) => console.error("raid sweep", e));
     return n + (await this.jobSweep().catch((e) => (console.error("jobs", e), 0)));
   }
