@@ -1,8 +1,8 @@
 // Замахи врагов, переломы земель, лишний крит, мировой босс по вкладу, охота на след, общая стройка, подсказки.
 import { KB_VER } from "../supabase/functions/eltar/nav.ts";
 import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
-import { BALANCE, GEAR, LOCATIONS, SLOTS } from "../supabase/functions/eltar/content.ts";
-import { autoBattle, battleTurn, critK, makeItem, newPlayerData, Player, startBattle, stats, tierForLevel } from "../supabase/functions/eltar/engine.ts";
+import { BALANCE, CLASSES, GEAR, LOCATIONS, SLOTS } from "../supabase/functions/eltar/content.ts";
+import { autoBattle, battleTurn, critK, makeItem, mixDamage, newPlayerData, Player, startBattle, stats, tierForLevel } from "../supabase/functions/eltar/engine.ts";
 import { byName, RIFT, RIFTS, WindKind } from "../supabase/functions/eltar/foes.ts";
 import { HUNT, huntCamp, huntChoose, huntDone, huntStart } from "../supabase/functions/eltar/hunt.ts";
 import { BUILD, buildNeeds } from "../supabase/functions/eltar/build.ts";
@@ -344,4 +344,98 @@ Deno.test("подсказки: слабого лечим, босса зовём 
     assertEquals(last(t).message.includes("—"), false, a);
     assert(offers(t).some((x) => x.a === "home"), `${a}: есть «Главная»`);
   }
+});
+
+Deno.test("номер хода: двойное нажатие тратит один ход, кнопки без номера работают, чужой номер только показывает бой", async () => {
+  const t = await makeBot({ seed: 8 });
+  await t.press(A, { a: "cls", c: "warrior" });
+  const p0 = (await t.store.getPlayer(A))!;
+  p0.data.kbv = KB_VER;
+  p0.data.energy = 100;
+  await t.store.savePlayer(p0);
+  await t.press(A, { a: "go", l: 1 });
+  const hero0 = async () => (await t.store.getPlayer(A))!;
+  const strong = await hero0(); // враг должен пережить несколько ходов
+  strong.data.battle!.mob.hp = strong.data.battle!.mob.maxHp = 5000;
+  strong.data.hp = 100;
+  await t.store.savePlayer(strong);
+  await t.press(A, { a: "map" });
+  const hit = () => offers(t).find((x) => x.a === "act" && x.x === "hit")!;
+  const b1 = hit();
+  assert(Number.isInteger(b1.n));
+  const turn = async () => (await hero0()).data.battle!.turn, t0 = await turn();
+  // два нажатия разом
+  await Promise.all([t.press(A, b1), t.press(A, b1)]);
+  assertEquals(await turn(), t0 + 1);
+  // и следом: ход не сделан, экран свежий, новая кнопка бьёт
+  const hp = (await hero0()).data.battle!.mob.hp, version = (await hero0()).version;
+  t.vk.reset();
+  await t.press(A, b1);
+  assertEquals([(await hero0()).data.battle!.mob.hp, (await hero0()).version], [hp, version]);
+  assertMatch(String(t.vk.last("messages.sendMessageEventAnswer").event_data.text), /уже сделан/);
+  assertMatch(t.vk.sent().at(-1)!, new RegExp(`Ход ${t0 + 1}`));
+  await t.press(A, hit());
+  assertEquals(await turn(), t0 + 2);
+  // кнопка из старого сообщения: номера нет
+  await t.press(A, { a: "act", x: "hit" });
+  assertEquals(await turn(), t0 + 3);
+  // мусор вместо номера ход не тратит
+  await t.press(A, { a: "act", x: "hit", n: "ы" });
+  assertEquals(await turn(), t0 + 3);
+  // новый враг: номер первого хода прошлого боя к нему не подходит
+  const q = await hero0();
+  q.data.battle!.turn = 1;
+  q.data.battle!.mob.maxHp = 77;
+  await t.store.savePlayer(q);
+  await t.press(A, b1);
+  assertEquals(await turn(), 1);
+  // бой кончился: говорим прямо
+  const z = await hero0();
+  z.data.battle = null;
+  await t.store.savePlayer(z);
+  t.vk.reset();
+  await t.press(A, b1);
+  assertMatch(String(t.vk.last("messages.sendMessageEventAnswer").event_data.text), /Бой уже закончен/);
+  await t.db.close();
+});
+
+Deno.test("решённый бой заканчивается без лишнего нажатия: враг ответил и упал; боссы, автобой и башня как раньше", () => {
+  const near = (cls = "warrior", level = 20, land = 4) => {
+    const p = hero(level, cls);
+    const b = startBattle(p, land, seeded(1), false, true), s = stats(p);
+    delete b.rf;
+    b.mob.elite = false;
+    Object.assign(b, { cd: 9, cx: [9, 9] });
+    // сейчас враг выстоит, а от следующего, даже самого слабого удара упадёт
+    b.mob.maxHp = 1e6;
+    const min = mixDamage(s, b.mob, () => 0), now = mixDamage(s, b.mob, mid);
+    b.mob.hp = now + min;
+    return { p, b, min };
+  };
+  for (const cls of Object.keys(CLASSES)) {
+    const { p } = near(cls), hp = p.data.hp, r = battleTurn(p, "hit", mid);
+    assertEquals([r.end, p.data.battle, p.data.wins], ["win", null, 1], cls);
+    assert(p.data.hp < hp, "ответ врага никуда не делся");
+    assert(r.rewards!.gold > 0 && r.rewards!.xp > 0);
+  }
+  // чуть крепче - исход ещё не решён
+  const more = near();
+  more.b.mob.hp += 2;
+  assertEquals(battleTurn(more.p, "hit", mid).end, undefined);
+  // босс, автобой, защита и смертельный ответ
+  const boss = near();
+  boss.b.mob.boss = true;
+  assertEquals(battleTurn(boss.p, "hit", mid).end, undefined);
+  assertEquals(battleTurn(near().p, "hit", mid, 0, 1).end, undefined);
+  const shut = near();
+  shut.b.mob.hp = shut.min;
+  assertEquals(battleTurn(shut.p, "guard", mid).end, undefined);
+  const weak = near();
+  weak.p.data.hp = 1;
+  assertEquals(battleTurn(weak.p, "hit", mid).end, "lose", "упавший герой не добивает");
+  // раненый некромант с готовой жатвой сам решает, чем закончить: последний ход его лечит
+  const drain = near("necro");
+  drain.b.cd = 1;
+  drain.p.data.hp = Math.round(drain.p.data.hp * 0.6);
+  assertEquals(battleTurn(drain.p, "hit", mid).end, undefined);
 });

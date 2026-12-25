@@ -122,9 +122,10 @@ export class Cards {
   /** Новая карточка внизу чата, прежняя исчезает. */
   async show(peer: number, slot: string, v: View): Promise<void> {
     const cmid = await this.post(peer, v);
+    // сообщение уже в беседе: если базе не до нас, оно просто останется обычным, без замены прежнего
     const old = await this.store.cardSet(peer, slot, {
       cmid, body: { text: v.text, kb: v.kb, ...(v.photo ? { photo: v.photo } : {}) }, stick: this.stick(slot, v), solo: /^(raid|dig):/.test(slot), until: this.until(slot, v), now: this.now(),
-    });
+    }).catch((e) => (console.error("card set", e), [] as number[]));
     await this.remove(peer, old.filter((x) => x !== cmid));
   }
 

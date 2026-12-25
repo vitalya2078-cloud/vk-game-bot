@@ -888,26 +888,25 @@ export function equip(p: Player, itemId: number): { item: Item; old?: Item } {
  * Учитывает заточку, класс, таланты и питомца (через stats). Возвращает, что поменялось.
  */
 export function bestGear(p: Player): { slot: Slot; item: Item; old?: Item }[] {
-  const trial: Player = structuredClone(p);
-  const picks: { slot: Slot; item: Item; old?: Item }[] = [];
-  for (const slot of SLOTS) {
-    const worn = trial.data.eq[slot];
-    let best = worn, bestPow = power(trial);
-    for (const it of trial.data.inv.filter((i) => i.slot === slot && p.level >= itemRequiredLevel(i))) {
-      trial.data.eq[slot] = it;
-      const pw = power(trial);
-      if (pw > bestPow) {
-        best = it;
-        bestPow = pw;
+  const trial: Player = structuredClone(p), eq = trial.data.eq, was = { ...eq };
+  const pool = [...trial.data.inv, ...Object.values(was).filter((x): x is Item => !!x)].filter((i) => p.level >= itemRequiredLevel(i) || was[i.slot] === i);
+  // вещи одного набора усиливают друг друга, поэтому слоты проходим снова, пока сила растёт: второе нажатие уже ничего не найдёт
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const slot of SLOTS) {
+      let best = eq[slot], bestPow = power(trial);
+      const now = best;
+      for (const it of pool) {
+        if (it.slot !== slot || it === now) continue;
+        eq[slot] = it;
+        const pw = power(trial);
+        if (pw > bestPow) [best, bestPow] = [it, pw];
       }
-    }
-    trial.data.eq[slot] = worn;
-    if (best && best !== worn) {
-      trial.data.eq[slot] = best;
-      picks.push({ slot, item: best, old: worn });
+      eq[slot] = best;
+      if (best !== now) grew = true;
     }
   }
-  return picks;
+  return SLOTS.flatMap((slot) => eq[slot] && eq[slot] !== was[slot] ? [{ slot, item: eq[slot]!, old: was[slot] }] : []);
 }
 
 /** Надеть лучшее сразу во все слоты. */
@@ -1335,6 +1334,24 @@ export function castSkill(p: Player, slot: number, s: Stats, foe: Def, hp: numbe
   return { dmg, heal, weak: !!k.weak, text: `${ELS[k.el].e} ${k.t}: −${dmg}${heal ? `, +${heal} ❤` : ""}` };
 }
 
+/** Номер хода для кнопок: у каждого хода и у каждого врага свой. По нему видно, что кнопка от прошлого хода. */
+export const turnNo = (b: Battle): number => b.turn * 1000 + Math.round(b.mob.maxHp + (b.tw ?? 0)) % 1000;
+
+/**
+ * Исход боя решён: герой стоит, следующий ход его, и даже самый слабый простой удар врага добьёт.
+ * Боссы, охота, башня и петля времени идут до конца: там своё правило или последний удар сам по себе событие.
+ * И раненому оставляем выбор, если готово лечащее умение: последним ходом выгодно подлечиться.
+ */
+function doomed(p: Player, b: Battle, s: Stats, dice: number): boolean {
+  if (b.mob.boss || b.tw || b.hn || b.rf === 9 || firstFight(p)) return false;
+  const heals = (slot: number) => {
+    const i = loadout(p)[slot], k = i ? SKILLS[p.cls][i - 1] : null;
+    return !!(k ? k.heal || k.drain : p.cls === "paladin" || p.cls === "necro") || !!comboOf(b.mk?.e, skillEl(p, slot))?.heal;
+  };
+  if (p.data.hp < s.maxHp * 0.7 && loadout(p).some((_, i) => (i ? b.cx?.[i - 1] ?? 0 : b.cd) <= 0 && heals(i))) return false;
+  return mixDamage(s, b.mob, () => 0, tide({ ...b, turn: b.turn + 1 }, false) * (1 - dice * 0.6)) >= b.mob.hp;
+}
+
 export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0, auto = 0): TurnResult {
   const d = p.data;
   const b = d.battle;
@@ -1557,7 +1574,7 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     lines.push(`🏆 ${mob.emoji} ${mob.name} ${byName(mob.name, "повержен")}!`);
     return { lines: [...lines, ...trialNextWave(p, rng, bonus)] };
   }
-  if (mob.hp <= 0) {
+  const won = (): TurnResult => {
     mob.hp = 0;
     const rewards = winRewards(p, rng, bonus, auto);
     const land = landText(b.loc);
@@ -1565,7 +1582,8 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     if (mob.boss && land && !auto) lines.push("", land.after);
     d.battle = null;
     return { lines, end: "win", rewards };
-  }
+  };
+  if (mob.hp <= 0) return won();
 
   // ход монстра
   b.w = undefined;
@@ -1639,6 +1657,12 @@ export function battleTurn(p: Player, action: BattleAction, rng: Rng, bonus = 0,
     d.battle = null;
     lines.push(`☠ Вы пали в бою.${lost ? ` Мародёры унесли ${lost} 🪙` : b.hs ? " Конь вынес вас с поля, золото цело." : ""}`, ...(landText(b.loc) ? [landText(b.loc)!.lose] : []));
     return { lines, end: "lose", goldLost: lost };
+  }
+
+  // враг ответил, но от следующего простого удара всё равно падает: наносим его сразу, лишнее нажатие ничего не решало
+  if (!auto && (action === "hit" || slot >= 0) && doomed(p, b, s, rk("dice"))) {
+    lines.push(say(FIGHT_TEXT.finish, n, { mob: foe, dmg: mob.hp }));
+    return won();
   }
 
   if (wind && !auto) {

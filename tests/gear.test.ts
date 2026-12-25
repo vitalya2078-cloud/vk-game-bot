@@ -5,7 +5,7 @@ import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
 import { BALANCE, CLASS_COMBAT, ClassId, CONSUMABLES, GEAR, KINDS, NAMED, NAMED_SETS, RARITIES, SLOTS } from "../supabase/functions/eltar/content.ts";
 import {
-  battleTurn, buyCons, buyStock, equip, forge, GameError, itemRequiredLevel, itemStats, kindsFor, makeItem, mixDamage, mobPower, newPlayerData,
+  autoEquip, battleTurn, bestGear, power, buyCons, buyStock, equip, forge, GameError, itemRequiredLevel, itemStats, kindsFor, makeItem, mixDamage, mobPower, newPlayerData,
   ownKind, pickKind, Player, rerollItem, rollRarity, shopStock, startBattle, stats,
 } from "../supabase/functions/eltar/engine.ts";
 
@@ -228,4 +228,30 @@ Deno.test("уровень предмета и требуемый уровень 
   assertThrows(() => equip(p, it.id), GameError, "нужен 21 уровень");
   p.level = 21;
   assertEquals(equip(p, it.id).item.id, it.id);
+});
+
+Deno.test("надеть лучшее: хватает одного нажатия, даже когда вещи наборов усиливают друг друга", () => {
+  let worse = 0;
+  for (const cls of Object.keys(CLASS_COMBAT) as ClassId[]) {
+    for (let k = 0; k < 40; k++) {
+      const rng = seeded(k * 31 + 7), level = [9, 20, 60, 100][k % 4], p = hero(cls, level), names = Object.keys(NAMED_SETS).slice(k % 5, (k % 5) + 2);
+      let id = 1;
+      const item = (sl: typeof SLOTS[number]) => {
+        // и вещи не по уровню: их надеть нельзя
+        const it = makeItem(p, rng, sl, Math.max(1, level - 6 + Math.floor(rng() * 9)), 1 + Math.floor(rng() * 3), 1 + Math.floor(rng() * 3), "own");
+        return { ...it, id: id++, ...(rng() < 0.6 ? { st: names[Math.floor(rng() * names.length)] } : {}) };
+      };
+      for (const sl of SLOTS) if (rng() < 0.8) p.data.eq[sl] = { ...item(sl), ilvl: level };
+      for (let i = 0; i < 24; i++) p.data.inv.push(item(SLOTS[i % SLOTS.length]));
+      const ids = () => [...p.data.inv, ...Object.values(p.data.eq)].map((x) => x!.id).sort((a, b) => a - b), all = ids(), offer = bestGear(p);
+      const r = autoEquip(p);
+      assertEquals([r.changed.length, r.after], [offer.length, power(p)]);
+      assert(r.after >= r.before);
+      assertEquals(ids(), all, "ни одна вещь не пропала и не задвоилась");
+      assertEquals(bestGear(p), [], `${cls} ${k}: второе нажатие не должно ничего находить`);
+      assert(r.changed.every((c) => itemRequiredLevel(c.item) <= level && c.item.id !== c.old?.id));
+      if (r.changed.length > 1) worse++;
+    }
+  }
+  assert(worse > 100);
 });
