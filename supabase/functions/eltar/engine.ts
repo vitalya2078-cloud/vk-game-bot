@@ -888,26 +888,25 @@ export function equip(p: Player, itemId: number): { item: Item; old?: Item } {
  * Учитывает заточку, класс, таланты и питомца (через stats). Возвращает, что поменялось.
  */
 export function bestGear(p: Player): { slot: Slot; item: Item; old?: Item }[] {
-  const trial: Player = structuredClone(p);
-  const picks: { slot: Slot; item: Item; old?: Item }[] = [];
-  for (const slot of SLOTS) {
-    const worn = trial.data.eq[slot];
-    let best = worn, bestPow = power(trial);
-    for (const it of trial.data.inv.filter((i) => i.slot === slot && p.level >= itemRequiredLevel(i))) {
-      trial.data.eq[slot] = it;
-      const pw = power(trial);
-      if (pw > bestPow) {
-        best = it;
-        bestPow = pw;
+  const trial: Player = structuredClone(p), eq = trial.data.eq, was = { ...eq };
+  const pool = [...trial.data.inv, ...Object.values(was).filter((x): x is Item => !!x)].filter((i) => p.level >= itemRequiredLevel(i) || was[i.slot] === i);
+  // вещи одного набора усиливают друг друга, поэтому слоты проходим снова, пока сила растёт: второе нажатие уже ничего не найдёт
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const slot of SLOTS) {
+      let best = eq[slot], bestPow = power(trial);
+      const now = best;
+      for (const it of pool) {
+        if (it.slot !== slot || it === now) continue;
+        eq[slot] = it;
+        const pw = power(trial);
+        if (pw > bestPow) [best, bestPow] = [it, pw];
       }
-    }
-    trial.data.eq[slot] = worn;
-    if (best && best !== worn) {
-      trial.data.eq[slot] = best;
-      picks.push({ slot, item: best, old: worn });
+      eq[slot] = best;
+      if (best !== now) grew = true;
     }
   }
-  return picks;
+  return SLOTS.flatMap((slot) => eq[slot] && eq[slot] !== was[slot] ? [{ slot, item: eq[slot]!, old: was[slot] }] : []);
 }
 
 /** Надеть лучшее сразу во все слоты. */
