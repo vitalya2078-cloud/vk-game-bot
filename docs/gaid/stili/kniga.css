@@ -39,7 +39,8 @@ li>.cmd.dl{grid-template-columns:minmax(0,1fr) 18px;grid-gap:1px 12px;padding:6p
 
 /* --- РП: действия ровной сеткой, у раздела своя картинка и своя фраза --- */
 .deys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-column-gap:16px}.deys li{box-shadow:0 1px var(--lin)}
-.deys li>.cmd{grid-template-columns:22px minmax(0,1fr);grid-gap:9px;height:100%}.deys i{font-style:normal;font-size:17px;line-height:1.2}.deys b{font-size:15.5px;hyphens:auto;-webkit-hyphens:auto;color:var(--t)}.deys .cmd:hover b{color:var(--zol)}.deys .cmd.ok b{color:var(--ok)}.deys small{display:block;font-weight:400;font-size:13px;color:var(--t2)}
+.spisok .deys{grid-template-columns:minmax(0,1fr)}.spisok .deys li{padding-bottom:11px}.spisok .deys li>span{display:block;margin:-5px 0 0 31px;font-size:14.5px;line-height:1.35;color:var(--t2)}
+.deys li>.cmd{grid-template-columns:22px minmax(0,1fr);grid-gap:9px;height:100%}.spisok .deys li>.cmd{height:auto}.deys i{font-style:normal;font-size:17px;line-height:1.2}.deys b{font-size:15.5px;hyphens:auto;-webkit-hyphens:auto;color:var(--t)}.deys .cmd:hover b{color:var(--zol)}.deys .cmd.ok b{color:var(--ok)}.deys small{display:block;font-weight:400;font-size:13px;color:var(--t2)}
 .proba{padding-top:12px}.proba h2{font-size:27px;line-height:1.05}.proba .kak{padding-top:8px}.deys.vazhno{grid-template-columns:repeat(3,minmax(0,1fr));grid-column-gap:12px;margin-top:6px}.deys.vazhno b{color:var(--zol);font-size:15px}.deys.vazhno .cmd{grid-gap:7px}
 .proba .chat{margin:20px 0 34px}
 .repl{margin-bottom:14px;font:400 20px/1.3 var(--zag);color:var(--t2)}
@@ -82,3 +83,5 @@ li>.cmd.dl{grid-template-columns:minmax(0,1fr) 18px;grid-gap:1px 12px;padding:6p
 @media(max-width:899px){.p-rp .lenta button{overflow-wrap:anywhere}}
 .lenta small{white-space:nowrap;overflow-wrap:normal}
 html:not(.js) .tolko-js{display:none}
+@media(min-width:600px){.spisok .deys{grid-template-columns:repeat(2,minmax(0,1fr));grid-column-gap:28px}}
+@media(min-width:1181px){.spisok .deys{grid-template-columns:repeat(3,minmax(0,1fr))}}

@@ -56,7 +56,7 @@ IZVESTNO={'фонд','постройки','ребенок','турнир','ка�
 if x:=[p for p in POTERYANY if not set(map(N,p[1]))<=IZVESTNO]: print('без пары в книге:',x)
 
 def ryad(cs,d,f):
-    d=E(d).replace(' - ',' это '); s=[w for c in cs for m in(TOCHNO,PRIMER) for w in m.get((f,c),[])]+[w for c in cs for w in ISHCHUT.get(c,'').split('|') if w]
+    d=re.sub(r'^ответом[,:] ','ответом на сообщение: ',E(d)).replace(' - ',' это '); s=[w for c in cs for m in(TOCHNO,PRIMER) for w in m.get((f,c),[])]+[w for c in cs for w in ISHCHUT.get(c,'').split('|') if w]
     a=f' data-s="{E("|".join(s))}"' if s else ''; one=lambda c:f'<li data-qa="row"{a}>'+cmd(c,f'<span>{d}</span>',cl='dl' if len(c)>17 else '')+'</li>'
     if len(cs)==1 or len(cs)==2 and sum(map(len,cs))>24: return ''.join(map(one,cs))
     return f'<li class="mn" data-qa="row"{a}><div>{"".join(map(cmd,cs))}</div><span>{d}</span></li>'
@@ -91,10 +91,10 @@ for f,k,imya,_,podskazka in KN:
         if h=='РП-ДЕЙСТВИЯ': s=s.replace('<p>Своё действие тоже можно сделать:</p>','').replace('Все действия по разделам лежат на странице «РП-действия».','')+dalshe('rp.html','Все РП-действия')
         if sid=='beseda-1': s+=dalshe('statya.html#r4','Подробнее, по шагам')
         R.append((sid,t,s))
-    li=''
+    li=''; OP={c:d for cs,d in stroki(f) for c in cs}
     for m,sl in((TOCHNO,'то же, что'),(PRIMER,'пишите так:')):
         for(ff,c),ws in m.items():
-            if ff==f: li+=f'<li class="mn" data-qa="row"><div>{"".join(map(cmd,ws))}</div><span>{sl} «{E(c)}»</span></li>'
+            if ff==f: li+=f'<li class="mn" data-qa="row"><div>{"".join(map(cmd,ws))}</div><span>{sl} «{E(c)}»{": "+E(re.sub(r"^ответом[,:] ","ответом на сообщение: ",OP[c])) if c in OP else ""}</span></li>'
     R.append((k+'-slova','Другие слова','<div class="zametka nad"><p>Одно и то же можно назвать по-разному. Вот слова, которые бот тоже понимает.</p></div>'+spisok(li)))
     po={int(i.split('-')[1]):(i,t,x) for i,t,x in R[:-1]}; assert sorted(n for *_,a in GLAVY[k] for n in a)==sorted(po),k+': раздел потерялся в GLAVY'
     opis={c:d for cs,d in stroki(f) for c in cs}
@@ -121,25 +121,32 @@ open(O+'kniga.html','w',encoding='utf-8').write(p); print('книга',len(p)//1
 
 # --- страница РП-действий
 MAT='[её]б(?:а|у|ну)|ху[йеяё]|пизд|бля' # в поиске есть, на открытой странице не показываем
-def deys(a):
+def deys(a,vz=False):
     e,w,*o=a; s=f' data-s="{E("|".join(o))}"' if o else ''; v=[x for x in o if not re.search(MAT,x)]
-    return f'<li data-qa="row"{s}><button class="cmd" type="button" data-qa="cmd" data-cmd="рп {E(w)}"><i aria-hidden="true">{e}</i><b>{E(w)}</b></button></li>'
+    return f'<li data-qa="row"{s}><button class="cmd" type="button" data-qa="cmd" data-cmd="рп {E(w)}"><i aria-hidden="true">{e}</i><b>{E(w)}</b></button><span>{E(chto(w,vz))}</span></li>'
 RP=[(f'rp-{k+1}',re.sub(r'^\S+ ','',g['title']),g['acts']) for k,g in enumerate(W['rp'])]
 vsego=sum(len(a) for *_,a in RP)+len(W['hot'])
 # фразы бота берём из его же словаря: @ кто делает, # кого, #g чей, #d кому, #i с кем
-FRAZY={}
+FRAZY={}; GOR={} # GOR: раздел для взрослых, там те же слова значат другое
 for f in ('rptext','rptext2','rptext3'):
+    kuda=FRAZY
     for l in open(H+f'../../supabase/functions/eltar/{f}.ts',encoding='utf-8'):
+        if l.startswith('export const'): kuda=GOR if 'HOT' in l else FRAZY
         a=l.strip().rstrip('`],').split('|')
-        if len(a)>2 and '@' in a[2]: FRAZY.setdefault(a[0].split('/')[0],[f'{a[1]} {x}' for x in a[2:] if '#' in x])
-RINA={'@':'Рина','#':'Рину','#g':'Рины','#d':'Рине','#i':'Риной'}; TIHON={'@':'Тихон','#':'Тихона','#g':'Тихона','#d':'Тихону','#i':'Тихоном'}
-def fraza(t,kto=RINA,kogo=TIHON): return re.sub(r'@|#[gdi]?(?![a-z])',lambda m:(kto if m[0]=='@' else kogo)[m[0]],t)
+        if len(a)>2 and '@' in a[2]: kuda.setdefault(a[0].split('/')[0],[f'{a[1]} {x}' for x in sorted(a[2:],key=lambda x:'#' not in x) if '#' in x or kuda is GOR or not any('#' in y for y in a[2:])])
+RINA={'@':'Рина','#':'Рину','#g':'Рины','#d':'Рине','#i':'Риной','#p':'Рине'}; TIHON={'@':'Тихон','#':'Тихона','#g':'Тихона','#d':'Тихону','#i':'Тихоном','#p':'Тихоне'}
+MARTA={'@':'Марта','#':'Марту','#g':'Марты','#d':'Марте','#i':'Мартой','#p':'Марте'}; BORN={'@':'Борн','#':'Борна','#g':'Борна','#d':'Борну','#i':'Борном','#p':'Борне'}
+def chto(w,vz):
+    """пояснение к действию: что напишет бот. Берём первую фразу, которая помещается в две строки"""
+    L=[x.split(' ',1)[1] for x in (GOR if vz else FRAZY)[w]]; L=[x for x in L if not re.search(MAT+'|класс',x)]
+    x=next((x for x in L if len(x)<78),L[0]); return fraza(x,*((MARTA,BORN) if vz else (RINA,TIHON)))
+def fraza(t,kto=RINA,kogo=TIHON): return re.sub(r'@|#[gdip]?(?![a-z])',lambda m:(kto if m[0]=='@' else kogo)[m[0]],t)
 # раздел: картинка и какой фразой его представить
 RP_VID=[('obnyat','обнять',1),('gl-tavern','мандарин',0),('gl-loc-14','букет',1),('pet_porter','кусь',1),('arena','тапок',0),('koster-telefon','дать пять',0),('gl-home','кино',0),('warfight','дракон',0),('alch','огненный шар',0),('pet_fox','снежок',0)]
 def vid(n):
     k,w,m=RP_VID[n]; return mal(k,O,480),f'<p class="repl">{E(fraza(FRAZY[w][m]))}</p>'
 R=[(i,t,len(a),spisok(''.join(map(deys,a)),'deys'),*vid(n)) for n,(i,t,a) in enumerate(RP)]
-R.append(('rp-18','Для взрослых',len(W['hot']),'<div class="ask zametka nad"><p>Здесь пошлые шутки. Открывайте, только если вам есть 18.</p><button class="kn v" id="adult" data-qa="adult" type="button">Мне есть 18, показать</button><noscript><p>Список откроется, если включить в браузере JavaScript.</p></noscript></div>'+spisok(''.join(map(deys,W['hot'])),'deys',' data-qa="adult-list" tabindex="-1" hidden'),'',''))
+R.append(('rp-18','Для взрослых',len(W['hot']),'<div class="ask zametka nad"><p>Здесь пошлые шутки. Открывайте, только если вам есть 18.</p><button class="kn v" id="adult" data-qa="adult" type="button">Мне есть 18, показать</button><noscript><p>Список откроется, если включить в браузере JavaScript.</p></noscript></div>'+spisok(''.join((deys(a,True) for a in W['hot'])),'deys',' data-qa="adult-list" tabindex="-1" hidden'),mal('rp-18',O,480),'<p class="repl">Летописец видел многое, но тут отвернулся</p>'))
 own=[('рп создать подкинуть = (кто) подкидывает (кого) до потолка','вместо (кто) бот поставит вас, вместо (кого) того, кому вы ответили'),('рп свои','что уже придумала ваша беседа'),('рп удалить подкинуть','убрать своё'),('рп найти торт','поиск действий прямо в беседе'),('рп случайно','что выпадет'),('рп топ','чем беседа жила на этой неделе'),('рп мои','ваши любимые и последние'),('рп счёт','ответом: сколько раз вы друг друга обнимали и кусали'),('рп жалоба подкинуть','пожаловаться на чужое'),('рп 18 без меня','не участвовать во взрослых шутках'),('рп 18 выкл','для админа: убрать взрослый раздел из беседы'),('рп создавать всем','для админа: свои действия смогут делать все')]
 R.append(('rp-own','Свои действия и настройки',0,'<div class="zametka nad"><p>Нет нужного? Придумайте сами.</p></div>'+spisok(''.join(ryad([c],x,'') for c,x in own)),mal('el-pero',O,480),''))
 EMO={a[1]:a[0] for *_,l in RP for a in l}
@@ -156,6 +163,6 @@ kratko=lambda t:t.replace(' и настройки','')
 lenty='<nav class="razdely" data-dlya="rp" aria-label="Разделы">'+''.join(f'<a href="#{i}">{E(kratko(t))}</a>' for i,t,*_ in R)+'</nav>'
 chasti=f'<div class="chast" id="rp">{vhod}'+''.join(f'<section class="razdel{" s-art" if a else ""}" id="{i}" data-kniga="rp" data-imya="{E(t)}">{f"<div class=raz-art>{a}</div>" if a else ""}<h2 class="lenta">{E(t)}{f" <small>{n}</small>" if n else ""}</h2>{p}{s}</section>' for i,t,n,s,a,p in R)+'</div>'
 t='РП-действия для беседы ВКонтакте'; n=plural(vsego,'действие','действия','действий'); d=f'Обнять, угостить, укусить, вызвать на поединок: {n} бота для бесед ВКонтакте с поиском.'
-p=stranitsa(head(t,d,'rp.html',og('obnyat',O),CSS),'p-kn p-rp','rp','rp',golova('РП-действия',f'{n}: обнять, угостить, укусить. Всё работает прямо в беседе.','obnyat')+f'''<main class="k" id="glavnoe" tabindex="-1"><div class="verh">{poisk("Найти: торт, кусь, меч")}</div>
+p=stranitsa(head(t,d,'rp.html',og('obnyat',O),CSS),'p-kn p-rp','rp','rp',golova('РП-действия',f'{n}. Под каждым словом видно, что напишет бот.','obnyat')+f'''<main class="k" id="glavnoe" tabindex="-1"><div class="verh">{poisk("Найти: торт, кусь, меч")}</div>
 <div class="bok bez-poiska">{lenty}</div><div class="telo">{chasti}</div>{itogi("Такого действия нет. Зато его можно создать: в беседе напишите «рп создать».")}</main>''',JS+skript('rp'),' data-gde="rp"')
 open(O+'rp.html','w',encoding='utf-8').write(p); print('рп',len(p)//1024,'КБ, действий',vsego)

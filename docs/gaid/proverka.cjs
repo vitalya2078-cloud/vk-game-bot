@@ -239,7 +239,7 @@ const srv = http.createServer((q, r) => {
     const cmds = await shown(g, 'cmd');
     if (cmds) { // первый экран и плотность, 390×844
       const f = await g.evaluate(v => { const V = eval(v), a = [...document.querySelectorAll('[data-qa="row"]')].filter(V).map(e => e.getBoundingClientRect()), h = [...document.querySelectorAll('[data-qa="row"]')].filter(e => V(e) && e.querySelectorAll('[data-qa="cmd"]').length < 3).map(e => Math.round(e.getBoundingClientRect().height)).sort((x, y) => x - y); return { top: Math.round(a[0]?.top ?? 0), n: a.filter(r => r.bottom <= innerHeight).length, med: h[h.length >> 1], max: h.at(-1) } }, vis);
-      if (f.top > 480) err(`Первая строка списка на ${f.top} px, норма до 480 (390×844)`, p); if (K && f.n < 7) err(`На первом экране ${f.n} строк команд, норма от 7 (390×844)`, p); if (f.med > 44) err(`Средняя строка ${f.med} px, норма до 44`, p); if (f.max > 72) warn(`Самая высокая строка ${f.max} px, норма до 72`, p);
+      if (f.top > 480) err(`Первая строка списка на ${f.top} px, норма до 480 (390×844)`, p); if (K && f.n < 7) err(`На первом экране ${f.n} строк команд, норма от 7 (390×844)`, p); if (f.med > 64) err(`Средняя строка ${f.med} px, норма до 64`, p); if (f.max > 84) warn(`Самая высокая строка ${f.max} px, норма до 84`, p);
     }
     if (await q.count()) {
       const all = (await st()).n, starts = K ? ['мут', 'кик', 'бан', 'созыв', 'стата', 'поход', 'сумка'] : ['торт', 'кусь', 'обнять'];
