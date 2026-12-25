@@ -135,8 +135,9 @@ export class Missed {
   }
   /** «репы» → «топ реп», если слово привязали. */
   async fix(text: string): Promise<string> {
-    await this.load();
     const w = clean(text).split(" ");
+    if (CHAT.has(w[0]) || CHAT.has(w.slice(0, 2).join(" "))) return text; // своё слово: в базу не идём
+    await this.load();
     for (const n of [2, 1]) {
       const to = w.length >= n && this.words[w.slice(0, n).join(" ")];
       if (to) return [to, ...text.trim().split(/\s+/).slice(n)].join(" ");
@@ -146,7 +147,8 @@ export class Missed {
   async bind(word: string, to: string): Promise<string> {
     const w = clean(word), t = to.trim().toLowerCase();
     if (!/^[а-я][а-я -]{1,29}$/.test(w)) throw new GameError("Слово пишите буквами: «adm-слово репы = топ реп».");
-    if (CHAT.has(w)) throw new GameError(`Слово «${w}» уже занято: это «${CHAT.get(w)![0]}».`);
+    const own = CHAT.get(w) ?? CHAT.get(w.split(" ")[0]);
+    if (own) throw new GameError(`Слово «${w}» уже занято: это «${own[0]}».`);
     if (!findCmd(t, true) || !this.known(t)) throw new GameError(`Не знаю команды «${t}». Проверьте: «Эль, помощь ${t}» в беседе.`);
     await this.load(true);
     if (Object.keys(this.words).length >= 200 && !this.words[w]) throw new GameError("Своих слов уже 200. Сначала уберите лишние.");
