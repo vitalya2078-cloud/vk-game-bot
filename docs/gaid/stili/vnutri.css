@@ -1,0 +1,23 @@
+/* Общее для внутренних страниц: шапка с рисунком, который тает в ночи, и переписка.
+   Рисунок .art лежит под шапкой страницы и заходит ниже неё, поэтому сама шапка остаётся низкой */
+body{background:none;isolation:isolate;overflow-x:clip}
+@supports not (overflow:clip){.golova .art{right:0!important}}
+.shapka::before{opacity:0}.vniz .shapka::before,.menu-otkr .shapka::before{opacity:1}
+.golova{position:relative;max-width:calc(var(--shir) + 2*var(--pol));margin:0 auto;padding:16px var(--pol) 16px}
+.golova h1{font-size:clamp(33px,9.6vw,42px);line-height:1;max-width:11em}.golova p{margin-top:9px;font-size:16px;line-height:1.4;max-width:25em;color:var(--t)}
+.art{position:absolute;z-index:-1;top:calc(var(--sh)*-1);left:0;right:0;height:300px;overflow:hidden}.art img{width:100%;height:100%;object-fit:cover}
+.art::after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;background:linear-gradient(rgba(13,15,36,.5),rgba(13,15,36,.62) 45%,var(--fon) 96%)}
+
+/* переписка: те же цвета, что на главной */
+.chat{border-radius:16px;overflow:hidden;background:#111219;box-shadow:0 20px 60px rgba(4,5,18,.55);font-size:15px;line-height:1.4}
+.chat-verh{display:flex;align-items:center;padding:10px 14px;background:#1B1C24;border-bottom:1px solid #2B2D38}.chat-verh img{width:38px;height:38px;border-radius:50%;margin-right:11px}.chat-verh b{display:block;font-weight:600}.chat-verh small{display:block;font-size:13px;color:#A3A7B8}
+.perepiska{padding:4px 12px 16px}.msg{width:-moz-fit-content;width:fit-content;max-width:88%;margin-top:12px;padding:9px 13px 10px;border-radius:14px 14px 14px 4px;background:#262833}.msg>b,.msg q b{display:block;font-weight:600;font-size:14px;color:#8FB8FF}
+.msg.ya{margin-left:auto;border-radius:14px 14px 4px 14px;background:#2C4C78}.msg q{display:block;margin-bottom:6px;padding:1px 0 1px 10px;border-left:2px solid #8FB8FF;font-size:14px;line-height:1.35;quotes:none;color:#D5DEEE}.msg q b{font-size:13.5px;color:#B9D3FF}.msg.el>b{color:#FFC46B}
+.klav{display:flex;flex-wrap:wrap;margin:6px -3px 0}.klav .k{flex:1 1 auto;min-height:44px;margin:3px 3px 0;padding:6px 12px;border:0;border-radius:8px;background:#3B3E4D;color:#fff;font-weight:500;font-size:14.5px;line-height:1.2;white-space:nowrap}.klav .k.zel{background:#2C7A3F}.klav button.k:hover{filter:brightness(1.14)}.klav i{font-style:normal}.klav span.k{display:flex;align-items:center;justify-content:center}
+.novoe{animation:novoe .28s both}@keyframes novoe{from{opacity:0;transform:translateY(8px)}}
+.chat-niz{padding:11px 14px 13px;background:#1B1C24;border-top:1px solid #2B2D38;font-size:14px;line-height:1.4;color:#B9BDCC}
+@media(min-width:900px){
+ .golova{padding:24px var(--pol) 18px}.golova h1{font-size:62px;letter-spacing:-.02em;max-width:none}.golova p{font-size:18px;margin-top:12px;max-width:44em}
+ .art{height:460px;left:44%;right:calc((100vw - 100%)/-2)}.art::after{background:linear-gradient(90deg,var(--fon),rgba(13,15,36,.1) 45%),linear-gradient(rgba(13,15,36,.88),rgba(13,15,36,.7) 13%,rgba(13,15,36,.12) 28%,rgba(13,15,36,.68) 50%,var(--fon) 92%)}
+}
+.msg [data-otvet]{white-space:pre-line}

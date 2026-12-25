@@ -1,0 +1,5 @@
+/* Липкая строка разделов под шапкой, общая для длинных страниц mir и besedy. Разметка: tropa() в mir.py, оживление: skripty/tropa.js */
+.tropa{position:-webkit-sticky;position:sticky;top:var(--sh);z-index:30;background:var(--fon);border-bottom:1px solid var(--lin)}.tropa>div{display:flex;align-items:center;max-width:calc(var(--shir) + var(--pol)*2);margin:0 auto;padding:0 calc(var(--pol) - 12px);overflow-x:auto;scrollbar-width:none}.tropa>div::-webkit-scrollbar{display:none}
+.tropa a:not(.kn){flex:none;display:flex;align-items:center;min-height:48px;padding:3px 12px 0;border-bottom:3px solid transparent;font-weight:500;color:var(--t2);text-decoration:none;white-space:nowrap}.tropa a:not(.kn):hover{color:var(--t)}.tropa a[aria-current]{color:var(--t);border-color:var(--otm,#FFB347)}.tropa a:focus{outline-offset:-4px}.tropa .kn{display:none}
+html{scroll-padding-top:calc(var(--sh) + 64px)}
+@media(min-width:900px){.tropa a:not(.kn){min-height:56px;padding:3px 16px 0;font-size:16.5px}.tropa>div{padding:0 var(--pol) 0 calc(var(--pol) - 16px)}.tropa .kn{display:inline-flex;margin-left:auto}html{scroll-padding-top:calc(var(--sh) + 72px)}}

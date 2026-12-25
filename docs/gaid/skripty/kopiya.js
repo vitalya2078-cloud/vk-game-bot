@@ -8,7 +8,7 @@ function pokazat(uzly,el,ms){s.textContent='';uzly.forEach(function(u){s.append(
 x.onclick=spryatat;D.addEventListener('input',spryatat);D.addEventListener('keydown',function(e){if(e.key==='Escape')spryatat()});
 function zhir(t){var b=D.createElement('b');b.textContent=t.length>34?t.slice(0,32)+'…':t;return b}
 function poluchilos(c,gde){var a=null;if(gde==='igra'&&B.dataset.bot){a=D.createElement('a');a.href=B.dataset.bot;a.textContent='Открыть бота'}
-  pokazat(['Скопировано: ',zhir(c)].concat(gde==='igra'?[]:[D.createElement('br'),gde==='rp'?'Вставьте в беседе ответом на сообщение':'Вставьте в беседе после «Эль,» или «/»']),a,4500)}
+  pokazat(['Скопировано: ',zhir(c)].concat(gde==='igra'?[]:[D.createElement('br'),gde==='rp'?'Вставьте в беседе ответом на сообщение':/^Эль,/.test(c)?'Вставьте в беседе':'Вставьте в беседе после «Эль,» или «/»']),a,4500)}
 /* не вышло: даём готовое поле, где слово уже выделено */
 function neVyshlo(c){var o=D.createElement('div'),i=D.createElement('input');o.className='rukami';i.readOnly=true;i.value=c;i.setAttribute('aria-label','Команда, чтобы скопировать вручную');o.append(i,x);
   pokazat(['Браузер не дал скопировать. Задержите палец на слове и выберите «Копировать»:'],o,20000);i.focus({preventScroll:true});i.setSelectionRange(0,c.length)}

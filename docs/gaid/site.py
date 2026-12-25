@@ -1,17 +1,32 @@
 """Книга команд (kniga.html) и страница РП (rp.html). Отдельно не запускается: python3 docs/gaid/build.py <папка>"""
 import re,os,json,sys
 from obshchee import *
+from stranitsy import mal
 O=os.path.abspath(sys.argv[1])+'/'
 W=json.load(open(H+'slova.json',encoding='utf-8')); N=lambda x:x.lower().replace('ё','е').strip()
-CSS=stil('osnova')+stil('kniga'); JS=skript('kopiya')+skript('kniga')
+CSS=stil('osnova')+stil('vnutri')+stil('kniga'); JS=skript('kopiya')+skript('kniga')
 KN=[('1-igra','igra','Игра','game','Напишите слово боту в личные сообщения.'),('2-beseda','beseda','Беседа','chat','В беседе начните с «Эль,» или «/»: <b>/стата</b>'),('3-admin','admin','Админу','chat','Ответьте на сообщение человека: <b>/мут 30м</b>')]
 # слова этих строк словаря бот разбирает одной веткой кода, но значат они разное: одно другим не подменяем
 RAZNYE=[{'мут','кик','варн'},{'антимат','антифлуд'},{'разрешить','запретить'},{'привязать','отвязать'},{'вклад','снять'},{'блок','разблок'},{'голова','сообщество'},{'турнир','рейд'},{'не оповещать','оповещать'},{'итоги вкл','итоги выкл'},{'повысить','понизить'},{'лимит','снять лимит'},{'чистка вышедших','убрать вышедших'},{'отключить команду','включить команду'},{'запретить слово','запретить точное','разрешить слово'},{'антиботы','автокик','антивыход'}]
 # как ещё ищут эту команду. Бот этих слов не знает, поэтому только для поиска
 ISHCHUT={'бан':'забанить|блокировка|заблокировать','разбан':'разбанить|разблокировать','варн':'пред|предупреждение|заварнить','варны':'преды|мои варны|мои преды','стата':'моя стата|моя статистика','антимат вкл':'анти мат|без мата','антиссылки вкл':'анти ссылки|без ссылок','кик':'выгнать|кикнуть|исключить','мут 30м флуд':'замутить|заглушить','размут':'размутить','начать':'регистрация|создать героя','настройки':'настроить бота','созыв Собираемся!':'позвать всех|собрать всех','правила Не спамим и не ругаемся':'написать правила'}
+# то, что спрашивают целой фразой. Откуда что известно: таблица поиска самого бота в nav.ts и тексты книги
+for c,w in {'сумка':'продать вещь|продать|рюкзак','рынок':'продать вещь|торговать','лавка':'купить|магазин','поход':'заработать золото|деньги|прокачка|опыт','промысел':'заработать|ресурсы','кузница':'улучшить оружие|стать сильнее','таланты':'стать сильнее','умения':'стать сильнее|навыки','надеть':'стать сильнее','энергия':'нет энергии|кончилась энергия|устал','зелье':'вылечить|лечиться|здоровье','меню':'пропали кнопки|нет кнопок|потерялся','ник Новое имя':'сменить имя|переименовать','бежать':'сбежать|убежать','мой др 12.05':'день рождения|именины','брак':'жениться|выйти замуж|пожениться|предложение','развод':'развестись','удалить':'удалить сообщение|стереть','чистка 20':'удалить сообщения|очистить','ранг 2':'назначить модератора|дать права','кнопки':'пропали кнопки|вернуть кнопки','антиссылки вкл':'реклама|спам','антимат вкл':'убрать мат|матерятся','антифлуд вкл':'спам|флудят','капча вкл':'боты|спам','приветствие Привет, {имя}!':'встретить новичка|поздороваться','уведомления выкл':'не писать|слишком часто пишет|отписаться','дружить 12':'добавить друга|добавить в друзья','пригласить':'позвать друга'}.items(): ISHCHUT[c]=(ISHCHUT.get(c,'')+'|'+w).strip('|')
 # слова, которым пару лучше указать руками
 KUDA={'кто':'кто сегодня моет посуду','разрешить':'разрешить кик','антивыход':'автокик вкл'}
-RAZDEL_SLOVA={'beseda-1':'установить|добавить|поставить|пригласить|подключить','admin-15':'не работает|молчит|права','admin-2':'перенести|переезд'}
+RAZDEL_SLOVA={'beseda-1':'установить|добавить бота|позвать бота|позвать эля|добавить|поставить|пригласить|подключить','admin-15':'не работает|не отвечает|бот не отвечает|бот молчит|молчит|права','admin-2':'перенести|переезд',
+ 'igra-6':'продать|купить|заработать|деньги','igra-7':'азарт|кости','igra-10':'скучно|мирно|спокойно|отдохнуть','igra-8':'с другом|подруга','igra-2':'стать сильнее|прокачать|прокачка',
+ 'beseda-4':'скучно|поиграть|развлечь|чем заняться','beseda-12':'отношения|жениться|пожениться|выйти замуж','beseda-8':'отношения','beseda-19':'гадание|шутки',
+ 'admin-3':'ругается|нарушитель|наказать','admin-6':'спам|мат|реклама|боты|ссылки','admin-7':'модератор|назначить|ранги|права','admin-5':'удалить|выгнать'}
+# --- части книги: глава = картинка, имя, подпись для входа сверху и номера разделов. Номера не меняем: на igra-3 и admin-6 ведут ссылки из бота
+GLAVY={'igra':[('Первый день и рост','loc_1','с чего начать и как стать сильнее',(1,2)),('Походы и битвы','raskol','враги, боссы и новый берег',(3,4)),('Хозяйство и деньги','market','дом, дороги, лавки, таверна',(5,6,7)),('Друзья и гильдии','gl-guild','свои люди и общий замок',(8,9)),('Без боёв и праздник','gl-fishing','сад, сага, ярмарка, настройки',(10,11))],
+ 'beseda':[('Позвать Эля','el-zovet','как подключить и обращаться',(1,2,3)),('Играть вместе','gl-tavern','набег, крокодил, марафон',(4,5,16,22)),('Люди и пары','obnyat','РП, репутация, брак, анкеты',(6,7,8,12,9,13,21)),('Болтать и шутить','koster-telefon','сцена, гадания, картинки',(15,17,18,19,14)),('Дела беседы','quests','напоминания, сборы, казна',(20,10,11,23,24))],
+ 'admin':[('Начать и переехать','side_0','первая настройка, другой бот',(1,2)),('Навести порядок','guard','мут, варн, кик, чистка',(3,4,5)),('Закрыть от спама','boss_fallen','ссылки, мат, капча, антирейд',(6,)),('Собрать команду','sides','ранги, роли, награды',(7,8,14)),('Настроить под себя','forge','ответы, расписание, запреты',(9,12,13,10,11,15))]}
+# самые нужные слова: что показать первым, до разделов. Описания берём из текста книги, здесь только короткие замены
+NUZHNYE={'igra':[('поход','выйти на врагов'),('сумка','вещи героя'),('зелье','подлечиться'),('дар','подарок дня'),('герой','карточка и номер'),('сегодня',''),('лавка',''),('меню','вернуть кнопки')],
+ 'beseda':[('набег','враг на всех'),('крокодил','объяснить слово'),('стата','ваша карточка'),('рп обнять','ответом'),('брак','ответом'),('викторина',''),('мой др 12.05','Эль поздравит'),('команды','весь список')],
+ 'admin':[('мут 30м флуд','молчать полчаса'),('варн','предупредить'),('кик','исключить'),('бан 3д','закрыть вход'),('чистка 20','убрать сообщения'),('антиссылки вкл',''),('настройки','всё кнопками'),('ранг 2','модератор')]}
+PRIMERY={'igra':('продать вещь','нет энергии','скучно'),'beseda':('напомнить','день рождения','скучно'),'admin':('выгнать','убрать мат','не работает')}
 def komandy(c): return [c] if c.startswith('Эль') or '{имя}' in c else re.split(r', | или (?=спасибо)',c)
 def stroki(f):
     for l in open(H+f+'.txt',encoding='utf-8').read().split('\n'):
@@ -63,7 +78,7 @@ def dalshe(u,t): return f'<a class="dalshe" href="{u}">{E(t)}{ic("vpered")}</a>'
 def poisk(ph): return f'<div class="poisk" role="search"><label>{ic("lupa")}<span class="vn">{ph}</span><input id="q" data-qa="search" type="search" placeholder="{ph}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></label><button class="steret" type="button" aria-label="Очистить поиск" hidden>{ic("krest")}</button></div>'
 def itogi(t): return f'<p class="vn" role="status" id="skolko"></p><div class="itogi" hidden></div><div class="pusto" data-qa="search-empty" hidden><p role="status">{t}</p><button class="kn v" type="button" data-qa="search-clear">Очистить поиск</button></div>'
 
-lenty=chasti=vkladki=kak=''
+lenty=chasti=vkladki=''
 for f,k,imya,_,podskazka in KN:
     T=open(H+f+'.txt',encoding='utf-8').read().strip().split('\n\n',1); parts=re.split(r'\n\n([А-ЯЁ][А-ЯЁ ,\-?]{2,})\n\n','\n\n'+T[1]+'\n')
     vstup=''.join(f'<p>{E(l)}</p>' for l in parts[0].split('\n') if l.strip()); R=[]
@@ -81,13 +96,27 @@ for f,k,imya,_,podskazka in KN:
         for(ff,c),ws in m.items():
             if ff==f: li+=f'<li class="mn" data-qa="row"><div>{"".join(map(cmd,ws))}</div><span>{sl} «{E(c)}»</span></li>'
     R.append((k+'-slova','Другие слова','<div class="zametka nad"><p>Одно и то же можно назвать по-разному. Вот слова, которые бот тоже понимает.</p></div>'+spisok(li)))
-    vkladki+=f'<a href="#{k}" data-qa="tab" data-k="{k}">{imya}</a>'; kak+=f'<p data-dlya="{k}"><i>{imya}. </i>{podskazka}</p>'
-    lenty+=f'<nav class="razdely" data-dlya="{k}" aria-label="Разделы: {imya}">'+''.join(f'<a href="#{i}">{E(t)}</a>' for i,t,_ in R)+'</nav>'
-    chasti+=f'<div class="chast" id="{k}"><p class="chast-imya">{imya}</p>'+''.join(f'<section class="razdel" id="{i}" data-kniga="{k}" data-imya="{E(t)}"{f" data-s={chr(34)}{RAZDEL_SLOVA[i]}{chr(34)}" if i in RAZDEL_SLOVA else ""}><h2 class="lenta">{E(t)}</h2>{s}</section>' for i,t,s in R)+'</div>'
-def golova(h,p): return f'<div class="golova" data-qa="hero"><h1>{h}</h1><p>{p}</p></div>'
+    po={int(i.split('-')[1]):(i,t,x) for i,t,x in R[:-1]}; assert sorted(n for *_,a in GLAVY[k] for n in a)==sorted(po),k+': раздел потерялся в GLAVY'
+    opis={c:d for cs,d in stroki(f) for c in cs}
+    for c,_ in NUZHNYE[k]: assert c in opis,f'{k}: нет команды «{c}»'
+    vazhno=''.join(f'<li data-qa="row">{cmd(c,f"<span>{E(d or opis[c])}</span>")}</li>' for c,d in NUZHNYE[k])
+    raz=lambda i,t,x:f'<section class="razdel" id="{i}" data-kniga="{k}" data-imya="{E(t)}"'+(f' data-s="{RAZDEL_SLOVA[i]}"' if i in RAZDEL_SLOVA else '')+f'><h3 class="lenta">{E(t)}</h3>{x}</section>'
+    temy=glavy=og_=''
+    for n,(im,kart,pod,nom) in enumerate(GLAVY[k],1):
+        g=f'{k}-g{n}'; kn_=''.join(raz(*po[x]) for x in nom)
+        temy+=f'<li><a href="#{g}">{mal(kart,O)}<span><b>{im}</b>{pod}</span></a></li>'
+        glavy+=f'<div class="glava" id="{g}"><div class="glava-verh">{mal(kart,O)}<h2>{im}</h2></div>{kn_}</div>'
+        og_+=f'<p>{im}</p>'+''.join(f'<a href="#{po[x][0]}">{E(po[x][1])}</a>' for x in nom)
+    glavy+=f'<div class="glava posl">{raz(*R[-1])}</div>'; og_+=f'<p>Ещё</p><a href="#{R[-1][0]}">{R[-1][1]}</a>'
+    vhod=f'''<section class="vhod" data-kniga="{k}" aria-label="{imya}: самое нужное"><p class="kak">{podskazka}</p><ul class="vazhno cmds">{vazhno}</ul>
+<p class="primery">Не знаете слова? Спросите своими: {' '.join(f'<button type="button" data-ishchi="{x}">{x}</button>' for x in PRIMERY[k])}</p><ul class="temy">{temy}</ul></section>'''
+    vkladki+=f'<a href="#{k}" data-qa="tab" data-k="{k}">{imya}</a>'
+    lenty+=f'<nav class="razdely" data-dlya="{k}" aria-label="Разделы: {imya}">'+og_+'</nav>'
+    chasti+=f'<div class="chast" id="{k}"><p class="chast-imya">{imya}</p>{vhod}{glavy}</div>'
+def golova(h,p,k): return f'<div class="golova" data-qa="hero"><div class="art">{img(k,O,lazy=False,dop=" fetchpriority=high")}</div><h1>{h}</h1><p>{p}</p></div>'
 t='Книга Летописца: все команды бота'; d='Все слова, которые понимает бот «Хроники Эльтара», с поиском. Нажмите на команду, и она скопируется.'
-p=stranitsa(head(t,d,'kniga.html',og('svitok',O),CSS),'p-kn','kniga','gaid',golova('Книга Летописца','Нажмите на команду, она скопируется.')+f'''<main class="k" id="glavnoe" tabindex="-1"><div class="verh">{poisk("Найти команду")}<nav class="knigi bez-poiska" aria-label="Части книги">{vkladki}</nav></div>
-<div class="kak bez-poiska">{kak}</div><p class="kak vo-vremya">В личке просто слово, в беседе через черту: <b>/мут</b></p><div class="bok bez-poiska">{lenty}</div><div class="telo">{chasti}</div>{itogi("Такого слова в книге нет. Попробуйте короче или другими словами. А ещё можно написать боту «помощь», он подскажет.")}</main>''',JS)
+p=stranitsa(head(t,d,'kniga.html',og('svitok',O),CSS),'p-kn','kniga','gaid',golova('Книга Летописца','Все слова, которые понимает Эль. Нажмите на слово, и оно скопируется.','svitok')+f'''<main class="k" id="glavnoe" tabindex="-1"><div class="verh">{poisk("Что вы хотите сделать?")}<nav class="knigi bez-poiska" aria-label="Части книги">{vkladki}</nav></div>
+<p class="kak vo-vremya">В личке просто слово, в беседе через черту: <b>/мут</b></p><div class="bok bez-poiska">{lenty}</div><div class="telo">{chasti}</div>{itogi("Такого слова в книге нет. Попробуйте короче или другими словами. А ещё можно написать боту «помощь», он подскажет.")}</main>''',JS)
 open(O+'kniga.html','w',encoding='utf-8').write(p); print('книга',len(p)//1024,'КБ, команд',p.count('data-qa="cmd"'))
 
 # --- страница РП-действий
@@ -97,14 +126,36 @@ def deys(a):
     return f'<li data-qa="row"{s}><button class="cmd" type="button" data-qa="cmd" data-cmd="рп {E(w)}"><i aria-hidden="true">{e}</i><b>{E(w)}</b></button></li>'
 RP=[(f'rp-{k+1}',re.sub(r'^\S+ ','',g['title']),g['acts']) for k,g in enumerate(W['rp'])]
 vsego=sum(len(a) for *_,a in RP)+len(W['hot'])
-R=[(i,t,len(a),spisok(''.join(map(deys,a)),'deys')) for i,t,a in RP]
-R.append(('rp-18','Для взрослых',len(W['hot']),'<div class="ask zametka nad"><p>Здесь пошлые шутки. Открывайте, только если вам есть 18.</p><button class="kn v" id="adult" data-qa="adult" type="button">Мне есть 18, показать</button><noscript><p>Список откроется, если включить в браузере JavaScript.</p></noscript></div>'+spisok(''.join(map(deys,W['hot'])),'deys',' data-qa="adult-list" tabindex="-1" hidden')))
+# фразы бота берём из его же словаря: @ кто делает, # кого, #g чей, #d кому, #i с кем
+FRAZY={}
+for f in ('rptext','rptext2','rptext3'):
+    for l in open(H+f'../../supabase/functions/eltar/{f}.ts',encoding='utf-8'):
+        a=l.strip().rstrip('`],').split('|')
+        if len(a)>2 and '@' in a[2]: FRAZY.setdefault(a[0].split('/')[0],[f'{a[1]} {x}' for x in a[2:] if '#' in x])
+RINA={'@':'Рина','#':'Рину','#g':'Рины','#d':'Рине','#i':'Риной'}; TIHON={'@':'Тихон','#':'Тихона','#g':'Тихона','#d':'Тихону','#i':'Тихоном'}
+def fraza(t,kto=RINA,kogo=TIHON): return re.sub(r'@|#[gdi]?(?![a-z])',lambda m:(kto if m[0]=='@' else kogo)[m[0]],t)
+# раздел: картинка и какой фразой его представить
+RP_VID=[('obnyat','обнять',1),('gl-tavern','мандарин',0),('gl-loc-14','букет',1),('pet_porter','кусь',1),('arena','тапок',0),('koster-telefon','дать пять',0),('gl-home','кино',0),('warfight','дракон',0),('alch','огненный шар',0),('pet_fox','снежок',0)]
+def vid(n):
+    k,w,m=RP_VID[n]; return mal(k,O,480),f'<p class="repl">{E(fraza(FRAZY[w][m]))}</p>'
+R=[(i,t,len(a),spisok(''.join(map(deys,a)),'deys'),*vid(n)) for n,(i,t,a) in enumerate(RP)]
+R.append(('rp-18','Для взрослых',len(W['hot']),'<div class="ask zametka nad"><p>Здесь пошлые шутки. Открывайте, только если вам есть 18.</p><button class="kn v" id="adult" data-qa="adult" type="button">Мне есть 18, показать</button><noscript><p>Список откроется, если включить в браузере JavaScript.</p></noscript></div>'+spisok(''.join(map(deys,W['hot'])),'deys',' data-qa="adult-list" tabindex="-1" hidden'),'',''))
 own=[('рп создать подкинуть = (кто) подкидывает (кого) до потолка','вместо (кто) бот поставит вас, вместо (кого) того, кому вы ответили'),('рп свои','что уже придумала ваша беседа'),('рп удалить подкинуть','убрать своё'),('рп найти торт','поиск действий прямо в беседе'),('рп случайно','что выпадет'),('рп топ','чем беседа жила на этой неделе'),('рп мои','ваши любимые и последние'),('рп счёт','ответом: сколько раз вы друг друга обнимали и кусали'),('рп жалоба подкинуть','пожаловаться на чужое'),('рп 18 без меня','не участвовать во взрослых шутках'),('рп 18 выкл','для админа: убрать взрослый раздел из беседы'),('рп создавать всем','для админа: свои действия смогут делать все')]
-R.append(('rp-own','Свои действия и настройки',0,'<div class="zametka nad"><p>Нет нужного? Придумайте сами.</p></div>'+spisok(''.join(ryad([c],x,'') for c,x in own))))
+R.append(('rp-own','Свои действия и настройки',0,'<div class="zametka nad"><p>Нет нужного? Придумайте сами.</p></div>'+spisok(''.join(ryad([c],x,'') for c,x in own)),mal('el-pero',O,480),''))
+EMO={a[1]:a[0] for *_,l in RP for a in l}
+def proba(w):
+    f=[[fraza(x),'↩ '+fraza(x,TIHON,RINA)] for x in FRAZY[w]]
+    return f'<li data-qa="row"><button class="cmd" type="button" data-qa="cmd" data-cmd="рп {E(w)}" data-f="{E(json.dumps(f,ensure_ascii=False))}"><i aria-hidden="true">{EMO[w]}</i><b>{E(w)}</b></button></li>'
+PERVYE=('обнять','торт','кусь','снежок','букет','дракон','корона','тапок','пледик','дать пять','какао','гирлянда')
+o=fraza(FRAZY['обнять'][0]); kartinka('gl-el',O)
+vhod=f'''<section class="vhod proba" data-kniga="rp"><div class="proba-t"><h2>Ответьте на сообщение одним словом</h2><p class="kak">Нажмите на слово: оно скопируется, а в переписке видно, что напишет Эль.</p><ul class="deys vazhno">{"".join(map(proba,PERVYE))}</ul></div>
+<div class="chat" id="proba"><div class="chat-verh"><img src="img/gl-el.webp" width="112" height="112" alt=""><p><b>Застава у реки</b><small>беседа ВКонтакте</small></p></div><div class="perepiska" aria-live="polite"><p class="msg"><b>Тихон</b>Сдал экзамен. Не спрашивайте как</p>
+<p class="msg ya"><q><b>Тихон</b>Сдал экзамен. Не спрашивайте как</q><span data-slovo>обнять</span></p><div class="msg el"><b>Эль</b><p data-otvet>{E(o)}</p><div class="klav"><button type="button" class="k zel" data-hod="1"><i data-emo>🤗</i> В ответ</button><button type="button" class="k" data-hod="0">💨 Увернуться</button></div></div></div>
+<p class="chat-niz">Две кнопки под ответом может нажать только тот, кому он достался.<span class="tolko-js"> Попробуйте за Тихона.</span></p></div></section>'''
 kratko=lambda t:t.replace(' и настройки','')
 lenty='<nav class="razdely" data-dlya="rp" aria-label="Разделы">'+''.join(f'<a href="#{i}">{E(kratko(t))}</a>' for i,t,*_ in R)+'</nav>'
-chasti='<div class="chast" id="rp">'+''.join(f'<section class="razdel" id="{i}" data-kniga="rp" data-imya="{E(t)}"><h2 class="lenta">{E(t)}{f" <small>{n}</small>" if n else ""}</h2>{s}</section>' for i,t,n,s in R)+'</div>'
+chasti=f'<div class="chast" id="rp">{vhod}'+''.join(f'<section class="razdel{" s-art" if a else ""}" id="{i}" data-kniga="rp" data-imya="{E(t)}">{f"<div class=raz-art>{a}</div>" if a else ""}<h2 class="lenta">{E(t)}{f" <small>{n}</small>" if n else ""}</h2>{p}{s}</section>' for i,t,n,s,a,p in R)+'</div>'
 t='РП-действия для беседы ВКонтакте'; n=plural(vsego,'действие','действия','действий'); d=f'Обнять, угостить, укусить, вызвать на поединок: {n} бота для бесед ВКонтакте с поиском.'
-p=stranitsa(head(t,d,'rp.html',og('obnyat',O),CSS),'p-kn p-rp','rp','rp',golova('РП-действия',f'{n}. Нажмите на любое, оно скопируется.')+f'''<main class="k" id="glavnoe" tabindex="-1"><div class="verh">{poisk("Найти: торт, кусь, меч")}</div>
-<p class="kak">В беседе ответьте на сообщение: <b>рп обнять</b></p><div class="bok bez-poiska">{lenty}</div><div class="telo">{chasti}</div>{itogi("Такого действия нет. Зато его можно создать: в беседе напишите «рп создать».")}</main>''',JS,' data-gde="rp"')
+p=stranitsa(head(t,d,'rp.html',og('obnyat',O),CSS),'p-kn p-rp','rp','rp',golova('РП-действия',f'{n}: обнять, угостить, укусить. Всё работает прямо в беседе.','obnyat')+f'''<main class="k" id="glavnoe" tabindex="-1"><div class="verh">{poisk("Найти: торт, кусь, меч")}</div>
+<div class="bok bez-poiska">{lenty}</div><div class="telo">{chasti}</div>{itogi("Такого действия нет. Зато его можно создать: в беседе напишите «рп создать».")}</main>''',JS+skript('rp'),' data-gde="rp"')
 open(O+'rp.html','w',encoding='utf-8').write(p); print('рп',len(p)//1024,'КБ, действий',vsego)

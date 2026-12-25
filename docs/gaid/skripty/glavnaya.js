@@ -95,9 +95,9 @@ function shag(){var n=Date.now(),kl=n<V.ot?'b-do':n<V.do?'b-idet':'b-posle';
   setTimeout(shag,1000-n%1000)}
 shag();
 
-/* --- сага: какие главы уже открыты, и фонари, которые загораются по дороге --- */
-$('.glavy li').forEach(function(x){if(Date.now()>=V.glavy[+x.dataset.g]){x.classList.add('otkryta');x.lastChild.textContent='открыта'}});
+/* --- сага: какие главы уже открыты. Фонари стоят погашенные; когда ряд целиком на виду, кто-то идёт и зажигает их один за другим --- */
+(function glavy(){$('.glavy li').forEach(function(x){if(Date.now()>=V.glavy[+x.dataset.g]&&!x.classList.contains('otkryta')){x.classList.add('otkryta');x.lastChild.textContent='открыта'}});setTimeout(glavy,30000)})();
 var F=$('.fonari svg'),dom=D.querySelector('.fonari'),gor=0;
-function fonari(){if(gor>=F.length)return;var r=dom.getBoundingClientRect(),d=(innerHeight*.86-r.top)/(innerHeight*.62),n=Math.min(F.length,Math.round(d*F.length));while(gor<n)F[gor++].classList.add('gor')}
-addEventListener('scroll',fonari,{passive:true});fonari();
+function zazhech(){if(gor<F.length){F[gor++].classList.add('gor');setTimeout(zazhech,75)}}
+if(window.IntersectionObserver){var smotr=new IntersectionObserver(function(e){if(!e[0].isIntersecting)return;smotr.disconnect();if(tiho.matches)F.forEach(function(x){x.classList.add('gor')});else setTimeout(zazhech,1100)},{threshold:1,rootMargin:'0px 0px -18% 0px'});smotr.observe(dom)}
 })();

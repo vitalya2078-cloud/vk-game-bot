@@ -84,4 +84,5 @@ h1,h2{word-spacing:.035em;font:700 30px/1.06 var(--zag);letter-spacing:-.015em;t
  .vspl{bottom:24px}
 }
 @media(min-width:900px) and (max-width:1080px){.menu a{padding:0 9px;font-size:15px}.znak{font-size:20px}}
+@media(min-width:900px) and (max-width:980px){.menu{margin-right:8px}.menu a{padding:0 6px;font-size:14.5px;white-space:nowrap}.znak{font-size:18px;white-space:nowrap}.znak svg{margin-right:7px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
