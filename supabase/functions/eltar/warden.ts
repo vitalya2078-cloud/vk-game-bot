@@ -94,7 +94,7 @@ export class Warden {
 
   async press(u: number, peer: number, p: Payload): Promise<View> {
     if (p.a === "why") return this.whyAnswer(u, Number(p.p), String(p.k));
-    if (p.a === "ag") return this.ageAnswer(u, peer, Number(p.w), !!Number(p.y));
+    if (p.a === "ag") return this.ageAnswer(u, peer >= CHAT_PEER ? peer : Number(p.c), Number(p.w), !!Number(p.y), String(p.n ?? ""));
     const a = await this.st.aplGet(Number(p.i));
     if (!a) throw new GameError("Прошло больше недели: обжаловать уже нельзя.");
     if (p.a === "apy") return this.decide(u, a, !!Number(p.y));
@@ -176,8 +176,10 @@ export class Warden {
     const m = await this.st.chatMember(peer, user);
     if (m.awards?.some((a) => a.n === AGE_AWARD) || (await this.c.perms(peer, user)).rank >= 1) return null;
     await this.st.memberExt(peer, user, { ag: new Date(this.now()).toISOString() });
-    return `🎙 Назовите свой возраст ${this.how(ext.age.v)} за ${ext.age.h} ч.${ext.age.v ? "" : " Например: «мне 23»."}`;
+    return this.ageAsk(ext.age.v);
   }
+  /** Просьба, когда рассказ о себе не нужен. О сроке напомню отдельно и заранее. */
+  ageAsk = (v?: number) => v ? "🎙 Назовите свой возраст голосовым сообщением." : "🎙 Назовите свой возраст: «мне 23» или голосовым.";
 
   /** Возраст от того, кого ждём: зовём админа решить. */
   async heard(m: IncomingMessage, text: string, only?: number): Promise<void> {
@@ -185,21 +187,35 @@ export class Warden {
     if (!voice && n === null) return;
     const x = await this.st.chatMember(m.peer_id, m.from_id);
     if (!x.ext?.ag) return;
-    await this.st.memberExt(m.peer_id, m.from_id, { ag: null, av: true });
-    await this.send(m.peer_id, {
-      text: voice ? `🎙 ${await this.c.link(m.from_id)}: возраст назван голосовым.\n\nАдмины, послушайте и решите.` : `📝 ${await this.c.link(m.from_id)}: возраст ${n}, со слов новичка.\n\nАдмины, решите.`,
-      kb: inline([[btn.cb("✅ Есть 18", { a: "ag", w: m.from_id, y: 1 }, "positive"), btn.cb("❌ Исключить", { a: "ag", w: m.from_id, y: 0 }, "negative")]]),
-    });
+    const n0 = String(this.now()), peer = m.peer_id, w = m.from_id, who = await this.c.link(w);
+    await this.st.memberExt(peer, w, { ag: null, av: n0 });
+    const kb = (c?: number) => inline([[1, 0].map((y) => btn.cb(y ? "✅ Есть 18" : "❌ Исключить", { a: "ag", w, y, n: n0, ...(c ? { c } : {}) }, y ? "positive" : "negative"))]);
+    const what = voice ? `🎙 ${who}: возраст назван голосовым.` : `📝 ${who}: возраст ${n}, со слов новичка.`;
+    // решают админы в личке; беседу зовём, только если написать некому
+    if (await this.toAdmins(peer, () => ({ text: `${what}\n\n${voice ? "Послушайте его в беседе и решите" : "Решите"}: оставить или исключить?`, kb: kb(peer) }))) return;
+    await this.send(peer, { text: `${what}\n\nАдмины, ${voice ? "послушайте и " : ""}решите.`, kb: kb() });
   }
 
-  private async ageAnswer(u: number, peer: number, who: number, yes: boolean): Promise<View> {
+  /** Два админа нажали разом: решает первый. */
+  private deciding = new Set<string>();
+  private async ageAnswer(u: number, peer: number, who: number, yes: boolean, n = ""): Promise<View> {
+    if (!(peer >= CHAT_PEER)) throw new GameError("Кнопка устарела.");
     await this.c.need(peer, u, "kick");
-    if (!(await this.st.chatMember(peer, who)).ext?.av) return { text: "🎙 Здесь уже решили." };
-    await this.st.memberExt(peer, who, { av: null });
-    if (yes) return { text: await this.ageOk(peer, u, who) };
-    const ok = await this.c.kick(peer, who).then(() => true).catch(() => false);
-    this.c.log(peer, u, who, "kick", "возраст");
-    return { text: ok ? `👢 ${await this.c.link(who)}: исключение по возрасту.` : "Исключить не вышло: сделайте бота администратором." };
+    const k = `${peer}:${who}`, done = { text: `🎙 ${await this.c.link(who)}: здесь уже решили.` };
+    if (this.deciding.has(k)) return done;
+    this.deciding.add(k);
+    try {
+      const av = (await this.st.chatMember(peer, who)).ext?.av;
+      if (!av || (n && av !== n)) return done;
+      await this.st.memberExt(peer, who, { av: null });
+      if (yes) return { text: await this.ageOk(peer, u, who) };
+      const ok = await this.c.kick(peer, who).then(() => true).catch(() => false);
+      if (ok) this.c.log(peer, u, who, "kick", "возраст");
+      else await this.st.memberExt(peer, who, { av }); // не вышло: решение ещё впереди
+      return { text: ok ? `👢 ${await this.c.link(who)}: исключение по возрасту.` : "Исключить не вышло: сделайте бота администратором." };
+    } finally {
+      this.deciding.delete(k);
+    }
   }
 
   private async ageOk(peer: number, u: number, who: number): Promise<string> {
@@ -228,8 +244,8 @@ export class Warden {
       if (told && now >= t + WARD.ageMore) out.push(r.user_id);
     }
     const names = async (ids: number[]) => (await Promise.all(ids.map((x) => this.c.link(x)))).join(", ");
-    for (const x of late) await this.st.memberExt(peer, x, { ag: `!${new Date(now).toISOString()}` });
-    if (late.length) await this.c.say(peer, `🎙 ${await names(late)}\n\nЖдём ваш возраст ${this.how(age.v)}. ${age.k ? "Через 12 часов без него придётся попрощаться." : "Через 12 часов позову админов."}`, true);
+    // срок пошёл, только когда напоминание дошло: без него никого не исключаем
+    if (late.length && await this.c.say(peer, `🎙 ${await names(late)}\n\nЖдём ваш возраст ${this.how(age.v)}. ${age.k ? "Через 12 часов без него придётся попрощаться." : "Через 12 часов позову админов."}`, true)) for (const x of late) await this.st.memberExt(peer, x, { ag: `!${new Date(now).toISOString()}` });
     if (!out.length) return late.length;
     for (const x of out) await this.st.memberExt(peer, x, { ag: null });
     if (age.k) {

@@ -321,6 +321,7 @@ export class ChatModule {
     await this.watch(m.peer_id, st.cext ?? {}).catch((e) => console.error("watch", e));
     if (st.muted || st.captcha) {
       await this.deleteMsg(m.peer_id, m.conversation_message_id);
+      if (st.captcha && !st.muted) await this.captchaHint(m.peer_id, m.from_id).catch((e) => console.error("captcha", e));
       return true;
     }
     const staff = st.role >= 1;
@@ -377,7 +378,7 @@ export class ChatModule {
     if (st.ignore) return true; // бот не слушает этого участника
     const about = st.aw ? await this.news.input(m.peer_id, m.from_id, st.aw, text).catch((e) => (console.error("anketa", e), null)) : null;
     if (about) {
-      await this.say(m.peer_id, about);
+      await this.warden.send(m.peer_id, about);
       return true;
     }
     if (m.attachments?.some((x) => x.type === "audio") && st.cext?.mus !== false) await this.music?.take(m.peer_id, m.from_id, m.attachments).catch((e) => console.error("songs", e));
@@ -410,12 +411,13 @@ export class ChatModule {
   }
 
   /** mention - упоминания с уведомлением (созыв, напоминания). */
-  async say(peer: number, text: string, mention = false): Promise<void> {
-    await this.vk.call("messages.send", {
+  async say(peer: number, text: string, mention = false): Promise<boolean> {
+    return await this.vk.call("messages.send", {
       peer_id: peer, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: mention ? 0 : 1,
-    }).catch((e) => {
+    }).then(() => true).catch((e) => {
       console.error("say", e);
       this.lost(peer, e);
+      return false;
     });
   }
 
@@ -505,7 +507,11 @@ export class ChatModule {
   async meet(peer: number, member: number, by: number): Promise<View | null> {
     const chat = await this.store.chat(peer), age = await this.warden.ageStart(peer, member, chat.ext);
     if (chat.ext?.quiet) return age ? { text: `${age}\n\n👋 ${await this.link(member)}`, fresh: true } : null; // новичков встречает другой бот
-    if (chat.captcha) await this.store.captchaAdd(peer, member, CAPTCHA_MIN);
+    if (chat.captcha) {
+      await this.store.memberExt(peer, member, { cp: null });
+      this.hinted.delete(`${peer}:${member}`);
+      await this.store.captchaAdd(peer, member, CAPTCHA_MIN);
+    }
     return this.news.greet(peer, member, by, CAPTCHA_MIN, age);
   }
 
@@ -868,7 +874,21 @@ export class ChatModule {
   async captchaPass(user: number, peer: number): Promise<View> {
     const ok = await this.store.captchaPass(peer, user);
     if (!ok) return { text: "", snack: "Проверка уже пройдена или время вышло." };
-    return { text: `✅ ${await this.link(user)} прошёл проверку. Добро пожаловать!${(await this.store.chat(peer)).rules ? "\n📜 Правила: «правила»" : ""}`, snack: "Добро пожаловать!" };
+    const [x, chat] = await Promise.all([this.store.chatMember(peer, user), this.store.chat(peer)]);
+    const done = "Проверка пройдена. Добро пожаловать!", ask = x.ext?.ag ? this.warden.ageAsk(chat.ext?.age?.v) : null;
+    const v = chat.ext?.quiet ? null : await this.news.greet(peer, user, x.invited_by ?? user, CAPTCHA_MIN, ask, true);
+    return { ...(v ?? { text: `👋 ${await this.link(user)}, добро пожаловать!` }), fresh: undefined, snack: done };
+  }
+  private hinted = new Set<string>();
+  /** Пока кнопка не нажата, сообщения удаляются: один раз объясняем почему. */
+  private async captchaHint(peer: number, user: number): Promise<void> {
+    const k = `${peer}:${user}`;
+    if (this.hinted.has(k)) return;
+    if (this.hinted.size > 5000) this.hinted.clear();
+    this.hinted.add(k);
+    if ((await this.store.chatMember(peer, user)).ext?.cp || !(await this.store.chat(peer)).bot_admin) return;
+    await this.store.memberExt(peer, user, { cp: true });
+    await this.warden.send(peer, { text: `🤖 ${await this.link(user)}, сначала нажмите кнопку. До этого сообщения не проходят.`, kb: inline([[btn.cb("✅ Я не бот", { a: "cap", o: user }, "positive")]]) });
   }
 
   /** Исключить тех, кто не нажал кнопку вовремя (расписание). */
@@ -878,8 +898,8 @@ export class ChatModule {
       const kicked = await this.kick(r.peer_id, r.user_id).then(() => true).catch(() => false);
       this.log(r.peer_id, 0, r.user_id, "captcha", kicked ? "исключён" : "не удалось исключить");
       await this.say(r.peer_id, kicked
-        ? `🤖 ${await this.link(r.user_id)} не прошёл проверку и исключён.`
-        : `🤖 ${await this.link(r.user_id)} не прошёл проверку. Исключить не вышло: сделайте бота администратором.`);
+        ? `🤖 ${await this.link(r.user_id)}: проверка не пройдена, место в беседе освободилось.`
+        : `🤖 ${await this.link(r.user_id)}: проверка не пройдена. Исключить не вышло: сделайте бота администратором.`);
     }
     return rows.length;
   }

@@ -743,7 +743,7 @@ export class Bot {
     const by = await this.store.chatMember(j.peer, j.u);
     if (!jobOk(j.cmd) || by.banned || by.ext?.left_at || (await this.chat.extra.prepare(j.peer, j.cmd)).off) return;
     const say = j.cmd.match(/^напиши\s+([\s\S]+)$/i);
-    if (say) return this.chat.say(j.peer, say[1].replace(/@/g, ""));
+    if (say) return void (await this.chat.say(j.peer, say[1].replace(/@/g, "")));
     const m = { from_id: j.u, peer_id: j.peer, text: j.cmd } as IncomingMessage, game = ChatGames.WORDS[j.cmd.toLowerCase()];
     const v = game ? await this.playGame(j.u, j.peer, game) : (await this.chatNet(m, j.cmd, true)) ?? (await this.chat.command(m, j.cmd));
     if (v?.text) await this.publish(j.peer, { ...v, priv: false, note: false, fresh: true });
@@ -1959,7 +1959,7 @@ export class Bot {
       return inChat && v.text ? this.toAdmin(u, peer, v) : v;
     }
     if (a === "cmA") return this.chatMenuAction(u, peer, String(p.t ?? "act"), String(p.k ?? ""));
-    if (a === "ap" || a === "apy" || a === "why" || (a === "ag" && inChat)) return this.chat.warden.press(u, peer, p);
+    if (a === "ap" || a === "apy" || a === "why" || a === "ag") return this.chat.warden.press(u, peer, p);
     if (a === "ck" && !inChat) {
       // пульт настроек беседы в личке админа
       if (!(Number(p.c) >= CHAT_PEER)) throw new GameError("Кнопка устарела.");
@@ -2032,6 +2032,7 @@ export class Bot {
     if (a === "anU" && inChat) return this.chat.news.use(peer, u);
     if (a === "anG" && inChat) return this.chat.news.share(peer, u, !!p.on);
     if (a === "cap") return this.chat.captchaPass(u, peer);
+    if (a === "anX" && inChat) return this.chat.news.undo(peer, u, Number(p.n));
     if (a === "txB") return this.chat.textBack(u, Number(p.c) || peer, String(p.k), Number(p.n));
     if (a === "dv" && inChat) return this.chat.divorceAnswer(u, peer, Number(p.w), !!Number(p.y));
     if (a === "cs") return this.chat.settingsToggle(u, peer, String(p.k));
