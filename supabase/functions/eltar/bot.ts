@@ -806,23 +806,25 @@ export class Bot {
     // кнопки под каждой строкой не нужны, а нижнюю клавиатуру отдаём: ради неё команду и пишут
     const show = (x: string, t: string, kb?: View["kb"]) => this.send(peer, { text: `✍ Эль, ${/^правила\s/i.test(x) && x.length > 80 ? `${x.slice(0, 60).replace(/\s+\S*$/, "")}…` : x}\n\n${t}`, kb: (kb as Keyboard | undefined)?.inline === false ? kb : undefined });
     if (cmd === "!чисто") {
-      const r = await this.vk.call<{ items?: { last_conversation_message_id?: number }[] }>("messages.getConversationsById", { peer_ids: peer });
-      const last = Number(r?.items?.[0]?.last_conversation_message_id ?? 0);
+      // номер последнего сообщения узнаём по своему же: «последнее сообщение» беседы ВК сообществу не отдаёт
+      const r = await this.vk.call<{ conversation_message_id?: number }[]>("messages.send", { peer_ids: peer, message: "🧹 Навожу порядок: убираю старые сообщения и настраиваю беседу с нуля.", random_id: Math.floor(Math.random() * 2 ** 31) });
+      const last = Number(r?.[0]?.conversation_message_id ?? 0) - 1;
+      let why = "";
       let gone = 0, left = 0;
       for (let from = last; from > Math.max(0, last - 3000); from -= 100) {
         const ids = Array.from({ length: Math.min(100, from) }, (_, i) => from - i);
-        const got = await this.vk.call<{ items?: { conversation_message_id: number }[] }>("messages.getByConversationMessageId", { peer_id: peer, conversation_message_ids: ids.join(",") }).catch(() => ({ items: [] }));
+        const got = await this.vk.call<{ items?: { conversation_message_id: number }[] }>("messages.getByConversationMessageId", { peer_id: peer, conversation_message_ids: ids.join(",") }).catch((e) => (why = (e as Error).message, { items: [] }));
         const live = (got.items ?? []).map((x) => x.conversation_message_id);
         if (!live.length) continue;
         // удаляем по одному куску: если ВК не отдаёт кусок целиком, пробуем каждое сообщение
         const drop = (l: number[]) => this.vk.call("messages.delete", { peer_id: peer, cmids: l.join(","), delete_for_all: 1 });
-        await drop(live).catch(async () => { for (const id of live) await drop([id]).catch(() => {}); });
+        await drop(live).catch(async () => { for (const id of live) await drop([id]).catch((e) => why = (e as Error).message); });
         const after = await this.vk.call<{ items?: unknown[] }>("messages.getByConversationMessageId", { peer_id: peer, conversation_message_ids: live.join(",") }).catch(() => ({ items: [] }));
         const n = after.items?.length ?? 0;
         gone += live.length - n;
         left += n;
       }
-      return `убрано ${gone}, осталось ${left}, последний номер ${last}`;
+      return `убрано ${gone}, осталось ${left}, последний номер ${last}${why ? `, ВК: ${why}` : ""}`;
     }
     if (cmd === "!правила") {
       const t = (await this.store.chat(peer)).rules;

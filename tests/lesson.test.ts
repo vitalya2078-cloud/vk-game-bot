@@ -25,3 +25,21 @@ Deno.test("показательная настройка: команда и от
   assertEquals(await n.bot.lesson(CHAT, "антимат вкл"), "не беседа или нет владельца");
   await n.db.close();
 });
+
+Deno.test("показательная чистка: убирает всё до своего сообщения, само оно остаётся", async () => {
+  const t = await makeBot({ seed: 3, owner: OWNER }), vk = t.vk as unknown as { call: (m: string, p: Record<string, unknown>) => Promise<unknown> }, was = vk.call.bind(vk);
+  const live = new Set([3, 90, 150, 200]), locked = new Set([90]);
+  const ids = (x: unknown) => String(x).split(",").map(Number);
+  vk.call = (m, p) => {
+    if (m === "messages.send") return Promise.resolve([{ conversation_message_id: 201 }]);
+    if (m === "messages.getByConversationMessageId") return Promise.resolve({ items: ids(p.conversation_message_ids).filter((x) => live.has(x)).map((x) => ({ conversation_message_id: x })) });
+    if (m === "messages.delete") {
+      if (ids(p.cmids).some((x) => locked.has(x))) return Promise.reject(new Error("нельзя"));
+      ids(p.cmids).forEach((x) => live.delete(x));
+      return Promise.resolve(1);
+    }
+    return was(m, p);
+  };
+  assertEquals(await t.bot.lesson(CHAT, "!чисто"), "убрано 3, осталось 1, последний номер 200, ВК: нельзя");
+  await t.db.close();
+});
