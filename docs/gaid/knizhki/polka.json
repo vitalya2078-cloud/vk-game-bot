@@ -1,30 +1,30 @@
 {
  "kak-postavit-elya": {
   "mb": 0.9,
-  "str": 29
+  "str": 32
  },
  "kniga-letopisca": {
-  "mb": 7.0,
-  "str": 181
+  "mb": 7.1,
+  "str": 184
  },
  "komandy-admina": {
   "mb": 0.9,
-  "str": 38
+  "str": 41
  },
  "komandy-besedy": {
   "mb": 1.1,
-  "str": 49
+  "str": 52
  },
  "put-geroya": {
   "mb": 1.8,
-  "str": 43
+  "str": 46
  },
  "rp-18": {
   "mb": 1.2,
-  "str": 12
+  "str": 15
  },
  "rp-deystviya": {
   "mb": 3.4,
-  "str": 28
+  "str": 31
  }
 }

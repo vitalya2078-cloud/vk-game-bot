@@ -1,4 +1,4 @@
-"""Книжки в PDF: одна большая и пять отдельных. Запуск: python3 docs/gaid/knizhki/sobrat.py [что собрать ...]
+"""Книжки в PDF: одна большая и шесть отдельных. Запуск: python3 docs/gaid/knizhki/sobrat.py [что собрать ...]
 Тексты берутся из тех же файлов, что и страницы сайта: ../1-igra.txt, ../2-beseda.txt, ../3-admin.txt,
 ../ustanovka/text.md, ../teksty/nachalo.md, ../statya/text.md, ../slova.json. Поправили их - соберите книжки заново.
 Нужны node с playwright и pymupdf. Готовое кладётся рядом: *.pdf и polka.json, обложки в ../risunki/kn-*.webp. На сайт их ставит ../polka.py."""
@@ -122,7 +122,7 @@ def rp():
     return g
 CHASTI=[
  dict(id='igra',f='put-geroya',t='Путь героя',s='Как начать, как драться и все команды игры',vv='Первый герой создаётся за пару минут, и всё это прямо в сообщениях ВКонтакте.',pic=('gl-warrior',.42,.5),gl=putgeroya),
- dict(id='ustanovka',f='kak-postavit-elya',t='Эль у ваших ворот',s='Как поставить бота в беседу и настроить',vv='От пустой беседы до готовой, по шагам. Хватит телефона.',pic=('gl-guild',.5,.5),gl=ustanovka),
+ dict(id='ustanovka',f='kak-postavit-elya',t='Эль у\u00a0ваших ворот',s='Как поставить бота в беседу и настроить',vv='От пустой беседы до готовой, по шагам. Хватит телефона.',pic=('gl-guild',.5,.5),gl=ustanovka),
  dict(id='beseda',f='komandy-besedy',t='Жизнь беседы',s='Команды для всех участников',vv='Игры, подарки, анкеты и полезные мелочи. Герой для этого не нужен.',pic=('gl-loc-14',.72,.5),gl=beseda),
  dict(id='admin',f='komandy-admina',t='Щит и\u00a0порядок',s='Команды для админов и модераторов',vv='Наказания, защита, помощники и всё, что держит беседу в порядке.',pic=('gl-paladin',.45,.5),gl=admin),
  dict(id='rp',f='rp-deystviya',t='РП-действия',s='Больше шестисот действий по разделам',vv='Ответьте на сообщение словом «обнять», и Эль опишет, как это было.',pic=('gl-tavern',.6,.5),gl=rp),
@@ -172,14 +172,34 @@ PISMO='''<section class="gl pismo"><div class="zag"><h2 id="pismo">Слово Л
 <div class="kom"><b>мут 30м флуд</b><span>«Ответом» значит так: нажмите на сообщение человека, выберите «Ответить» и напишите команду.</span></div>
 <p>В беседе начинайте с имени, «Эль, стата», или с черты, «/стата». В личных сообщениях хватит одного слова.</p>
 <p class="podpis">Ваш Эль, летописец Эльтара</p></section>'''%VET
+# ---------- титул, его оборот и выходные сведения
+DATA,GOD='декабрь 2026 года','2026'  # поменять, когда выходит новое издание
+ANNOT={
+ 'kniga-letopisca':'Полный сборник инструкций к игре «Хроники Эльтара» и боту Элю. Внутри путь героя с первого дня, установка бота в беседу, команды участников и админов, РП-действия.',
+ 'put-geroya':'Книжка для тех, кто играет. Как создать героя и выбрать класс, как устроен бой, что откроется дальше и какие слова понимает игра.',
+ 'kak-postavit-elya':'Книжка для хозяина беседы. Как добавить бота, выдать ему права, включить защиту, написать правила и приветствие. Всё можно сделать с телефона.',
+ 'komandy-besedy':'Книжка для участников беседы. Игры, подарки, анкеты, цитаты, напоминания и другие команды. Герой для них не нужен.',
+ 'komandy-admina':'Книжка для админов и модераторов. Предупреждения и муты, защита от спама, помощники, награды, расписания и союзы бесед.',
+ 'rp-deystviya':'Все РП-действия Эля по разделам, от объятий до шуточных поединков. Удобно листать, когда не знаете, чем ответить другу.',
+ 'rp-18':'Взрослые РП-действия и шуточные игры Эля. Книжка для бесед, где всем есть восемнадцать.'}
+def titul(f,t,pod,vz):
+    d='<p class="t18">18+</p>' if vz else ''
+    return f'''<section class="tit"><p class="t-nad">Хроники Эльтара</p><div class="t-mid"><p class="t-t">{t}</p>{VET}<p class="t-p">{pod}</p></div><div class="t-niz">{d}<p>Записал Эль, летописец Эльтара</p><p class="t-god">{GOD}</p></div></section>
+<section class="tit obor"><div class="annot"><p><b>{t}.</b> {ANNOT[f]}</p>{'<p><b>Только для взрослых. 18+</b></p>' if vz else ''}</div>
+<div class="prav"><p>Бот растёт, поэтому слова, цены и уровни со временем меняются. Здесь всё так, как было на {DATA}. Если книжка и бот спорят, прав бот.</p><p>Книжку можно пересылать друзьям целиком. Она бесплатная, и продавать её нельзя.</p><p>Герои и земли Эльтара выдуманы. Совпадения с настоящими людьми случайны, даже если паладин очень похож на вашего соседа.</p><p>«ВКонтакте» принадлежит своим владельцам. Эту книжку выпустила группа игры, а не они.</p><p class="kopi">© «Хроники Эльтара», {GOD}</p></div></section>'''
+def vyhod(t,vz,n):
+    st=lambda a,b:f'<p><b>{a}</b><span>{b}</span></p>'
+    return f'''<section class="tit vyh"><div class="v-sh"><p class="v-z">Выходные сведения</p>{VET}<p class="v-t">{t}</p><p>Инструкция к игре и боту</p></div><div class="v-sp">
+{st('Составитель','Эль, он же Летописец')}{st('Картинки','из игры «Хроники Эльтара»')}{st('Издание',f'первое, {DATA}')}{st('Формат',f'{W_} × {H_} мм, страниц: {n}')}{st('Шрифты','Alegreya, Philosopher, Cormorant SC')}{st('Тираж','сколько раз скачаете')}{st('Возраст','18+') if vz else ''}</div>
+<div class="v-n"><p>Нашли ошибку или команда не сработала? Напишите боту «позвать человека», поправим в следующем издании.</p><p>При подготовке книжки ни один дракон не пострадал.</p></div></section>'''
 KONEC=f'''<section class="konec"><div class="ram"></div>{ugly()}<img class="el" src="{{el}}" alt=""><p class="obl-t">До встречи в&nbsp;Эльтаре</p>{VET.replace("#a9813b","#d9b45f")}
-<p>Играть и настраивать:<br><a href="{BOT}">vk.me/eltarhroniks</a></p><p>Группа:<br><a href="{GR}">vk.com/eltarhroniks</a></p><p>Сайт и свежие команды:<br><a href="{SAIT}">eltar.gitverse.site</a></p><p class="melko">Бот растёт, и слова в нём прибавляются. Последняя версия этой книжки всегда лежит на сайте. Декабрь 2026 года.</p></section>'''
+<p>Играть и настраивать:<br><a href="{BOT}">vk.me/eltarhroniks</a></p><p>Группа:<br><a href="{GR}">vk.com/eltarhroniks</a></p><p>Сайт и свежие команды:<br><a href="{SAIT}">eltar.gitverse.site</a></p><p class="melko">Свежая версия этой книжки всегда лежит на сайте.</p></section>'''
 def shr(im,f,w='400',st='truetype',ur=''): return f"@font-face{{font-family:{im};src:url('file://{f}') format('{st}');font-weight:{w};{ur}}}"
 SH=''.join(shr('Al',f'{G}shrifty/alegreya-{a}-{w}-normal.woff2',w,'woff2',u) for w in ('400','700') for a,u in (('latin',''),('cyrillic','unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;')))+shr('Ph',K+'assets/fonts/Philosopher-Bold.ttf','700')+shr('Co',K+'assets/fonts/CormorantSC-Bold.ttf','700')
 def css(ids):
     shapki=''.join(f'@page p{c["id"]}{{@top-center{{content:"{c["t"]}"}}}}.t-{c["id"]}{{page:p{c["id"]}}}' for c in CHASTI+[CHASTI18] if c['id'] in ids)
     return SH+f'''@page{{size:{W_}mm {H_}mm;margin:17mm 12mm 16mm;@top-center{{content:"Хроники Эльтара";font:700 8pt Ph;color:#8a6a34;letter-spacing:.06em}}@bottom-center{{content:counter(page);font:700 9pt Ph;color:#7a5a28}}}}
-{shapki}@page pol{{margin:0;@top-center{{content:none}}@bottom-center{{content:none}}}}'''+'''
+{shapki}@page tit{{@top-center{{content:none}}@bottom-center{{content:none}}}}@page pol{{margin:0;@top-center{{content:none}}@bottom-center{{content:none}}}}'''+'''
 *{box-sizing:border-box;margin:0;padding:0}html{-webkit-print-color-adjust:exact}
 body{font:400 11.6pt/1.36 Al,"Noto Color Emoji",serif;color:#2c1d10;font-variant-numeric:lining-nums;hyphens:manual}
 a{color:#7a2318;text-decoration:none}
@@ -210,6 +230,12 @@ aside{margin:3mm 0;padding:2.4mm 3.2mm;border-left:1mm solid #a9813b;background:
 .sod{break-before:page}.sod .c1{display:flex;align-items:baseline;gap:2mm;font:700 13pt/1.2 Ph;margin:3.6mm 0 1.2mm;color:#5e1d14;break-after:avoid}.sod .c1 u{flex:0 0 7.6mm;text-decoration:none;color:#a9813b}
 .sod .c2{display:flex;align-items:baseline;gap:1.4mm;line-height:1.34;color:#2c1d10;font-size:11pt}.sod .c1 span:nth-of-type(1){flex:1}.sod.bol .c2{padding-left:9.6mm}.sod .toch{flex:1;border-bottom:.25mm dotted #a9813b}
 .podpis{text-align:right;font:700 12pt Ph;color:#6d2b17;margin-top:4mm}
+.tit{page:tit;break-before:page;break-after:page;height:136.5mm;display:flex;flex-direction:column;text-align:center;overflow:hidden}.tit p{margin:0}
+.t-nad{font:700 11.5pt Ph;color:#8a6a34;letter-spacing:.08em}.t-mid{margin:auto 0}.t-t{font:700 31pt/1.02 Co;color:#5e1d14;text-wrap:balance}.t-p{font-size:12.4pt;line-height:1.3;text-wrap:balance}
+.t-niz{font-size:11pt;color:#4a3420}.t18{font:700 15pt Ph;color:#8c1f16;margin-bottom:2mm!important}.t-god{font:700 11.5pt Ph;color:#8a6a34;margin-top:1.4mm!important}
+.obor{text-align:left;justify-content:space-between;font-size:9.4pt;line-height:1.34;color:#4a3420}.annot{padding-top:4mm}.annot p+p{margin-top:2mm}.prav p{margin-bottom:1.8mm}.prav .kopi{margin:3.4mm 0 0;font-weight:700}
+.v-n p{text-wrap:balance}.vyh{font-size:9.6pt;line-height:1.34;color:#4a3420;justify-content:center}.v-z{font:700 9.4pt Ph;color:#8a6a34;letter-spacing:.06em}.v-t{font:700 17pt/1.1 Co;color:#5e1d14;margin-bottom:1.4mm!important}
+.v-sp{margin:7mm 0;border-top:.2mm solid #b8934e;border-bottom:.2mm solid #b8934e;padding:3mm 0}.v-sp p{display:grid;grid-template-columns:23mm 1fr;text-align:left;padding:.7mm 0}.v-sp b{color:#6d2b17}.v-n p+p{margin-top:2.4mm;font-style:normal;color:#7a5a28}
 .konec{break-after:auto;padding:17mm 14mm 0;background:#0b1026}
 .konec .el{width:38mm;height:38mm;border-radius:50%;border:.8mm solid #c79b45;object-fit:cover}.konec .obl-t{font-size:23pt;margin-top:6mm}.konec p{font-size:11.6pt;margin-bottom:2.4mm}.konec a{color:#ffdf92;font-weight:700}.konec .melko{font-size:9.6pt;color:#cdbb92;margin-top:4mm;padding:0 4mm}
 '''
@@ -221,13 +247,14 @@ def pechat(h,f):
 def fon():
     pergament(); u=ugly('#a9813b')
     return pechat(f'<!doctype html><meta charset=utf-8><style>@page{{size:{W_}mm {H_}mm;margin:0}}*{{margin:0;box-sizing:border-box}}body{{position:relative;width:{W_}mm;height:{H_}mm;overflow:hidden}}img{{position:absolute;inset:0;width:100%;height:100%}}.r{{position:absolute;inset:5mm;border:.3mm solid #b8934e}}.ug{{position:absolute;width:8mm;height:8mm}}.u0{{left:6.4mm;top:6.4mm}}.u1{{right:6.4mm;top:6.4mm;transform:scaleX(-1)}}.u2{{left:6.4mm;bottom:6.4mm;transform:scaleY(-1)}}.u3{{right:6.4mm;bottom:6.4mm;transform:scale(-1)}}</style><img src="file://{T}bumaga.jpg"><div class=r></div>{u}',T+'fon.pdf')
-def sobrat(chasti,f,obl,title,F):
+def sobrat(chasti,f,obl,title,pod,F):
+    im,vz=title.split('. ')[0],f=='rp-18'
     cel=len(chasti)>1; ok=[chast_html(c,i,cel) for i,c in enumerate(chasti)]
     el=kart('el-pero',500,500,.42,.4)
     def stranica(num):
         nn=lambda i:num.get(i,'000')
         s=''.join((f'<a class="c1" href="#{c["id"]}"><u>{RIM[i]}</u><span>{E(c["t"])}</span><span>{nn(c["id"])}</span></a>' if cel else '')+''.join(f'<a class="c2" href="#{i2}"><span>{E(t)}</span><span class="toch"></span><span>{nn(i2)}</span></a>' for i2,t in g) for i,(c,(_,g)) in enumerate(zip(chasti,ok)))
-        return f'<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>{E(title)}</title><style>{css([c["id"] for c in chasti])}</style></head><body>{obl}{PISMO if cel else ""}<section class="gl sod{" bol" if cel else ""}{"" if cel else " pervaya"}"><div class="zag"><h2 id="sod">Содержание</h2>{VET}</div>{s}</section>{"".join(h for h,_ in ok)}{KONEC.format(el=el)}</body></html>'
+        return f'<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>{E(title)}</title><style>{css([c["id"] for c in chasti])}</style></head><body>{obl}{titul(f,im,pod,vz)}{PISMO if cel else ""}<section class="gl sod{" bol" if cel else ""}{"" if cel else " pervaya"}"><div class="zag"><h2 id="sod">Содержание</h2>{VET}</div>{s}</section>{"".join(h for h,_ in ok)}{vyhod(im,vz,nn("N"))}{KONEC.format(el=el)}</body></html>'
     ids=lambda h:re.findall(r'<h[12] id="([\w-]+)"',h)
     h=stranica({})
     for _ in range(2):
@@ -235,7 +262,7 @@ def sobrat(chasti,f,obl,title,F):
         # у отдельных книжек h1 нет, уровень 1 у h2
         if not cel: toc=[x for x in toc if x[0]==1]
         assert len(toc)==len(z),(len(toc),len(z),toc[:4],z[:4])
-        n=h; h=stranica({i:str(x[2]) for i,x in zip(z,toc)})
+        n=h; h=stranica({**{i:str(x[2]) for i,x in zip(z,toc)},'N':str(len(d))})
         if n==h: break
     d=pechat(h,T+'a.pdf')
     for p in d:
@@ -252,6 +279,6 @@ def sobrat(chasti,f,obl,title,F):
 if __name__=='__main__':
     nado=sys.argv[1:]; F=fon()
     if not nado or 'kniga' in nado:
-        sobrat(CHASTI,'kniga-letopisca',oblozhka(('gl-otryad',.62,.5),'Хроники Эльтара','Книга Летописца','Все инструкции под одной обложкой: игра, беседа, команды админа и&nbsp;<span style="white-space:nowrap">РП-действия</span>'),'Книга Летописца. Хроники Эльтара',F)
+        sobrat(CHASTI,'kniga-letopisca',oblozhka(('gl-otryad',.62,.5),'Хроники Эльтара','Книга Летописца','Все инструкции под одной обложкой: игра, беседа, команды админа и&nbsp;<span style="white-space:nowrap">РП-действия</span>'),'Книга Летописца. Хроники Эльтара','Все инструкции под одной обложкой',F)
     for c in CHASTI+[CHASTI18]:
-        if not nado or c['id'] in nado: sobrat([c],c['f'],oblozhka(c['pic'],'Хроники Эльтара',E(c['t']),E(c['s'])),f'{c["t"]}. Хроники Эльтара',F)
+        if not nado or c['id'] in nado: sobrat([c],c['f'],oblozhka(c['pic'],'Хроники Эльтара',E(c['t']),E(c['s'])),f'{c["t"]}. Хроники Эльтара',c['s'].replace(' Только для взрослых','').rstrip('.'),F)
