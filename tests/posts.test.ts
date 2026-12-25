@@ -61,9 +61,9 @@ Deno.test("посты: гифка уходит документом", async () =
   const get = (async (u: string) => u === "https://up" ? Response.json({ file: "f" }) : new Response("gif")) as unknown as typeof fetch;
   const vk = { call: async (m: string, p: any) => {
     if (m === "docs.getMessagesUploadServer") return { upload_url: "https://up" } as any;
-    if (m === "docs.save") return { type: "doc", doc: { id: 7, owner_id: -5, access_key: "k" } } as any;
+    if (m === "docs.save") return { type: "doc", doc: { id: 7, owner_id: 9 } } as any;
     sent.push(p); return { post_id: 1 } as any; } };
   kv.set("post_queue", JSON.stringify([{ n: 1, at: now / 1000 + 3600, text: "раз", pics: ["a.gif"] }]));
   assertMatch(await queuePosts(vk, store, 5, now, 10, get), /отложено 1, осталось 0/);
-  assertEquals(sent[0].attachments, "doc-5_7_k");
+  assertEquals(sent[0].attachments, "doc9_7");
 });

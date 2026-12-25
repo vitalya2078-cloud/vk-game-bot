@@ -49,7 +49,7 @@ export async function queuePosts(vk: Vk, kv: Kv, gid: number, now: number, limit
       // ВК через раз отвечает пустотой: пробуем каждую картинку до 4 раз, загруженные сразу запоминаем в очереди
       const pics = p.pics ?? [];
       for (let i = 0; i < pics.length; i++) {
-        for (let k = 1; !/^(photo|doc)-/.test(pics[i]); k++) {
+        for (let k = 1; !/^(photo|doc)-?\d/.test(pics[i]); k++) {
           try {
             pics[i] = pics[i].endsWith(".gif") ? await gif(vk, pics[i], peer, get) : await photo(vk, pics[i], get);
           } catch (e) {
