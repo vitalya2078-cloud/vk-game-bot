@@ -984,7 +984,8 @@ export class Bot {
           else if (this.strict && habit(text) === pr.text && await this.unasked(m, pr.text)) return;
           text = said = await this.chat.shield.byName(m, pr.text);
         }
-        const tab = inChat && addressed ? TAB_WORDS.find(([re]) => re.test(bare(text)))?.[1] : undefined, set = inChat && addressed ? SET_WORDS[bare(text)] : undefined;
+        // «кто ты» ответом на сообщение спрашивают о человеке, а не о боте
+        const tab = inChat && addressed && !(m.reply_message && /кто/i.test(text)) ? TAB_WORDS.find(([re]) => re.test(bare(text)))?.[1] : undefined, set = inChat && addressed ? SET_WORDS[bare(text)] : undefined;
         const game = inChat && addressed ? ChatGames.WORDS[text.toLowerCase()] : undefined;
         // справка в беседе - и без обращения, и тем, у кого нет героя
         if (tab) view = tab === "help" ? guideChat(await this.dmLink()) : { ...this.chatMenu(tab), fresh: true };

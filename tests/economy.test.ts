@@ -312,7 +312,9 @@ Deno.test("поиск: опечатки, раскладка, похожие сл
   assertMatch(lastAny(t).message, /Эль, викторина/);
   t.vk.reset();
   await t.msg(A, "Эль, абырвалг", { peer_id: CHAT });
-  assertEquals(t.vk.sent().length, 0);
+  assertEquals(t.vk.sent().length, 1, "позвали по имени с запятой - без ответа не оставляем");
+  await t.msg(A, "Эль, абырвалгус", { peer_id: CHAT });
+  assertEquals(t.vk.sent().length, 1, "но и не частим");
   assert(B > A);
 });
 
