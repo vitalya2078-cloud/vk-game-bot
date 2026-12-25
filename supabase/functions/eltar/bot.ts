@@ -163,6 +163,8 @@ export interface View {
   lead?: View[];
   /** бота добавили в беседу: кто это сделал */
   joined?: number;
+  /** и есть ли у него права администратора */
+  rights?: boolean;
 }
 
 export interface BotDeps {
@@ -391,7 +393,7 @@ export class Bot {
   readonly casino: Casino;
   readonly auction: Auction;
   private upload: PhotoUploader;
-  private setup: ChatSetup;
+  readonly setup: ChatSetup;
   private hello: Hello;
   private gifts: Gifts;
   sparks: Sparks;
@@ -538,9 +540,17 @@ export class Bot {
     this.bank = new ChatBank({ store: this.store, chat: this.chat, union: this.union, now: this.now });
     this.moving = new Moving({ store: this.store, chat: this.chat, vk: this.vk, now: () => this.now() });
     this.hello = new Hello({ chat: this.chat, admin: (u, peer) => this.forAdmins(u, peer) });
-    this.chat.greeting = (again) => this.hello.greet(again);
+    this.chat.greeting = (again, rights) => this.hello.greet(again, rights);
+    this.chat.rights = (peer, on, was) => this.setup.rights(peer, on, was);
+    this.chat.watch = (peer, ext) => this.setup.watch(peer, ext);
     this.setup = new ChatSetup({
-      store: this.store, chat: this.chat, say: (peer, v) => this.send(peer, v),
+      store: this.store, chat: this.chat, now: this.now, say: (peer, v) => this.send(peer, v), card: (peer, v) => this.publish(peer, v), dm: (u, v) => this.send(u, v),
+      panel: (u, peer) => this.openPanel(u, peer),
+      fine: async (u, peer) => {
+        await this.chat.need(peer, u, "settings");
+        await this.chat.panel.begin(u, peer);
+        return { ...(await this.chat.panel.press(u, peer, "set")), fresh: true };
+      },
       raid: async (u, peer) => {
         const v = await this.chatGame(u, peer, "raid");
         if (v.text) await this.publish(peer, v);
@@ -690,6 +700,7 @@ export class Bot {
   /** Напоминания бесед и лички (расписание каждую минуту). */
   async remindSweep(): Promise<number> {
     const n = await this.chat.tools.remindSweep();
+    await this.setup.sweep().catch((e) => console.error("setup sweep", e));
     return n + (await this.jobSweep().catch((e) => (console.error("jobs", e), 0)));
   }
 
@@ -807,7 +818,8 @@ export class Bot {
       if (v?.text) await this.send(m.peer_id, v);
       if (v && "joined" in v && v.joined) {
         // бота добавили: запоминаем, кто позвал, и помогаем настроить беседу
-        const again = !!(await this.chat.extra.ext(m.peer_id)).inv;
+        const x = await this.chat.extra.ext(m.peer_id), again = !!(x.inv || x.kb);
+        await this.setup.start(m.peer_id, !!v.rights, again).catch((e) => console.error("setup", e));
         await this.store.chatInvite(m.peer_id, Number(v.joined)).catch((e) => console.error("invite", e));
         await this.chat.extra.setExt(m.peer_id, { inv: Number(v.joined) }).catch((e) => console.error("inv", e));
         if (!again) await this.offerSetup(Number(v.joined), m.peer_id); // вернули - настройки прежние
@@ -925,7 +937,7 @@ export class Bot {
       if (inChat && !payload && view.text && this.chat.forAdmin(m.peer_id, m.from_id, text, view)) view = await this.toAdmin(m.from_id, m.peer_id, view);
       else if (inChat && !payload && view.text) view = await this.hint(m.from_id, m.peer_id, view);
     } catch (e) {
-      view = { text: this.errorText(e), note: true };
+      view = { text: this.errorText(e), note: true, ...(inChat && e instanceof GameError && e.kb ? { kb: e.kb as Keyboard } : {}) };
     }
     if (inChat && !view.text && view.snack) view = { text: view.snack, note: true }; // с кнопки это была бы всплывашка
     if (!view.text) return;
@@ -1823,6 +1835,7 @@ export class Bot {
     if (a === "rpb" && inChat) return this.chat.rp.back(u, peer, p);
     if (a === "cm") return this.chatMenu(String(p.t ?? "root"));
     if (a === "knT" || a === "knA") return this.hello.press(u, peer, p);
+    if (a === "su" && inChat) return this.setup.pick(u, peer, String(p.k ?? ""));
     if (a === "cw") {
       const v = await this.setup.press(u, Number(p.c) || peer, String(p.k ?? "start"));
       return inChat && v.text ? this.toAdmin(u, peer, v) : v; // мастер прежних версий жил в беседе
@@ -3037,7 +3050,10 @@ export class Bot {
       await this.send(u, v);
     } catch (e) {
       console.error("panel dm", u, e);
-      return { text: "⚙ Настройки приходят в личку, а писать вам я пока не могу. Откройте личку с ботом, напишите «начать» и повторите: «Эль, настройки».", note: true, kb: inline([[await this.dmLink()]]) };
+      return {
+        text: "⚙ Настройки приходят в личные сообщения, а писать вам я пока не могу. Нажмите кнопку и «Начать»: настройка этой беседы сразу откроется.", note: true,
+        kb: inline([[btn.link("⚙ Открыть настройку", `https://vk.me/club${await this.groupIdFn()}?ref=nast_${peer - CHAT_PEER}`)]]),
+      };
     }
     return { text: "⚙ Настройки беседы отправил вам в личку.", snack: "⚙ Настройки у вас в личке", note: true };
   }
@@ -3065,7 +3081,7 @@ export class Bot {
     return sent ? { ...v, text: v.text.replace(x[0], "") } : v;
   }
 
-  /** Бота добавили: мастер уходит в личку позвавшему. Личка закрыта - в беседе одна строка со ссылкой туда же. */
+  /** Бота добавили: мастер уходит в личку позвавшему. Личка закрыта - ничего: кнопка «Настроить» есть в приветствии. */
   private async offerSetup(u: number, peer: number): Promise<void> {
     const v = await this.setup.first(peer, await this.chat.refreshAdmins(peer).catch(() => false));
     try {
@@ -3073,8 +3089,6 @@ export class Bot {
       await this.chat.extra.setExt(peer, { hh: true }); // про встречу и прощание админ уже прочёл
     } catch (e) {
       console.warn("setup dm", (e as Error).message);
-      const gid = await this.groupIdFn();
-      await this.send(peer, { text: "⚙ Настройка беседы для админов: одна минута, в личке.", kb: inline([[btn.link("⚙ Настроить беседу", `https://vk.me/club${gid}?ref=nast_${peer - CHAT_PEER}`)]]) });
     }
   }
 

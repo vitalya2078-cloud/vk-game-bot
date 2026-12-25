@@ -189,6 +189,8 @@ export interface ChatExt {
   rpall?: boolean; rpnk?: boolean;
   /** внизу полный набор игровых кнопок; кто добавил бота */
   kbAll?: boolean; inv?: number;
+  /** первая настройка: wait - ждём права (at - с какого времени, n - когда проверить), ok - права были, out - бота убрали; back - права уже были раньше */
+  su?: { s: "wait" | "ok" | "out"; at?: number; n?: number; back?: 1 };
   /** записки без подписи включены; не сообщать об уровнях и бинго */
   anon?: boolean; lv?: boolean; bg?: boolean;
   /** антирейд: входов за минуту; действуют общие баны союза; срок новых варнов в минутах; рядом другой чат-менеджер */
@@ -1288,6 +1290,12 @@ export class Store {
     value: string,
   ): Promise<unknown> {
     return this.rpc("c_chat_set", { p_peer: peer, p_key: key, p_value: value });
+  }
+  setupDue(now: number): Promise<number[]> {
+    return this.rpc("c_setup_due", { p_now: now }).then((r) => ((r ?? []) as number[]).map(Number));
+  }
+  async setupTake(peer: number): Promise<boolean> {
+    return !!(await this.rpc("c_setup_take", { p_peer: peer }));
   }
   chatSetAdmins(peer: number, admins: number[], botAdmin: boolean): Promise<unknown> {
     return this.rpc("c_set_admins", { p_peer: peer, p_admins: admins, p_bot_admin: botAdmin });

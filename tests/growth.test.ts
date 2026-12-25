@@ -176,7 +176,7 @@ Deno.test("мастер беседы: всё в личке, беседа вид�
   t.vk.botIsAdmin = false;
   await t.msg(A, "", { peer_id: CHAT, action: { type: "chat_invite_user", member_id: -777 } });
   assertMatch(to(A).at(-1)!.message, /Шаг 1 из 3/);
-  assert(!to(CHAT).some((x) => /Шаг|права/i.test(x.message)), "в беседе настройки не видно");
+  assert(!to(CHAT).some((x) => /Шаг/i.test(x.message)), "мастер живёт в личке");
   t.vk.botIsAdmin = true;
   t.vk.chatAdmins = [A];
   await t.press(B, { a: "cw", k: "all", c: CHAT });
@@ -206,6 +206,7 @@ Deno.test("мастер беседы: личка закрыта - ссылка �
   t.vk.botIsAdmin = false;
   t.vk.blocked.add(A);
   await t.msg(A, "", { peer_id: CHAT, action: { type: "chat_invite_user", member_id: -777 } });
+  await t.press(A, { a: "knA" }, CHAT);
   assertMatch(JSON.stringify(t.vk.last().keyboard), new RegExp(`ref=nast_${CHAT - 2_000_000_000}`));
   t.vk.blocked.clear();
   await t.msg(A, "Начать", { ref: `nast_${CHAT - 2_000_000_000}` });

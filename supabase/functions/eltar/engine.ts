@@ -434,7 +434,11 @@ export interface Player {
   data: PlayerData;
 }
 
-export class GameError extends Error {}
+export class GameError extends Error {
+  /** кнопка, которая поможет выйти из положения */
+  kb?: unknown;
+}
+export const withKb = (e: GameError, kb: unknown): GameError => Object.assign(e, { kb });
 
 const MIN = 60_000;
 

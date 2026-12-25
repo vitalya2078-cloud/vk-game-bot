@@ -24,7 +24,8 @@ import { Shield, term } from "./shield.ts";
 import { chatCommandsAll } from "./help.ts";
 import { CLASSES } from "./content.ts";
 import { QUIZ, QUIZ_GOLD, QUIZ_SECONDS, SWEAR_RE } from "./meta.ts";
-import { GameError, Rng } from "./engine.ts";
+import { GameError, withKb, Rng } from "./engine.ts";
+import type { ChatExt, ChatRow } from "./store.ts";
 import { ChatMember, ChatRatingRow, Store } from "./store.ts";
 import { btn, Button, fmt, HIDE_KB, inline, type Payload, persistent, VkApi } from "./vk.ts";
 import { PhotoUploader, renderChart } from "./images.ts";
@@ -42,6 +43,8 @@ import { Person, roleKeys, rolesOf, tail } from "./person.ts";
 export const CHAT_PEER = 2_000_000_000;
 /** Репутация: сколько голосов в день от одного одному и сколько своих сообщений нужно, чтобы голосовать. */
 export const REP = { cap: 20, min: 5 };
+/** Где в ВК выдают права. */
+export const RIGHTS_PATH = "Где это: название беседы вверху → Участники → Хроники Эльтара → Назначить администратором.";
 const EL: Record<string, string> = { nom: "Эль", gen: "Эля", dat: "Элю", acc: "Эля", ins: "Элем", abl: "Эле" };
 const EL_PLUS = ["Приятно! Записал на первой странице летописи.", "Спасибо. Буду стараться и дальше.", "Ох, перо чуть не выронил. Благодарю!", "Тёплое слово и летописцу приятно."];
 const EL_MINUS = ["Учту. Чернила, видно, были не те.", "Понял, исправлюсь. Скажите, что не так?", "Обидно, но справедливо. Записал."];
@@ -160,7 +163,7 @@ export class ChatModule {
   /** искры и уровни: подключает бот */
   sparks?: Sparks;
   /** Приветствие беседе (hello.ts); подключает bot.ts, чтобы модули не ходили по кругу. */
-  greeting: (again: boolean) => View = () => ({ text: "👋 Всем привет! Я Эль, летописец этой беседы." });
+  greeting: (again: boolean, rights?: boolean) => View = () => ({ text: "👋 Всем привет! Я Эль, летописец этой беседы." });
   clock: () => number = () => Date.now();
 
   async names(ids: number[], nameCase: NameCase = "nom"): Promise<Map<number, string>> {
@@ -220,6 +223,11 @@ export class ChatModule {
       /^(доступ|команды модерации|запретить слово|разрешить слово|запреты|запретные слова|алиас|алиасы|удалить алиас|отключ[её]нные команды|привязать|отвязать|скопировать настройки|расписание|таймер|лимиты?|снять лимит|запреты ссылок)(\s|$)/i.test(text);
   }
 
+  /** Права у бота появились или пропали; was - кто был админом. Подключает bot.ts. */
+  rights: (peer: number, on: boolean, was: ChatRow) => Promise<void> = () => Promise.resolve();
+  /** Каждое сообщение беседы: не ждёт ли она настройки. */
+  watch: (peer: number, ext: ChatExt) => Promise<void> = () => Promise.resolve();
+
   /** Перечитать админов беседы из ВК. true - бот сам администратор. */
   async refreshAdmins(peer: number): Promise<boolean> {
     this.seenAdmins.set(peer, Date.now());
@@ -236,11 +244,17 @@ export class ChatModule {
           if (gid && Number(it.member_id) === -gid) botAdmin = true;
         }
       }
-    } catch {
+    } catch (e) {
+      if (/VK (1|6|9|10|29)\b/.test(String((e as Error)?.message)) || !/VK \d+/.test(String((e as Error)?.message))) { // подвела сеть или сам ВК: это не повод считать, что права забрали
+        console.error("admins", e);
+        return (await this.store.chat(peer)).bot_admin;
+      }
       admins = []; // нет прав администратора - список участников недоступен
       botAdmin = false;
     }
+    const was = await this.store.chat(peer);
     await this.store.chatSetAdmins(peer, admins, botAdmin);
+    if (botAdmin !== was.bot_admin || (botAdmin && was.ext?.su?.s === "wait")) await this.rights(peer, botAdmin, was).catch((e) => console.error("rights", e));
     return botAdmin;
   }
 
@@ -282,7 +296,8 @@ export class ChatModule {
     if (!p.vkAdmin && p.deny.includes(key)) throw new GameError("Вам эта команда в беседе запрещена отдельно.");
     if (p.rank >= n || p.allow.includes(key)) return p;
     if (p.rank === 0) {
-      if (!p.botAdmin) throw new GameError("Чтобы работала модерация, сделайте меня администратором беседы: без этого я не вижу, кто здесь админ.");
+      if (!p.botAdmin) throw withKb(new GameError(`Сначала сделайте меня администратором беседы: без этого я не вижу, кто здесь админ.\n\n${RIGHTS_PATH}`), inline([[btn.cb("✅ Права выданы", { a: "su", k: "chk" }, "positive")]]));
+      if (key === "settings") throw withKb(new GameError("Настройки только для администраторов и модераторов беседы.\n\nВам открыты игры, карточка, подарки и РП. Что сейчас включено: «все настройки»."), inline([[btn.cb("📋 Меню", { a: "cm", t: "root" })]]));
       throw new GameError("Эта команда только для администраторов и модераторов беседы.");
     }
     throw new GameError(`Нужен ранг ${n} (${rankName(n, p.rnames)}), у вас ${p.rank} (${rankName(p.rank, p.rnames)}).`);
@@ -298,6 +313,7 @@ export class ChatModule {
       await this.kick(m.peer_id, m.from_id).catch(() => {});
       return true;
     }
+    await this.watch(m.peer_id, st.cext ?? {}).catch((e) => console.error("watch", e));
     if (st.muted || st.captcha) {
       await this.deleteMsg(m.peer_id, m.conversation_message_id);
       return true;
@@ -431,6 +447,7 @@ export class ChatModule {
       const member = Number(a.member_id ?? 0);
       if (member < 0 && member === -(await this.groupId())) {
         await this.warden.gone(m.peer_id, m.from_id);
+        await this.extra.setExt(m.peer_id, { su: { s: "out" } }).catch((e) => console.error("su", e));
         return null;
       }
       if (member <= 0 || member !== m.from_id) return null;
@@ -441,12 +458,13 @@ export class ChatModule {
       if (out) this.log(m.peer_id, 0, member, "leave");
       return this.news.bye(m.peer_id, member, out);
     }
-    if (a.type !== "chat_invite_user" && a.type !== "chat_invite_user_by_link") return null;
+    const made = a.type === "chat_create"; // беседу собрали сразу вместе с ботом
+    if (!made && a.type !== "chat_invite_user" && a.type !== "chat_invite_user_by_link") return null;
     const member = Number(a.member_id ?? m.from_id);
     const gid = await this.groupId();
-    if (gid && member === -gid) {
-      const x = (await this.store.chat(m.peer_id)).ext;
-      return { ...this.greeting(!!(x?.inv || x?.kb)), joined: m.from_id };
+    if (gid && (made || member === -gid)) {
+      const x = (await this.store.chat(m.peer_id)).ext, rights = await this.refreshAdmins(m.peer_id), again = !!(x?.inv || x?.kb);
+      return { ...this.greeting(again, rights), joined: m.from_id, rights };
     }
     if (member < 0) {
       // чужой бот или сообщество: при «антиботах» исключаем, если добавил не модератор

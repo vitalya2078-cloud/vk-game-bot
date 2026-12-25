@@ -13,7 +13,7 @@ Deno.test("добавили: одно приветствие беседе, по�
   await add(t);
   assertEquals(to(t, CHAT).length, 1);
   assertMatch(to(t, CHAT)[0].message, /Всем привет! Я Эль[\s\S]*карточка каждого/);
-  assertEquals(kbPayloads(to(t, CHAT)[0]).map((x) => x.a), ["knT", "anq", "knA", "ck", "ck"]);
+  assertEquals(kbPayloads(to(t, CHAT)[0]).map((x) => x.a), ["su", "su", "su", "su", "knT"]);
   assertMatch(to(t, ADMIN)[0].message, /Уже включено:[\s\S]*встречаю новичков[\s\S]*Шаг 2 из 3/);
   assertEquals((await t.store.chat(CHAT)).ext?.hh, true);
   await add(t);

@@ -100,6 +100,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
   const widget: WidgetCtx = { store, now: Date.now, groupId: () => myGroupId(), api: (t) => new VkClient(t) };
   const adminVk = () => userVk(store, VKID_APP);
   const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, ownerId: OWNER_ID, groupId: () => myGroupId().catch(() => 0), userVk: adminVk, rateLimit: 12, webUrl: WEB_URL, miniApp: mini.secret ? mini.app : 0, npc: !!o.dbUrl });
+  bot.setup.auto = true;
   const api = webApi({ bot, store, webUrl: WEB_URL, mini, busy: moved });
 
   function safeEqual(a: string, b: string): boolean {

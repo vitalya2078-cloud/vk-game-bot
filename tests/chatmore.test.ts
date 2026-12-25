@@ -428,7 +428,7 @@ Deno.test("пульт настроек на нижних кнопках: пер�
   // личка закрыта: подсказка вместо пульта
   t.vk.blocked.add(ADMIN);
   await say(t, ADMIN, "настройки");
-  assertMatch(lastText(t), /Откройте личку/);
+  assertMatch(lastText(t), /писать вам я пока не могу/);
   await new Promise((r) => setTimeout(r, 100)); // журнал пишется в фоне
   await t.db.close();
 });
