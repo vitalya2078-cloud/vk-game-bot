@@ -335,7 +335,7 @@ export const WORLD_BOSSES: WorldBossDef[] = [
   { key: "moon", name: "Пожиратель Луны", emoji: "🌘", about: "Осколок Бездны, который хочет погасить ночное небо.", img: "wb_moon" },
   { key: "lich", name: "Королева-Лич Морвейн", emoji: "👑", about: "Бывшая придворная магесса. Мёртвые зовут её госпожой.", img: "wb_lich" },
   { key: "blizzard", name: "Стужень, Владыка Метели", emoji: "❄", about: "Хочет задуть огни Звёздной ели и заморозить праздник.", img: "wb_blizzard", event: true },
-  { key: "midnight", name: "Часохват, Похититель Полуночи", emoji: "🕛", about: "Остановил стрелки на башне Эльтара. Пока он цел, новый год не наступит.", img: "wb_moon", event: true, hits: 40 },
+  { key: "midnight", name: "Часохват, Похититель Полуночи", emoji: "🕛", about: "Остановил стрелки на башне Эльтара. Пока он цел, новый год не наступит.", img: "wb_midnight", event: true, hits: 40 },
 ];
 
 export const WB = {
