@@ -29,6 +29,7 @@ Deno.test("искры за игры и общая шкала отношений:
   const t = await makeBot();
   await say(t, B, "привет всем");
   await say(t, A, "привет всем");
+  await t.db.exec("update eltar.chat_members set msgs = 9");
   await say(t, A, "спасибо", B);
   assertEquals(await sp(t, B), 1 + WIN.thanks);
   assertEquals(await near(t), NEAR.thanks);
