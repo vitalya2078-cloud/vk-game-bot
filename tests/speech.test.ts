@@ -131,3 +131,16 @@ Deno.test("тексты беседы: прежние возвращает кно
   assertEquals((await t.store.chatMember(C, A)).partner, B);
   await t.db.close();
 });
+
+Deno.test("мелочи: снимать нечего, марафон участнику, «шанс что»", async () => {
+  const t = await make();
+  const log = async () => (await t.store.modLogList(C, 50)).filter((x) => x.action === "unwarn").length;
+  for (const x of ["снять варн", "снять варн 2", "снять все варны"]) assertMatch((await say(t, ADMIN, x, A))[0], /варнов и так нет: 0\/3/);
+  assertEquals(await log(), 0);
+  await say(t, ADMIN, "варн спам", A);
+  assertMatch((await say(t, ADMIN, "снять варн 5", A))[0], /снято варнов: 1\. Осталось: 0\/3/);
+  assertMatch((await say(t, A, "Эль, марафон"))[0], /Марафон запускают админы беседы/);
+  assertMatch((await say(t, A, "Эль, шанс что завтра дождь?"))[0], /^🎲 Шанс того, что завтра дождь, - \d+%$/);
+  assertMatch((await say(t, A, "Эль, шанс дождя"))[0], /Шанс того, что дождя, /);
+  await t.db.close();
+});

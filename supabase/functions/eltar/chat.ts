@@ -647,9 +647,9 @@ export class ChatModule {
       return { text: `🔮 Летописец сверился со звёздами: ${q} - ${await this.link(id)}` };
     }
     if (w0 === "шанс" || w0 === "вероятность") {
-      const q = argRaw(1);
+      const q = argRaw(1).replace(/^(?:того[\s,]+)?что\s+/i, "").replace(/[?!.\s]+$/, "");
       if (!q) return null;
-      return { text: `🎲 Шанс того, что ${q.replace(/\?+$/, "")}, - ${Math.floor(this.rng() * 101)}%` };
+      return { text: `🎲 Шанс того, что ${q}, - ${Math.floor(this.rng() * 101)}%` };
     }
     if (w0 === "выбери") {
       const parts = argRaw(1).split(/\s+или\s+|\s*,\s*/i).map((s) => s.trim()).filter(Boolean);
@@ -790,6 +790,8 @@ export class ChatModule {
       return this.warden.warn(peer, u, target, t.rest, t.minutes);
     }
     if (w01 === "снять варн" || w0 === "разварн") {
+      const none = await this.noWarns(peer, target);
+      if (none) return none;
       const r = await this.store.warn(peer, target, -1);
       this.log(peer, u, target, "unwarn");
       return { text: `✅ С ${await this.link(target, "gen")} снят варн: ${r.warns}/${r.limit}.` };
@@ -830,6 +832,12 @@ export class ChatModule {
     if (two !== null) return { minutes: two, rest: args.slice(2).join(" ") };
     if (one !== null) return { minutes: one, rest: args.slice(1).join(" ") };
     return { minutes: null, rest: args.join(" ") };
+  }
+
+  /** Снимать нечего: так и говорим, в журнал не пишем. */
+  async noWarns(peer: number, who: number): Promise<View | null> {
+    const [m, c] = await Promise.all([this.store.chatMember(peer, who), this.store.chat(peer)]);
+    return m.warns > 0 ? null : { text: `⚠ У ${await this.link(who, "gen")} варнов и так нет: 0/${c.warn_limit}.` };
   }
 
   // ---------- тексты беседы ----------
