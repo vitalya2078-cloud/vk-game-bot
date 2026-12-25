@@ -100,7 +100,8 @@ Deno.test("нижние кнопки: подпись, набранная с эм
       got = undefined;
       t.advance(4000);
       await t.msg(A, w);
-      if (JSON.stringify(got) !== JSON.stringify(l.a)) bad.push(`${w}: ${JSON.stringify(got)}`);
+      if (w === "Промокод") assertMatch(t.vk.last().message, /промокод КОД/); // у слова своя команда, экран тот же
+      else if (JSON.stringify(got) !== JSON.stringify(l.a)) bad.push(`${w}: ${JSON.stringify(got)}`);
     }
   }
   assertEquals(bad, []);

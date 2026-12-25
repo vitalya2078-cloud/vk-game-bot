@@ -194,14 +194,14 @@ Deno.test("мирный новичок: одна кнопка, шесть шаг
   await t.db.close();
 });
 
-Deno.test("обычный герой: Уют с 3 уровня, харчевня с 5, мирная жизнь словом хоть сразу; слова и украшения", async () => {
+Deno.test("обычный герой: Уют с 6 уровня, харчевня с 18, мирная жизнь словом хоть сразу; слова и украшения", async () => {
   const t = await makeBot({ grow: true, start: T0 });
   await t.store.createPlayer(A, "Аня", "warrior", 5000, { ...newPlayerData(T0), kbv: KB_VER, pio: 0 } as any);
   const say = async (w: string) => { t.advance(3000); await t.msg(A, w); return last(t).message as string; };
-  assertMatch(await say("загадка"), /🔒[\s\S]*на 3 уровне/);
-  assertMatch(await say("харчевня"), /🔒[\s\S]*на 5 уровне/);
+  assertMatch(await say("загадка"), /🔒[\s\S]*на 6 уровне/);
+  assertMatch(await say("харчевня"), /🔒[\s\S]*на 18 уровне/);
   assertMatch(await say("мирная жизнь"), /Мирная жизнь: выключена/);
-  await t.db.query("update eltar.players set level = 9, data = data || jsonb_build_object('sn', 9) where id = $1", [A]);
+  await t.db.query("update eltar.players set level = 18, data = data || jsonb_build_object('sn', 18) where id = $1", [A]);
   for (const [w, re] of [["уют", /🎲 Досуг/], ["истории", /Погасший маяк/], ["харчевня", /Ваша харчевня/], ["загадка дня", /Загадка дня №/]] as const) assertMatch(await say(w), re, w);
   await t.press(A, { a: "innU" });
   t.advance(3000);

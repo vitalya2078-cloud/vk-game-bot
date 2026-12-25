@@ -184,7 +184,7 @@ Deno.test("главное меню: пять рядов по две, разде�
   assertMatch(v.message, /1-й уровень: 0 \(0\)[\s\S]*3-й уровень: 0/);
   assert(v.keyboard.buttons.flat().some((b: any) => b.action.type === "open_link" && /share\.php\?url=/.test(b.action.link)), "«Поделиться»");
   // текстом тоже
-  for (const [w, re] of [["снаряжение", /🎒 Вещи/], ["состязания", /Все бои/], ["еще", /⚙ Настройки/], ["развитие", /Развитие героя/]] as const) {
+  for (const [w, re] of [["вещи", /🎒 Вещи/], ["снаряжение", /🎽 Снаряжение у Гримса/], ["состязания", /Все бои/], ["еще", /⚙ Настройки/], ["развитие", /Развитие героя/]] as const) {
     await t.msg(A, w);
     assertMatch(lastTo(t, A).message, re);
   }

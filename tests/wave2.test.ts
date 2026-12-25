@@ -162,7 +162,7 @@ Deno.test("событие через бота: игрушки в бою и в д
   const t = await makeBot({ start: EV, seed: 4 });
   await t.press(U, { a: "cls", c: "warrior" });
   await t.press(U, { a: "nmK" });
-  await t.db.query("update eltar.players set level = 5");
+  await t.db.query("update eltar.players set level = 6");
   await t.msg(U, "начать");
   assert(JSON.stringify(t.vk.calls.filter((c) => c.method === "messages.send").map((c) => c.params.keyboard)).includes("Ярмарка"), "кнопка события в главном меню");
   await t.press(U, { a: "daily" });
