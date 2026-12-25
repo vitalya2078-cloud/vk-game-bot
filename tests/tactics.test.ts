@@ -1,8 +1,8 @@
 // Замахи врагов, переломы земель, лишний крит, мировой босс по вкладу, охота на след, общая стройка, подсказки.
 import { KB_VER } from "../supabase/functions/eltar/nav.ts";
 import { assert, assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
-import { BALANCE, GEAR, LOCATIONS, SLOTS } from "../supabase/functions/eltar/content.ts";
-import { autoBattle, battleTurn, critK, makeItem, newPlayerData, Player, startBattle, stats, tierForLevel } from "../supabase/functions/eltar/engine.ts";
+import { BALANCE, CLASSES, GEAR, LOCATIONS, SLOTS } from "../supabase/functions/eltar/content.ts";
+import { autoBattle, battleTurn, critK, makeItem, mixDamage, newPlayerData, Player, startBattle, stats, tierForLevel } from "../supabase/functions/eltar/engine.ts";
 import { byName, RIFT, RIFTS, WindKind } from "../supabase/functions/eltar/foes.ts";
 import { HUNT, huntCamp, huntChoose, huntDone, huntStart } from "../supabase/functions/eltar/hunt.ts";
 import { BUILD, buildNeeds } from "../supabase/functions/eltar/build.ts";
@@ -397,4 +397,45 @@ Deno.test("номер хода: двойное нажатие тратит од�
   await t.press(A, b1);
   assertMatch(String(t.vk.last("messages.sendMessageEventAnswer").event_data.text), /Бой уже закончен/);
   await t.db.close();
+});
+
+Deno.test("решённый бой заканчивается без лишнего нажатия: враг ответил и упал; боссы, автобой и башня как раньше", () => {
+  const near = (cls = "warrior", level = 20, land = 4) => {
+    const p = hero(level, cls);
+    const b = startBattle(p, land, seeded(1), false, true), s = stats(p);
+    delete b.rf;
+    b.mob.elite = false;
+    Object.assign(b, { cd: 9, cx: [9, 9] });
+    // сейчас враг выстоит, а от следующего, даже самого слабого удара упадёт
+    b.mob.maxHp = 1e6;
+    const min = mixDamage(s, b.mob, () => 0), now = mixDamage(s, b.mob, mid);
+    b.mob.hp = now + min;
+    return { p, b, min };
+  };
+  for (const cls of Object.keys(CLASSES)) {
+    const { p } = near(cls), hp = p.data.hp, r = battleTurn(p, "hit", mid);
+    assertEquals([r.end, p.data.battle, p.data.wins], ["win", null, 1], cls);
+    assert(p.data.hp < hp, "ответ врага никуда не делся");
+    assert(r.rewards!.gold > 0 && r.rewards!.xp > 0);
+  }
+  // чуть крепче - исход ещё не решён
+  const more = near();
+  more.b.mob.hp += 2;
+  assertEquals(battleTurn(more.p, "hit", mid).end, undefined);
+  // босс, автобой, защита и смертельный ответ
+  const boss = near();
+  boss.b.mob.boss = true;
+  assertEquals(battleTurn(boss.p, "hit", mid).end, undefined);
+  assertEquals(battleTurn(near().p, "hit", mid, 0, 1).end, undefined);
+  const shut = near();
+  shut.b.mob.hp = shut.min;
+  assertEquals(battleTurn(shut.p, "guard", mid).end, undefined);
+  const weak = near();
+  weak.p.data.hp = 1;
+  assertEquals(battleTurn(weak.p, "hit", mid).end, "lose", "упавший герой не добивает");
+  // раненый некромант с готовой жатвой сам решает, чем закончить: последний ход его лечит
+  const drain = near("necro");
+  drain.b.cd = 1;
+  drain.p.data.hp = Math.round(drain.p.data.hp * 0.6);
+  assertEquals(battleTurn(drain.p, "hit", mid).end, undefined);
 });
