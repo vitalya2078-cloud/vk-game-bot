@@ -161,7 +161,7 @@ Deno.test("возраст голосовым: напомнить, позвать
   assertEquals(await w.sweep(), 0);
   await say(t, ADMIN, "наградить 18+", B);
   assertMatch(txt(t, CHAT), /после проверки возраста/);
-  await say(t, ADMIN, "возраст", B);
+  await say(t, ADMIN, "Эль, возраст", B);
   assertMatch(txt(t, CHAT), /возраст подтверждён/);
   await say(t, A, "снять награду 1", A);
   assertEquals((await t.store.chatMember(CHAT, A)).awards?.length, 1, "сам не снимет");

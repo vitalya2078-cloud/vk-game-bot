@@ -254,7 +254,7 @@ export class Warden {
       if (gone.length) await this.c.say(peer, `🚪 Не назвали возраст и покинули беседу: ${await names(gone)}`);
     } else {
       const list = await names(out);
-      await this.toAdmins(peer, () => ({ text: `🎙 Не назвали возраст: ${list}\n\nРешать вам: «кик» ответом или «возраст» ответом, если всё в порядке.` }));
+      await this.toAdmins(peer, () => ({ text: `🎙 Не назвали возраст: ${list}\n\nРешать вам: «кик» ответом или «Эль, возраст» ответом, если всё в порядке.` }));
     }
     return late.length + out.length;
   }
@@ -312,7 +312,7 @@ export class Warden {
     const s = this.c.cleanReason(text).toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim(), peer = m.peer_id, u = m.from_id;
     if (s === "возраст") {
       const t = this.c.target(m, text);
-      if (!t || t < 0) throw new GameError("Ответьте на сообщение человека: «возраст». Он получит награду «18+».");
+      if (!t || t < 0) throw new GameError("Ответьте на сообщение человека: «Эль, возраст». Он получит награду «18+».");
       await this.c.need(peer, u, "kick");
       return { text: await this.ageOk(peer, u, t) };
     }
