@@ -722,7 +722,7 @@ export class Bot {
   }
 
   /** Владелец бота: ELTAR_OWNER_ID → запись owner_id в eltar.kv → первый из админов. */
-  private async ownerIdFn(): Promise<number> {
+  async ownerIdFn(): Promise<number> {
     return this.ownerId || Number(await this.store.kvGet("owner_id").catch(() => null)) || [...this.admins][0] || 0;
   }
 
