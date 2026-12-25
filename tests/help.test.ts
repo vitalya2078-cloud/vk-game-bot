@@ -115,7 +115,11 @@ Deno.test("инструкции в PDF: в личке и в беседе, кно
   t.vk.reset();
   await t.msg(N, "инструкция", { peer_id: CHAT }); // слово из разговора бот не подхватывает
   assert(!t.vk.out().some((m: { message?: string }) => /Инструкции в PDF/.test(m.message ?? "")));
+  await t.bot.chat.extra.setExt(CHAT, { rp18: false }); // раздел 18+ закрыт: книжки 18+ на полке нет
+  t.vk.reset();
+  await t.msg(N, "Эль, книжка", { peer_id: CHAT });
+  assert(!/18\+/.test(t.vk.last().message));
   await t.press(N, { a: "bks" });
-  assertMatch(t.vk.last("messages.edit").message, /Книга Летописца/);
+  assertMatch(t.vk.last("messages.edit").message, /Книга Летописца[\s\S]*18\+/);
   await t.db.close();
 });

@@ -89,5 +89,5 @@ q.addEventListener('keydown',function(e){if(e.key==='Enter')q.blur();if(e.key===
 if(q.value)iskat(); /* браузер вернул набранное после «назад» */
 
 /* --- взрослый раздел --- */
-var ad=one('#adult');if(ad)ad.onclick=function(){var l=one('#rp-18 .spisok');l.hidden=false;one('#rp-18 .ask').remove();baza=[];pokaz(D.getElementById('rp-18'));l.focus({preventScroll:true})};
+var ad=one('#adult');if(ad)ad.onclick=function(){var l=one('#rp-18 .spisok');l.hidden=false;one('#rp-18 .ask').remove();one('.knizhka18').hidden=false;baza=[];pokaz(D.getElementById('rp-18'));l.focus({preventScroll:true})};
 })();

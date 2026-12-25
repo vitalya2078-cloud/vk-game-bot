@@ -11,3 +11,4 @@
  .p-polka main{padding-top:44px}.glavn{display:grid;grid-template-columns:330px minmax(0,1fr);grid-gap:72px;align-items:center}.glavn .obl{width:330px;margin:0}.glavn h2,.otdel>h2{font-size:clamp(44px,4.6vw,64px)}.glavn p{font-size:20px;max-width:30em}.glavn .ves{font-size:16px}
  .otdel{margin-top:112px}.otdel ul{display:grid;grid-template-columns:1fr 1fr;grid-gap:0 56px;margin-top:36px}.otdel li{grid-template-columns:168px minmax(0,1fr);grid-gap:28px;padding:32px 0;align-items:center}.otdel h3{font-size:31px}.otdel .odno{display:flex}
 }
+.p-polka .vzr{margin-top:26px;color:var(--t2)}

@@ -127,6 +127,19 @@ CHASTI=[
  dict(id='admin',f='komandy-admina',t='Щит и\u00a0порядок',s='Команды для админов и модераторов',vv='Наказания, защита, помощники и всё, что держит беседу в порядке.',pic=('gl-paladin',.45,.5),gl=admin),
  dict(id='rp',f='rp-deystviya',t='РП-действия',s='Больше шестисот действий по разделам',vv='Ответьте на сообщение словом «обнять», и Эль опишет, как это было.',pic=('gl-tavern',.6,.5),gl=rp),
 ]
+def vzr():
+    t=R('2-beseda.txt'); sh=re.split(r'\n(?=[А-ЯЁ][А-ЯЁ ,-]{4,}\n)',t[t.index('ШУТКА 18+\n')+10:])[0].split('\n')
+    kak=[l for l in t.split('\n') if re.match('рп 18',l)]
+    h=json.loads(R('slova.json'))['hot']; assert not [x[1] for x in h if re.search('[её]б(?:а|у|ну)|ху[йеяё]|пизд|бля',x[1])]
+    sp=lambda a:'<div class="rp">'+''.join(f'<p><i>{x[0]}</i>{E(x[1])}</p>' for x in a)+'</div>'
+    ch=lambda s,p=None:next(i for i,x in enumerate(h) if x[1]==s)
+    g=[Glava('Прежде чем открыть','<p>Эта книжка только для взрослых. Если вам нет восемнадцати, закройте её: в Эльтаре хватает других страниц.</p><p>Здесь слова для шуток в беседе. Бот отвечает на них намёком и усмешкой, без грубостей и без картинок.</p><aside>Шутят вдвоём. Человек не смеётся? Значит, хватит. Отказаться от таких шуток о себе можно одной командой, она ниже.</aside>'),
+     Glava('Как это работает',telo(['Ответьте на сообщение человека и напишите «рп» и слово из списка: «рп обнять сзади».','']+kak+['Админ закрывает раздел словами «Эль, рп 18 выкл», открывает «Эль, рп 18 вкл».']))]
+    kr=[('Намёки и объятия','раздеть',('gl-tavern',.5,.6)),('Игры для двоих','обыскать',None),('Шёпот и кружева','прикусить губу',('mr-sad',.5,.75)),('Роли и места','госпожа',('gl-home',.5,.5)),('Поздний вечер','тискать',None),('Совсем взрослое','руку в трусики',None)]
+    gr=[ch(b) for _,b,_ in kr]+[len(h)]; assert gr[0]==0 and gr==sorted(gr)
+    g+=[Glava(n,sp(h[gr[i]:gr[i+1]]),p) for i,(n,_,p) in enumerate(kr)]
+    return g+[Glava('Шуточные размеры',telo(sh))]
+CHASTI18=dict(id='vzr',f='rp-18',t='За закрытой дверью',s='РП-действия 18+. Только для взрослых',pic=('rp-18',.55,.5),gl=vzr)
 RIM=['I','II','III','IV','V']
 
 # ---------- страницы
@@ -136,7 +149,7 @@ def ugly(c='#d9b45f'):
 def oblozhka(pic,nad,t,pod,knigi=''):
     return f'<section class="obl"><img src="{kart(pic[0],900,1457,pic[1],pic[2])}" alt=""><div class="ten"></div><div class="ram"></div>{ugly()}<div class="obl-v">{nad}</div><div class="obl-n"><p class="obl-t">{t}</p>{VET.replace("#a9813b","#d9b45f")}<p class="obl-p">{pod}</p>{knigi}</div></section>'
 def chast_html(ch,nomer,celaya):
-    i=CHASTI.index(ch); gl=ch['gl'](); o=[]
+    gl=ch['gl'](); o=[]
     if celaya: gl=[g for g in gl if (ch['id'],g.t)!=('beseda','РП-действия')]  # в большой книге это пятая часть
     if celaya: o.append(f'<section class="obl otkr"><img src="{kart(ch["pic"][0],900,1457,*ch["pic"][1:])}" alt=""><div class="ten"></div><div class="ram"></div>{ugly()}<div class="obl-n"><p class="nom">Часть {RIM[nomer]}</p><h1 id="{ch["id"]}">{E(ch["t"])}</h1>{VET.replace("#a9813b","#d9b45f")}<p class="obl-p">{E(ch["vv"])}</p></div></section>')
     o.append(f'<div class="tekst t-{ch["id"]}">')
@@ -164,7 +177,7 @@ KONEC=f'''<section class="konec"><div class="ram"></div>{ugly()}<img class="el" 
 def shr(im,f,w='400',st='truetype',ur=''): return f"@font-face{{font-family:{im};src:url('file://{f}') format('{st}');font-weight:{w};{ur}}}"
 SH=''.join(shr('Al',f'{G}shrifty/alegreya-{a}-{w}-normal.woff2',w,'woff2',u) for w in ('400','700') for a,u in (('latin',''),('cyrillic','unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;')))+shr('Ph',K+'assets/fonts/Philosopher-Bold.ttf','700')+shr('Co',K+'assets/fonts/CormorantSC-Bold.ttf','700')
 def css(ids):
-    shapki=''.join(f'@page p{c["id"]}{{@top-center{{content:"{c["t"]}"}}}}.t-{c["id"]}{{page:p{c["id"]}}}' for c in CHASTI if c['id'] in ids)
+    shapki=''.join(f'@page p{c["id"]}{{@top-center{{content:"{c["t"]}"}}}}.t-{c["id"]}{{page:p{c["id"]}}}' for c in CHASTI+[CHASTI18] if c['id'] in ids)
     return SH+f'''@page{{size:{W_}mm {H_}mm;margin:17mm 12mm 16mm;@top-center{{content:"Хроники Эльтара";font:700 8pt Ph;color:#8a6a34;letter-spacing:.06em}}@bottom-center{{content:counter(page);font:700 9pt Ph;color:#7a5a28}}}}
 {shapki}@page pol{{margin:0;@top-center{{content:none}}@bottom-center{{content:none}}}}'''+'''
 *{box-sizing:border-box;margin:0;padding:0}html{-webkit-print-color-adjust:exact}
@@ -240,5 +253,5 @@ if __name__=='__main__':
     nado=sys.argv[1:]; F=fon()
     if not nado or 'kniga' in nado:
         sobrat(CHASTI,'kniga-letopisca',oblozhka(('gl-otryad',.62,.5),'Хроники Эльтара','Книга Летописца','Все инструкции под одной обложкой: игра, беседа, команды админа и&nbsp;<span style="white-space:nowrap">РП-действия</span>'),'Книга Летописца. Хроники Эльтара',F)
-    for c in CHASTI:
+    for c in CHASTI+[CHASTI18]:
         if not nado or c['id'] in nado: sobrat([c],c['f'],oblozhka(c['pic'],'Хроники Эльтара',E(c['t']),E(c['s'])),f'{c["t"]}. Хроники Эльтара',F)

@@ -8,6 +8,7 @@ import type { ChatModule, NameCase } from "./chat.ts";
 import type { Rng } from "./engine.ts";
 import { GameError } from "./engine.ts";
 import { SWEAR_RE } from "./meta.ts";
+import { book18Btn } from "./help.ts";
 import { closest } from "./nav.ts";
 import type { RpRow } from "./store.ts";
 import { btn, inline, type Payload } from "./vk.ts";
@@ -122,7 +123,7 @@ export function rpView(tab = "", hot = false, page = 0, own: RpRow[] = [], commo
       ...(rows.length ? rows.slice(n * PAGE, (n + 1) * PAGE) : ["Пока ни одной."]), "",
       ...(tab === "own" ? [...(common.length ? [`🌍 И ещё ${common.length} из общей копилки: «рп общие»`, ""] : []), ...HOW_OWN] : tab === "hot" ? ["«рп 18 случайно» - пусть решит судьба", "Не хотите таких шуток о себе: «рп 18 без меня»", "Админ может убрать раздел: «рп 18 выкл»"] : ["Пишите «рп» и слово из списка."]),
     ].join("\n"),
-    kb: inline([...nav, [btn.cb("🎭 РП", { a: "rpl", t: "" }, "primary")]]),
+    kb: inline([...nav, [...(tab === "hot" ? [book18Btn] : []), btn.cb("🎭 РП", { a: "rpl", t: "" }, "primary")]]),
   };
 }
 
