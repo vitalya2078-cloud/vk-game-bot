@@ -193,7 +193,7 @@ Deno.test("порядок: удалить, чистка, закреп, ссыл�
   assertEquals(t.vk.last("messages.unpin").peer_id, CHAT);
   await say(t, ADMIN, "ссылка");
   assertMatch(lastText(t), /vk\.me\/join\/TESTLINK/);
-  await say(t, ADMIN, "название Таверна [id1|кто-то] у #дороги");
+  await say(t, ADMIN, "Эль, название Таверна [id1|кто-то] у #дороги");
   assertEquals(t.vk.last("messages.editChat").title, "Таверна у дороги");
   assertEquals(t.vk.last("messages.editChat").chat_id, 20);
   await t.db.close();
