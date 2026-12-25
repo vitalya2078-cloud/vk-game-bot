@@ -80,18 +80,34 @@ async function push(url: string, field: string, pic: Blob): Promise<Record<strin
   form.append(field, pic, "photo.jpg");
   return await (await fetch(url, { method: "POST", body: form })).json();
 }
+/** Сервер картинок ВК отвечает ошибкой через раз: берём новый адрес и пробуем ещё. */
+async function again<T>(f: () => Promise<T>, max = 6): Promise<T> {
+  for (let i = 1;; i++) {
+    try {
+      return await f();
+    } catch (e) {
+      if (i >= max) throw e;
+      await new Promise((r) => setTimeout(r, 500 * i));
+    }
+  }
+}
 /** Аватарка беседы: бот должен быть в ней администратором. */
 export async function chatAvatar(vk: VkApi, chat: number, name: string): Promise<void> {
-  const pic = await chatPic(name), s = await vk.call<{ upload_url: string }>("photos.getChatUploadServer", { chat_id: chat });
-  const up = await push(s.upload_url, "file", pic);
-  if (!up?.response) throw new Error("ВК не принял картинку");
-  await vk.call("messages.setChatPhoto", { file: up.response });
+  const pic = await chatPic(name);
+  await again(async () => {
+    const s = await vk.call<{ upload_url: string }>("photos.getChatUploadServer", { chat_id: chat });
+    const up = await push(s.upload_url, "file", pic);
+    if (!up?.response) throw new Error("ВК не принял картинку");
+    await vk.call("messages.setChatPhoto", { file: up.response });
+  });
 }
 /** Картинка к сообщению беседы: вложение «photo…». */
 export async function chatPhoto(vk: VkApi, name: string): Promise<string> {
-  const pic = await chatPic(name), s = await vk.call<{ upload_url: string }>("photos.getMessagesUploadServer", { peer_id: 0 });
-  const up = await push(s.upload_url, "photo", pic);
-  if (!up?.photo || up.photo === "[]") throw new Error("ВК не принял картинку");
+  const pic = await chatPic(name), up = await again(async () => {
+    const s = await vk.call<{ upload_url: string }>("photos.getMessagesUploadServer", { peer_id: 0 }), r = await push(s.upload_url, "photo", pic);
+    if (!r?.photo || r.photo === "[]") throw new Error("ВК не принял картинку");
+    return r;
+  });
   const p = (await vk.call<{ id: number; owner_id: number; access_key?: string }[]>("photos.saveMessagesPhoto", { photo: up.photo, server: up.server, hash: up.hash }))[0];
   return `photo${p.owner_id}_${p.id}${p.access_key ? `_${p.access_key}` : ""}`;
 }
