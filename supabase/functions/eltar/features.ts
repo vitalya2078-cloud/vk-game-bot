@@ -9,7 +9,7 @@ import { byName, plural, RIFT, RIFTS } from "./foes.ts";
 import { BALANCE, CLASSES, LOCATIONS, RARITIES, SLOT_INFO, Slot } from "./content.ts";
 import { duelSim, STANCE, STANCES, stanceEdge, stanceHabit, stancePick, free, GameError, invMax, Item, paidToday, Player, power, Rng, sellPrice, upMult } from "./engine.ts";
 import {
-  AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, MARKET, QUESTS, CHAT_INVITE, REFERRAL, TALENT_RESET_GEMS, TALENT_TIERS, WB, WORLD_BOSSES,
+  AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, MARKET, QUESTS, CHAT_ALIVE, CHAT_INVITE, REFERRAL, TALENT_RESET_GEMS, TALENT_TIERS, WB, WORLD_BOSSES,
 } from "./meta.ts";
 import {
   arenaLeft, arenaRating, arenaReward, arenaUse, availableTitles, chooseTalent, claimQuest, eloDelta, ensureQuests,
@@ -17,7 +17,7 @@ import {
 } from "./progress.ts";
 import type { Store, WbRow, WbState } from "./store.ts";
 import { bar, btn, Button, fmt, inline, pager, Keyboard, mention, Payload, VkApi } from "./vk.ts";
-import { applyWbReward, bossDef, finalizeBosses, sendTo, wbDamage } from "./world.ts";
+import { applyWbReward, bossDef, finalizeBosses, hitsOf, sendTo, wbDamage } from "./world.ts";
 import { EXTRA_TITLES } from "./meta2.ts";
 import type { View } from "./bot.ts";
 
@@ -351,7 +351,7 @@ export class Features {
       const def = bossDef(st.key);
       photo = this.c.attachment(def.img);
       lines.push(...this.bossLines(st, def.emoji, def.about, free(p)));
-      const left = free(p) ? 1 : WB.maxHits - st.my_hits;
+      const left = free(p) ? 1 : hitsOf(st.key) - st.my_hits;
       rows.push([
         left > 0 ? btn.cb(`⚔ Атаковать (−${WB.energy} ⚡)`, this.c.pl({ a: "wbH" }, o), "negative") : btn.cb("✅ Атаки кончились", this.c.pl({ a: "wb" }, o)),
         ...(left > 1 || free(p) ? [btn.cb("⚔ ×5", this.c.pl({ a: "wbH", n: 5 }, o), "negative")] : []),
@@ -387,17 +387,18 @@ export class Features {
       "",
       ...(st.top.length ? ["Лучшие:", ...st.top.map((t, i) => `${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${mention(t.id, t.name)} - ${fmt(t.dmg)}`), ""] : []),
       st.my_dmg ? `Ваш вклад: ${fmt(st.my_dmg)} (место ${st.my_rank})` : "Вы ещё не вступали в бой.",
-      ...(unl ? [`⚔ Ваши атаки: ${st.my_hits} (без лимита)`] : [`⚔ Ваши атаки: ${st.my_hits}/${WB.maxHits}${st.my_hits >= WB.maxHits ? " - вы сделали всё, что могли. Дальше дело за остальными." : ""}`]),
+      ...(unl ? [`⚔ Ваши атаки: ${st.my_hits} (без лимита)`] : [`⚔ Ваши атаки: ${st.my_hits}/${hitsOf(st.key)}${st.my_hits >= hitsOf(st.key) ? " - вы сделали всё, что могли. Дальше дело за остальными." : ""}`]),
       "Удар считается по меркам вашего уровня: новичок и ветеран полезны одинаково. В одиночку босса не одолеть, зовите друзей.",
     ];
   }
 
-  async bossHit(u: number, o?: number): Promise<View> {
+  async bossHit(u: number, o?: number): Promise<View & { dealt: number; killed: boolean }> {
     const st = await this.c.store.wbState(u);
     if (!st?.active) throw new GameError("Мирового босса сейчас нет.");
     const me0 = await this.c.store.getPlayer(u);
     const unl = !!me0 && free(me0);
-    if (!unl && st.my_hits >= WB.maxHits) throw new GameError(`Ваши ${WB.maxHits} атак по этому боссу сделаны. Дальше бьют остальные.`);
+    const max = hitsOf(st.key);
+    if (!unl && st.my_hits >= max) throw new GameError(`Ваши ${max} атак по этому боссу сделаны. Дальше бьют остальные.`);
     const { r } = await this.c.mutate(u, (p) => {
       if (p.data.battle) throw new GameError("Сначала закончите бой в походе.");
       if (p.data.energy < WB.energy) throw new GameError(`Нужно ${WB.energy} ⚡ энергии.`);
@@ -407,7 +408,7 @@ export class Features {
     });
     let hit;
     try {
-      hit = await this.c.store.wbHit(u, r.share, unl ? 0 : WB.maxHits);
+      hit = await this.c.store.wbHit(u, r.share, unl ? 0 : max);
     } catch (e) {
       // босс ушёл между проверкой и ударом - вернуть энергию
       await this.c.mutate(u, (p) => {
@@ -422,7 +423,7 @@ export class Features {
       await finalizeBosses({ store: this.c.store, vk: this.c.vk, rng: this.c.rng, now: this.c.now }).catch((e) => console.error("finalize", e));
     }
     const p = (await this.c.store.getPlayer(u))!;
-    return { ...(await this.boss(p, o, pre)), snack: hit.killed_now ? "Босс повержен!" : `−${hit.dealt} боссу` };
+    return { ...(await this.boss(p, o, pre)), snack: hit.killed_now ? "Босс повержен!" : `−${hit.dealt} боссу`, dealt: hit.dealt, killed: hit.killed_now };
   }
 
   /** Несколько ударов подряд одной кнопкой: бьёт, пока есть энергия, попытки и сам босс. */
@@ -687,7 +688,10 @@ export class Features {
         "🏅 Ступени (друзья 1-го уровня):",
         ...steps,
         "",
-        `🏛 Позовите бота в беседу: +${CHAT_INVITE.gems} 💎`,
+        `🏛 Позовите бота в беседу: +${CHAT_ALIVE.gems} 💎`,
+        "      назначьте администратором, и если через неделю",
+        `      там общаются хотя бы ${CHAT_ALIVE.people} человек, награда ваша`,
+        `⚔ И ещё +${CHAT_INVITE.gems} 💎`,
         `      когда в ней будут писать ${CHAT_INVITE.need} героев от ${CHAT_INVITE.level} уровня`,
         "      добавить: страница сообщества → «Добавить в чат»",
         ...(inv.all ? [`      добавлено бесед: ${inv.all}, с наградой: ${inv.paid}`] : []),

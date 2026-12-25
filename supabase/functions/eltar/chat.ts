@@ -10,6 +10,8 @@ import { Order, linkHit } from "./order.ts";
 import { Circle } from "./circle.ts";
 import type { Hub } from "./hub.ts";
 import { ask, type Pack } from "./packs.ts";
+import type { NewYearBoss, Snow } from "./winter.ts";
+import type { Pals } from "./pals.ts";
 import type { QuickPack } from "./quick.ts";
 import type { Music } from "./music.ts";
 import type { Babble } from "./babble.ts";
@@ -117,6 +119,9 @@ export class ChatModule {
   readonly warden: Warden;
   /** остальные команды по модулям; подключает бот */
   packs: Pack[] = [];
+  snow?: Snow;
+  nyBoss?: NewYearBoss;
+  pals?: Pals;
   quick?: QuickPack;
   music?: Music;
   babble?: Babble;
@@ -1198,7 +1203,7 @@ export class ChatModule {
         "• коротко - все короткие слова",
         "",
         "⚙ Настройки",
-        "• настройки - всё кнопками, журнал - кто кого наказал",
+        "• настройки - всё кнопками, проверка беседы - чего не хватает", "• журнал - кто кого наказал",
         "• кнопки - постоянные кнопки внизу экрана, убрать кнопки",
         "• рп 18 вкл / выкл - РП-действия для взрослых",
         "• рп создать - своя РП-команда беседы",

@@ -1,7 +1,7 @@
 // Расписание (GET ?tick=1 из pg_cron раз в 10 минут):
 // мировой босс (уход по времени, награды, появление), закрытие сезона, напоминания игрокам.
 
-import { CHAT_INVITE, SEASON_GEMS, seasonName } from "./meta.ts";
+import { CHAT_ALIVE, CHAT_INVITE, SEASON_GEMS, seasonName } from "./meta.ts";
 import { GUILD_WAR } from "./meta2.ts";
 import { weekId } from "./event.ts";
 import { dueNotices, markNotices, NOTICE_GO, mskDay, mskHour, noticeText, quietHours, seasonId } from "./progress.ts";
@@ -130,6 +130,10 @@ export async function runTick(d: TickDeps): Promise<string> {
   });
 
   await step("беседы", async () => {
+    for (const x of await d.store.chatAlive(CHAT_ALIVE)) {
+      log.push(`живая беседа: ${x.by}`);
+      await sendTo(d.vk, d.store, [x.by], `🏛 Прошла неделя, а в беседе${x.title ? ` «${x.title.replace(/[\[\]|@*]/g, "")}»` : ""} по-прежнему общаются.\nСпасибо, что позвали и настроили Летописца. Вам +${CHAT_ALIVE.gems} 💎.`);
+    }
     for (const x of await d.store.chatRewards(CHAT_INVITE)) {
       log.push(`награда за беседу: ${x.by}`);
       await sendTo(d.vk, d.store, [x.by], `🏛 Беседа${x.title ? ` «${x.title}»` : ""} ожила: в ней уже ${x.heroes} героев!\nСпасибо, что позвали Летописца. Вам +${CHAT_INVITE.gems} 💎.`);

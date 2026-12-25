@@ -28,7 +28,7 @@ import { HD } from "./heads.ts";
 import { CV, cvLeft, PF, pfCost, pfLeft, CRAFTS, SG, sgLeft, sgOpen } from "./trakt.ts";
 import { LW, lwCanWake, lwReady, pageReady, wayReady } from "./saga.ts";
 import { PAGES } from "./meta3.ts";
-import { ARENA, WB } from "./meta.ts";
+import { ARENA, WB, WORLD_BOSSES } from "./meta.ts";
 import { AWAKEN_LEVEL } from "./meta2.ts";
 import { arenaLeft, mskDay, openTalentTier, questProgress, questReward, trialLeft } from "./progress.ts";
 import { fateOpen } from "./road.ts";
@@ -331,10 +331,11 @@ export function stepClaim(p: Player, i: number, rng: Rng): Step | null {
 
 export interface TipCtx { now: number; boss?: { active: boolean; left: number; prize: boolean }; build?: { prize: boolean } }
 
-export function tipCtx(p: Player, now: number, wb: { active: boolean; my_hits: number } | null, pend: number[], built: number[]): TipCtx {
+const bossOf = (k?: string) => WORLD_BOSSES.find((b) => b.key === k);
+export function tipCtx(p: Player, now: number, wb: { active: boolean; my_hits: number; key?: string } | null, pend: number[], built: number[]): TipCtx {
   return {
     now,
-    boss: { active: !!wb?.active, left: p.data.nl ? 1 : WB.maxHits - (wb?.my_hits ?? 0), prize: pend.some((x) => !(p.data.wbc ?? []).includes(x)) },
+    boss: { active: !!wb?.active, left: p.data.nl ? 1 : (bossOf(wb?.key)?.hits ?? WB.maxHits) - (wb?.my_hits ?? 0), prize: pend.some((x) => !(p.data.wbc ?? []).includes(x)) },
     build: { prize: built.some((x) => !(p.data.bld ?? []).includes(x)) },
   };
 }

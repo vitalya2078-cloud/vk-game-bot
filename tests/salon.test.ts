@@ -131,7 +131,8 @@ Deno.test("Санта, розыгрыш, сбор", async () => {
   await go(C, "sj", undefined, "santa");
   await go(B, "sd", undefined, "santa");
   assertMatch(snack(t), /кто начал/);
-  assertMatch(await go(A, "sd", undefined, "santa"), /жребий брошен/);
+  await go(A, "sd", undefined, "santa");
+  assert(said(t).some((x) => /жребий брошен/.test(x.message)));
   const to = (await st("santa")).state.to;
   assert([A, B, C].every((u) => to[u] !== u) && new Set(Object.values(to)).size === 3);
   await go(B, "sw", undefined, "santa");

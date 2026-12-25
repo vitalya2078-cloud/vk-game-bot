@@ -13,7 +13,8 @@ const DAY = 86_400_000;
 export const WHISPER = { perDay: 3, liveMs: 7 * DAY, stopDays: 7, flags: 3, inputMs: 15 * 60_000 };
 /** u - автор; o - кого угадывать; g - кто уже пробовал; f - кто пожаловался; to - кому валентинка */
 interface Note { u: number; t: string; o?: number[]; g?: number[]; f?: number[]; to?: number }
-interface Draft { peer: number; at: number; v?: 1; to?: number; t?: string }
+/** k - ждём не записку, а другой текст: ask - вопрос человеку, ans - ответ помощника (id вопроса), sta - пожелание тайному другу (id игры) */
+export interface Draft { peer: number; at: number; v?: 1; to?: number; t?: string; k?: "ask" | "ans" | "sta"; id?: number }
 
 /** Почта валентинок: 7-14 февраля по Москве. */
 export const valentine = (now: number): boolean => {
@@ -31,7 +32,9 @@ export class Whispers {
     const raw = await this.d.store.kvGet(this.key(u)), x = raw ? JSON.parse(raw) as Draft : null;
     return x && this.d.now() - x.at < WHISPER.inputMs ? x : null;
   }
-  private save(u: number, x: Draft | null): Promise<unknown> {
+  /** Кто разбирает текст, который ждали не для записки. */
+  other: (u: number, x: Draft, raw: string) => Promise<View | null> = () => Promise.resolve(null);
+  save(u: number, x: Draft | null): Promise<unknown> {
     return this.d.store.kvSet(this.key(u), x ? JSON.stringify(x) : "");
   }
 
@@ -96,8 +99,9 @@ export class Whispers {
     if (!x || x.t) return null;
     if (/^(?:отмена|стоп|меню|начать)$/i.test(raw.trim())) {
       await this.save(u, null);
-      return /^отм|^стоп/i.test(raw.trim()) ? { text: "💌 Записку не отправляю." } : null;
+      return /^отм|^стоп/i.test(raw.trim()) ? { text: x.k ? "✖ Хорошо, не отправляю." : "💌 Записку не отправляю." } : null;
     }
+    if (x.k) return this.other(u, x, raw);
     const bad = badLetter(raw);
     if (bad) return { text: `💌 ${bad}\n\nНапишите ещё раз или «отмена».` };
     const t = raw.trim();

@@ -2,7 +2,8 @@
 // Состояние игр - chat_tables: party (одна игра за раз), santa, raf, meet.
 
 import { weekTabs } from "./glue.ts";
-import type { ChatModule } from "./chat.ts";
+import { badLetter } from "./bottle.ts";
+import { ChatModule } from "./chat.ts";
 import type { TableRow } from "./chatlife.ts";
 
 import { GameError, Rng } from "./engine.ts";
@@ -14,6 +15,7 @@ import { dayNo, seedRng } from "./riddles.ts";
 import type { Store } from "./store.ts";
 import { btn, Button, inline } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
+import type { Draft } from "./whisper.ts";
 import { WORDS } from "./words.ts";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -30,7 +32,13 @@ interface PartyState {
   l?: { u: number; t: string }[]; no?: number[]; s?: Record<string, number>;
   on?: boolean; tr?: number[]; t?: number; sc?: [number, number]; o?: number;
 }
-interface SantaState { o: number; m: number[]; to?: Record<string, number>; done?: number[] }
+/** ny - праздничный: 31 декабря всё раскроется само; st - напоминание о пожеланиях уже было; w - пожелания */
+interface SantaState { o: number; m: number[]; to?: Record<string, number>; done?: number[]; ny?: 1; st?: 1; w?: Record<string, string> }
+/** 31 декабря: в полдень напоминание (и жребий, если его забыли бросить), в 21:00 подарки открыты. Не декабрь - null. */
+export function santaNight(now: number): { noon: number; open: number } | null {
+  const d = new Date(now + 3 * HOUR), y = d.getUTCFullYear(), noon = Date.UTC(y, 11, 31, 9), open = Date.UTC(y, 11, 31, 18);
+  return d.getUTCMonth() === 11 && now < open - 30 * 60_000 ? { noon, open } : null;
+}
 interface RafState { o: number; p: string; m: number[] }
 interface MeetState { o: number; t: string; at: number; v: Record<string, number>; r?: 1 }
 const TYPED = new Set<PartyKind>(["fm", "st", "as"]);
@@ -80,6 +88,9 @@ export class Party {
     sweep(peer: number, kind: string): Promise<void>;
     pay(u: number, peer: number): Promise<string>;
     post(peer: number, v: View): Promise<unknown>;
+    /** в личку; false - человек её закрыл */
+    dm(u: number, v: View): Promise<boolean>;
+    draft(u: number, x: Draft | null): Promise<unknown>;
   }) {}
   private b(l: string, x: string, color?: "primary" | "positive" | "negative", i?: number, k?: number): Button {
     return btn.cb(l, { a: "pt", x, ...(i === undefined ? {} : { i }), ...(k === undefined ? {} : { k }) }, color);
@@ -122,7 +133,7 @@ export class Party {
     if (!addressed && !t.includes(" ")) return null;
     const g: Record<string, string> = {
       "еще игры": "menu", "правда или действие": "g_td", "я никогда не": "g_nv", "никогда": "g_nv", "фильм": "g_fm", "угадай фильм": "g_fm", "фильмы": "g_fm", "батл": "g_bt", "батл мнений": "g_bt",
-      "сказка": "g_st", "сказка по кругу": "g_st", "ассоциации": "g_as", "квиз": "g_tq", "квиз команд": "g_tq", "санта": "g_sa", "тайный санта": "g_sa", "звания": "ti", "звания недели": "ti",
+      "сказка": "g_st", "сказка по кругу": "g_st", "ассоциации": "g_as", "квиз": "g_tq", "квиз команд": "g_tq", "санта": "g_sa", "тайный санта": "g_sa", "тайный дед мороз": "g_sa", "звания": "ti", "звания недели": "ti",
       "серия": "sr", "серия беседы": "sr", "вопрос дня": "qd", "цитаты": "qt", "цитата": "qt", "для беседы": "use",
     };
     if (Object.hasOwn(g, t)) return { ...(await this.press(u, peer, g[t], 0, 0)), fresh: true };
@@ -388,7 +399,8 @@ export class Party {
 
   private async santaOpen(u: number, peer: number): Promise<View> {
     await this.d.sweep(peer, "santa");
-    const t = await this.d.store.tblOpen<SantaState>(peer, "santa", { o: u, m: [] }, this.d.now() + 30 * DAY);
+    const now = this.d.now(), ny = santaNight(now);
+    const t = await this.d.store.tblOpen<SantaState>(peer, "santa", { o: u, m: [], ...(ny ? { ny: 1 as const, ...(now >= ny.noon ? { st: 1 as const } : {}) } : {}) }, ny ? (now < ny.noon ? ny.noon : ny.open) : now + 30 * DAY);
     return { ...(await this.santaView(t)), fresh: true };
   }
   private async santaView(t: TableRow<SantaState>): Promise<View> {
@@ -400,7 +412,7 @@ export class Party {
       };
     }
     return {
-      ...base, text: ["🎅 Тайный Санта: жребий брошен!", "", "Жмите «Кому дарю»: имя увидите только вы.", "Подарили? Отметьте, но имя не выдавайте.", "", `🎁 Подарено: ${s.done?.length ?? 0} из ${s.m.length}`].join("\n"),
+      ...base, text: ["🎅 Тайный Санта: жребий брошен!", "", "Жмите «Кому дарю»: имя увидите только вы.", ...(s.ny ? ["Напишите ему пожелание в личке со мной: 31 декабря в 21:00 по Москве всё откроется."] : ["Подарили? Отметьте, но имя не выдавайте."]), "", `🎁 Подарено: ${s.done?.length ?? 0} из ${s.m.length}`, `✍ Пожеланий: ${Object.keys(s.w ?? {}).length}`].join("\n"),
       kb: inline([[this.b("🎁 Кому дарю", "sw", "positive", t.id), this.b("✅ Подарок отдан", "sg", undefined, t.id)], [this.b("🎉 Раскрыть всех", "sx", "primary", t.id)]]),
     };
   }
@@ -420,9 +432,7 @@ export class Party {
         if (s.o !== u) return no("Жребий бросает тот, кто начал");
         if (s.m.length < PT.santaMin) return no(`Нужно хотя бы ${PT.santaMin} участника`);
         // один круг на всех: никто не выпадет сам себе
-        const l = [...s.m];
-        for (let i = l.length - 1; i > 0; i--) { const j = this.rnd(i + 1); [l[i], l[j]] = [l[j], l[i]]; }
-        s.to = Object.fromEntries(l.map((q, i) => [q, l[(i + 1) % l.length]]));
+        this.santaDraw(s);
         return { r: { snack: "Жребий брошен" } };
       }
       if (x === "sw") return s.to?.[u] ? { r: { who: s.to[u] }, save: false } : no("Вы не участвуете");
@@ -439,13 +449,74 @@ export class Party {
     if (r.r.who) return { text: "", snack: `Ваш тайный друг: ${(await this.d.names([r.r.who])).get(r.r.who)}` };
     if (!r.saved) return { text: "", snack: r.r.snack };
     if (r.done) return this.santaEnd(r.t);
-    return { ...(await this.santaView(r.t)), ...(x === "sd" ? { fresh: true } : {}), snack: r.r.snack };
+    const v = { ...(await this.santaView(r.t)), snack: r.r.snack };
+    return x === "sd" ? { ...v, fresh: true, after: () => this.santaTell(r.t) } : v;
+  }
+  private santaDraw(s: SantaState): void {
+    const l = [...s.m];
+    for (let i = l.length - 1; i > 0; i--) { const j = this.rnd(i + 1); [l[i], l[j]] = [l[j], l[i]]; }
+    s.to = Object.fromEntries(l.map((q, i) => [q, l[(i + 1) % l.length]]));
+  }
+  /** Каждому в личку: кто его тайный друг и что о нём известно. late - напоминание тем, кто ещё не написал. */
+  private async santaTell(t: TableRow<SantaState>, late = false): Promise<void> {
+    const s = t.state, raw = (await this.d.store.chat(t.peer_id)).title, title = raw ? ChatModule.safeTitle(raw) : "", shut: number[] = [];
+    for (const u of s.m) {
+      if (late && s.w?.[u]) continue;
+      const to = s.to![u], about = late ? "" : ((await this.d.store.cardOf(t.peer_id, to).catch(() => null))?.about ?? "").slice(0, 400);
+      const ok = await this.d.dm(u, {
+        text: [`🎅 Тайный Санта${title ? `, беседа «${title}»` : ""}`, "", `Ваш тайный друг: ${await this.link(to)}`, ...(about ? ["", "📜 Из анкеты:", about] : []), "",
+          late ? "Сегодня в 21:00 подарки откроются, а пожелания от вас ещё нет." : "Напишите пожелание: я открою его в беседе в самом конце. До тех пор имя держите в тайне."].join("\n"),
+        kb: inline([[btn.cb("✍ Написать пожелание", { a: "pt", x: "sm", i: t.id, c: t.peer_id }, "positive")]]),
+      });
+      if (!ok) shut.push(u);
+    }
+    if (shut.length && !late) await this.d.post(t.peer_id, { text: `🎅 Написать в личку не вышло: ${(await Promise.all(shut.map((u) => this.link(u)))).join(", ")}.\n\nИмя тайного друга покажет кнопка «Кому дарю». А для пожелания откройте личку со мной, напишите «начать» и вернитесь к кнопке.` });
+  }
+  /** Кнопка в личке: дальше ждём текст. */
+  async santaAsk(u: number, peer: number, id: number): Promise<View> {
+    const t = await this.d.store.tblGet<SantaState>(peer, "santa");
+    if (!t || t.id !== id || !t.state.to?.[u]) return { text: "", snack: "Этот Санта уже закончился" };
+    await this.d.draft(u, { peer, at: this.d.now(), k: "sta", id });
+    return { text: `✍ Напишите пожелание следующим сообщением, до 300 знаков.${t.state.w?.[u] ? "\n\nПрежнее заменю новым." : ""}\n\nПередумали: «отмена».`, fresh: true };
+  }
+  async santaWish(u: number, x: { peer: number; id?: number }, raw: string): Promise<View> {
+    const text = raw.replace(/[\[\]|@*]/g, " ").replace(/\s+/g, " ").trim(), bad = text.length > 300 ? "Длинновато: до 300 знаков." : badLetter(text);
+    if (bad) return { text: `✍ ${bad}\n\nНапишите ещё раз или «отмена».` };
+    await this.d.draft(u, null);
+    const r = await this.d.turn<SantaState, boolean>(x.peer, "santa", (s, t) => {
+      if (t.id !== x.id || !s.to?.[u]) return { r: false, save: false };
+      s.w = { ...(s.w ?? {}), [u]: text };
+      return { r: true };
+    });
+    return { text: r?.r ? `🎁 Пожелание спрятал:\n\n«${text}»\n\nПокажу его, когда Санта закончится.` : "🎅 Этот Санта уже закончился." };
+  }
+  /** Срок вышел: в праздничный полдень напоминаем и ждём вечера, иначе раскрываем. */
+  private async santaDue(t: TableRow<SantaState>): Promise<View | null> {
+    const r = await this.d.turn<SantaState, "late" | "drawn" | null>(t.peer_id, "santa", (s, q) => {
+      if (q.id !== t.id) return { r: null, save: false };
+      if (!s.ny || s.st || (!s.to && s.m.length < PT.santaMin)) return { r: null, done: true };
+      s.st = 1;
+      const draw = !s.to;
+      if (draw) this.santaDraw(s);
+      return { r: draw ? "drawn" : "late", until: Date.parse(q.until) + 9 * HOUR };
+    });
+    if (!r?.saved) return null;
+    if (r.done) return this.santaEnd(r.t);
+    await this.santaTell(r.t, r.r === "late").catch((e) => console.error("santa", e));
+    return { ...(await this.santaView(r.t)), fresh: true };
   }
   private async santaEnd(t: TableRow<SantaState>): Promise<View> {
     const s = t.state, n = await this.d.names(s.m);
     await this.d.drop(t.peer_id, `santa:${t.id}`);
     if (!s.to) return { text: "🎅 Тайный Санта отменён. Собрать заново: «Эль, санта».", fresh: true };
-    return { text: ["🎅 Маски сняты! Кто кому дарил:", "", ...s.m.map((u) => `🎁 ${n.get(u)} → ${n.get(s.to![u])}`), "", "С праздником!"].join("\n"), fresh: true };
+    const parts = ["🎅 Маски сняты! Кто кому дарил:\n"];
+    for (const u of s.m) {
+      const l = `🎁 ${n.get(u)} → ${n.get(s.to[u])}${s.w?.[u] ? `\n      «${s.w[u]}»` : ""}`;
+      if (parts[parts.length - 1].length + l.length > 3500) parts.push(l); // большой беседе хватит и двух сообщений, но не одного
+      else parts[parts.length - 1] += `\n${l}`;
+    }
+    for (const p of parts.slice(0, -1)) await this.d.post(t.peer_id, { text: p });
+    return { text: `${parts[parts.length - 1]}\n\nС праздником!`, fresh: true };
   }
 
   // ---------------- розыгрыш ----------------
@@ -545,9 +616,10 @@ export class Party {
       const go = Object.entries(r.t.state.v).filter((x) => x[1] === 0).map((x) => Number(x[0])), n = await this.d.names(go);
       return { ...(await this.meetView(r.t, ["⏰ Скоро сбор!", ...(go.length ? [go.map((u) => `[id${u}|${n.get(u)}]`).join(", "), ""] : [""])])), fresh: true };
     }
+    if (t.kind === "santa") return this.santaDue(t as TableRow<SantaState>);
     const r = await this.d.turn<unknown, null>(t.peer_id, t.kind, (_s, q) => ({ r: null, done: q.id === t.id, save: q.id === t.id }));
     if (!r?.done) return null;
-    return t.kind === "raf" ? this.rafEnd(r.t as TableRow<RafState>) : this.santaEnd(r.t as TableRow<SantaState>);
+    return this.rafEnd(r.t as TableRow<RafState>);
   }
 
   // ---------------- цитаты ----------------

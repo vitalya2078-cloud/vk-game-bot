@@ -65,6 +65,9 @@ import { Halls } from "./halls.ts";
 import { Jokes } from "./jokes.ts";
 import { hail } from "./hail.ts";
 import { Scene } from "./scene.ts";
+import { Helpers, HELPER_OPS } from "./helper.ts";
+import { Pals } from "./pals.ts";
+import { NewYearBoss, Snow } from "./winter.ts";
 import { NewPage } from "./newpage.ts";
 import { Marathon } from "./mara.ts";
 import { Yarns } from "./yarns.ts";
@@ -319,7 +322,7 @@ const ERRORS: Record<string, string> = {
   BUILD_NONE: "Сейчас ничего не строят. Откройте «стройка» ещё раз.",
   BUILD_FULL: "Этого уже хватает, несите другое.",
   BUILD_CAP: "Вы дали всё, что можно одному: остальное за другими героями.",
-  WB_LIMIT: `Все ваши атаки по этому боссу сделаны (${WB.maxHits}). Дальше бьют остальные.`,
+  WB_LIMIT: "Все ваши атаки по этому боссу сделаны. Дальше бьют остальные.",
   QUIZ_ACTIVE: "Викторина уже идёт - отвечайте!",
   NO_PLAYER: "Игрок не найден.",
   BN_CALM: "За этим героем сейчас не охотятся: награду только что забрали. Попробуйте завтра.",
@@ -399,6 +402,7 @@ export class Bot {
   sparks: Sparks;
   durak: Durak;
   whispers: Whispers;
+  readonly helpers: Helpers;
   moving: Moving;
   private webUrl: string;
   private miniApp: number;
@@ -574,7 +578,13 @@ export class Bot {
     this.chat.scene.note = (u, peer, text) => this.personal(u, peer, { text, note: true });
     this.chat.wed = new Weddings(this.chat, this.store, this.now);
     this.chat.babble = new Babble(this.chat, this.store, this.rng, this.now, memes);
-    this.chat.packs = [new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, this.chat.music, this.chat.offers, this.chat.babble, memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
+    this.chat.snow = new Snow(this.chat, this.store, this.rng, this.now);
+    this.chat.nyBoss = new NewYearBoss(this.chat, this.store, this.now);
+    this.chat.nyBoss.hit = (u) => this.features.bossHit(u);
+    this.chat.nyBoss.post = (peer, v) => this.publish(peer, v);
+    this.chat.nyBoss.pic = (k) => this.attachment(k);
+    this.chat.pals = new Pals(this.chat, this.store, this.vk, this.now);
+    this.chat.packs = [this.chat.snow, this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, this.chat.music, this.chat.offers, this.chat.babble, memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
     this.gifts = new Gifts(this.chat, this.store, this.now);
     this.sparks = new Sparks(this.chat, this.store, this.now);
     this.chat.hub = new Hub(this.chat, this.store, this.now);
@@ -588,6 +598,15 @@ export class Bot {
         return btn.link("💌 Написать", gid ? `https://vk.me/club${gid}?ref=${ref}` : "https://vk.com");
       },
     });
+    const dm = (u: number, v: View) => this.send(u, v);
+    this.helpers = new Helpers({
+      store: this.store, now: this.now, owner: () => this.ownerIdFn(), isAdmin: (u) => this.isAdminUser(u), send: dm, draft: (u, x) => this.whispers.save(u, x),
+      who: (u) => this.chat.link(u), hero: async (u) => {
+        const p = await this.store.getPlayer(u);
+        return p ? `${CLASSES[p.cls].emoji} ${p.name}, ${p.level} ур., ID ${p.num ?? "?"}` : "Героя пока нет";
+      },
+    });
+    this.whispers.other = (u, x, raw) => x.k === "sta" ? this.chatlife.party.santaWish(u, x, raw) : this.helpers.input(u, x, raw);
     this.chat.panel.say = (peer, v) => this.send(peer, v);
     this.chat.panel.post = (peer, v) => this.publish(peer, v);
     this.chat.warden.send = (peer, v) => this.send(peer, v);
@@ -600,6 +619,9 @@ export class Bot {
     this.chatlife = new ChatLife({
       store: this.store, chat: this.chat, union: this.union, games: this.games, cards: this.cards, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn),
     });
+    this.chatlife.dm = (u, v) => this.send(u, v).then(() => true, (e) => (CLOSED_DM.test(String((e as Error).message)) || console.error("dm", u, e), false));
+    this.chatlife.draft = (u, x) => this.whispers.save(u, x);
+    this.chat.nyBoss.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
     this.chat.mara.sync = (peer, slot, v) => this.cards.sync(peer, slot, v);
     this.chat.mara.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
     this.chat.scene.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
@@ -664,6 +686,7 @@ export class Bot {
       this.store.retention(mskDay(this.now())).catch((e) => (console.error("retention", e), null)),
       this.store.srcReport(mskDay(this.now()), 14, 6).catch((e) => (console.error("sources", e), null)),
     ]);
+    const asks = (await this.store.askOpen(1).catch(() => ({ n: 0 }))).n;
     const n = (k: string) => fmt(Number(r[k] ?? 0));
     const day = new Date(this.now()).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit" });
     const newbies: { name: string; num: number; level: number }[] = r.newbies ?? [];
@@ -688,6 +711,7 @@ export class Bot {
       ...(Number(r.cancel_day) ? [`• отмен подписки: ${n("cancel_day")}`] : []),
       `• фонд: ${n("treasury")} 🪙`,
       "",
+      ...(asks ? [`🙋 Вопросов игроков без ответа: ${asks} («вопросы игроков»)`] : []),
       `⚠ Ошибок за сутки: ${n("errors_day")}${Number(r.errors_day) ? " (подробно: «adm-errors»)" : ""}`,
     ].join("\n");
   }
@@ -931,8 +955,10 @@ export class Bot {
         else if (inChat && /^(?:короткие слова|коротко|сокращения)$/i.test(text)) view = { text: shortList(), priv: true };
         else if (inChat && /^переезд$/i.test(text)) view = await this.toAdmin(m.from_id, m.peer_id, await this.moving.start(m.peer_id, m.from_id));
         else if (inChat && /^настройки( беседы)?$/i.test(text)) view = await this.openPanel(m.from_id, m.peer_id);
+        else if (inChat && /^(?:проверка беседы|проверить беседу|проверь беседу|что не настроено|что настроить)$/i.test(text)) view = await this.openPanel(m.from_id, m.peer_id, "ch");
+        else if (inChat && addressed && /^(?:позвать человека|позови человека|живой человек|оператор|поддержка|вопрос человеку)$/i.test(text)) view = { text: "🙋 Напишите мне в личку «позвать человека»: вопрос прочтёт человек и ответит там же.", kb: inline([[await this.dmLink()]]), note: true };
         else if (game) view = { ...(await this.playGame(m.from_id, m.peer_id, game)), fresh: true };
-        else view = (inChat ? await this.chatNet(m, text, addressed) : await this.dosugText(m.from_id, text)) ?? (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
+        else view = (inChat ? await this.chatNet(m, text, addressed) : (await this.helpers.command(m.from_id, text.toLowerCase().replace(/ё/g, "е").trim())) ?? (await this.dosugText(m.from_id, text))) ?? (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
       }
       if (inChat && !payload && view.text && this.chat.forAdmin(m.peer_id, m.from_id, text, view)) view = await this.toAdmin(m.from_id, m.peer_id, view);
       else if (inChat && !payload && view.text) view = await this.hint(m.from_id, m.peer_id, view);
@@ -1757,7 +1783,7 @@ export class Bot {
       if (amountArg === undefined) return this.donut.giftFriend(u, target);
       return this.gemGiftPrompt(u, target, Number(amountArg), peer >= CHAT_PEER ? u : undefined);
     }
-    if (clean.startsWith("adm") && !m.web && (await this.isAdminUser(u))) {
+    if (clean.startsWith("adm") && !m.web && ((await this.isAdminUser(u)) || (!inChat && HELPER_OPS.has(clean) && (await this.helpers.is(u))))) {
       return this.admin(m, lower);
     }
 
@@ -1827,6 +1853,11 @@ export class Bot {
     if (/^(?:anV|awV|bk[OV])$/.test(String(a)) && inChat) return this.chat.person.press(peer, u, p);
     if ((a === "pd" || /^cr[jlm]$/.test(String(a))) && inChat) return this.chat.circles.press(peer, u, p);
     if (a === "pk") return this.chat.packPress(u, peer, p);
+    if (a === "hp") {
+      if (inChat) return this.toDm("🙋 Вопрос человеку задают в сообщениях сообщества.");
+      return this.helpers.press(u, p, (op) => this.admin({ from_id: u, peer_id: u, text: op } as IncomingMessage, op));
+    }
+    if (a === "pt" && p.x === "sm" && !inChat) return this.chatlife.party.santaAsk(u, Number(p.c), Number(p.i));
     if (a === "dk" && inChat) return this.durak.press(peer, u, p);
     if (a === "dkN" && inChat) return (await this.durak.command(peer, u, "в дурака", null, true))!;
     if (a === "dkS" && !inChat) return this.durak.solo(u, p);
@@ -3044,10 +3075,10 @@ export class Bot {
   }
 
   /** Пульт настроек уходит админу в личку: нижние кнопки беседы видят все. */
-  private async openPanel(u: number, peer: number): Promise<View> {
+  private async openPanel(u: number, peer: number, page: "set" | "ch" = "set"): Promise<View> {
     await this.chat.need(peer, u, "settings");
     await this.chat.panel.begin(u, peer);
-    const v = await this.chat.panel.press(u, peer, "set");
+    const v = await this.chat.panel.press(u, peer, page);
     try {
       await this.send(u, v);
     } catch (e) {
@@ -3057,6 +3088,7 @@ export class Bot {
         kb: inline([[btn.link("⚙ Открыть настройку", `https://vk.me/club${await this.groupIdFn()}?ref=nast_${peer - CHAT_PEER}`)]]),
       };
     }
+    if (page === "ch") return { text: "🩺 Итог проверки отправил вам в личку.", snack: "🩺 Проверка у вас в личке", note: true };
     return { text: "⚙ Настройки беседы отправил вам в личку.", snack: "⚙ Настройки у вас в личке", note: true };
   }
 
@@ -4565,6 +4597,8 @@ export class Bot {
         "• adm-виджет - виджет в шапке группы",
         "• adm-снять 12 - убрать действие, картинку или беседу с витрины",
         "• adm-letters - жалобы на письма в бутылках",
+        "• вопросы игроков - кто ждёт ответа",
+        "• adm-помощник 12 - назначить или снять помощника",
         "",
         "👤 Игроки",
         "• adm-give ID золото [кристаллы] - выдать (можно с минусом)",
@@ -4819,7 +4853,7 @@ export class Bot {
           `• 🐲 босс: ${wb ? `${wb.name} - ${wb.active ? `${Math.round((wb.hp / wb.max_hp) * 100)}%` : wb.killed ? "повержен" : "ушёл"}` : "ещё не было"}`,
           `• ⚠ ошибок за сутки: ${n("errors_day")}`,
           "",
-          "Все команды: «команды» → вкладка «🛠 Админ».",
+          ...((await this.isAdminUser(m.from_id)) ? ["Все команды: «команды» → вкладка «🛠 Админ»."] : ["Найти героя: «adm-find имя». Вопросы игроков: «помощник»."]),
         ].join("\n"),
       };
     }
@@ -4841,6 +4875,11 @@ export class Bot {
       return { text: await widgetStatus(this.store) };
     }
     if (op === "adm-letters") return this.bottle.judge();
+    if (op === "adm-помощники") return this.helpers.all();
+    if (op === "adm-помощник") {
+      const id = await this.resolveTarget(m, parts[1] ?? "");
+      return id ? this.helpers.toggle(id) : this.helpers.all();
+    }
     if (op === "adm-errors") {
       const rows = await this.store.errors(10);
       if (!rows.length) return { text: "Ошибок нет 🙂" };

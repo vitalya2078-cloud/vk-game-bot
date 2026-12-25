@@ -8,7 +8,7 @@ import { btn, Button, HIDE_KB, Keyboard, persistent } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import { ChatModule } from "./chat.ts";
 import { ACCESS, RANK_EMOJI } from "./chat2.ts";
-import { Opt, optAll, optNow, optOpen, optOn, OPTS, optsOf, PRESETS, SECTIONS } from "./options.ts";
+import { Opt, optAll, optNow, optOpen, optOn, OPTS, optsOf, PRESETS, SECTIONS, CHECKS, checkMiss } from "./options.ts";
 import { findRole, OWN_ROLES, parseRole, ROLE_KEYS, roleKeys, ROLES, rolesOf } from "./person.ts";
 
 const INPUT_MS = 5 * 60_000;
@@ -60,7 +60,7 @@ export class ChatPanel {
 
   /** Кнопка пульта ли это (в беседе такие остались только на старой клавиатуре). */
   static isKey(key: string): boolean {
-    return ["set", "txt", "acc", "more", "main", "w+", "w-", "mail", "kb", "anon", "sR", "sQ", "rl", "pr"].includes(key) || /^(re|rd|t|in|del|show|a|l|nw|kb|rl|rk|s|o|v|p):/.test(key);
+    return ["set", "txt", "acc", "more", "main", "w+", "w-", "mail", "kb", "anon", "sR", "sQ", "rl", "pr", "ch"].includes(key) || /^(cf|re|rd|t|in|del|show|a|l|nw|kb|rl|rk|s|o|v|p):/.test(key);
   }
 
   /** Записать в кнопки, какой беседой они управляют. */
@@ -142,7 +142,7 @@ export class ChatPanel {
   private homeKb(): Keyboard {
     const x = (k: string) => this.k(SECTIONS[k].b, `s:${k}`);
     return persistent([
-      [this.k("⚡ Наборы", "pr", "positive"), this.k("📝 Тексты", "txt")],
+      [this.k("⚡ Наборы", "pr", "positive"), this.k("🩺 Проверка", "ch"), this.k("📝 Тексты", "txt")],
       [x("def"), x("pun")],
       [x("door"), x("fun")],
       [x("rp"), x("live"), this.k("🧰 Ещё", "more")],
@@ -186,6 +186,25 @@ export class ChatPanel {
   private done(o: Opt, c: ChatRow): string {
     const need = !c.bot_admin && ["def", "pun", "door"].includes(o.s);
     return `${o.e} ${o.n}: ${optNow(o, c)}${need ? "\n\n⚠ Сработает, когда назначите меня администратором беседы." : ""}`;
+  }
+
+  /** Проверка: чего не хватает, и кнопка, которая это сразу включает. */
+  private async check(peer: number, note = ""): Promise<View> {
+    let c = await this.store.chat(peer);
+    if (!c.bot_admin) { await this.c.refreshAdmins(peer).catch((e) => console.error("check", e)); c = await this.store.chat(peer); }
+    const miss = checkMiss(c), all = CHECKS.length + 2, ok = all - miss.length - (c.bot_admin ? 0 : 1) - (c.rules ? 0 : 1);
+    const lines = [
+      ...(c.bot_admin ? [] : ["❗ Я не администратор беседы", "      без этого не могу удалять, мутить и исключать", "      участники беседы → моё имя → «Назначить администратором»"]),
+      ...miss.flatMap((id) => [`❗ ${OPTS[id].n}: ${optNow(OPTS[id], c)}`, `      ${OPTS[id].why}`]),
+      ...(c.rules ? [] : ["❗ Правила не написаны", "      новичку нечего прочитать, а спорить с модератором проще"]),
+    ];
+    const b = [...miss.map((id) => this.k(`✅ ${OPTS[id].b}`, `cf:${id}`, "positive")), ...(c.rules ? [] : [this.k("✏ Правила", "in:rules", "positive")]), ...(c.bot_admin ? [] : [this.k("🔄 Права выдал", "ch")])];
+    const rows: Button[][] = [];
+    for (let i = 0; i < b.length; i += 3) rows.push(b.slice(i, i + 3));
+    return {
+      text: [...(note ? [note, ""] : []), `🩺 Проверка беседы: ${ok} из ${all}`, "", ...(lines.length ? [...lines, "", "Кнопка внизу сразу включает нужное."] : ["Всё главное настроено, беседа под присмотром."]), "", "По желанию: капча, возраст новичка, чистка молчунов, новые страницы. Они в разделах «Вход», «Наказания» и «Защита»."].join("\n"),
+      kb: persistent([...rows, ...(miss.length > 1 ? [[this.k("✨ Включить всё сразу", "cf:all", "primary")]] : []), this.back()]),
+    };
   }
 
   private presets(): View {
@@ -345,6 +364,13 @@ export class ChatPanel {
     if (!key.startsWith("in:") && (await this.getInput(u))) await this.setInput(u, null);
     if (["set", "txt", "acc", "more"].includes(key) || SECTIONS[key.slice(2)] && key.startsWith("s:")) return this.page(peer, u, key);
     if (key === "pr") return this.presets();
+    if (key === "ch") return this.check(peer);
+    if (key.startsWith("cf:")) {
+      const id = key.slice(3), l = id === "all" ? checkMiss(c0) : CHECKS.includes(id) ? [id] : [];
+      if (!l.length && id !== "all") throw new GameError("Кнопка устарела.");
+      for (const x of l) if (!optOn(OPTS[x], await this.store.chat(peer))) await this.setOpt(u, peer, x, OPTS[x].def!);
+      return this.check(peer, l.length ? `✅ Включено: ${l.map((x) => OPTS[x].n.toLowerCase()).join(", ")}` : "");
+    }
     if (key.startsWith("p:")) {
       const p = PRESETS[key.slice(2)];
       if (!p) throw new GameError("Кнопка устарела.");

@@ -98,7 +98,7 @@ export interface WbRow {
   claimed: boolean; name?: string; num: number | null; cls?: string; level: number;
 }
 export interface WbDetail extends Omit<WbHist, "my_rank"> { dmg: number; rows: WbRow[]; me: WbRow | null }
-export interface WbReward { gold: number; xp: number; gems: number; item?: boolean; pet?: boolean; rank: number; share: number; killer?: boolean; killed: boolean; toys?: number }
+export interface WbReward { gold: number; xp: number; gems: number; item?: boolean; pet?: boolean; rank: number; share: number; killer?: boolean; killed: boolean; toys?: number; title?: string }
 export interface Party { id: number; peer_id: number; kind: "dungeon" | "tour" | "raid"; leader: number; members: number[]; fee: number; status: string }
 export interface DonorRow {
   vk_id: number; amount: number; tier: number; active: boolean; cancelled: boolean;
@@ -182,6 +182,8 @@ export interface ChatExt {
   /** идёт марафон; начинать его могут все; срок брака в днях */
   /** новые страницы: моложе d дней; t - сказать админам, m - мут до решения, k - исключить */
   np?: { d: number; a: NpAct };
+  /** false - без снежков; false - без общих интересов по четвергам */
+  snow?: boolean; pal?: boolean;
   /** идёт «Сцена» */
   sc?: number;
   mr?: number; mra?: boolean; mt?: number;
@@ -1202,6 +1204,31 @@ export class Store {
   /** Общая анкета: одна на все беседы. null - человек её не включал. */
   async person(user: number): Promise<PersonCard | null> {
     return (await this.rpc("c_person", { p_user: user })) ?? null;
+  }
+  // вопросы игроков помощнику
+  async askNew(user: number, body: string, max: number): Promise<number | null> {
+    const r = await this.rpc("g_ask_new", { p_user: user, p_body: body, p_max: max });
+    return r == null ? null : Number(r);
+  }
+  async askOpen(limit: number): Promise<{ n: number; list: { id: number; user_id: number; body: string; at: string }[] }> {
+    const r = await this.rpc("g_ask_open", { p_limit: limit });
+    return { n: Number(r?.n ?? 0), list: (r?.list ?? []).map((x: any) => ({ ...x, id: Number(x.id), user_id: Number(x.user_id) })) };
+  }
+  private askRow = (x: any) => (x ? { ...x, id: Number(x.id), user_id: Number(x.user_id) } : null);
+  async askGet(id: number): Promise<{ id: number; user_id: number; body: string; at: string; state: string } | null> {
+    return this.askRow(await this.rpc("g_ask_get", { p_id: id }));
+  }
+  /** answer null - закрыть без ответа. Второй раз тот же вопрос не закрыть: вернёт null. */
+  async askDone(id: number, by: number, answer: string | null): Promise<{ id: number; user_id: number; body: string } | null> {
+    return this.askRow(await this.rpc("g_ask_done", { p_id: id, p_by: by, p_answer: answer }));
+  }
+  /** Анкеты тех, кто недавно писал в беседу. */
+  async abouts(peer: number): Promise<{ u: number; t: string }[]> {
+    return ((await this.rpc("c_abouts", { p_peer: peer })) ?? []).map((x: any) => ({ u: Number(x.u), t: String(x.t) }));
+  }
+  /** Беседы, которые ожили через неделю после того, как в них позвали бота: награда уже начислена. */
+  async chatAlive(x: { people: number; days: number; msgs: number; gems: number; max: number }): Promise<{ peer: number; by: number; people: number; title: string | null }[]> {
+    return ((await this.rpc("g_chat_alive", { p_people: x.people, p_days: x.days, p_msgs: x.msgs, p_gems: x.gems, p_max: x.max })) ?? []).map((r: any) => ({ ...r, peer: Number(r.peer), by: Number(r.by) }));
   }
   async saved(user: number, peer: number): Promise<PersonCard | null> {
     return (await this.rpc("c_saved", { p_user: user, p_peer: peer })) ?? null;

@@ -114,6 +114,41 @@ export async function renderCard(p: Player, info: CardInfo, idNum?: number): Pro
   return await img.encodeJPEG(88);
 }
 
+export interface AnketaCard { name: string; nick: string; motto: string; about: string; rows: string[]; back: string; face: Uint8Array | null }
+/** Открытка из анкеты: картинка земли, лицо, девиз, рассказ о себе. */
+export async function renderAnketa(c: AnketaCard): Promise<Uint8Array> {
+  const W = 1200, H = 700, img = new Image(W, H).fill(BG), [bold, regular] = await Promise.all([font("Philosopher-Bold.ttf"), font("Philosopher-Regular.ttf")]);
+  try {
+    const art = await decode(await bytes(`${RAW}/media/${c.back}.jpg`)) as Image, k = Math.max(W / art.width, H / art.height);
+    art.resize(Math.ceil(art.width * k), Math.ceil(art.height * k));
+    img.composite(art.crop(Math.floor((art.width - W) / 2), Math.floor((art.height - H) / 2), W, H), 0, 0);
+  } catch (e) {
+    console.error("anketa art", e);
+  }
+  img.composite(new Image(W - 80, H - 80).fill(0x0c0a1edc).roundCorners(24), 40, 40);
+  img.composite(frameOnly(W - 80, H - 80, GOLD, 3), 40, 40);
+  const R = 200, ava = c.face ? await decode(c.face).catch(() => null) as Image | null : null;
+  img.composite(new Image(R + 10, R + 10).fill(GOLD).cropCircle(), 75, 75);
+  if (ava) img.composite(ava.resize(R, R).cropCircle(), 80, 80);
+  else {
+    img.composite(new Image(R, R).fill(0x3a2f66ff).cropCircle(), 80, 80);
+    const l = Image.renderText(bold, 110, plain(c.name, 20).slice(0, 1).toUpperCase() || "?", GOLD);
+    img.composite(l, 80 + Math.round((R - l.width) / 2), 80 + Math.round((R - l.height) / 2));
+  }
+  const text = (f: Uint8Array, size: number, s: string, color: number, x: number, y: number) => { if (s) img.composite(Image.renderText(f, size, s, color), x, y); };
+  const name = plain(c.name, 30);
+  text(bold, name.length > 20 ? 44 : 56, name, GOLD, 320, 84);
+  text(regular, 28, plain(c.nick, 40), CREAM, 322, 156);
+  wrapText(plain(c.motto, 120), 52, 2).forEach((l, i) => text(regular, 27, l, DIM, 322, (c.nick ? 200 : 166) + i * 34));
+  img.composite(new Image(W - 160, 2).fill(GOLD), 80, 306);
+  // рассказ о себе держим по его строкам: люди пишут столбиком
+  const room = c.rows.length > 2 ? 6 : 7, about = c.about.split("\n").map((l) => plain(l, 400)).filter(Boolean).flatMap((l) => wrapText(l, 66, room)).slice(0, room);
+  about.forEach((l, i) => text(regular, 29, l, CREAM, 82, 326 + i * 36));
+  c.rows.slice(0, 4).forEach((r, i) => text(regular, 23, plain(r, 48), GOLD, i % 2 ? 620 : 82, 556 + Math.floor(i / 2) * 32));
+  text(regular, 20, "Хроники Эльтара  ·  vk.com/eltarhroniks", DIM, 82, H - 72);
+  return await img.encodeJPEG(88);
+}
+
 /** Победная карточка: картинка трофея во весь кадр, снизу подпись. */
 /** foot - нижняя строка вместо имени и класса героя (для тех, у кого героя нет). */
 export interface VictoryCard { head: string; sub: string; art: string; color: number; foot?: string }

@@ -142,7 +142,7 @@ export class Newcomers {
         ...f.lines, ...(aw ? [`🏅 Наград в этой беседе: ${aw}`] : []), ...(x.rep ? [`⭐ Репутация: ${x.rep > 0 ? "+" : ""}${x.rep}`] : []),
         ...(all.length ? ["", same ? "🌍 Эту анкету видно во всех беседах со мной." : g ? "🌍 Во всех беседах видна ваша общая анкета, а здесь своя." : "🌍 Можно показывать её во всех беседах со мной: заполнять заново не придётся."] : []),
       ].join("\n"),
-      kb: inline([[...(me ? [btn.cb(x.about ? "✏ Изменить" : "📝 О себе", { a: "anq" }, "primary")] : []), this.c.person.back(id)], ...(all.length ? [all] : [])]), priv: true,
+      kb: inline([[...(me ? [btn.cb(x.about ? "✏ Изменить" : "📝 О себе", { a: "anq" }, "primary"), ...(any ? [btn.cb("🖼 Открыткой", { a: "pk", m: "pal", k: "mk" })] : [])] : []), ...(me && any ? [] : [this.c.person.back(id)])], ...(all.length ? [all] : []), ...(me && any ? [[this.c.person.back(id)]] : [])]), priv: true,
     };
   }
 

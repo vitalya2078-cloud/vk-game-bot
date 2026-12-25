@@ -10,7 +10,7 @@ import {
 import { WB, WB_PET_CHANCE, WORLD_BOSSES, WorldBossDef } from "./meta.ts";
 import { givePet, mskHour } from "./progress.ts";
 import { addToys, eventActive } from "./event.ts";
-import { EVENT } from "./meta2.ts";
+import { EVENT, EXTRA_TITLES } from "./meta2.ts";
 import type { Store, WbReward } from "./store.ts";
 import { fmt } from "./vk.ts";
 import type { VkApi } from "./vk.ts";
@@ -18,6 +18,20 @@ import type { VkApi } from "./vk.ts";
 export function bossDef(key: string): WorldBossDef {
   return WORLD_BOSSES.find((b) => b.key === key) ?? WORLD_BOSSES[0];
 }
+
+/** Новогодний босс: один на игру и на все беседы, с 10 утра 30 декабря до 22 часов 3 января (МСК). */
+export const NY_BOSS = "midnight";
+const HOUR = 3_600_000;
+/** Ближайшее новогоднее окно: идёт сейчас или впереди. */
+export function nyWindow(now: number): { year: number; from: number; to: number } {
+  const y0 = new Date(now + 3 * HOUR).getUTCFullYear();
+  for (const y of [y0 - 1, y0]) {
+    const to = Date.UTC(y + 1, 0, 3, 19);
+    if (now < to) return { year: y, from: Date.UTC(y, 11, 30, 7), to };
+  }
+  return { year: y0 + 1, from: Date.UTC(y0 + 1, 11, 30, 7), to: Date.UTC(y0 + 2, 0, 3, 19) };
+}
+export const hitsOf = (key: string): number => bossDef(key).hits ?? WB.maxHits;
 
 /** Урон одной атаки по боссу: умение + два удара (броня босса - как у врага того же уровня). share - вклад для мирового босса. */
 export function wbDamage(p: Player, rng: Rng): { dmg: number; share: number; lines: string[] } {
@@ -54,11 +68,11 @@ export function expectedDamage(p: Player): number {
  * Здоровье босса (в единицах вклада): на всех активных игроков, но не меньше, чем сильнейший снимет за все свои атаки, умноженное на soloFactor.
  * Так один герой (даже самый сильный) не одолеет босса в одиночку, а вдвоём с равным другом - уже можно.
  */
-export function bossHp(players: Player[], crowd = 1): number {
+export function bossHp(players: Player[], crowd = 1, hits = WB.maxHits, solid = 1): number {
   const dmg = players.map((p) => contribution(p, expectedDamage(p)));
   const sum = dmg.reduce((a, d) => a + d, 0);
-  const solo = Math.max(0, ...dmg) * WB.maxHits * WB.soloFactor;
-  return Math.max(WB.minHp, Math.round(Math.max(sum * crowd * WB.hitsPerPlayer, solo) / 500) * 500);
+  const solo = Math.max(0, ...dmg) * hits * WB.soloFactor * solid;
+  return Math.max(WB.minHp, Math.round(Math.max(sum * crowd * WB.hitsPerPlayer * (hits / WB.maxHits) * solid, solo) / 500) * 500);
 }
 
 /** Награды по вкладу. rank с 1. */
@@ -117,6 +131,10 @@ export function applyWbReward(p: Player, bossId: number, r: WbReward, rng: Rng, 
     lines.push("• 🐉 питомец: Пеплокрылый дракончик");
   }
   if (r.toys) lines.push(`• ${EVENT.token.emoji} +${addToys(p, r.toys)} ёлочных игрушек`);
+  if (r.title && EXTRA_TITLES[r.title]) {
+    p.data.xt = [...new Set([...(p.data.xt ?? []), r.title])];
+    lines.push(`• 🎖 титул «${EXTRA_TITLES[r.title]}»`);
+  }
   const ups = addXp(p, r.xp);
   if (ups) lines.push(`🎉 Новый уровень: ${p.level}!`);
   return lines;
@@ -148,7 +166,8 @@ export async function finalizeBosses(d: TickDeps): Promise<string[]> {
   const log: string[] = [];
   for (const b of await d.store.wbUnrewarded()) {
     const rewards = wbRewards(b.hitters, b.killed, b.killer, d.rng);
-    if (b.key === EVENT.boss) for (const x of rewards) x.reward.toys = b.killed ? (x.reward.rank <= 3 ? 15 : 10) : 3;
+    if (b.key === EVENT.boss || b.key === NY_BOSS) for (const x of rewards) x.reward.toys = b.killed ? (x.reward.rank <= 3 ? 15 : 10) : 3;
+    if (b.key === NY_BOSS && b.killed) for (const x of rewards) { x.reward.title = "noon"; x.reward.gems += 10; }
     if (!(await d.store.wbSetRewards(b.id, rewards))) continue;
     log.push(`босс «${b.name}»: ${b.killed ? "повержен" : "ушёл"}, участников ${b.hitters.length}`);
     if (!b.hitters.length) continue;
@@ -168,6 +187,10 @@ export async function maybeSpawn(d: TickDeps, force = false): Promise<string | n
   if (!force && (h < 10 || h >= 21)) return null;
   const st = await d.store.wbState(0);
   if (st && !st.ended_at) return null;
+  // новогодний босс приходит вовремя: прочие к его приходу уже ушли
+  const now = d.now(), ny = nyWindow(now), mark = `ny:${ny.year}`, big = now >= ny.from && ny.to - now > 24 * HOUR && !(await d.store.kvGet(mark));
+  const free4 = now < ny.from ? Math.floor((ny.from - now) / HOUR) : WB.hours, hours = big ? Math.floor((ny.to - now) / HOUR) : Math.min(WB.hours, free4);
+  if (!force && hours < 12) return null;
   // герои без лимитов (владелец) в расчёт здоровья не идут: иначе босс непосилен остальным
   // силу считаем по тысяче недавних, а число охотников - по всем
   const [all, crowd] = await Promise.all([d.store.activePlayers(3), d.store.activeIds(3)]);
@@ -176,19 +199,21 @@ export async function maybeSpawn(d: TickDeps, force = false): Promise<string | n
   const regular = WORLD_BOSSES.filter((b) => !b.event);
   const idx = st ? (regular.findIndex((b) => b.key === st.key) + 1) % regular.length : randInt(d.rng, 0, regular.length - 1);
   // во время события приходит его босс
-  const def = eventActive(d.now()) ? bossDef(EVENT.boss) : regular[idx];
-  const hp = bossHp(active, Math.max(1, crowd.n / Math.max(1, all.length)));
-  const b = await d.store.wbSpawn(def.key, def.name, hp, WB.hours, force ? 0 : WB.pause);
+  const def = big ? bossDef(NY_BOSS) : eventActive(now) ? bossDef(EVENT.boss) : regular[idx];
+  const hp = bossHp(active, Math.max(1, crowd.n / Math.max(1, all.length)), hitsOf(def.key), big ? 0.75 : 1); // времени много, а в праздники играют реже
+  const b = await d.store.wbSpawn(def.key, def.name, hp, Math.max(1, hours), force || big ? 0 : WB.pause);
   if (!b) return null;
+  if (big) await d.store.kvSet(mark, "1");
   const ids = crowd.ids;
   await sendTo(d.vk, d.store, ids, [
     `${def.emoji} МИРОВОЙ БОСС: ${def.name}!`,
     def.about,
     "",
-    `Здоровье: ${hp.toLocaleString("ru-RU")}. Бить его можно вместе со всеми ${WB.hours} ч, у каждого героя ${WB.maxHits} атак.`,
+    `Здоровье: ${hp.toLocaleString("ru-RU")}. Бить его можно вместе со всеми ${Math.max(1, hours)} ч, у каждого героя ${hitsOf(def.key)} атак.`,
     "В одиночку его не одолеть: зовите друзей.",
     "Удар считается по меркам вашего уровня: новичок и ветеран полезны одинаково.",
     "Награда каждому по вкладу, тройке лучших - трофеи. В бой: «босс».",
+    ...(big ? ["Одолеем: всем участникам титул «Хранитель Полуночи». Бить можно и из беседы: «Эль, босс»."] : []),
     "",
     "Отключить напоминания: «уведомления выкл».",
   ].join("\n"));

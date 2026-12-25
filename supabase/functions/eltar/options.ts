@@ -212,6 +212,8 @@ export const OPTS: Record<string, Opt> = {
     is: (c, v) => (c.ext?.mt ?? 0) === Number(v),
     set: async (x, v) => { await ext(x, { mt: Number(v) || null }); await x.store.wedTerm(x.peer, Number(v)); },
   },
+  snow: { s: "live", e: "❄", b: "Снежки", n: "Снежки", why: "С декабря по февраль: «снежок» ответом. В десять вечера называю самого меткого.", def: "1", v: yes("не бросаем", "бросаем"), ...flag("snow", false) },
+  pal: { s: "live", e: "🤝", b: "Интересы", n: "Общие интересы", why: "По четвергам подсказываю по анкетам, у кого общие увлечения.", def: "1", v: yes("не подсказываю", "подсказываю"), ...flag("pal", false) },
   music: { s: "live", e: "🎵", b: "Музыка", n: "Полка музыки", why: "Песни из беседы встают на её полку. «музыка» достаёт случайную.", def: "1", v: yes("выключена", "собираю песни"), ...flag("mus", false) },
   memes: { s: "live", e: "🖼", b: "Мемы", n: "Мемы и картинки", why: "«мем», «демотиватор», «грамота», «цитата картинкой», «фото чб», «qr».", def: "1", v: yes("выключены", "рисую по просьбе"), ...flag("mem", false) },
   show: {
@@ -252,6 +254,10 @@ export function optAll(c: ChatRow): string[] {
   });
 }
 export const optOn = (o: Opt, c: ChatRow) => !!o.always || !o.is(c, o.v[0][0]);
+
+/** Проверка беседы: что стоит включить почти любой. Правила отдельно: их пишет человек. */
+export const CHECKS = ["links", "flood", "bots", "raid", "ladder", "kb"];
+export const checkMiss = (c: ChatRow) => CHECKS.filter((id) => !optOn(OPTS[id], c));
 
 /** Готовые наборы: одно нажатие вместо десяти. Тексты, баны, ранги и слова не трогают. */
 export const PRESETS: Record<string, { b: string; what: string[]; set: Record<string, string> }> = {

@@ -15,6 +15,8 @@ import { ChatModule } from "./chat.ts";
 import { ChatGames, fortLevel, raidDamage, wait } from "./chatgames.ts";
 import { free, GameError, Player, Rng } from "./engine.ts";
 import { weekId } from "./event.ts";
+import { PALS } from "./pals.ts";
+import type { Draft } from "./whisper.ts";
 import { SWEAR_RE } from "./meta.ts";
 import { mskDay, mskHour, questReward } from "./progress.ts";
 import type { Store } from "./store.ts";
@@ -216,7 +218,7 @@ export class ChatLife {
     this.party = new Party({
       store: d.store, chat: d.chat, rng: d.rng, now: d.now, names: (ids) => this.names(ids), turn: (peer, kind, fn) => this.turn(peer, kind, fn),
       drop: (peer, slot) => this.dropCard(peer, slot), sweep: (peer, kind) => this.sweepPeer(peer, kind), pay: (u, peer) => this.pay(u, "w", CROC.daily, PT.prize, peer),
-      post: (peer, v) => this.d.union.post(peer, v.text, v.kb ? { keyboard: v.kb } : {}),
+      post: (peer, v) => this.d.union.post(peer, v.text, v.kb ? { keyboard: v.kb } : {}), dm: (u, v) => this.dm(u, v), draft: (u, x) => this.draft(u, x),
     });
     this.croc = new Croc({
       store: d.store, chat: d.chat, rng: d.rng, now: d.now, names: (ids) => this.names(ids),
@@ -227,6 +229,9 @@ export class ChatLife {
       turn: (peer, fn) => this.turn(peer, "case", fn), drop: (peer, slot) => this.dropCard(peer, slot), pay: (u, peer) => this.pay(u, "w", CASE.daily, CASE.prize, peer),
     });
   }
+  /** письмо в личку и ожидание текста там: подключает bot.ts */
+  dm: (u: number, v: View) => Promise<boolean> = () => Promise.resolve(false);
+  draft: (u: number, x: Draft | null) => Promise<unknown> = () => Promise.resolve();
   readonly company: Company;
   readonly casework: Casework;
   readonly croc: Croc;
@@ -686,8 +691,8 @@ export class ChatLife {
       if (v) await this.d.union.post(t.peer_id, v.text, { ...(v.kb ? { keyboard: v.kb } : {}), ...(v.photo ? { attachment: v.photo } : {}) });
       return;
     }
-    if (t.kind === "chair" || t.kind === "find" || t.kind === "mara" || t.kind === "scene") {
-      const v = t.kind === "scene" ? await this.d.chat.scene!.end(t) : t.kind === "mara" ? await this.d.chat.mara!.end(t) : await this.d.chat.halls!.end(t);
+    if (t.kind === "chair" || t.kind === "find" || t.kind === "mara" || t.kind === "scene" || t.kind === "snow" || t.kind === "ny") {
+      const v = t.kind === "snow" ? await this.d.chat.snow!.end(t) : t.kind === "ny" ? await this.d.chat.nyBoss!.end(t) : t.kind === "scene" ? await this.d.chat.scene!.end(t) : t.kind === "mara" ? await this.d.chat.mara!.end(t) : await this.d.chat.halls!.end(t);
       if (v) await this.d.union.post(t.peer_id, v.text, v.kb ? { keyboard: v.kb } : {});
       return;
     }
@@ -740,6 +745,20 @@ export class ChatLife {
         if (++sent >= 25) break; // остальные на следующем круге
       }
       if (sent) log.push(`итоги недели: ${sent}`);
+    }
+    log.push(...(await this.d.chat.nyBoss?.tick().catch((e) => (console.error("ny tick", e), [] as string[])) ?? []));
+    // четверг, вечер: у кого в беседе общие интересы
+    if (msk.getUTCDay() === 4 && mskHour(now) >= 17 && mskHour(now) < 21) {
+      const w = this.weekRange(0);
+      let sent = 0;
+      for (const peer of await this.d.store.weekDue(w.from, w.to, PALS.min)) {
+        if ((await this.d.chat.extra.ext(peer)).pal === false || !(await this.d.store.claimEvent(`pals:${peer}:${weekId(now)}`))) continue;
+        const v = await this.d.chat.pals?.week(peer, weekId(now)).catch((e) => (console.error("pals", peer, e), null));
+        if (!v) continue;
+        await this.d.union.post(peer, v.text);
+        if (++sent >= 20) break;
+      }
+      if (sent) log.push(`общие интересы: ${sent}`);
     }
     // 31 декабря с полудня: год беседы картинкой, по нескольку бесед за круг
     if (mskDay(now).slice(5) === "12-31" && mskHour(now) >= 12 && mskHour(now) < 22) {
