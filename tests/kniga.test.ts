@@ -18,7 +18,7 @@ Deno.test("книга: есть каждое слово бота, список �
   assertEquals(saved, JSON.parse(JSON.stringify(w)), "обновите: deno run -A docs/gaid/slova.ts > docs/gaid/slova.json");
 });
 
-const LOST = /не знаю «|не понял|не понимаю|такого действия нет|может быть, «|меню беседы/i;
+const LOST = /не знаю «|не понял|не понимаю|такого действия нет|может быть, «|меню беседы|команды в моей книге нет|слов не разобрал|не знаю, что на это/i;
 
 Deno.test("книга: каждая команда игры боту знакома", async () => {
   const t = await makeBot(), bad: string[] = [];

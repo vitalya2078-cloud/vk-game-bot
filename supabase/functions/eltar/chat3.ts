@@ -130,7 +130,13 @@ export class ChatExtra {
   async ext(peer: number): Promise<ChatExt> {
     const hit = this.cache.get(peer);
     if (hit && Date.now() - hit.ts < EXT_TTL_MS) return hit.ext;
-    const ext = (await this.store.chat(peer)).ext ?? {};
+    let ext: ChatExt;
+    try {
+      ext = (await this.store.chat(peer)).ext ?? {};
+    } catch (e) {
+      if (hit) return hit.ext; // база не отвечает: прежние настройки лучше, чем никаких
+      throw e;
+    }
     this.remember(peer, ext);
     return ext;
   }

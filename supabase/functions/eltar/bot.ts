@@ -17,7 +17,7 @@ import {
   critK, minutesToFull, minutesToHp, bossProgress, bossReady, landKills, mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
   startGather, craftCost, kindsFor, stats, tick, TurnResult, upMult, xpToNext, Affix, buyCons, buyStock, findItem, itemStats, shopStock, kindOf, ownKind, rerollCost, rerollItem, Stats, skillEl, skillName
 } from "./engine.ts";
-import { DbError, Store, TopBy } from "./store.ts";
+import { ChatExt, DbError, Store, TopBy } from "./store.ts";
 import { AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, PETS, REFERRAL, seasonName, TALENT_RESET_GEMS, WB } from "./meta.ts";
 import {
   afterAction, ensureQuests, arenaRating, mskDay, openTalentTier, selectPet, seasonId, seasonTitle, snapshot, titleOf, trialLeft, trialStart,
@@ -225,7 +225,25 @@ const GUILD_RE = /^[\p{L}\p{N} _\-]{3,24}$/u;
 const BAG_PAGE = 5;
 /** дуэли в личке */
 const DUEL_DM = { perDay: 20, ttlMin: 30, stakes: [0, 100, 500, 1000, 5000, 10000] };
+/** Слова, которыми в беседе просят игры и занятия, → вкладка меню. Герой для меню не нужен. */
+const TAB_WORDS: [RegExp, string][] = [
+  [/^(?:игры|игра|во что (?:поиграть|сыграть)|(?:я |мы )?(?:хочу|хотим|давай|давайте|го|будем)? ?(?:играть|поиграть|сыграть|поиграем|сыграем))$/, "game"],
+  [/^(?:досуг|развлечения|скучно|мне скучно|нам скучно|чем заняться)$/, "fun"], [/^вместе$/, "mar"], [/^еще$/, "more"],
+  [/^(?:помоги|помогите|помоги (?:мне|нам)|(?:а )?что ты (?:умеешь|можешь)|что умеешь|(?:а )?ты кто|(?:а )?кто ты)$/, "help"],
+];
+/** Слова о настройке беседы → страница пульта в личке админа. Кому нельзя, тому откажет обычная проверка прав. */
+const SET_WORDS: Record<string, string | undefined> = {
+  "настроить": "set", "настроить беседу": "set", "защита": "s:def", "антиспам": "s:def", "модерация": "s:pun", "права": "ch", "права бота": "ch", "проверка": "ch",
+};
+const bare = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/[?!.,)( ]+$/g, "").replace(/\s+/g, " ").trim();
+const PUZZLED = [
+  "🪶 Слышу вас! Но такой команды в моей книге нет. Загляните в меню: там всё, что я умею.",
+  "🪶 Я тут! Только этих слов не разобрал. Игры и занятия лежат в меню, подсказки в помощи.",
+  "🪶 Перо замерло: не знаю, что на это записать. Вот меню и помощь, выбирайте.",
+  "🪶 Хорошо сказано! А чем помочь, я не понял. Всё, что умею, собрано в меню.",
+];
 /** Обращение к боту по имени в начале сообщения: «Эль» (от Эльтара) или «Летописец». */
+const CALL_RE = /^(?:\[(?:club|public)\d+\|[^\]]*\]\s*)?(?:(?:эль|летописец)\s*)?(?<=[\]\p{L}]\s*),/iu;
 export const BOT_NAME_RE = /^(?:эль|летописец)(?=$|[\s,:!.?])[\s,:!.?]*/i;
 const NO_KB = inline([]); // правка сообщения без кнопок: старые кнопки исчезают
 
@@ -341,6 +359,14 @@ const ERRORS: Record<string, string> = {
   GB_DEAD: "Страж этой недели уже повержен.",
 };
 
+/** База не ответила на вопрос о карточке: показываем экран и без неё. */
+const lost = (e: unknown): null => (console.error("card", e), null);
+/** ВК ответил отказом: сообщения точно нет. */
+const REFUSED = /VK \d|^card:/;
+/** Не чаще раза в столько мс на беседу: извинения при сбое и ответ «не понял». */
+const HUSH_MS = 2 * 60_000;
+/** Команды модерации работают и без имени: о сбое в них админ должен узнать. */
+const MOD_TEXT = /^(?:мут|размут|варн|пред|разварн|снять варн|кик|бан|разбан)(?=\s|$)/i;
 /** Человек не разрешал сообществу писать ему. */
 const CLOSED_DM = /VK (901|902|7)\b/;
 
@@ -899,7 +925,7 @@ export class Bot {
     const read = this.plain(raw);
     if (inChat && !payload && !read.addressed) { // своё имя и знак беседы
       const ext = await this.chat.extra.ext(m.peer_id).catch(() => null), own = ext && (ext.nm || ext.pfx) ? this.chat.order.own(ext, raw) : null;
-      if (own) Object.assign(read, { text: own, addressed: true, named: true });
+      if (own) Object.assign(read, { text: own, addressed: true, named: true, comma: !!ext!.nm && raw.slice(ext!.nm.length).trimStart().startsWith(",") });
     }
     const addressed = read.addressed;
     let text = read.text;
@@ -922,10 +948,12 @@ export class Bot {
     }
 
     // рядом другой чат-менеджер: отвечаем только на кнопки и когда зовут по имени
-    if (inChat && !payload && !read.named && (await this.chat.extra.ext(m.peer_id)).quiet) return;
+    if (inChat && !payload && !read.named && (await this.chat.extra.ext(m.peer_id).catch(() => ({} as ChatExt))).quiet) return;
 
     let view: View, come: View | null = null;
-    let said = text;
+    let said = text, unknown = false;
+    // «эль мир прекрасен» - разговор, а не весть во все беседы
+    if (inChat && !payload && read.named && !read.comma && /^мир\s+(?!(?:вкл|выкл)$)/i.test(text)) return;
     if (inChat) this.chat.forget(m.peer_id, m.from_id);
     try {
       if (!inChat && m.ref === "web" && (payload?.command === "start" || (!payload && /^(начать|старт|start|привет)?$/i.test(text)))) {
@@ -945,7 +973,10 @@ export class Bot {
           const full = habit(pr.text);
           // «рул» - это тоже «рулетка»: отключение и лимиты действуют и на короткое слово
           if (!pr.off && full !== pr.text) pr = { ...pr, off: (await this.chat.extra.prepare(m.peer_id, full)).off, text: full };
-          if (pr.off) return;
+          if (pr.off) {
+            if (read.comma && await this.first(m.peer_id)) await this.personal(m.from_id, m.peer_id, { text: `🔕 «${pr.off}» в этой беседе выключили админы.`, note: true });
+            return;
+          }
           const wait = await this.chat.order.blocked(m.peer_id, m.from_id, pr.text);
           if (wait) return this.personal(m.from_id, m.peer_id, { text: wait, note: true });
           if (addressed) this.talking(m.peer_id, m.from_id);
@@ -953,9 +984,12 @@ export class Bot {
           else if (this.strict && habit(text) === pr.text && await this.unasked(m, pr.text)) return;
           text = said = await this.chat.shield.byName(m, pr.text);
         }
+        const tab = inChat && addressed ? TAB_WORDS.find(([re]) => re.test(bare(text)))?.[1] : undefined, set = inChat && addressed ? SET_WORDS[bare(text)] : undefined;
         const game = inChat && addressed ? ChatGames.WORDS[text.toLowerCase()] : undefined;
         // справка в беседе - и без обращения, и тем, у кого нет героя
-        if (inChat && /^(помощь|справка|help)$/i.test(text)) view = guideChat(await this.dmLink());
+        if (tab) view = tab === "help" ? guideChat(await this.dmLink()) : { ...this.chatMenu(tab), fresh: true };
+        else if (set) view = await this.openPanel(m.from_id, m.peer_id, set);
+        else if (inChat && /^(помощь|справка|help)$/i.test(text)) view = guideChat(await this.dmLink());
         else if (inChat && /^команды$/i.test(text)) view = guideChat(await this.dmLink());
         else if (inChat && /^команды беседы$/i.test(text)) view = chatCommands("game");
         else if (inChat && /^(?:короткие слова|коротко|сокращения)$/i.test(text)) view = { text: shortList(), priv: true };
@@ -964,11 +998,15 @@ export class Bot {
         else if (inChat && /^(?:проверка беседы|проверить беседу|проверь беседу|что не настроено|что настроить)$/i.test(text)) view = await this.openPanel(m.from_id, m.peer_id, "ch");
         else if (inChat && addressed && /^(?:позвать человека|позови человека|живой человек|оператор|поддержка|вопрос человеку)$/i.test(text)) view = { text: "🙋 Напишите мне в личку «позвать человека»: вопрос прочтёт человек и ответит там же.", kb: inline([[await this.dmLink()]]), note: true };
         else if (game) view = { ...(await this.playGame(m.from_id, m.peer_id, game)), fresh: true };
-        else view = (inChat ? await this.chatNet(m, text, addressed) : (await this.helpers.command(m.from_id, text.toLowerCase().replace(/ё/g, "е").trim())) ?? (await this.dosugText(m.from_id, text))) ?? (await this.chat.command(m, text)) ?? (await this.command(m, text, addressed));
+        else view = (inChat ? await this.chatNet(m, text, addressed) : (await this.helpers.command(m.from_id, text.toLowerCase().replace(/ё/g, "е").trim())) ?? (await this.dosugText(m.from_id, text))) ?? (await this.chat.command(m, text)) ?? (unknown = true, await this.command(m, text, addressed, inChat && read.named && !read.comma));
+        // звали прямо, а команды такой нет: молчать невежливо, но и повторяться часто незачем
+        if (inChat && read.comma && unknown && !view.text && !view.snack && await this.first(m.peer_id)) view = this.puzzled();
       }
       if (inChat && !payload && view.text && this.chat.forAdmin(m.peer_id, m.from_id, text, view)) view = await this.toAdmin(m.from_id, m.peer_id, view);
       else if (inChat && !payload && view.text) view = await this.hint(m.from_id, m.peer_id, view);
     } catch (e) {
+      // сбой в беседе: извиняемся редко и только перед тем, кто звал
+      if (inChat && !(e instanceof GameError) && !(e instanceof DbError)) return this.stumble(m.peer_id, e, !!payload || addressed || MOD_TEXT.test(text));
       view = { text: this.errorText(e), note: true, ...(inChat && e instanceof GameError && e.kb ? { kb: e.kb as Keyboard } : {}) };
     }
     if (inChat && !view.text && view.snack) view = { text: view.snack, note: true }; // с кнопки это была бы всплывашка
@@ -986,6 +1024,17 @@ export class Bot {
     else if (!view.photo && !view.tpl && (view.priv || view.note || (payload?.a ? personalPress(payload) : personalText(said)))) {
       await this.personal(m.from_id, m.peer_id, view);
     } else await this.publish(m.peer_id, { ...view, fresh: true }, undefined, m.from_id);
+  }
+
+  /** «Не понял» в беседе говорим не чаще раза в пару минут. true - сейчас можно. */
+  private async first(peer: number): Promise<boolean> {
+    return !(await this.store.use(peer, 0, "не понял", 0, HUSH_MS / 60_000, mskDay(this.now()), this.now()));
+  }
+  private puzzled(): View {
+    return {
+      text: PUZZLED[Math.floor(this.rng() * PUZZLED.length)], note: true,
+      kb: inline([[btn.cb("📋 Меню", { a: "cm", t: "root" }, "primary"), btn.cb("❓ Помощь", { a: "hlp" })]]),
+    };
   }
 
   /** Обычные слова без «Эль» не трогаем. В тестах выключено: там беседа с откликом на все команды. */
@@ -1011,13 +1060,15 @@ export class Bot {
   }
 
   /** Текст без обращения к боту: «Эль, стата», «эль мут 30м», «/меню». */
-  private plain(raw: string): { text: string; addressed: boolean; named: boolean } {
+  /** comma - к боту обратились прямо, с запятой после имени: «Эль, …». Без запятой это может быть и разговор о нём. */
+  private plain(raw: string): { text: string; addressed: boolean; named: boolean; comma: boolean } {
+    const comma = CALL_RE.test(raw);
     let text = raw.replace(/^\[(club|public)\d+\|[^\]]*\]\s*[,:]?\s*/i, "");
     const called = text !== raw, named = BOT_NAME_RE.test(text);
     if (named) text = text.replace(BOT_NAME_RE, "");
     const addressed = text !== raw || /^[\/!]/.test(text);
     text = text.replace(/^[\/!]\s*/, "").trim();
-    return { text: named && !text ? "меню" : text, addressed, named: called || named }; // просто «Эль» - меню
+    return { text: named && !text ? "меню" : text, addressed, named: called || named, comma }; // просто «Эль» - меню
   }
 
   /** Личка: ответ на вопрос из «Досуга» (слово дня, запись в дневник…) или его название. */
@@ -1056,12 +1107,31 @@ export class Bot {
   private async message1(m: IncomingMessage): Promise<void> {
     try {
       await this.handleMessage(m);
+    } catch (e) {
+      const direct = !!m.payload || this.plain((m.text ?? "").trim()).addressed;
+      if (!(e instanceof GameError)) await this.stumble(m.peer_id, e, m.peer_id < CHAT_PEER || direct);
     } finally {
       if (m.peer_id >= CHAT_PEER && m.conversation_message_id) {
         await this.cards.bump(m.peer_id, m.conversation_message_id).catch((e) => console.error("cards", e));
       }
       await this.readyFlush();
     }
+  }
+
+  private sorryAt = new Map<number, number>();
+  /**
+   * Что-то сломалось посреди события. Записываем и, если человек ждал ответа, извиняемся: в беседе не чаще раза в пару минут.
+   * Не ответил сам ВК - писать через него же бесполезно.
+   */
+  private async stumble(peer: number, e: unknown, waits: boolean): Promise<void> {
+    const text = this.errorText(e), now = this.now();
+    if (!waits || /^VK -?\d/.test(String((e as Error)?.message))) return;
+    if (peer >= CHAT_PEER) {
+      if (now - (this.sorryAt.get(peer) ?? -HUSH_MS) < HUSH_MS) return;
+      if (this.sorryAt.size > 1000) this.sorryAt.clear();
+      this.sorryAt.set(peer, now);
+    }
+    await this.send(peer, { text }).catch((x) => console.error("sorry", x));
   }
 
   /** Личный ответ в беседе: у участника одно сообщение. Нажал в своём - правим его, иначе новое внизу, а прежнее исчезает. */
@@ -1082,26 +1152,36 @@ export class Bot {
   private async personal(u: number, chat: number, v: View, cmid?: number): Promise<void> {
     v = await this.owned(v, u);
     const slot = `u:${u}`;
-    if (cmid && !v.note && (await this.cards.live(chat, slot)) === cmid) {
-      await this.cards.update(chat, slot, v);
+    if (cmid && !v.note && (await this.cards.live(chat, slot).catch(lost)) === cmid) {
+      await this.cards.update(chat, slot, v).catch(lost);
       await this.edit(chat, cmid, v);
-    } else await this.cards.show(chat, slot, v);
+    } else await this.show(chat, slot, v);
+  }
+  /** Карточка внизу чата. ВК её не принял - тот же текст уходит обычным сообщением. */
+  private async show(chat: number, slot: string, v: View): Promise<void> {
+    try {
+      await this.cards.show(chat, slot, v);
+    } catch (e) {
+      if (!REFUSED.test(String((e as Error)?.message))) throw e; // связь оборвалась: сообщение могло дойти, второе не шлём
+      console.error("card show", e);
+      await this.send(chat, { ...v, plain: true });
+    }
   }
 
   /** Общее сообщение беседы. Карточки игр правим на месте, даже если нажали на старую копию. */
   private async publish(chat: number, v: View, ev?: { cmid?: number; payload: Payload }, u = 0): Promise<void> {
     v = await this.owned(v, pagesOnly(v) ? u : 0);
     // начали общее из личного меню: меню остаётся хозяину, общее приходит своим сообщением
-    if (u && !v.fresh && ev?.cmid && ev.payload.o !== undefined && (await this.cards.live(chat, `u:${u}`)) === ev.cmid) v = { ...v, fresh: true };
+    if (u && !v.fresh && ev?.cmid && ev.payload.o !== undefined && (await this.cards.live(chat, `u:${u}`).catch(lost)) === ev.cmid) v = { ...v, fresh: true };
     const pressed = slotOf(ev?.payload), slot = v.tpl || (v.photo && !v.until) ? null : viewSlot(v);
     if (slot) {
-      const live = !v.fresh && pressed === slot ? (await this.cards.update(chat, slot, v)) || ev?.cmid : 0;
+      const live = !v.fresh && pressed === slot ? (await this.cards.update(chat, slot, v).catch(lost)) || ev?.cmid : 0;
       if (live) await this.edit(chat, live, v);
-      else await this.cards.show(chat, slot, v);
+      else await this.show(chat, slot, v);
       return;
     }
     // игра закончилась: карточка больше не нужна
-    const old = pressed ? await this.store.cardDrop(chat, pressed) : 0;
+    const old = pressed ? (await this.store.cardDrop(chat, pressed).catch(lost)) ?? 0 : 0;
     if (!v.fresh && !v.tpl && (old || ev?.cmid)) return this.edit(chat, old || ev!.cmid!, v);
     await this.send(chat, v);
     if (old) await this.cards.remove(chat, [old]);
@@ -1113,6 +1193,8 @@ export class Bot {
   private async event1(ev: IncomingEvent): Promise<void> {
     try {
       await this.handleEvent(ev);
+    } catch (e) {
+      await this.stumble(ev.peer_id, e, true);
     } finally {
       await this.readyFlush();
     }
@@ -1684,7 +1766,8 @@ export class Bot {
     return this.route(m.from_id, m.peer_id, at);
   }
 
-  private async command(m: IncomingMessage, text: string, addressed = true): Promise<View> {
+  /** talk - имя бота есть, а запятой нет: «эль пиво вкусное». Подсказок не даём, отвечаем только на точные команды. */
+  private async command(m: IncomingMessage, text: string, addressed = true, talk = false): Promise<View> {
     const lower = text.toLowerCase().replace(/ё/g, "е");
     const [word, ...rest] = lower.split(/\s+/);
     const restRaw = text.split(/\s+/).slice(1).join(" ").trim();
@@ -1740,6 +1823,7 @@ export class Bot {
       const target = await this.resolveTarget(m, restRaw);
       if (target && target !== u) return this.publicProfile(target, peer >= CHAT_PEER ? u : undefined, peer >= CHAT_PEER ? null : await this.store.getPlayer(u));
       if (!target && restRaw) {
+        if (talk) return { text: "" };
         throw new GameError("Игрок не найден. Профиль: «профиль 12» (игровой ID), «профиль @ник» или ответом на сообщение.");
       }
     }
@@ -1880,6 +1964,7 @@ export class Bot {
     }
 
     if (!inChat && !rest.length && ["бежать", "сбежать", "убежать"].includes(clean)) return go("act", { x: "flee" });
+    if (talk && rest.length && clean !== "топ" && clean !== "рейтинг") return { text: "" };
     const action = (inChat ? undefined : map[lower]) ?? map[clean];
     if (action?.startsWith("cat:")) return go("cat", { c: action.slice(4) });
     if (action) return go(action);
@@ -3126,7 +3211,7 @@ export class Bot {
   }
 
   /** Пульт настроек уходит админу в личку: нижние кнопки беседы видят все. */
-  private async openPanel(u: number, peer: number, page: "set" | "ch" | "fine" = "set"): Promise<View> {
+  private async openPanel(u: number, peer: number, page = "set"): Promise<View> {
     await this.chat.need(peer, u, "settings");
     await this.chat.panel.begin(u, peer);
     const v = await this.chat.panel.press(u, peer, page);
