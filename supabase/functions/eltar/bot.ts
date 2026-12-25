@@ -541,7 +541,10 @@ export class Bot {
     this.auction = new Auction(pals);
     this.cards = new Cards(this.vk, this.store, this.now);
     this.union = new UnionModule({ store: this.store, vk: this.vk, chat: this.chat, rng: this.rng, now: this.now });
-    this.games = new ChatGames({ store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn) });
+    this.games = new ChatGames({
+      store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn), vkNames: (ids) => this.chat.names(ids),
+      close: (peer, slot, v) => this.cards.close(peer, slot, v), post: (peer, v) => this.send(peer, v),
+    });
     this.promo = new Promo({ store: this.store, now: this.now, owner: (u) => this.treasury.isOwner(u) });
     this.bank = new ChatBank({ store: this.store, chat: this.chat, union: this.union, now: this.now });
     this.moving = new Moving({ store: this.store, chat: this.chat, vk: this.vk, now: () => this.now() });
@@ -727,6 +730,7 @@ export class Bot {
   async remindSweep(): Promise<number> {
     const n = await this.chat.tools.remindSweep();
     await this.setup.sweep().catch((e) => console.error("setup sweep", e));
+    await this.games.raidSweep().catch((e) => console.error("raid sweep", e));
     return n + (await this.jobSweep().catch((e) => (console.error("jobs", e), 0)));
   }
 

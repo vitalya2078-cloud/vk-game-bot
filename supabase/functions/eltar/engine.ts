@@ -157,7 +157,7 @@ export interface PlayerData {
   /** расходники боя: метательные ножи, свитки молнии */
   cons?: Partial<Record<ConsKind, number>>;
   /** игры беседы: награды за день (МСК) - набеги, охоты, раскопки, нашествия союза; ht - время последней охоты */
-  cg?: { d: string; p?: number; w?: number; m?: number; r?: number; h?: number; g?: number; u?: number; ht?: number; c?: number };
+  cg?: { d: string; l?: number; p?: number; w?: number; m?: number; r?: number; h?: number; g?: number; u?: number; ht?: number; c?: number };
   /** переломы земель: победы и пал ли страж */
   rf?: Record<number, { n: number; g?: 1 }>;
   /** сторона в войне за берег (war.ts) */

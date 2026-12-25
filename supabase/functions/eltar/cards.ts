@@ -4,7 +4,7 @@
 
 import { rich } from "./rich.ts";
 import type { Store } from "./store.ts";
-import { spaced } from "./vk.ts";
+import { inline, spaced } from "./vk.ts";
 import type { Keyboard, VkApi } from "./vk.ts";
 import type { View } from "./bot.ts";
 
@@ -144,6 +144,15 @@ export class Cards {
     await this.vk.call("messages.edit", {
       peer_id: peer, conversation_message_id: cmid, cmid, ...styled(v.text), disable_mentions: 1, dont_parse_links: 1, ...(v.kb ? { keyboard: v.kb } : {}), ...(v.photo ? { attachment: v.photo } : {}),
     }).catch((e) => console.error("card sync", peer, e));
+  }
+
+  /** Игра закончилась сама: её карточка превращается в итог. false - карточки уже нет или ВК не дал её править. */
+  async close(peer: number, slot: string, v: View): Promise<boolean> {
+    const cmid = await this.store.cardDrop(peer, slot);
+    if (!cmid) return false;
+    return this.vk.call("messages.edit", {
+      peer_id: peer, conversation_message_id: cmid, cmid, ...styled(v.text), disable_mentions: 1, dont_parse_links: 1, keyboard: v.kb ?? inline([]),
+    }).then(() => true, (e) => (console.error("card close", peer, (e as Error).message), false));
   }
 
   /** Поднять карточки, которые увело вверх перепиской. */
