@@ -299,7 +299,7 @@ Deno.test("плитки меню группы: ссылка из обсужде�
   const t = await makeBot();
   await hero(t, A);
   const go = async (u: number, ref: string, text = "Начать") => { t.vk.reset(); t.advance(6000); await t.msg(u, text, { ref }); return t.vk.calls.filter((c) => c.method === "messages.send").map((c) => String(c.params.message)).join("\n"); };
-  for (const [ref, re] of [["beseda", /Добавить в чат/], ["rp", /рп обнять/], ["dosug", /[Дд]осуг/], ["komandy", /[Кк]оманды/], ["boss", /босс/i], ["saga", /фонар/], ["igrat", /./]] as [string, RegExp][]) {
+  for (const [ref, re] of [["beseda", /Добавить в чат/], ["rp", /рп обнять/], ["dosug", /Забавы/], ["komandy", /[Кк]оманды/], ["boss", /босс/i], ["saga", /фонар/], ["igrat", /./]] as [string, RegExp][]) {
     assertMatch(await go(A, ref), re, ref);
     assertMatch(await go(930 + ref.length * 7, ref, "привет!"), ["komandy", "boss", "igrat"].includes(ref) ? /Кем вы войдёте/ : re, ref);
   }
