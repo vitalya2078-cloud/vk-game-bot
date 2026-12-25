@@ -342,7 +342,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
       // отложенные записи на стену из eltar.kv «post_queue»: JSON [{"n": номер, "at": unix-время, "text": "..."}], кладёт loadPosts
       if (url.searchParams.get("posts") === "1") {
         try {
-          return text(await queuePosts(new VkClient(VK_TOKEN), store, await myGroupId(), Date.now()));
+          return text(await queuePosts(new VkClient(VK_TOKEN), store, await myGroupId(), Date.now(), 10, fetch, OWNER_ID || ADMIN_IDS[0]));
         } catch (e) {
           console.error("posts", e);
           return text(`посты: ошибка - ${(e as Error).message}`, 500);

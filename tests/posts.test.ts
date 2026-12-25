@@ -60,7 +60,7 @@ Deno.test("посты: гифка уходит документом", async () =
   const store = { kvGet: async (k: string) => kv.get(k), kvSet: async (k: string, v: string) => void kv.set(k, v) };
   const get = (async (u: string) => u === "https://up" ? Response.json({ file: "f" }) : new Response("gif")) as unknown as typeof fetch;
   const vk = { call: async (m: string, p: any) => {
-    if (m === "docs.getWallUploadServer") return { upload_url: "https://up" } as any;
+    if (m === "docs.getMessagesUploadServer") return { upload_url: "https://up" } as any;
     if (m === "docs.save") return { type: "doc", doc: { id: 7, owner_id: -5, access_key: "k" } } as any;
     sent.push(p); return { post_id: 1 } as any; } };
   kv.set("post_queue", JSON.stringify([{ n: 1, at: now / 1000 + 3600, text: "раз", pics: ["a.gif"] }]));

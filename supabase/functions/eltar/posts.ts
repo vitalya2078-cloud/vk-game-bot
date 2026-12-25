@@ -20,12 +20,12 @@ async function photo(vk: Vk, name: string, get: typeof fetch): Promise<string> {
   return `photo${ph.owner_id}_${ph.id}${ph.access_key ? `_${ph.access_key}` : ""}`;
 }
 
-/** Гифка уходит документом: на стене она проигрывается сама. */
-async function gif(vk: Vk, name: string, gid: number, get: typeof fetch): Promise<string> {
+/** Гифка уходит документом: на стене она проигрывается сама. Грузим через сообщения (на стену ключу нельзя, ошибка 15), peer - кто уже писал боту, ему ничего не приходит. */
+async function gif(vk: Vk, name: string, peer: number, get: typeof fetch): Promise<string> {
   if (!/^[a-z0-9_-]+\.gif$/.test(name)) throw new Error(`странное имя файла ${name}`);
   const img = await get(`${BASE}/${name}`);
   if (!img.ok) throw new Error(`файл ${name}: HTTP ${img.status}`);
-  const server = await vk.call<{ upload_url: string }>("docs.getWallUploadServer", { group_id: gid });
+  const server = await vk.call<{ upload_url: string }>("docs.getMessagesUploadServer", { type: "doc", peer_id: peer });
   const form = new FormData();
   form.append("file", new Blob([await img.arrayBuffer()], { type: "image/gif" }), name);
   const up = await (await get(server.upload_url, { method: "POST", body: form })).json().catch(() => null);
@@ -36,7 +36,7 @@ async function gif(vk: Vk, name: string, gid: number, get: typeof fetch): Promis
 }
 
 /** За один вызов до limit записей. Запись уходит из очереди только после ответа ВК, первая же ошибка останавливает очередь. */
-export async function queuePosts(vk: Vk, kv: Kv, gid: number, now: number, limit = 10, get: typeof fetch = fetch): Promise<string> {
+export async function queuePosts(vk: Vk, kv: Kv, gid: number, now: number, limit = 10, get: typeof fetch = fetch, peer = 0): Promise<string> {
   const raw = (await kv.kvGet("post_queue")) ?? "";
   if (!raw.trim()) return "посты: очередь пуста";
   const list = JSON.parse(raw) as QueuedPost[];
@@ -51,7 +51,7 @@ export async function queuePosts(vk: Vk, kv: Kv, gid: number, now: number, limit
       for (let i = 0; i < pics.length; i++) {
         for (let k = 1; !/^(photo|doc)-/.test(pics[i]); k++) {
           try {
-            pics[i] = pics[i].endsWith(".gif") ? await gif(vk, pics[i], gid, get) : await photo(vk, pics[i], get);
+            pics[i] = pics[i].endsWith(".gif") ? await gif(vk, pics[i], peer, get) : await photo(vk, pics[i], get);
           } catch (e) {
             if (k >= 4) throw e;
             await new Promise((ok) => setTimeout(ok, 500 * k));
