@@ -9,7 +9,7 @@ def inl(s): return re.sub(r'\*\*(.+?)\*\*',r'<b>\1</b>',html.escape(s,quote=Fals
 def mal(n,O,w=600,lazy=True,dop=''):
     """та же картинка поменьше: для разделов, плиток и строк, где рисунок не шире w"""
     f=O+f'img/m{w}-{n}.webp'; os.makedirs(O+'img',exist_ok=True)
-    if not os.path.exists(f): im=Image.open(ishodnik(n)).convert('RGB'); im.thumbnail((w,w),Image.LANCZOS); im.save(f,quality=74,method=6)
+    if not os.path.exists(f): im=Image.open(ishodnik(n)).convert('RGB'); im.thumbnail((w,w),Image.LANCZOS); im.save(f,quality=62,method=6)
     a,b=Image.open(f).size; return f'<img src="img/m{w}-{n}.webp" width="{a}" height="{b}" alt=""{" loading=lazy" if lazy else ""}{dop}>'
 def art(n,O): return f'<div class="art">{img(n,O,lazy=False,dop=" fetchpriority=high")}</div>'
 
