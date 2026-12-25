@@ -51,6 +51,7 @@ import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
 import { COLLECT, gained, isPrize, prizes } from "./collect.ts";
 import { needName, TALK_MS, withName } from "./call.ts";
+import { almost, restOk, said as spoken, sureName, tidy } from "./speech.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
 import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
 import { habit, shortList } from "./habit.ts";
@@ -946,6 +947,12 @@ export class Bot {
           // «рул» - это тоже «рулетка»: отключение и лимиты действуют и на короткое слово
           if (!pr.off && full !== pr.text) pr = { ...pr, off: (await this.chat.extra.prepare(m.peer_id, full)).off, text: full };
           if (pr.off) return;
+          pr.text = tidy(pr.text, addressed);
+          if (!addressed) {
+            const cmd = await this.meant(m, pr.text, text);
+            if (cmd === null) return this.nearly(m, pr.text); // обычная речь: «бан бы тебе», «капча достала»
+            pr.text = cmd;
+          }
           const wait = await this.chat.order.blocked(m.peer_id, m.from_id, pr.text);
           if (wait) return this.personal(m.from_id, m.peer_id, { text: wait, note: true });
           if (addressed) this.talking(m.peer_id, m.from_id);
@@ -996,6 +1003,25 @@ export class Bot {
     const now = this.now();
     if (this.talks.size > 2000) for (const [k, t] of this.talks) if (now - t > TALK_MS) this.talks.delete(k);
     this.talks.set(`${peer}:${u}`, now);
+  }
+  /** Модерация и тексты беседы без «Эль»: только чёткая команда. null - это разговор. */
+  private async meant(m: IncomingMessage, text: string, raw: string): Promise<string | null> {
+    const own = (await this.chat.extra.ext(m.peer_id)).aliases ?? {}, whole = raw.toLowerCase().replace(/ё/g, "е").trim();
+    if (Object.keys(own).some((a) => a.toLowerCase().replace(/ё/g, "е") === whole)) return text; // своё слово беседы
+    const k = spoken(text, raw);
+    if (k !== "name") return k === "ok" ? text : null;
+    const v = await this.chat.shield.byName(m, text);
+    return (v !== text ? restOk(v) : sureName(text) && !this.chat.target(m, text)) ? v : null;
+  }
+  /** Админ ответил человеку «варн достал»: в беседе молчим, а в личке один раз говорим, как наказать с любой причиной. */
+  private async nearly(m: IncomingMessage, text: string): Promise<void> {
+    const to = this.chat.target(m, text);
+    if (!to || to === m.from_id || !almost(text)) return;
+    const me = await this.chat.perms(m.peer_id, m.from_id);
+    if (me.rank < 1 || (await this.store.chatMember(m.peer_id, m.from_id)).ext?.ph) return;
+    await this.store.memberExt(m.peer_id, m.from_id, { ph: true });
+    const w = text.trim().slice(0, 60).replace(/[\[\]|@*]/g, ""), verb = w.split(/\s/)[0].toLowerCase();
+    await this.send(m.from_id, { text: `🤔 «${w}»: я не понял, это команда или разговор, и никого не тронул.\n\nСо сроком или обычной причиной имя не нужно: «${verb}», «${verb} спам»${verb === "кик" ? "" : `, «${verb} 1д достал»`}.\nС любой другой причиной позовите меня: «Эль, ${w}».\n\nБольше об этом не напомню.` }).catch(() => {});
   }
   /** Простое слово без обращения: молчим. Один раз на беседу рассказываем, как теперь звать. */
   private async unasked(m: IncomingMessage, text: string): Promise<boolean> {
@@ -2006,6 +2032,8 @@ export class Bot {
     if (a === "anU" && inChat) return this.chat.news.use(peer, u);
     if (a === "anG" && inChat) return this.chat.news.share(peer, u, !!p.on);
     if (a === "cap") return this.chat.captchaPass(u, peer);
+    if (a === "txB") return this.chat.textBack(u, Number(p.c) || peer, String(p.k), Number(p.n));
+    if (a === "dv" && inChat) return this.chat.divorceAnswer(u, peer, Number(p.w), !!Number(p.y));
     if (a === "cs") return this.chat.settingsToggle(u, peer, String(p.k));
     if (a === "pv") return this.chat.tools.vote(u, peer, Number(p.i), Number(p.v));
     if (a === "pc") return this.chat.tools.closePoll(u, peer, Number(p.i));

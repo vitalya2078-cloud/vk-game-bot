@@ -49,7 +49,7 @@ Deno.test("варны: срок, причины, сгорание, снять н
   await t.db.query("update eltar.chat_warns set until = now() - interval '1 minute' where reason = 'спам'");
   await t.bot.tick();
   assertEquals((await mem(t, B)).warns, 2);
-  await say(t, A, "варн ещё", B);
+  await say(t, A, "Эль, варн ещё", B);
   await say(t, A, "пред- 2", B);
   assertMatch(out(t).message, /снято варнов: 2\. Осталось: 1\/5/);
   assertEquals((await t.store.warns(CHAT, B) as { why: string }[]).map((x) => x.why), ["ругань"], "уходят новые, старый остаётся");
@@ -69,7 +69,7 @@ Deno.test("имя вместо @: одно находим, на двух пер�
   assert((await mem(t, B)).muted_until);
   await say(t, A, "варн Анна");
   assertMatch(out(t).message, /несколько[\s\S]*Анна Речная[\s\S]*Анна Морская/);
-  await say(t, A, "варн Анна Морская спор");
+  await say(t, A, "Эль, варн Анна Морская спор");
   assertEquals([(await mem(t, C)).warns, (await mem(t, D)).warns], [0, 1]);
   await say(t, A, "бан Анна Морская");
   assert((await mem(t, D)).banned);
@@ -190,7 +190,7 @@ Deno.test("переезд: только админ беседы, показ до
   await say(t, A, "ранг 3", C);
   await say(t, C, "переезд");
   assertMatch(shown(t).message, /проводит администратор/);
-  await say(t, A, "варн свой", D);
+  await say(t, A, "Эль, варн свой", D);
   await say(t, A, "переезд");
   assert(t.vk.out().some((x) => x.peer_id === A && /🚚 Переезд беседы/.test(x.message)));
   await dm(A, `Варны:\n[id${B}|П] 2/3\n[id${D}|А] 1/3\n[id${A}|Я] 1/3`);

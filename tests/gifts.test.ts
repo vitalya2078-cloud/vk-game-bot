@@ -92,6 +92,7 @@ Deno.test("встречаться: согласие, одна пара, пода
   await say(t, B, "расстаться");
   assertMatch(out(t).message, /развод/);
   await say(t, B, "развод");
+  await t.press(B, kbPayloads(out(t)).find((p) => p.a === "dv" && p.y)!, CHAT);
   assertEquals(await t.store.loveOf(CHAT, C), null);
   assertEquals(Number((await t.store.bondGet(CHAT, A, B))!.xp), 5, "привязанность остаётся");
   await say(t, A, "встречаться", C);

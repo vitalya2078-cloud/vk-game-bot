@@ -611,9 +611,13 @@ export class ChatModule {
       };
     }
     if (w0 === "развод" || w0 === "развестись") {
-      const r = await this.store.divorce(peer, u);
-      await this.store.loveOff(peer, u).catch((e) => console.error("love", e));
-      return { text: `💔 ${await this.link(u)} и ${await this.link(r.partner)} больше не вместе. Брак продлился ${r.days} дн.` };
+      if (words.length > 1) return null; // «развод на деньги» - разговор
+      const w = (await this.store.chatMember(peer, u)).partner;
+      if (!w) throw new GameError("Разводиться не с кем: в этой беседе вы не в браке.");
+      return {
+        text: `💔 ${await this.link(u)}, закончить брак? Ваша пара: ${await this.link(w)}.\n\nДни вместе пропадут, вернуть их нельзя.`,
+        kb: inline([[btn.cb("💔 Да, развестись", { a: "dv", y: 1, w, o: u }, "negative"), btn.cb("Остаёмся", { a: "dv", y: 0, w, o: u })]]), fresh: true,
+      };
     }
     if (w0 === "браки") {
       const list = await this.store.marriages(peer), joke = (await this.wed?.today(peer)) ?? [];
@@ -681,7 +685,7 @@ export class ChatModule {
     if (w0 === "график" || w01 === "график активности") return this.chart(peer);
     if (w0 === "правила" && words.length === 1) {
       const c = await this.store.chat(peer);
-      return { text: c.rules ? `📜 Правила беседы\n\n${c.rules}` : "📜 Правила не заданы. Админ может: «правила текст»." };
+      return { text: c.rules ? `📜 Правила беседы\n\n${c.rules}` : "📜 Правила не заданы. Админ может: «Эль, правила текст»." };
     }
 
     // --- всё ниже - для модерации: ранг из «доступ» ---
@@ -707,12 +711,9 @@ export class ChatModule {
       return { text: on ? `🤖 Капча включена: новичок должен нажать кнопку за ${CAPTCHA_MIN} мин., иначе бот исключит его.${me.botAdmin ? "" : "\n⚠ Сделайте бота администратором, иначе он не сможет исключать."}` : "🤖 Капча выключена." };
     }
     if (w0 === "знакомство") return this.greeting(false);
-    if (w0 === "правила") {
-      const t = tail(this.cleanReason(text), 1).slice(0, 2000), off = /^(выкл|удалить)$/i.test(t);
-      await this.store.chatSet(peer, "rules", off ? "" : t);
-      return { text: off ? "📜 Правила убраны." : "📜 Правила обновлены." };
-    }
-    if (w0 === "приветствие" || w0 === "прощание") return { text: await this.news.setText(peer, w0 === "приветствие" ? "hi" : "bye", tail(this.cleanReason(text), 1)) };
+    const kind = ({ "правила": "r", "приветствие": "h", "прощание": "b" } as Record<string, "r" | "h" | "b">)[w0];
+    if (kind && words.length > 1) return this.textSet(peer, kind, tail(this.cleanReason(text), 1));
+    if (w0 === "приветствие" || w0 === "прощание") return { text: await this.news.setText(peer, w0 === "приветствие" ? "hi" : "bye", "") }; // подскажет, как писать
     if (w0 === "антиссылки") {
       const on = words[1] === "вкл";
       if (words[1] !== "вкл" && words[1] !== "выкл") throw new GameError("«антиссылки вкл» или «антиссылки выкл».");
@@ -823,6 +824,43 @@ export class ChatModule {
     if (two !== null) return { minutes: two, rest: args.slice(2).join(" ") };
     if (one !== null) return { minutes: one, rest: args.slice(1).join(" ") };
     return { minutes: null, rest: args.join(" ") };
+  }
+
+  // ---------- тексты беседы ----------
+
+  /** Правила, приветствие, прощание: записать новое и дать вернуть прежнее. */
+  private async textSet(peer: number, k: "r" | "h" | "b", t: string): Promise<View> {
+    const c = await this.store.chat(peer), n = this.clock();
+    const was = { n, t: (k === "r" ? c.rules : k === "h" ? c.welcome : c.ext?.bt) ?? "", on: (k === "h" ? c.ext?.hi : k === "b" ? c.ext?.bye : null) ?? null };
+    let text: string;
+    if (k === "r") {
+      const off = /^(выкл|удалить)$/i.test(t);
+      await this.store.chatSet(peer, "rules", off ? "" : t.slice(0, 2000));
+      text = off ? "📜 Правила убраны." : "📜 Правила обновлены.";
+    } else text = await this.news.setText(peer, k === "h" ? "hi" : "bye", t);
+    await this.store.kvSet(`txt:${peer}:${k}`, JSON.stringify(was));
+    return { text, kb: inline([[btn.cb(was.t ? (k === "r" ? "↩ Вернуть прежние" : "↩ Вернуть прежнее") : "↩ Как было", { a: "txB", k, n, c: peer })]]) };
+  }
+  /** Кнопка под «Правила обновлены». Возвращает только то, что заменила именно эта запись. */
+  async textBack(u: number, peer: number, k: string, n: number): Promise<View> {
+    if (!(peer >= CHAT_PEER) || !/^[rhb]$/.test(k)) throw new GameError("Кнопка устарела.");
+    await this.need(peer, u, "text");
+    const key = `txt:${peer}:${k}`, raw = await this.store.kvGet(key), was = raw ? JSON.parse(raw) as { n: number; t: string; on: boolean | null } : null;
+    if (!was || was.n !== n) return { text: "", snack: "Уже не вернуть: текст с тех пор меняли" };
+    await this.store.kvSet(key, "");
+    if (k !== "b") await this.store.chatSet(peer, k === "r" ? "rules" : "welcome", was.t);
+    if (k !== "r") await this.extra.setExt(peer, k === "h" ? { hi: was.on } : { bye: was.on, bt: was.t || null });
+    const name = k === "r" ? "📜 Правила" : k === "h" ? "👋 Приветствие" : "🚪 Прощание", show = was.t ? `\n\n${was.t.slice(0, 600)}${was.t.length > 600 ? "…" : ""}` : "";
+    return { text: `↩ ${name}: снова как было.${was.on === false ? " Сейчас выключено." : show}`, snack: "Вернул как было" };
+  }
+
+  /** Ответ на «закончить брак?». */
+  async divorceAnswer(u: number, peer: number, w: number, yes: boolean): Promise<View> {
+    if (!yes) return { text: "💞 Остаётесь вместе. Летописец закрывает эту страницу." };
+    if ((await this.store.chatMember(peer, u)).partner !== w) return { text: "", snack: "Вы уже не в браке" };
+    const r = await this.store.divorce(peer, u);
+    await this.store.loveOff(peer, u).catch((e) => console.error("love", e));
+    return { text: `💔 ${await this.link(u)} и ${await this.link(r.partner)} больше не вместе. Брак продлился ${r.days} дн.` };
   }
 
   // ---------- капча ----------

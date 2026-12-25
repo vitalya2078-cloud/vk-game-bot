@@ -139,6 +139,8 @@ export interface MemberExt {
   nt?: { all?: 1; u?: number[]; w?: string[] }; pn?: { n: number; at: number }; br?: { n: number; at: number };
   /** шуточная свадьба на день */
   dw?: { u: number; at: number };
+  /** админу уже объяснили в личке, как наказывать с любой причиной */
+  ph?: boolean;
   /** роли в беседе (person.ts) */
   rl?: string[]; no18?: boolean; motto?: string; ttl?: string;
   /** записки без подписи: до какого времени закрыты и сколько за день */
