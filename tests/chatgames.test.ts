@@ -2,7 +2,7 @@
 
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
-import { DIG, digCells, digHint, fortLevel, HUNT, RAID, raidDamage } from "../supabase/functions/eltar/chatgames.ts";
+import { DIG, digCells, digHint, fortLevel, HUNT, RAID, raidDamage, raidForce } from "../supabase/functions/eltar/chatgames.ts";
 
 const CHAT = 2_000_000_050, A = 701, B = 702, N = 703, MIN = 60_000;
 type T = Awaited<ReturnType<typeof makeBot>>;
@@ -44,9 +44,11 @@ Deno.test("набег: бьют все, перерыв между ударами
   assertMatch(snack(t), /Следующий удар через \d+ сек/);
   await t.press(N, hits[1], CHAT); // без героя - новобранец
   assertMatch(snack(t), /С героем удар сильнее/);
+  assertMatch(t.vk.last("messages.edit").message, /🔰 Игрок703/, "без героя - имя из ВК");
   const other = { ...hits[0] };
   await t.press(A, other, CHAT + 1); // кнопка из чужой беседы
   assertMatch(snack(t), /закончился/);
+  await t.press(B, hits[1], CHAT); // новый защитник прибавляет врагу здоровья, поэтому сначала все в сборе
   await t.db.query(`update eltar.chat_raids set hp = 1`);
   t.advance(RAID.cdSec * 1000);
   await Promise.all([t.press(B, hits[1], CHAT), t.press(A, hits[0], CHAT)]);
@@ -64,7 +66,7 @@ Deno.test("набег: бьют все, перерыв между ударами
   const old = kbPayloads(t.vk.last())[0];
   t.advance(RAID.minutes * MIN);
   await t.press(A, old, CHAT);
-  assertMatch(t.vk.last("messages.edit").message, /Не удержали/);
+  assertMatch(t.vk.last("messages.edit").message, /набег прошёл мимо/);
   await t.db.close();
 });
 
@@ -121,8 +123,6 @@ Deno.test("клад: подсказки, три попытки, занятая �
   assert((await get(t, A)).gold > g);
   await dig(A, 5);
   assertMatch(snack(t), /попытки кончились/);
-  await dig(N, 5);
-  assertMatch(snack(t), /нужен герой/);
   await dig(B, 5);
   assertMatch(t.vk.last("messages.edit").message, /находит клад/);
   await dig(B, 6);
@@ -184,5 +184,142 @@ Deno.test("набег: цепь растёт от верных ударов ра
   assertEquals(miss.chain, 0);
   assertEquals(miss.weak, before.weak, "слабое место остаётся, пока не найдут");
   assert(miss.shut.includes((before.weak + 1) % 3) && !miss.shut.includes(miss.weak));
+  await t.db.close();
+});
+
+const row = async (t: T) => (await t.db.query<any>("select * from eltar.chat_raids order by id desc limit 1")).rows[0];
+const sparks = async (t: T, u: number) => (await t.store.sparkGet(CHAT, u, "2026-12-18")).n;
+
+Deno.test("набег: время вышло - та же карточка стала итогом, утешение один раз, лишних сообщений нет", async () => {
+  const t = await makeBot();
+  await hero(t, A);
+  await bottom(t, A, "raid");
+  const hits = kbPayloads(t.vk.last());
+  await t.db.query("update eltar.chat_raids set hp = 5000, max_hp = 5000");
+  await t.press(A, hits[0], CHAT);
+  await t.press(N, hits[1], CHAT);
+  const gold = (await get(t, A)).gold;
+  t.vk.reset();
+  await t.bot.remindSweep();
+  assertEquals(t.vk.sent().length, 0, "время ещё есть");
+  t.advance(RAID.minutes * MIN);
+  await Promise.all([t.bot.remindSweep(), t.bot.remindSweep(), t.press(A, hits[0], CHAT)]);
+  assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, 0, "новых сообщений нет");
+  const e = t.vk.last("messages.edit");
+  assertMatch(e.message, /Набег окончен[\s\S]*Не хватило: [\s\S]*Следующий набег можно звать с \d\d:\d\d/);
+  assertMatch(e.message, /🔰 Игрок703: \d+/);
+  assert(!kbPayloads(e).some((p) => p.a === "rh"), "бить больше нечем");
+  const now = await get(t, A);
+  assert(now.gold > gold);
+  assertEquals([await sparks(t, A), await sparks(t, N)], [1, 1]);
+  await t.bot.remindSweep();
+  await t.press(A, hits[0], CHAT); // старая копия карточки
+  assertMatch(t.vk.last("messages.edit").message, /Набег окончен/);
+  assertEquals((await get(t, A)).gold, now.gold, "второй раз не платим");
+  await t.db.close();
+});
+
+Deno.test("набег: никто не бил - коротко; зависший больше суток закрывается молча; карточку удалили - пишем только бойцам", async () => {
+  const t = await makeBot();
+  await bottom(t, N, "raid");
+  t.advance(RAID.minutes * MIN);
+  t.vk.reset();
+  await t.bot.remindSweep();
+  assertEquals(t.vk.sent().length, 1);
+  assertMatch(t.vk.last("messages.edit").message, /прошёл мимо/);
+  assert(!/Кто бил/.test(t.vk.last("messages.edit").message));
+  t.advance(RAID.gapMin * MIN);
+  await bottom(t, N, "raid");
+  await t.press(N, kbPayloads(t.vk.last())[0], CHAT);
+  t.advance(26 * 60 * MIN);
+  t.vk.reset();
+  await t.bot.remindSweep();
+  assertEquals(t.vk.sent().length, 0);
+  assertEquals((await row(t)).status, "gone");
+  await bottom(t, N, "raid");
+  await t.db.query("delete from eltar.chat_cards");
+  t.advance(RAID.minutes * MIN);
+  t.vk.reset();
+  await t.bot.remindSweep();
+  assertEquals(t.vk.sent().length, 0, "без бойцов и карточки говорить не о чем");
+  await t.db.close();
+});
+
+Deno.test("набег: сила врага по числу пришедших, побеждают и один, и десять", async () => {
+  const t = await makeBot({ seed: 7 });
+  const run = async (levels: number[], peer: number) => {
+    const us = levels.map((_, i) => peer % 1000 * 100 + i + 1);
+    for (const [i, u] of us.entries()) {
+      if (!levels[i]) continue;
+      await hero(t, u);
+      await t.db.query(`update eltar.players set level = ${levels[i]} where id = ${u}`);
+    }
+    await t.press(us[0] ?? 1, { a: "ck", k: "raid" }, peer);
+    const hits = kbPayloads(t.vk.last()), from = t.now();
+    let n = 0;
+    for (let round = 0; round < 80; round++) {
+      for (const u of us) {
+        const r = (await t.db.query<any>(`select * from eltar.chat_raids where peer_id = ${peer}`)).rows[0];
+        if (r.status !== "active") return { r, each: n / us.length, min: (t.now() - from) / MIN };
+        const open = [0, 1, 2].filter((k) => !r.shut.includes(k));
+        await t.press(u, hits[open[n % open.length]], peer);
+        n++;
+      }
+      t.advance(30_000);
+    }
+    throw new Error("не победили");
+  };
+  let peer = CHAT + 10;
+  for (const lv of [0, 30]) {
+    for (const men of [1, 2, 3, 5, 10]) {
+      const x = await run(Array(men).fill(lv), peer++), force = raidForce(lv ? { level: lv } as any : null);
+      assertEquals(x.r.status, "won");
+      assert(x.each >= 3 && x.each <= 14, `${men} чел., ур. ${lv}: ударов на человека ${x.each}`);
+      assert(x.min <= 8, `${men} чел.: ${x.min} мин`);
+      assert(Math.abs(x.r.max_hp - (RAID.first + (men - 1) * RAID.more) * force) <= men, `${men}: ${x.r.max_hp}`);
+    }
+  }
+  await t.db.close();
+});
+
+Deno.test("набег: в одиночку награда меньше; новый защитник в конце боя врага не усиливает", async () => {
+  const t = await makeBot();
+  await hero(t, A);
+  await bottom(t, A, "raid");
+  const hits = kbPayloads(t.vk.last());
+  await t.press(A, hits[0], CHAT);
+  const max = (await row(t)).max_hp;
+  t.advance((RAID.minutes - 4) * MIN);
+  await t.press(N, hits[0], CHAT);
+  assertEquals((await row(t)).max_hp, max);
+  t.advance(60_000 * 3 + (RAID.gapMin + 5) * MIN);
+  await bottom(t, A, "raid");
+  const h2 = kbPayloads(t.vk.last());
+  await t.press(A, h2[0], CHAT);
+  await t.db.query("update eltar.chat_raids set hp = 1 where status = 'active'");
+  t.advance(RAID.cdSec * 1000);
+  const before = await sparks(t, A);
+  await t.press(A, h2[0], CHAT);
+  assertMatch(t.vk.sent().at(-1)!, /Победа в одиночку/);
+  assertEquals(await sparks(t, A) - before, 2);
+  await t.db.close();
+});
+
+Deno.test("клад: без героя находки идут искрами беседы, попытки те же", async () => {
+  const t = await makeBot();
+  await bottom(t, N, "dig");
+  assertMatch(t.vk.last().message, /Герой не нужен/);
+  await t.db.query(`update eltar.chat_digs set cells = 'CHXEEEETO'`);
+  const id = kbPayloads(t.vk.last())[0].i, dig = (c: number, u = N) => t.press(u, { a: "dg", i: id, c }, CHAT);
+  await dig(0);
+  assertMatch(t.vk.last("messages.edit").message, /Игрок703 находит монеты: \+2 🎇/);
+  await dig(2);
+  assertMatch(t.vk.last("messages.edit").message, /Игрок703: старая ловушка/);
+  await dig(1);
+  await dig(8);
+  assertMatch(snack(t), /попытки кончились/);
+  await dig(7, 704);
+  assertMatch(t.vk.last("messages.edit").message, /Игрок704 находит клад![\s\S]*\+10 🎇/);
+  assertEquals([await sparks(t, N), await sparks(t, 704)], [3, 10]);
   await t.db.close();
 });

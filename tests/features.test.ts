@@ -1,6 +1,7 @@
 // Тесты новых разделов: задания, достижения, титулы, таланты, питомцы, летопись, сезоны, напоминания,
 // мировой босс, арена, рынок, приглашения, беседы (викторина, пара дня, антимат, антифлуд), защита и админка.
 
+import { quizOf } from "../supabase/functions/eltar/chatquiz.ts";
 import { assert, assertEquals, assertMatch, assertRejects } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
 import { bump, newPlayerData, Player, stats, tick } from "../supabase/functions/eltar/engine.ts";
@@ -426,11 +427,11 @@ Deno.test("викторина в беседе: первый верный отв�
   const t = await makeBot();
   await t.press(U, { a: "cls", c: "warrior" });
   await say(t, U, "/викторина");
-  const q = await t.db.query<{ answers: string[] }>("select answers from eltar.chat_quiz where peer_id = $1", [CHAT]);
-  const ans = q.rows[0].answers[0];
+  const q = await t.db.query<{ state: { i: number } }>("select state from eltar.chat_tables where kind = 'quiz' and peer_id = $1", [CHAT]);
+  const ans = quizOf(q.rows[0].state.i).a[0];
   await say(t, V, "не знаю");
   await say(t, U, ans.toUpperCase());
-  assertMatch(lastMsg(t), /отвечает первым/);
+  assertMatch(lastMsg(t), /Верно!/);
   assertMatch(lastMsg(t), /\+50 🪙/);
   const m = await t.store.chatMember(CHAT, U);
   assertEquals(m.rep, 1);

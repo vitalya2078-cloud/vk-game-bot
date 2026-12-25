@@ -19,13 +19,14 @@ import type { Halls } from "./halls.ts";
 import type { Scene } from "./scene.ts";
 import type { NewPage } from "./newpage.ts";
 import type { Marathon } from "./mara.ts";
+import type { ChatQuiz } from "./chatquiz.ts";
 import type { Weddings } from "./wed.ts";
 import type { Offers } from "./offers.ts";
 import { closer, NEAR, WIN, winSparks } from "./glue.ts";
 import { Shield, term } from "./shield.ts";
 import { chatCommands } from "./help.ts";
 import { CLASSES } from "./content.ts";
-import { QUIZ, QUIZ_GOLD, QUIZ_SECONDS, SWEAR_RE } from "./meta.ts";
+import { SWEAR_RE } from "./meta.ts";
 import { GameError, withKb, Rng } from "./engine.ts";
 import type { ChatExt, ChatRow } from "./store.ts";
 import { ChatMember, ChatRatingRow, Store } from "./store.ts";
@@ -129,6 +130,7 @@ export class ChatModule {
   newpage?: NewPage;
   scene?: Scene;
   mara?: Marathon;
+  vq?: ChatQuiz;
   wed?: Weddings;
   offers?: Offers;
 
@@ -385,16 +387,9 @@ export class ChatModule {
     if (st.quick && (await this.quick?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("quick", e), false)))) return true;
     if (st.cext?.sc && (await this.scene?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("scene", e), false)))) return true;
     if (st.cext?.mr && (await this.mara?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("mara", e), false)))) return true;
+    if (st.cext?.vq && (await this.vq?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("quiz", e), false)))) return true;
     if (st.ask && !st.cext?.mr) await this.quick?.due(m.peer_id).catch((e) => console.error("quick", e));
     else if (st.say && !st.cext?.mr) await this.babble?.due(m.peer_id).catch((e) => console.error("babble", e));
-    if (st.quiz && text.length <= 60) {
-      const r = await this.store.quizAnswer(m.peer_id, m.from_id, normAnswer(text), QUIZ_SECONDS);
-      if (r) {
-        const hero = await this.store.adminGive(m.from_id, QUIZ_GOLD, 0).catch(() => null), sp = await winSparks(this.store, m.peer_id, m.from_id, WIN.game, this.clock());
-        await this.say(m.peer_id, `🎉 ${await this.link(m.from_id)} отвечает первым за ${r.secs} с: «${QUIZ[r.q]?.a[0] ?? text}»!\n+1 к репутации${sp ? `, +${sp} 🎇` : ""}${hero ? `, +${QUIZ_GOLD} 🪙 герою` : ""}. Ещё вопрос: «/викторина».`);
-        return true;
-      }
-    }
     if (st.trig && text && text.length <= 100) {
       const r = await this.store.trigger(m.peer_id, "get", norm(text));
       if (r?.answer) {
@@ -655,14 +650,6 @@ export class ChatModule {
       const parts = argRaw(1).split(/\s+или\s+|\s*,\s*/i).map((s) => s.trim()).filter(Boolean);
       if (parts.length < 2) return { text: "Напишите: «выбери чай или кофе»." };
       return { text: `🤔 Летописец выбирает: ${parts[Math.floor(this.rng() * parts.length)]}` };
-    }
-    if (w0 === "викторина") {
-      const i = Math.floor(this.rng() * QUIZ.length);
-      const r = await this.store.quizStart(peer, i, QUIZ[i].a.map(normAnswer), QUIZ_SECONDS);
-      const prev = r.prev_q != null && QUIZ[r.prev_q] ? `Прошлый вопрос остался без ответа. Ответ: «${QUIZ[r.prev_q].a[0]}».\n\n` : "";
-      return {
-        text: `${prev}❓ Викторина Летописца!\n\n${QUIZ[i].q}\n\nПервый верный ответ: +1 к репутации и ${QUIZ_GOLD} 🪙 герою. На ответ ${QUIZ_SECONDS / 60} мин.\n(Бот должен видеть все сообщения беседы.)`,
-      };
     }
     if (w01 === "пара дня") {
       const ids = await this.store.dailyPick(peer, "pair", 2);
@@ -1071,7 +1058,7 @@ export class ChatModule {
         "• «брак» ответом: предложение, «развод»: расстаться",
         "• питомца кормят всей беседой"];
       case "fun": return ["🎲 Досуг", "", "Герой не нужен, играют все.", "",
-        "• викторина: первый верный ответ +1 к репутации",
+        "• викторина: вопрос на две минуты, есть подсказки",
         "• «кто …», «шанс …», «выбери A или B», «ролл 100»"];
       case "fun2": return ["🎇 Искры беседы", "",
         "Общайтесь, и за сообщения капают искры. На них дарят подарки и спорят.", "",

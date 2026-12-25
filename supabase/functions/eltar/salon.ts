@@ -1,6 +1,7 @@
 // Беседа без героя: ещё игры для компании, Тайный Санта, розыгрыш, сбор, цитаты, звания, вопрос дня, поздравления.
 // Состояние игр - chat_tables: party (одна игра за раз), santa, raf, meet.
 
+import { own } from "./call.ts";
 import { weekTabs } from "./glue.ts";
 import { badLetter } from "./bottle.ts";
 import { ChatModule } from "./chat.ts";
@@ -27,7 +28,7 @@ export const PT_TITLE: Record<PartyKind | "td" | "sa", string> = {
 /** Подписи кнопок витрины: по две в ряд. */
 const SHORT: typeof PT_TITLE = { td: "🎭 Правда", nv: "🙊 Никогда не", fm: "🎬 Фильм", bt: "⚔ Батл", st: "📖 Сказка", as: "🔗 Ассоциации", tq: "🧠 Квиз", sa: "🎅 Санта" };
 /** g - игра; i - номер вопроса; v - голоса или команды; x - что уже было; l - фразы и слова; s - счёт */
-interface PartyState {
+export interface PartyState {
   g: PartyKind; i: number; v: Record<string, number>; x: number[]; h?: number;
   l?: { u: number; t: string }[]; no?: number[]; s?: Record<string, number>;
   on?: boolean; tr?: number[]; t?: number; sc?: [number, number]; o?: number;
@@ -127,7 +128,7 @@ export class Party {
 
   // ---------------- команды ----------------
 
-  async command(m: IncomingMessage, text: string, addressed: boolean): Promise<View | null> {
+  async command(m: IncomingMessage, text: string, addressed: boolean, begin: (g: PartyKind) => Promise<View>): Promise<View | null> {
     const t = text.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim(), peer = m.peer_id, u = m.from_id, rest = (n: number) => text.trim().split(/\s+/).slice(n).join(" ");
     if (t === "цитата" && m.reply_message) return this.quote(peer, u, m.reply_message);
     if (!addressed && !t.includes(" ")) return null;
@@ -136,6 +137,7 @@ export class Party {
       "сказка": "g_st", "сказка по кругу": "g_st", "ассоциации": "g_as", "квиз": "g_tq", "квиз команд": "g_tq", "санта": "g_sa", "тайный санта": "g_sa", "тайный дед мороз": "g_sa", "звания": "ti", "звания недели": "ti",
       "серия": "sr", "серия беседы": "sr", "вопрос дня": "qd", "цитаты": "qt", "цитата": "qt", "для беседы": "use",
     };
+    if (Object.hasOwn(g, t) && /^g_(?:nv|bt|fm|st|as|tq)$/.test(g[t])) return begin(g[t].slice(2) as PartyKind);
     if (Object.hasOwn(g, t)) return { ...(await this.press(u, peer, g[t], 0, 0)), fresh: true };
     const sw = t.match(/^(вопрос дня|поздравления) (вкл|выкл)$/);
     if (sw) {
@@ -164,7 +166,6 @@ export class Party {
     if (x === "tdT" || x === "tdD") return this.truth(u, x === "tdT");
     if (x === "g_td") return this.truthMenu();
     if (x === "g_sa") return this.santaOpen(u, peer);
-    if (x.startsWith("g_") && Object.hasOwn(PT_TITLE, x.slice(2))) return this.start(u, peer, x.slice(2) as PartyKind);
     if (x[0] === "s" && x.length === 2) return this.santaPress(u, peer, x, i);
     if (x[0] === "r" && x.length === 2) return this.rafPress(u, peer, x, i);
     if (x[0] === "m" && x.length === 2) return this.meetPress(u, peer, x, i, k);
@@ -184,8 +185,7 @@ export class Party {
 
   // ---------------- одна игра за раз ----------------
 
-  private async start(u: number, peer: number, g: PartyKind): Promise<View> {
-    await this.d.sweep(peer, "party");
+  async start(u: number, peer: number, g: PartyKind): Promise<View> {
     const st: PartyState = { g, i: 0, v: {}, x: [], o: u };
     if (g === "nv") st.i = this.rnd(NEVER.length);
     if (g === "bt") st.i = this.rnd(BATTLE.length);
@@ -195,10 +195,10 @@ export class Party {
     if (g === "tq") Object.assign(st, { i: this.rnd(KNOW.length), tr: [], sc: [0, 0] });
     const t = await this.d.store.tblOpen<PartyState>(peer, "party", st, this.d.now() + PT.minutes * MIN);
     if (t.started && TYPED.has(g)) await this.d.chat.extra.setExt(peer, { pg: 1 });
-    return { ...(await this.view(t)), fresh: true, ...(t.started ? {} : { snack: "Сначала закончим эту игру" }) };
+    return { ...(await this.view(t)), fresh: true, started: t.started };
   }
 
-  private async view(t: TableRow<PartyState>, pre: string[] = []): Promise<View> {
+  async view(t: TableRow<PartyState>, pre: string[] = []): Promise<View> {
     const s = t.state, base = { card: `party:${t.id}`, until: Date.parse(t.until) }, end = this.b("🏁 Конец", "end", undefined, t.id), n = Object.keys(s.v).length;
     if (s.g === "nv" || s.g === "bt") {
       const l = s.g === "nv" ? ["🙋 Было", "🙅 Не было"] : BATTLE[s.i].map((x) => x);
@@ -224,7 +224,7 @@ export class Party {
     if (s.g === "as") {
       const last = s.l!.at(-1)!;
       return {
-        ...base, text: [...pre, PT_TITLE.as, "", s.l!.slice(-5).map((x) => x.t).join(" → "), "", `С чем связано слово «${last.t}»? Напишите одно слово.`, ...(last.u ? ["Связь непонятна? Жмите «Не верю»."] : [])].join("\n"),
+        ...base, text: [...pre, PT_TITLE.as, "", s.l!.slice(-5).map((x) => x.t).join(" → "), "", `С чем связано слово «${own(last.t)}»? Напишите одно слово.`, ...(last.u ? ["Связь непонятна? Жмите «Не верю»."] : [])].join("\n"),
         kb: inline([[...(last.u ? [this.b("🤨 Не верю", "no", "primary", t.id)] : []), end]]),
       };
     }
@@ -288,7 +288,7 @@ export class Party {
         if (!s.h) return no("Сначала попросите букву");
         this.step(s, FILMS.length);
         s.h = 0;
-        return { r: { pre: [`🏳 Это был «${FILMS[old.i].a[0]}».`, ""] }, until };
+        return { r: { pre: [`🏳 Это был «${own(FILMS[old.i].a[0])}».`, ""] }, until };
       }
       if (s.g === "as" && x === "no") {
         const last = s.l!.at(-1)!;
@@ -299,7 +299,7 @@ export class Party {
         s.l!.pop();
         s.no = [];
         s.s![last.u] = Math.max(0, (s.s![last.u] ?? 0) - 1);
-        return { r: { pre: [`🤨 Слово «${last.t}» не засчитано.`, ""] }, until };
+        return { r: { pre: [`🤨 Слово «${own(last.t)}» не засчитано.`, ""] }, until };
       }
       if (s.g !== "tq") return no("Кнопка устарела");
       if (x === "go") {
@@ -345,7 +345,7 @@ export class Party {
         s.s![u] = (s.s![u] ?? 0) + 1;
         this.step(s, FILMS.length);
         s.h = 0;
-        return { r: { pre: [`${was.e} «${was.a[0]}»`], win: true }, until };
+        return { r: { pre: [`${was.e} «${own(was.a[0])}»`], win: true }, until };
       }
       if (s.g === "st") {
         const p = raw.match(/^(?:\.\.+|…)\s*([\s\S]{3,200})$/)?.[1].replace(/\s+/g, " ").trim();
@@ -355,7 +355,7 @@ export class Party {
       }
       if (s.g !== "as") return no;
       const w = norm(raw.trim());
-      if (!/^[а-я]{2,20}$/.test(w) || !known(w) || s.l!.at(-1)!.u === u || s.l!.some((x) => norm(x.t) === w)) return no;
+      if (w === "стоп" || !/^[а-я]{2,20}$/.test(w) || !known(w) || s.l!.at(-1)!.u === u || s.l!.some((x) => norm(x.t) === w)) return no;
       s.l = [...s.l!, { u, t: w }].slice(-200);
       s.no = [];
       s.s![u] = (s.s![u] ?? 0) + 1;
@@ -389,7 +389,7 @@ export class Party {
     } else if (s.g === "nv" || s.g === "bt") out.push(...(await this.voted(s)), `${PT_TITLE[s.g]}: на сегодня всё.`);
     else {
       const top = Object.entries(s.s ?? {}).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 10), n = await this.d.names(top.map((x) => Number(x[0])));
-      out.push(`${PT_TITLE[s.g]}: итог`, "", ...(s.g === "fm" ? [`Последним был «${FILMS[s.i].a[0]}».`, ""] : [`Слов в цепочке: ${s.l!.length}`, ""]));
+      out.push(`${PT_TITLE[s.g]}: итог`, "", ...(s.g === "fm" ? [`Последним был «${own(FILMS[s.i].a[0])}».`, ""] : [`Слов в цепочке: ${s.l!.length}`, ""]));
       out.push(...(top.length ? top.map(([u, k], i) => `${i ? "▫" : "🥇"} ${n.get(Number(u))}: ${k}`) : ["Счёт не открыт."]));
     }
     return { text: out.join("\n"), kb: inline([[this.b("▶ Ещё раз", `g_${s.g}`, "positive"), this.b("🎉 Другая", "menu")]]), fresh: true };
@@ -488,7 +488,7 @@ export class Party {
       s.w = { ...(s.w ?? {}), [u]: text };
       return { r: true };
     });
-    return { text: r?.r ? `🎁 Пожелание спрятал:\n\n«${text}»\n\nПокажу его, когда Санта закончится.` : "🎅 Этот Санта уже закончился." };
+    return { text: r?.r ? `🎁 Пожелание спрятал:\n\n«${own(text)}»\n\nПокажу его, когда Санта закончится.` : "🎅 Этот Санта уже закончился." };
   }
   /** Срок вышел: в праздничный полдень напоминаем и ждём вечера, иначе раскрываем. */
   private async santaDue(t: TableRow<SantaState>): Promise<View | null> {
@@ -511,7 +511,7 @@ export class Party {
     if (!s.to) return { text: "🎅 Тайный Санта отменён. Собрать заново: «Эль, санта».", fresh: true };
     const parts = ["🎅 Маски сняты! Кто кому дарил:\n"];
     for (const u of s.m) {
-      const l = `🎁 ${n.get(u)} → ${n.get(s.to[u])}${s.w?.[u] ? `\n      «${s.w[u]}»` : ""}`;
+      const l = `🎁 ${n.get(u)} → ${n.get(s.to[u])}${s.w?.[u] ? `\n      «${own(s.w[u])}»` : ""}`;
       if (parts[parts.length - 1].length + l.length > 3500) parts.push(l); // большой беседе хватит и двух сообщений, но не одного
       else parts[parts.length - 1] += `\n${l}`;
     }
@@ -558,7 +558,7 @@ export class Party {
   private async rafEnd(t: TableRow<RafState>): Promise<View> {
     const s = t.state;
     await this.d.drop(t.peer_id, `raf:${t.id}`);
-    if (!s.m.length) return { text: `🎁 Розыгрыш «${s.p}» закончен: никто не записался.`, fresh: true };
+    if (!s.m.length) return { text: `🎁 Розыгрыш «${own(s.p)}» закончен: никто не записался.`, fresh: true };
     return { text: ["🎁 Розыгрыш окончен!", "", `Приз: ${s.p}`, `👥 Участвовали: ${s.m.length}`, "", `🏆 Победа: ${await this.link(s.m[this.rnd(s.m.length)])}`, `Приз вручает ${await this.link(s.o)}.`].join("\n"), fresh: true };
   }
 
@@ -632,12 +632,12 @@ export class Party {
     if (await this.d.chat.extra.barred(peer, u, r.from_id, "цитаты")) throw new GameError("Этот человек просит себя не цитировать.");
     const id = await this.d.store.quoteAdd(peer, r.from_id, u, body, PT.quotes);
     if (!id) return { text: "🗣 Эта цитата уже записана." };
-    return { text: `🗣 Записано!\n\n«${body}»\n${await this.link(r.from_id)}\n\nАвтор слов может убрать цитату.`, kb: inline([[this.b("🗑 Убрать", "qx", undefined, id), this.b("🗣 Ещё цитата", "qt", "primary")]]) };
+    return { text: `🗣 Записано!\n\n«${own(body)}»\n${await this.link(r.from_id)}\n\nАвтор слов может убрать цитату.`, kb: inline([[this.b("🗑 Убрать", "qx", undefined, id), this.b("🗣 Ещё цитата", "qt", "primary")]]) };
   }
   private async quoteShow(peer: number): Promise<View> {
     const q = await this.d.store.quoteGet(peer);
     if (!q) return { text: "🗣 Цитатник пуст.\n\nСмешная фраза? Ответьте на неё словом «цитата».", fresh: true };
-    return { text: ["🗣 Цитата беседы", "", `«${q.body}»`, `${(await this.d.names([q.who])).get(q.who)}, ${q.at.slice(8, 10)}.${q.at.slice(5, 7)}.${q.at.slice(0, 4)}`, "", `Всего записано: ${q.n}`].join("\n"), kb: inline([[this.b("🗣 Ещё цитата", "qt", "primary"), this.b("🗑 Убрать", "qx", undefined, q.id)]]), fresh: true };
+    return { text: ["🗣 Цитата беседы", "", `«${own(q.body)}»`, `${(await this.d.names([q.who])).get(q.who)}, ${q.at.slice(8, 10)}.${q.at.slice(5, 7)}.${q.at.slice(0, 4)}`, "", `Всего записано: ${q.n}`].join("\n"), kb: inline([[this.b("🗣 Ещё цитата", "qt", "primary"), this.b("🗑 Убрать", "qx", undefined, q.id)]]), fresh: true };
   }
   private async quoteDel(peer: number, u: number, id: number): Promise<View> {
     const adm = await this.d.chat.need(peer, u, "settings").then(() => true).catch(() => false);

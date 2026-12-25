@@ -1,13 +1,15 @@
 // Жизнь беседы: постройки заставы, игра в слова и города, «Тень» (кто среди нас), война за земли, итоги недели.
 // Правила игр с ходами живут здесь, в базе только состояние (chat_tables) с номером версии: ход, который опоздал, повторяется.
 
+import { own } from "./call.ts";
 import { weekTabs, WIN, winSparks } from "./glue.ts";
 import { Season } from "./season.ts";
 import { ChatRace, RaceState } from "./chatrace.ts";
 import { CASE, CaseState, Casework } from "./casework.ts";
 import { CROC, CrocState, Croc } from "./croc.ts";
-import { Party, PT } from "./salon.ts";
+import { Party, type PartyKind, type PartyState, PT } from "./salon.ts";
 import { Company, FUN, FunState } from "./company.ts";
+import { GAMES, Live, liveGame, stopAsk } from "./nowgame.ts";
 import { ChatPet, petNew } from "./chatpet.ts";
 import { chronicle, sagaIds } from "./chronicle.ts";
 import type { Cards } from "./cards.ts";
@@ -21,9 +23,9 @@ import { SWEAR_RE } from "./meta.ts";
 import { mskDay, mskHour, questReward } from "./progress.ts";
 import type { Store } from "./store.ts";
 import type { UnionModule } from "./union.ts";
-import { bar, btn, Button, fmt, inline } from "./vk.ts";
+import { bar, btn, Button, fmt, inline, Keyboard } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
-import { CITIES, WORDS } from "./words.ts";
+import { CITIES, CITIES_MORE, WORDS } from "./words.ts";
 
 const MIN = 60_000, DAY = 86_400_000;
 const MEDAL = ["🥇", "🥈", "🥉"];
@@ -46,10 +48,12 @@ export const buildLevel = (b: Partial<Record<BuildKey, number>> | undefined, k: 
 // ================= слова =================
 
 export const WORD = { idle: 15, min: 5, players: 2, daily: 2, prize: [1, 0.6, 0.4], used: 1500 };
-export interface WordState { m: "w" | "c"; l: string; u: number; last: string; used: string[]; s: Record<string, number>; by: number }
+export interface WordState { m: "w" | "c"; l: string; u: number; last: string; used: string[]; s: Record<string, number>; by: number; /** про незнакомый город на этом ходу уже сказали */ q?: 1 }
 
 let dict: { w: Set<string>; c: Set<string> } | null = null;
-const dicts = () => dict ??= { w: new Set(WORDS.split(" ")), c: new Set(CITIES.split(" ")) };
+const dicts = () => dict ??= { w: new Set(WORDS.split(" ")), c: new Set(`${CITIES} ${CITIES_MORE}`.split(" ")) };
+/** На эти буквы городов мало: ими игру не начинаем. */
+const RARE = "цйщфюэ";
 
 /** Буква, на которую отвечают: последняя, но не ь, ъ, ы, й. */
 export function nextLetter(word: string): string {
@@ -71,7 +75,13 @@ export function playWord(st: WordState, u: number, raw: string): WordMove {
   st.l = nextLetter(w);
   st.u = u;
   st.s[u] = (st.s[u] ?? 0) + 1;
+  delete st.q;
   return "ok";
+}
+/** Похоже на город, которого нет в словаре: верная буква, не обычное слово, а пишет игрок или написано с заглавной. */
+export function oddCity(st: WordState, u: number, raw: string): boolean {
+  const p = raw.trim().split(/[\s-]+/), cap = [p[0], p.at(-1)!].every((x) => /^[А-ЯЁ]/.test(x));
+  return st.m === "c" && raw.trim().length >= 4 && (cap || (p.length === 1 && String(u) in st.s)) && !p.some((x) => dicts().w.has(x.toLowerCase().replace(/ё/g, "е")));
 }
 
 // ================= тень =================
@@ -248,22 +258,20 @@ export class ChatLife {
     switch (key) {
       case "build": return this.builds(peer);
       case "war": return this.war(u, peer);
-      case "words": return this.words(peer);
+      case "words": return this.begin(u, peer, "words");
       case "wkN": case "wkP": return this.report(peer, key === "wkN");
       case "saga": case "sagaP": return this.saga(peer, key === "saga");
       case "ttl": case "ttlP": return this.party.titles(peer, key === "ttl");
-      case "shadow": return this.shadow(u, peer);
+      case "shadow": case "croc": case "case": case "fun": return this.begin(u, peer, key);
       case "race": await this.sweepPeer(peer, "race"); return this.race.open(u, peer);
       case "pet": return this.pet.view(peer);
-      case "croc": await this.sweepPeer(peer, "croc"); return this.croc.start(u, peer);
-      case "case": await this.sweepPeer(peer, "case"); return this.casework.start(peer);
-      case "fun": await this.sweepPeer(peer, "fun"); return this.company.menu(peer);
-      case "fun:who": case "fun:tf": case "fun:gs": return this.company.press(u, peer, key.slice(4), 0, 0);
+      case "fun:who": case "fun:tf": case "fun:gs": return this.begin(u, peer, key.slice(4));
       default: return null;
     }
   }
 
   press(u: number, peer: number, a: string, x: Record<string, unknown>): Promise<View> {
+    if (a === "pt" && String(x.x).startsWith("g_") && GAMES[String(x.x).slice(2)]) return this.begin(u, peer, String(x.x).slice(2));
     if (a === "pt") return this.party.press(u, peer, String(x.x), Number(x.i ?? 0), Number(x.k ?? -1));
     if (a === "bld") return this.build(u, peer, String(x.k) as BuildKey);
     if (a === "lnd") return this.landHit(u, peer, Number(x.l));
@@ -272,16 +280,21 @@ export class ChatLife {
     if (a === "cf" && (x.x === "case" || x.x === "croc")) return this.play(u, peer, x.x) as Promise<View>;
     if (a === "cf" && /^c[wnle]$/.test(String(x.x))) return this.croc.press(u, peer, String(x.x), Number(x.i));
     if (a === "cf" && String(x.x).startsWith("k")) return this.casework.press(u, peer, String(x.x), Number(x.i), Number(x.k ?? -1));
+    if (a === "cf" && ["who", "tf", "gs"].includes(String(x.x))) return this.begin(u, peer, String(x.x));
+    if (a === "cf" && x.x === "menu") return this.begin(u, peer, "fun");
     if (a === "cf") return this.company.press(u, peer, String(x.x), Number(x.i), Number(x.k ?? -1));
+    if (a === "wd" && x.x === "sw") return this.swap(u, peer, String(x.k), Number(x.i), String(x.n));
     if (a === "wd") return this.wordPress(u, peer, String(x.x));
     return this.shadowPress(u, peer, Number(x.i), String(x.x), Number(x.t ?? -1));
   }
 
   async command(m: IncomingMessage, text: string, addressed: boolean): Promise<View | null> {
     const t = text.toLowerCase().replace(/ё/g, "е").trim();
+    const stop = stopAsk(t, addressed);
+    if (stop) return this.stop(m.from_id, m.peer_id, stop, addressed);
     const season = await this.season.command(m, text);
     if (season) return season;
-    const party = await this.party.command(m, text, addressed);
+    const party = await this.party.command(m, text, addressed, (g) => this.begin(m.from_id, m.peer_id, g));
     if (party) return party;
     if (addressed || t.includes(" ")) {
       if (t === "итоги" || t === "итоги недели") return this.report(m.peer_id, true);
@@ -296,9 +309,8 @@ export class ChatLife {
         await this.d.chat.extra.setExt(m.peer_id, { weekly: t.endsWith("выкл") ? false : null });
         return { text: t.endsWith("выкл") ? "📅 Итоги недели больше не присылаю сам. Посмотреть: «Эль, итоги»." : "📅 Итоги недели буду присылать по понедельникам." };
       }
-      if (t === "слова" || t === "игра в слова") return this.wordStart(m.from_id, m.peer_id, "w");
-      if (t === "города" || t === "игра в города") return this.wordStart(m.from_id, m.peer_id, "c");
-      if (t === "стоп слова" || t === "стоп города" || t === "слова стоп" || t === "города стоп") return this.wordPress(m.from_id, m.peer_id, "end");
+      if (t === "слова" || t === "игра в слова") return this.begin(m.from_id, m.peer_id, "w");
+      if (t === "города" || t === "игра в города") return this.begin(m.from_id, m.peer_id, "c");
     }
     return null;
   }
@@ -377,9 +389,7 @@ export class ChatLife {
 
   // ---------------- слова и города ----------------
 
-  private async words(peer: number): Promise<View> {
-    const t = await this.d.store.tblGet<WordState>(peer, "word");
-    if (t && Date.parse(t.until) > this.d.now()) return { ...(await this.wordView(t)), fresh: true };
+  private words(): View {
     return {
       text: ["🔤 Слова и города", "", "Каждый пишет слово на последнюю букву прошлого.", "Просто пишите в беседу, без обращения ко мне.", "", "• два слова подряд писать нельзя", "• повторять нельзя", `• тройка лучших получает золото (от ${WORD.min} слов и ${WORD.players} игроков)`].join("\n"),
       kb: inline([[btn.cb("🔤 Слова", { a: "wd", x: "w" }, "positive"), btn.cb("🏙 Города", { a: "wd", x: "c" }, "primary")]]),
@@ -402,28 +412,33 @@ export class ChatLife {
   }
 
   private async wordStart(u: number, peer: number, m: "w" | "c"): Promise<View> {
-    await this.sweepPeer(peer, "word");
-    const pool = m === "c" ? CITIES.split(" ") : ["дорога", "замок", "ветер", "огонь", "легенда", "костёр", "дракон", "река", "меч", "корона"].map((x) => x.replace("ё", "е"));
+    const pool = m === "c" ? CITIES.split(" ").filter((x) => !RARE.includes(nextLetter(x))) : ["дорога", "замок", "ветер", "огонь", "легенда", "костёр", "дракон", "река", "меч", "корона"].map((x) => x.replace("ё", "е"));
     const first = pool[Math.floor(this.d.rng() * pool.length)];
     const st: WordState = { m, l: nextLetter(first), u: 0, last: first, used: [first], s: {}, by: u };
     const t = await this.d.store.tblOpen<WordState>(peer, "word", st, this.d.now() + WORD.idle * MIN);
     await this.d.chat.extra.setExt(peer, { wg: 1 });
-    return { ...(await this.wordView(t)), fresh: true, ...(t.started ? {} : { snack: "Игра уже идёт" }) };
+    return { ...(await this.wordView(t)), fresh: true };
   }
 
   /** Сообщение беседы во время игры. true - это был ход (или ответ на него), дальше не разбираем. */
   async onWord(m: IncomingMessage, raw: string): Promise<{ note?: string } | null> {
     const w = raw.trim();
+    if (/^стоп$/i.test(w)) return null; // так просят закончить
     if (!/^[а-яё][а-яё -]{1,28}$/i.test(w) || w.split(/\s+/).length > 3 || SWEAR_RE.test(w)) return null;
     if (!(await this.d.chat.extra.ext(m.peer_id)).wg) return null;
     const now = this.d.now();
-    const x = await this.turn<WordState, WordMove | "off">(m.peer_id, "word", (s, t) => {
+    const x = await this.turn<WordState, WordMove | "off" | "city">(m.peer_id, "word", (s, t) => {
       if (Date.parse(t.until) <= now || (s.m === "w" && /[\s-]/.test(w))) return { r: "off", save: false };
       const r = playWord(s, m.from_id, w);
+      if (r === "unknown" && !s.q && oddCity(s, m.from_id, w)) {
+        s.q = 1;
+        return { r: "city" };
+      }
       return { r, save: r === "ok", until: now + WORD.idle * MIN };
     });
     if (!x || ["off", "letter", "unknown"].includes(x.r)) return null; // обычный разговор
-    if (x.r === "used") return { note: `🔁 «${w}» уже было. Другое слово на «${x.t.state.l.toUpperCase()}»!` };
+    if (x.r === "city") return { note: `🗺 Не знаю такого города: «${own(w)}». Попробуйте другой на «${x.t.state.l.toUpperCase()}».` };
+    if (x.r === "used") return { note: `🔁 «${own(w)}» уже было. Другое слово на «${x.t.state.l.toUpperCase()}»!` };
     if (x.r === "self") return { note: "✋ Дайте ответить другим: два слова подряд нельзя." };
     x.t.until = new Date(now + WORD.idle * MIN).toISOString();
     const v = await this.wordView(x.t);
@@ -432,7 +447,7 @@ export class ChatLife {
   }
 
   private async wordPress(u: number, peer: number, x: string): Promise<View> {
-    if (x === "w" || x === "c") return this.wordStart(u, peer, x);
+    if (x === "w" || x === "c") return this.begin(u, peer, x);
     const t = await this.d.store.tblGet<WordState>(peer, "word");
     if (!t) return { text: "🏁 Игра уже закончилась.", kb: inline([]), snack: "Игра уже закончилась" };
     if (t.state.by !== u && !t.state.s[u] && !(await this.d.chat.need(peer, u, "mute").then(() => true, () => false))) return { text: "", snack: "Закончить могут те, кто играет" };
@@ -463,10 +478,129 @@ export class ChatLife {
     if (old) await this.d.cards.remove(peer, [old]);
   }
 
+  // ---------------- одна игра за раз ----------------
+
+  /** Игра, которая занимает место для key. Слова и ассоциации ловят одни и те же сообщения, поэтому тоже мешают друг другу. */
+  private async taken(peer: number, key: string): Promise<TableRow<unknown> | null> {
+    const kinds = [key === "words" ? "word" : GAMES[key].kind, ...(key === "as" ? ["word"] : ["words", "w", "c"].includes(key) ? ["party"] : [])];
+    for (const [i, kind] of kinds.entries()) {
+      const t = await this.d.store.tblGet<unknown>(peer, kind);
+      if (!t || (i && kind === "party" && (t.state as { g: string }).g !== "as")) continue;
+      if (Date.parse(t.until) > this.d.now()) return t;
+      await this.finish(t);
+    }
+    return null;
+  }
+  /** Запустить без проверок: место свободно. */
+  private launch(u: number, peer: number, key: string): Promise<View> | View {
+    switch (key) {
+      case "words": return this.words();
+      case "w": case "c": return this.wordStart(u, peer, key);
+      case "fun": return this.company.menu();
+      case "who": case "tf": case "gs": return this.company.start(u, peer, key);
+      case "croc": return this.croc.start(u, peer);
+      case "case": return this.casework.start(peer);
+      case "shadow": return this.shadow(u, peer);
+      case "menu": return this.party.menu();
+      default: return this.party.start(u, peer, key as PartyKind);
+    }
+  }
+  private card(t: TableRow<unknown>): Promise<View> | View {
+    switch (t.kind) {
+      case "word": return this.wordView(t as TableRow<WordState>);
+      case "fun": return this.company.view(t as TableRow<FunState>);
+      case "croc": return this.croc.view(t as TableRow<CrocState>);
+      case "case": return this.casework.view(t as TableRow<CaseState>);
+      case "shadow": return this.shadowView(t as TableRow<ShadowState>);
+      default: return this.party.view(t as TableRow<PartyState>);
+    }
+  }
+  /** Начать игру. Уже идёт другая - говорим об этом, показываем её и предлагаем сменить. */
+  private async begin(u: number, peer: number, key: string): Promise<View> {
+    let t = await this.taken(peer, key);
+    if (!t) {
+      const v = await this.launch(u, peer, key);
+      if (v.started !== false) return v;
+      t = await this.taken(peer, key); // кто-то начал на мгновение раньше
+      if (!t) return v;
+    }
+    const g = liveGame(t, this.d.now())!, v = await this.card(t), next = key === "words" ? (g.key === "w" ? "c" : "w") : key;
+    if (g.key === key) return { ...v, text: `⏳ Эта игра уже идёт, вот она.\n\n${v.text}`, fresh: true, snack: "Эта игра уже идёт" };
+    // «Эль, слова» открывает и слова, и города: идут слова - предложим города
+    const head = key === "words" && g.key === "w" ? "⏳ Эта игра уже идёт, вот она." : `⏳ Сейчас идёт «${g.title.replace(/^\S+ /, "")}», а играем по одной.`;
+    const G = GAMES[next], label = next === "fun" || next === "menu" ? "🔄 Другая игра" : `🔄 Лучше «${G.n}»`;
+    return {
+      ...v, text: `${head}\n\n${v.text}`, fresh: true, snack: "Сначала закончим эту игру",
+      kb: inline([...(v.kb as Keyboard).buttons, [btn.cb(label, { a: "wd", x: "sw", k: t.kind, i: t.id, n: next })]]),
+    };
+  }
+  /** Кнопка «Лучше …»: закончить идущую игру с итогом и сразу начать другую. */
+  private async swap(u: number, peer: number, kind: string, id: number, next: string): Promise<View> {
+    if (!Object.hasOwn(GAMES, next)) throw new GameError("Кнопка устарела.");
+    if ((await this.d.chat.extra.prepare(peer, GAMES[next].w)).off) return { text: "", snack: "Эту игру в беседе отключили" };
+    const t = await this.d.store.tblGet<unknown>(peer, kind), g = t && t.id === id ? liveGame(t, this.d.now()) : null;
+    if (t && g) {
+      const no = await this.mayStop(u, peer, g);
+      if (no) return { text: "", snack: no };
+      const out = await this.halt(u, t);
+      if (out?.text && g.played) await this.d.union.post(peer, out.text);
+    }
+    return this.begin(u, peer, next);
+  }
+  /** Можно ли этому человеку закончить игру; null - можно. */
+  private async mayStop(u: number, peer: number, g: Live): Promise<string | null> {
+    if (g.in(u) || await this.d.chat.need(peer, u, g.key === "mara" ? "settings" : "mute").then(() => true, () => false)) return null;
+    return ["shadow", "chair", "mara"].includes(g.key) ? "Закончить может тот, кто начал игру, или модератор" : "Закончить могут те, кто играет, или модератор";
+  }
+  /** Закрыть игру с итогом. null - её уже закрыли. */
+  private async halt(u: number, t: TableRow<unknown>): Promise<View | null> {
+    switch (t.kind) {
+      case "word": return this.wordEnd(t as TableRow<WordState>);
+      case "fun": return this.company.end(t as TableRow<FunState>);
+      case "party": return this.party.finish(t);
+      case "croc": return this.croc.end(t as TableRow<CrocState>);
+      case "case": return this.casework.end(t as TableRow<CaseState>, "Дело закрыто без разгадки.");
+      case "chair": case "find": return this.d.chat.halls!.end(t);
+      case "mara": return this.d.chat.mara!.stop(u, t.peer_id);
+      case "quiz": {
+        const v = await this.d.chat.vq!.stop(t);
+        if (v) await this.dropCard(t.peer_id, `quiz:${t.id}`);
+        return v && { ...v, fresh: true };
+      }
+      default: {
+        const r = await this.turn<ShadowState, null>(t.peer_id, "shadow", (_s, q) => ({ r: null, done: q.id === t.id, save: q.id === t.id }));
+        if (!r?.done) return null;
+        await this.dropCard(t.peer_id, `shadow:${t.id}`);
+        const s = r.t.state;
+        return {
+          text: s.ph === "join" ? "🎭 Сбор в «Тень» отменён." : ["🎭 Игра «Тень» остановлена.", "", "Кто был кем:", ...s.p.map((x) => `${ROLES[x.r!].e} ${x.n}: ${ROLES[x.r!].name}`)].join("\n"),
+          kb: inline([[this.b("shadow", "positive")]]), fresh: true,
+        };
+      }
+    }
+  }
+  /** «Эль, стоп», «стоп», «крокодил стоп». Простое «стоп» без имени слушаем только от того, кто играет: в разговоре это обычное слово. */
+  private async stop(u: number, peer: number, x: { bare: boolean; kind: string | null }, addressed: boolean): Promise<View | null> {
+    const now = this.d.now(), all: { t: TableRow<unknown>; g: Live }[] = [];
+    for (const t of await this.d.store.tblList(peer)) {
+      const g = Date.parse(t.until) > now ? liveGame(t, now) : null;
+      if (g && (!x.kind || t.kind === x.kind)) all.push({ t, g });
+    }
+    const own = (t: TableRow<unknown>, g: Live) => t.kind === "quiz" ? (t.state as { by: number }).by === u : g.in(u);
+    const hit = all.find(({ t, g }) => own(t, g)) ?? (addressed || !x.bare ? all[0] : undefined);
+    if (!hit) {
+      if (!addressed && x.bare) return null;
+      if (x.kind) return { text: "🏁 Эта игра сейчас не идёт.", note: true };
+      return { text: "🏁 Останавливать нечего: игры с ходами сейчас не идут.\n\nНабег, клад и забег закончатся сами. Сцену закрывают словами «сцена стоп».", note: true };
+    }
+    const no = await this.mayStop(u, peer, hit.g);
+    if (no) return { text: `✋ Идёт «${hit.g.title.replace(/^\S+ /, "")}». ${no}.`, note: true };
+    return (await this.halt(u, hit.t)) ?? { text: "🏁 Игра уже закончилась.", note: true };
+  }
+
   // ---------------- тень ----------------
 
   private async shadow(u: number, peer: number): Promise<View> {
-    await this.sweepPeer(peer, "shadow");
     const me = await this.me(u);
     const st: ShadowState = { ph: "join", n: 0, dl: 0, by: u, p: [me], a: {}, note: [] };
     const t = await this.d.store.tblOpen<ShadowState>(peer, "shadow", st, this.d.now() + SHADOW.idle * MIN);
@@ -701,6 +835,7 @@ export class ChatLife {
       if (v) await this.d.union.post(t.peer_id, v.text, { keyboard: v.kb });
       return;
     }
+    if (t.kind === "quiz") return void (await this.d.chat.vq!.end(t));
     if (t.kind === "croc") {
       const v = await this.croc.end(t as TableRow<CrocState>);
       if (v) await this.d.union.post(t.peer_id, v.text, { keyboard: v.kb });

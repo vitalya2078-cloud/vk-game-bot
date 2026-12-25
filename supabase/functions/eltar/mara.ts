@@ -62,7 +62,7 @@ export class Marathon implements Pack {
     const s: MaraState = { by: u, i: 0, o: [], h: 0, at: 0, n: 0, m: 0, k: 1, s: {}, was: [] };
     this.next(s);
     const t = await this.st.tblOpen<MaraState>(peer, "mara", s, this.now() + MARA.idle);
-    if (!t.started) return { text: "🏃 Марафон уже идёт. Закончить: «стоп».", note: true };
+    if (!t.started) return { text: "🏃 Марафон уже идёт. Закончить: «Эль, стоп».", note: true };
     await this.c.extra.setExt(peer, { mr: 1 });
     this.run(peer, t.id, t.state.k);
     return { ...this.view(t, ["🏃 Марафон начинается!", "Отвечайте прямо в беседу. Чем меньше букв открыто, тем больше очков.", ""]), fresh: true };
@@ -172,7 +172,7 @@ export class Marathon implements Pack {
 
   // ---------------- конец ----------------
 
-  private async stop(u: number, peer: number): Promise<View> {
+  async stop(u: number, peer: number): Promise<View> {
     const t = await this.st.tblGet<MaraState>(peer, "mara");
     if (!t) return { text: "", snack: "Марафон уже закончен" };
     if (t.state.by !== u) await this.c.need(peer, u, "settings");

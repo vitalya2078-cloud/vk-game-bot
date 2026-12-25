@@ -185,7 +185,7 @@ export interface ChatExt {
   /** пульт ждёт текст от участника u (приветствие, правила, слово…) */
   inp?: { u: number; k: string; at: number };
   /** идёт игра в слова, идёт «Угадай слово»; слать ли итоги недели; версия нижней клавиатуры */
-  wg?: number; fg?: number; cr?: number; pg?: number; qd?: boolean; bdg?: boolean; weekly?: boolean; kb?: number;
+  wg?: number; fg?: number; /** открыт вопрос викторины */ vq?: number; cr?: number; pg?: number; qd?: boolean; bdg?: boolean; weekly?: boolean; kb?: number;
   /** срок тихим новичкам: дней и когда включили; карточка при входе */
   nk?: { d: number; at: string }; card?: boolean;
   /** вопрос на скорость раз в столько сообщений; false - без полки музыки, без картинок из фото, без картинок к РП; беседа на витрине; кто-то просил не трогать */
@@ -579,15 +579,18 @@ export class Store {
 
   // ---------------- игры беседы ----------------
 
-  raidStart(peer: number, x: { mob: number; weak: number; base: number; per: number; minutes: number; gap: number; now: number }): Promise<RaidRow> {
-    return this.rpc("c_raid_start", {
-      p_peer: peer, p_mob: x.mob, p_weak: x.weak, p_base: x.base, p_per: x.per, p_minutes: x.minutes, p_gap: x.gap, p_now: new Date(x.now).toISOString(),
+  raidStart(peer: number, x: { mob: number; weak: number; hp: number; minutes: number; gap: number; now: number }): Promise<RaidRow> {
+    return this.rpc("c_raid_open", { p_peer: peer, p_mob: x.mob, p_weak: x.weak, p_hp: x.hp, p_minutes: x.minutes, p_gap: x.gap, p_now: iso(x.now) });
+  }
+  /** first, more - сколько здоровья приносит врагу первый и каждый следующий защитник; cap - сколько человек считаем; late - последние секунды без прибавки */
+  raidHit(x: { id: number; peer: number; user: number; dmg: number; kind: number; cd: number; next: number; first: number; more: number; cap: number; late: number; now: number }): Promise<RaidRow> {
+    return this.rpc("c_raid_strike", {
+      p_id: x.id, p_peer: x.peer, p_user: x.user, p_dmg: x.dmg, p_kind: x.kind, p_cd: x.cd, p_next_weak: x.next, p_first: x.first, p_more: x.more, p_cap: x.cap, p_late: x.late, p_now: iso(x.now),
     });
   }
-  raidHit(x: { id: number; peer: number; user: number; dmg: number; kind: number; cd: number; next: number; now: number }): Promise<RaidRow> {
-    return this.rpc("c_raid_hit", {
-      p_id: x.id, p_peer: x.peer, p_user: x.user, p_dmg: x.dmg, p_kind: x.kind, p_cd: x.cd, p_next_weak: x.next, p_now: new Date(x.now).toISOString(),
-    });
+  /** Закрыть набеги, у которых вышло время. Каждый приходит только в один ответ. */
+  async raidClose(now: number, peer: number | null = null): Promise<RaidRow[]> {
+    return (await this.rpc("c_raid_close", { p_now: iso(now), p_peer: peer })) ?? [];
   }
   digStart(peer: number, cells: string, minutes: number, gap: number, now: number): Promise<DigRow> {
     return this.rpc("c_dig_start", { p_peer: peer, p_cells: cells, p_minutes: minutes, p_gap: gap, p_now: new Date(now).toISOString() });
@@ -674,6 +677,13 @@ export class Store {
   }
   async tblDue(now: number): Promise<TableRow<unknown>[]> {
     return ((await this.rpc("c_tbl_due", { p_now: new Date(now).toISOString() })) ?? []).map((r: any) => this.table(r)!);
+  }
+  /** Идущие игры беседы, новые первыми. */
+  async tblList(peer: number): Promise<TableRow<unknown>[]> {
+    return ((await this.rpc("c_tbl_list", { p_peer: peer })) ?? []).map((r: any) => this.table(r)!);
+  }
+  async tblLate(kind: string, now: number): Promise<TableRow<unknown>[]> {
+    return ((await this.rpc("c_tbl_late", { p_kind: kind, p_now: iso(now) })) ?? []).map((r: any) => this.table(r)!);
   }
   async landList(user: number, day: string): Promise<{ tries: number; lands: LandRow[] }> {
     const r = await this.rpc("c_land_list", { p_user: user, p_day: day });
@@ -1241,11 +1251,8 @@ export class Store {
   async chatTopPeriod(peer: number, days: number, limit = 10): Promise<{ user_id: number; msgs: number }[]> {
     return ((await this.rpc("c_top_period", { p_peer: peer, p_days: days, p_limit: limit })) ?? []).map((r: any) => ({ user_id: Number(r.user_id), msgs: Number(r.msgs) }));
   }
-  quizStart(peer: number, q: number, answers: string[], seconds: number): Promise<{ prev_q: number | null }> {
-    return this.rpc("c_quiz_start", { p_peer: peer, p_q: q, p_answers: answers, p_seconds: seconds });
-  }
-  quizAnswer(peer: number, user: number, text: string, seconds: number): Promise<{ q: number; secs: number } | null> {
-    return this.rpc("c_quiz_answer", { p_peer: peer, p_user: user, p_text: text, p_seconds: seconds });
+  repGive(peer: number, user: number, n: number): Promise<unknown> {
+    return this.rpc("c_rep_give", { p_peer: peer, p_user: user, p_n: n });
   }
   async dailyPick(peer: number, kind: string, count: number): Promise<number[]> {
     return ((await this.rpc("c_daily_pick", { p_peer: peer, p_kind: kind, p_count: count })) ?? []).map(Number);

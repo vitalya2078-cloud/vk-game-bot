@@ -1,5 +1,6 @@
 // РП-действия беседы: «рп обнять» ответом, пересылкой или с @упоминанием. Тексты - rptext.ts и rptext2.ts.
 // Свои команды бесед и счётчики - таблицы chat_rp и chat_rp_n.
+import { own } from "./call.ts";
 import type { Offers } from "./offers.ts";
 import { closer, NEAR } from "./glue.ts";
 import type { IncomingMessage, View } from "./bot.ts";
@@ -260,7 +261,7 @@ export class RolePlay {
     const shot = await this.shoot(act, m.from_id, ids, all);
     const one = ids.length === 1 && ids[0] > 0 && ids[0] !== m.from_id ? ids[0] : 0;
     const n = await this.hit(m.peer_id, m.from_id, ids, shot.act);
-    const said2 = extra ? `\n💬 «${extra}»` : "", mark = one && (n === 10 || n === 25 || n === 50 || (n > 0 && n % 100 === 0)) ? `\n🔁 Уже ${n}-й раз!` : "";
+    const said2 = extra ? `\n💬 «${own(extra)}»` : "", mark = one && (n === 10 || n === 25 || n === 50 || (n > 0 && n % 100 === 0)) ? `\n🔁 Уже ${n}-й раз!` : "";
     const buttons = one && act.to.length && extra.length <= 60 && !(await this.c.extra.ext(m.peer_id)).rpnk;
     const p = { a: "rpb", w: shot.act, v: shot.v, u: m.from_id, t: one, ...(extra ? { s: extra } : {}) };
     const photo = act.group === "hot" || (await this.c.extra.ext(m.peer_id)).rpic === false ? undefined : await this.pool?.pic(word);
@@ -317,7 +318,7 @@ export class RolePlay {
       line = `↩ ${(await this.shoot(act, to, [from])).line}`;
       await this.hit(peer, to, [from], was.act);
     } else line = `💨 ${await this.fill(DODGE[Math.floor(this.rng() * DODGE.length)], to, [from])}`;
-    return { text: `${was.line}${p.s ? `\n💬 «${String(p.s)}»` : ""}\n${line}`, plain: true };
+    return { text: `${was.line}${p.s ? `\n💬 «${own(String(p.s))}»` : ""}\n${line}`, plain: true };
   }
 
   /** Служебные слова после «рп»: поиск, топ, свои команды. */

@@ -5,7 +5,7 @@ import type { Store } from "./store.ts";
 import { btn, type Button, inline, type Keyboard } from "./vk.ts";
 
 /** искры за победы; cap - предел в день на человека */
-export const WIN = { game: 5, dig: 10, raid: 3, thanks: 3, cap: 60 };
+export const WIN = { game: 5, dig: 10, raid: 3, solo: 2, lost: 1, thanks: 3, cap: 60 };
 /** привязанность за общие дела; cap - предел в день на пару */
 export const NEAR = { rp: 2, thanks: 3, care: 10, wed: 100, cap: 30, wedCap: 130 };
 

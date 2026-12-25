@@ -1,6 +1,7 @@
 // Порядок в беседе: запреты ссылок по видам, лимиты и расписание команд, своё имя бота, перенос настроек,
 // уборка вышедших, символы и графики, прозвища, девиз и звание.
 
+import { own } from "./call.ts";
 import { CHAT_PEER, ChatModule, parseDuration } from "./chat.ts";
 import { msk, norm, parseWhen } from "./chat2.ts";
 import { GameError } from "./engine.ts";
@@ -201,7 +202,7 @@ export class Order {
       if (!v) throw new GameError("Напишите свой девиз: «девиз Ни дня без приключений». Убрать: «девиз удалить».");
       const off = /^(удалить|сброс|убрать)$/i.test(v);
       await this.store.memberExt(peer, u, { motto: off ? null : v });
-      return { text: off ? "🪶 Девиз убран." : `🪶 Девиз записан: «${v}». Видно в карточке: «стата».` };
+      return { text: off ? "🪶 Девиз убран." : `🪶 Девиз записан: «${own(v)}». Видно в карточке: «стата».` };
     }
     if (w01 === "присвоить звание" || w01 === "дать звание") {
       if (!target || target < 0) throw new GameError("Кому? Ответьте на сообщение: «присвоить звание Хранитель чата».");

@@ -93,7 +93,7 @@ const CRON: [string, string, string][] = [
   ["eltar-autobattle", "* * * * *", `select net.http_get('${FUNCTION_URL}?autobattle=1', timeout_milliseconds => 60000) where exists (select 1 from eltar.auto_battle_runs where status = 'active' and (next_at <= now() or ends_at <= now()))`],
   ["eltar-live-cover", "*/15 * * * *", `select net.http_get('${FUNCTION_URL}?cover=live', timeout_milliseconds => 60000)`],
   ["eltar-captcha", "* * * * *", `select net.http_get('${FUNCTION_URL}?captcha=1', timeout_milliseconds => 30000) where exists (select 1 from eltar.chat_captcha where until <= now())`],
-  ["eltar-remind", "* * * * *", `select net.http_get('${FUNCTION_URL}?remind=1', timeout_milliseconds => 30000) where exists (select 1 from eltar.chat_reminders where not sent and at <= now()) or exists (select 1 from eltar.chat_notes where next_at <= now())`],
+  ["eltar-remind", "* * * * *", `select net.http_get('${FUNCTION_URL}?remind=1', timeout_milliseconds => 30000) where exists (select 1 from eltar.chat_reminders where not sent and at <= now()) or exists (select 1 from eltar.chat_notes where next_at <= now()) or exists (select 1 from eltar.chat_raids where status = 'active' and ends_at <= now()) or exists (select 1 from eltar.chat_tables where kind = 'quiz' and status = 'active' and until <= now()) or exists (select 1 from eltar.chats where ext->'su' ? 'n' and (ext->'su'->>'n')::bigint <= extract(epoch from now()) * 1000)`],
   ["eltar-outbox", "* * * * *", `select net.http_get('${FUNCTION_URL}?outbox=1', timeout_milliseconds => 60000) where exists (select 1 from eltar.outbox)`],
   ["eltar-backup", "7 0 * * *", "select eltar.g_backup()"],
 ];

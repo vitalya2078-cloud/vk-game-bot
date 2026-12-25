@@ -91,8 +91,9 @@ export class Halls implements Pack {
   private async chairs(u: number, peer: number): Promise<View> {
     await this.sweep(peer, "chair");
     const t = await this.st.tblOpen<ChairState>(peer, "chair", { by: u, p: [u], ph: "l", n: 0, o: 0, f: [], sit: [], out: [] }, this.now() + CHAIR.lobby);
-    if (!t.started && t.state.ph !== "l") return { text: "🪑 Стулья уже идут, досмотрим эту игру.", note: true };
-    return { ...(await this.lobbyView(t)), fresh: true, ...(t.started ? {} : { snack: "Сбор уже идёт" }) };
+    if (!t.started && t.state.ph !== "l") return { text: "🪑 Стулья уже идут, досмотрим эту игру. Прервать: «Эль, стоп».", note: true };
+    const v = await this.lobbyView(t);
+    return { ...v, fresh: true, ...(t.started ? {} : { text: `⏳ Сбор уже идёт, вступайте.\n\n${v.text}`, snack: "Сбор уже идёт" }) };
   }
   private async lobbyView(t: TableRow<ChairState>): Promise<View> {
     const s = t.state;
@@ -214,7 +215,7 @@ export class Halls implements Pack {
     const w = THINGS[Math.floor(this.rng() * THINGS.length)];
     const t = await this.st.tblOpen<FindState>(peer, "find", { by: u, w, t: this.now(), f: [] }, this.now() + FIND.minutes * MIN);
     if (t.started) await this.c.extra.setExt(peer, { fd: 1 });
-    return { ...(await this.findView(t)), fresh: true, ...(t.started ? {} : { snack: "Уже ищем" }) };
+    return { ...(await this.findView(t, t.started ? [] : ["⏳ Поиск уже идёт, вот он.", ""])), fresh: true, ...(t.started ? {} : { snack: "Уже ищем" }) };
   }
   private async findView(t: TableRow<FindState>, pre: string[] = []): Promise<View> {
     const s = t.state, n = await this.list(s.f.map((x) => x.u)), votes = s.f.map((x, i) => ({ x, i })).filter(({ x }) => x.no.length < FIND.down).slice(-6);

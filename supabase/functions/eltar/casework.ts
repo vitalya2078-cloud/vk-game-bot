@@ -38,10 +38,10 @@ export class Casework {
     // зёрна далеко от номеров дней: ответ загадки дня здесь не встретится
     const st: CaseState = { s: 1_000_000 + Math.floor(this.d.rng() * 1_000_000), g: {}, o: [], t: this.d.now(), v: {}, w: [] };
     const t = await this.d.store.tblOpen<CaseState>(peer, "case", st, this.d.now() + CASE.hours * 60 * MIN);
-    return { ...this.view(t), fresh: true };
+    return { ...this.view(t), fresh: true, started: t.started };
   }
 
-  private view(t: TableRow<CaseState>): View {
+  view(t: TableRow<CaseState>): View {
     const s = t.state, z = casePuzzle(s.s), n = Object.keys(s.g).length, out = z.opts.length - new Set([...Object.values(s.g), ...s.o]).size;
     const votes = z.opts.map((o, i) => ({ o, i, n: Object.values(s.v).filter((x) => x === i).length })).filter((x) => x.n);
     const who = z.opts.map((o, i) => ({ o, i })).filter((x) => !s.w.includes(x.i)).map((x) => this.b(o6(x.o), "kv", t.id, "primary", x.i));
@@ -93,18 +93,18 @@ export class Casework {
     return r.saved ? { ...this.view(r.t), snack: r.r } : { text: "", snack: r.r };
   }
 
-  async end(t: TableRow<CaseState>): Promise<View | null> {
+  async end(t: TableRow<CaseState>, why?: string): Promise<View | null> {
     const x = await this.d.turn<null>(t.peer_id, (_s, q) => ({ r: null, done: q.id === t.id, save: q.id === t.id }));
-    return x?.done ? this.result(x.t) : null;
+    return x?.done ? this.result(x.t, why) : null;
   }
-  private async result(t: TableRow<CaseState>): Promise<View> {
+  private async result(t: TableRow<CaseState>, why = "Дело закрыто: время вышло."): Promise<View> {
     const s = t.state, z = casePuzzle(s.s), all = Object.keys(s.g).map(Number), win = Object.values(s.v).includes(z.ans) && s.w.length < 2 &&
       Object.values(s.v).filter((v) => v === z.ans).length >= needVotes(all.length);
     await this.d.drop(t.peer_id, `case:${t.id}`);
     const pays = win ? await Promise.all(all.slice(0, 20).map(async (u) => [u, await this.d.pay(u, t.peer_id)] as const)) : [], n = await this.d.names(pays.map((x) => x[0]));
     return {
       text: [
-        "🕵 Общее дело", "", win ? `🎉 Дело раскрыто! Вор: ${z.opts[z.ans]}.` : s.w.length > 1 ? `🌫 Вор улизнул. Врёт в этом деле ${z.opts[z.ans]}.` : `🌫 Дело закрыто: время вышло. Врёт здесь ${z.opts[z.ans]}.`, "",
+        "🕵 Общее дело", "", win ? `🎉 Дело раскрыто! Вор: ${z.opts[z.ans]}.` : s.w.length > 1 ? `🌫 Вор улизнул. Врёт в этом деле ${z.opts[z.ans]}.` : `🌫 ${why} Врёт здесь ${z.opts[z.ans]}.`, "",
         "Кто что говорил:", ...z.opts.map((_, i) => `${i === z.ans ? "🤥" : "▫"} ${clueText(z, i)}`),
         ...(pays.length ? ["", "🔎 Сыщики:", ...pays.map(([u, g]) => `▫ ${n.get(u)}${g.startsWith("+") ? `: ${g}` : ""}`)] : []),
       ].join("\n"),

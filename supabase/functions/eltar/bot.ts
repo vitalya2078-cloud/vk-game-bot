@@ -50,8 +50,8 @@ import { Dosug, DOSUG_WORDS } from "./dosug.ts";
 import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
 import { COLLECT, gained, isPrize, prizes } from "./collect.ts";
-import { needName, TALK_MS, withName } from "./call.ts";
 import { almost, restOk, said as spoken, sureName, tidy } from "./speech.ts";
+import { needName, TALK_MS, withName, OWN } from "./call.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
 import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
 import { habit, shortList } from "./habit.ts";
@@ -72,6 +72,7 @@ import { Helpers, HELPER_OPS } from "./helper.ts";
 import { Pals } from "./pals.ts";
 import { NewYearBoss, Snow } from "./winter.ts";
 import { NewPage } from "./newpage.ts";
+import { ChatQuiz } from "./chatquiz.ts";
 import { Marathon } from "./mara.ts";
 import { Yarns } from "./yarns.ts";
 import { Weddings } from "./wed.ts";
@@ -137,6 +138,8 @@ export interface View {
   at?: Payload;
   kb?: Keyboard;
   tpl?: unknown;
+  /** false - новую игру не начали: место уже занято */
+  started?: boolean;
   /** короткий текст над каруселью; полный text - для запасного варианта с кнопками */
   tplText?: string;
   /** отдельное сообщение перед каруселью (чтобы длинный текст не «слипался» с карточками) */
@@ -243,6 +246,8 @@ const PUZZLED = [
   "🪶 Перо замерло: не знаю, что на это записать. Вот меню и помощь, выбирайте.",
   "🪶 Хорошо сказано! А чем помочь, я не понял. Всё, что умею, собрано в меню.",
 ];
+/** Отказ «нужен герой»: в беседе к нему идёт кнопка в личку. */
+const NEED_HERO = /нужен герой|создайте (?:его|героя)|пускают только героев/i;
 /** Обращение к боту по имени в начале сообщения: «Эль» (от Эльтара) или «Летописец». */
 const CALL_RE = /^(?:\[(?:club|public)\d+\|[^\]]*\]\s*)?(?:(?:эль|летописец)\s*)?(?<=[\]\p{L}]\s*),/iu;
 export const BOT_NAME_RE = /^(?:эль|летописец)(?=$|[\s,:!.?])[\s,:!.?]*/i;
@@ -344,7 +349,6 @@ const ERRORS: Record<string, string> = {
   BUILD_FULL: "Этого уже хватает, несите другое.",
   BUILD_CAP: "Вы дали всё, что можно одному: остальное за другими героями.",
   WB_LIMIT: "Все ваши атаки по этому боссу сделаны. Дальше бьют остальные.",
-  QUIZ_ACTIVE: "Викторина уже идёт - отвечайте!",
   NO_PLAYER: "Игрок не найден.",
   BN_CALM: "За этим героем сейчас не охотятся: награду только что забрали. Попробуйте завтра.",
   BN_GONE: "Эту награду уже забрали.",
@@ -568,7 +572,10 @@ export class Bot {
     this.auction = new Auction(pals);
     this.cards = new Cards(this.vk, this.store, this.now);
     this.union = new UnionModule({ store: this.store, vk: this.vk, chat: this.chat, rng: this.rng, now: this.now });
-    this.games = new ChatGames({ store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn) });
+    this.games = new ChatGames({
+      store: this.store, rng: this.rng, now: this.now, mutate: (id, fn) => this.mutate(id, fn), vkNames: (ids) => this.chat.names(ids),
+      close: (peer, slot, v) => this.cards.close(peer, slot, v), post: (peer, v) => this.send(peer, v),
+    });
     this.promo = new Promo({ store: this.store, now: this.now, owner: (u) => this.treasury.isOwner(u) });
     this.bank = new ChatBank({ store: this.store, chat: this.chat, union: this.union, now: this.now });
     this.moving = new Moving({ store: this.store, chat: this.chat, vk: this.vk, now: () => this.now() });
@@ -601,6 +608,11 @@ export class Bot {
     this.chat.halls.send = (peer, v) => this.send(peer, v);
     this.chat.mara = new Marathon(this.chat, this.store, this.rng, this.now);
     this.chat.mara.send = (peer, v) => this.publish(peer, v);
+    const vq = this.chat.vq = new ChatQuiz(this.chat, this.store, this.rng, this.now);
+    vq.send = (peer, v) => v.note ? this.send(peer, v) : this.publish(peer, v);
+    vq.sync = (peer, slot, v) => this.cards.sync(peer, slot, v);
+    vq.close = (peer, slot, v) => this.cards.close(peer, slot, v);
+    vq.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
     this.chat.newpage = new NewPage(this.chat, this.store, this.vk, this.now);
     this.chat.scene = new Scene(this.chat, this.store, this.rng, this.now);
     this.chat.scene.send = (peer, v) => this.publish(peer, v);
@@ -613,7 +625,7 @@ export class Bot {
     this.chat.nyBoss.post = (peer, v) => this.publish(peer, v);
     this.chat.nyBoss.pic = (k) => this.attachment(k);
     this.chat.pals = new Pals(this.chat, this.store, this.vk, this.now);
-    this.chat.packs = [this.chat.snow, this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, this.chat.music, this.chat.offers, this.chat.babble, memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
+    this.chat.packs = [this.chat.snow, this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, vq, this.chat.music, this.chat.offers, this.chat.babble, memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
     this.gifts = new Gifts(this.chat, this.store, this.now);
     this.sparks = new Sparks(this.chat, this.store, this.now);
     this.chat.hub = new Hub(this.chat, this.store, this.now);
@@ -754,6 +766,8 @@ export class Bot {
   async remindSweep(): Promise<number> {
     const n = await this.chat.tools.remindSweep();
     await this.setup.sweep().catch((e) => console.error("setup sweep", e));
+    await this.chat.vq!.sweep().catch((e) => console.error("quiz sweep", e));
+    await this.games.raidSweep().catch((e) => console.error("raid sweep", e));
     return n + (await this.jobSweep().catch((e) => (console.error("jobs", e), 0)));
   }
 
@@ -1018,6 +1032,7 @@ export class Bot {
       view = { text: this.errorText(e), note: true, ...(inChat && e instanceof GameError && e.kb ? { kb: e.kb as Keyboard } : {}) };
     }
     if (inChat && !view.text && view.snack) view = { text: view.snack, note: true }; // с кнопки это была бы всплывашка
+    if (inChat && view.text && !view.kb && NEED_HERO.test(view.text)) view = { ...view, kb: inline([[await this.dmLink()]]) }; // нужен герой - вот дверь
     if (!view.text) return;
     if (!inChat) {
       const seen = view.at ?? (payload?.a ? payload : payload?.command === "start" ? { a: "start" } : null);
@@ -5228,7 +5243,7 @@ export class Bot {
     }
     // Вступление уже ушло отдельным сообщением - не повторяем его.
     const rest = preSent && v.pre && v.text.startsWith(v.pre) ? v.text.slice(v.pre.length).trim() : v.text;
-    base.message = rest.slice(0, 4000);
+    base.message = rest.replaceAll(OWN, "").slice(0, 4000);
     await this.vk.call("messages.send", {
       ...base, random_id: base.random_id + 7, ...(v.plain ? {} : rich(base.message)),
       ...(v.photo ? { attachment: v.photo } : {}),

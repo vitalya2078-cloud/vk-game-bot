@@ -1,11 +1,13 @@
 // Искры беседы: капают за общение, на них дарят подарки и спорят. Уровни участников и бинго недели.
 // Искры живут внутри своей беседы и на золото героя не меняются.
+import { own } from "./call.ts";
 import { cleanPhrase } from "./phrases.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import type { ChatModule } from "./chat.ts";
 import type { TableRow } from "./chatlife.ts";
 import { GameError } from "./engine.ts";
 import { weekId } from "./event.ts";
+import { WIN } from "./glue.ts";
 import { SWEAR_RE } from "./meta.ts";
 import { mskDay } from "./progress.ts";
 import { seedRng } from "./riddles.ts";
@@ -77,6 +79,12 @@ export function messageMarks(m: IncomingMessage, raw: string, now: number): { sp
   };
 }
 
+/** «искры», «уровень»: к своей карточке - откуда искры берутся и куда идут. */
+const HOW = [
+  "🎇 Откуда искры:", `• сообщения в беседе, до ${SPARK.perDay} в день`, `• игры, набеги и клад, до ${WIN.cap} в день`, `• ряд в «бинго»: +${SPARK.line} каждому, кто помог`, "",
+  "На что потратить:", "• подарки: «подарить розу» ответом", "• спор: «спорим 50 завтра пойдёт снег»",
+].join("\n");
+
 interface Bet { a: number; b?: number; n: number; t: string; v?: Record<string, "a" | "b" | "0"> }
 
 export class Sparks {
@@ -87,7 +95,10 @@ export class Sparks {
     const w0 = low.split(" ")[0], t = this.c.target(m, text);
     if (low === "моя карточка" || (addressed && (low === "я" || low === "карточка"))) return this.c.hub.card(peer, t ?? u, u);
     if (low === "дом беседы" || (addressed && (low === "дом" || low === "хозяйство"))) return this.c.hub.house(peer);
-    if (/^(?:искры|мои искры|уровень|мой уровень)$/.test(low) || (["искры", "уровень"].includes(w0) && t)) return this.c.hub.card(peer, t ?? u, u);
+    if (/^(?:искры|мои искры|уровень|мой уровень)$/.test(low) || (["искры", "уровень"].includes(w0) && t)) {
+      const v = await this.c.hub.card(peer, t ?? u, u);
+      return t && t !== u ? v : { ...v, text: `${v.text}\n\n${HOW}` };
+    }
     if (/^(?:топ искр|топ уровней|уровни)$/.test(low)) return this.top(peer);
     if (/^(?:бинго|бинго недели)$/.test(low)) return this.bingo(peer);
     const sw = low.match(/^(уровни|бинго) (вкл|выкл)$/);
@@ -166,7 +177,7 @@ export class Sparks {
     const nm = async (id: number) => ((await this.c.names([id])).get(id) ?? "Участник").split(" ")[0].slice(0, 14);
     return {
       text: [
-        `🤝 Спор на ${s.n} искр`, "", `${A} уверяет: «${s.t}»`,
+        `🤝 Спор на ${s.n} искр`, "", `${A} уверяет: «${own(s.t)}»`,
         on ? `${B} не верит` : B ? `${B}, принимаете вызов?` : "Кто готов поспорить?", ...(on ? ["", "Когда всё станет ясно, оба жмут, кто оказался прав."] : []), ...(note ? ["", note] : []),
       ].join("\n"),
       kb: inline(on
@@ -190,7 +201,7 @@ export class Sparks {
           if (u !== s.a && u !== -(s.b ?? 0)) throw new GameError("Отказаться может тот, кого позвали, или сам спорщик.");
           if (!(await save(true))) continue;
           await this.db.sparkAdd(peer, s.a, s.n);
-          return { text: `🤝 Спор «${s.t}» не состоялся. Искры вернулись.` };
+          return { text: `🤝 Спор «${own(s.t)}» не состоялся. Искры вернулись.` };
         }
         if (x !== "y") throw new GameError("Кнопка устарела.");
         if (u === s.a) throw new GameError("Спорить с собой бесполезно: выиграете и проиграете сразу.");
@@ -220,11 +231,11 @@ export class Sparks {
     if (x === "0") {
       await this.db.sparkAdd(peer, s.a, s.n);
       await this.db.sparkAdd(peer, s.b!, s.n);
-      return { text: `🤝 Ничья в споре «${s.t}». Искры вернулись обоим.`, snack: "Ничья" };
+      return { text: `🤝 Ничья в споре «${own(s.t)}». Искры вернулись обоим.`, snack: "Ничья" };
     }
     const win = x === "a" ? s.a : s.b!, lose = x === "a" ? s.b! : s.a;
     await this.db.sparkAdd(peer, win, s.n * 2);
-    return { text: `🏆 Спор «${s.t}» закончен.\n\nПравда за ${await this.c.link(win, "ins")}: +${s.n} 🎇\n${await this.c.link(lose)} признаёт поражение с достоинством.`, snack: "Спор закончен" };
+    return { text: `🏆 Спор «${own(s.t)}» закончен.\n\nПравда за ${await this.c.link(win, "ins")}: +${s.n} 🎇\n${await this.c.link(lose)} признаёт поражение с достоинством.`, snack: "Спор закончен" };
   }
 
   /** Время вышло: искры возвращаются. */
@@ -233,6 +244,6 @@ export class Sparks {
     const s = r.state, on = (s.b ?? 0) > 0;
     await this.db.sparkAdd(r.peer_id, s.a, s.n);
     if (on) await this.db.sparkAdd(r.peer_id, s.b!, s.n);
-    return on ? { text: `⌛ Спор «${s.t}» так и не рассудили за месяц. Искры вернулись обоим.` } : null;
+    return on ? { text: `⌛ Спор «${own(s.t)}» так и не рассудили за месяц. Искры вернулись обоим.` } : null;
   }
 }
