@@ -25,7 +25,7 @@ import type { Store } from "./store.ts";
 import type { UnionModule } from "./union.ts";
 import { bar, btn, Button, fmt, inline, Keyboard } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
-import { CITIES, WORDS } from "./words.ts";
+import { CITIES, CITIES_MORE, WORDS } from "./words.ts";
 
 const MIN = 60_000, DAY = 86_400_000;
 const MEDAL = ["🥇", "🥈", "🥉"];
@@ -48,10 +48,12 @@ export const buildLevel = (b: Partial<Record<BuildKey, number>> | undefined, k: 
 // ================= слова =================
 
 export const WORD = { idle: 15, min: 5, players: 2, daily: 2, prize: [1, 0.6, 0.4], used: 1500 };
-export interface WordState { m: "w" | "c"; l: string; u: number; last: string; used: string[]; s: Record<string, number>; by: number }
+export interface WordState { m: "w" | "c"; l: string; u: number; last: string; used: string[]; s: Record<string, number>; by: number; /** про незнакомый город на этом ходу уже сказали */ q?: 1 }
 
 let dict: { w: Set<string>; c: Set<string> } | null = null;
-const dicts = () => dict ??= { w: new Set(WORDS.split(" ")), c: new Set(CITIES.split(" ")) };
+const dicts = () => dict ??= { w: new Set(WORDS.split(" ")), c: new Set(`${CITIES} ${CITIES_MORE}`.split(" ")) };
+/** На эти буквы городов мало: ими игру не начинаем. */
+const RARE = "цйщфюэ";
 
 /** Буква, на которую отвечают: последняя, но не ь, ъ, ы, й. */
 export function nextLetter(word: string): string {
@@ -73,7 +75,13 @@ export function playWord(st: WordState, u: number, raw: string): WordMove {
   st.l = nextLetter(w);
   st.u = u;
   st.s[u] = (st.s[u] ?? 0) + 1;
+  delete st.q;
   return "ok";
+}
+/** Похоже на город, которого нет в словаре: верная буква, не обычное слово, а пишет игрок или написано с заглавной. */
+export function oddCity(st: WordState, u: number, raw: string): boolean {
+  const p = raw.trim().split(/[\s-]+/), cap = [p[0], p.at(-1)!].every((x) => /^[А-ЯЁ]/.test(x));
+  return st.m === "c" && raw.trim().length >= 4 && (cap || (p.length === 1 && String(u) in st.s)) && !p.some((x) => dicts().w.has(x.toLowerCase().replace(/ё/g, "е")));
 }
 
 // ================= тень =================
@@ -404,7 +412,7 @@ export class ChatLife {
   }
 
   private async wordStart(u: number, peer: number, m: "w" | "c"): Promise<View> {
-    const pool = m === "c" ? CITIES.split(" ") : ["дорога", "замок", "ветер", "огонь", "легенда", "костёр", "дракон", "река", "меч", "корона"].map((x) => x.replace("ё", "е"));
+    const pool = m === "c" ? CITIES.split(" ").filter((x) => !RARE.includes(nextLetter(x))) : ["дорога", "замок", "ветер", "огонь", "легенда", "костёр", "дракон", "река", "меч", "корона"].map((x) => x.replace("ё", "е"));
     const first = pool[Math.floor(this.d.rng() * pool.length)];
     const st: WordState = { m, l: nextLetter(first), u: 0, last: first, used: [first], s: {}, by: u };
     const t = await this.d.store.tblOpen<WordState>(peer, "word", st, this.d.now() + WORD.idle * MIN);
@@ -419,12 +427,17 @@ export class ChatLife {
     if (!/^[а-яё][а-яё -]{1,28}$/i.test(w) || w.split(/\s+/).length > 3 || SWEAR_RE.test(w)) return null;
     if (!(await this.d.chat.extra.ext(m.peer_id)).wg) return null;
     const now = this.d.now();
-    const x = await this.turn<WordState, WordMove | "off">(m.peer_id, "word", (s, t) => {
+    const x = await this.turn<WordState, WordMove | "off" | "city">(m.peer_id, "word", (s, t) => {
       if (Date.parse(t.until) <= now || (s.m === "w" && /[\s-]/.test(w))) return { r: "off", save: false };
       const r = playWord(s, m.from_id, w);
+      if (r === "unknown" && !s.q && oddCity(s, m.from_id, w)) {
+        s.q = 1;
+        return { r: "city" };
+      }
       return { r, save: r === "ok", until: now + WORD.idle * MIN };
     });
     if (!x || ["off", "letter", "unknown"].includes(x.r)) return null; // обычный разговор
+    if (x.r === "city") return { note: `🗺 Не знаю такого города: «${own(w)}». Попробуйте другой на «${x.t.state.l.toUpperCase()}».` };
     if (x.r === "used") return { note: `🔁 «${own(w)}» уже было. Другое слово на «${x.t.state.l.toUpperCase()}»!` };
     if (x.r === "self") return { note: "✋ Дайте ответить другим: два слова подряд нельзя." };
     x.t.until = new Date(now + WORD.idle * MIN).toISOString();

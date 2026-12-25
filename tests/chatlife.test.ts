@@ -1,5 +1,6 @@
 // Жизнь беседы: постройки, слова и города, «Тень», война за земли, итоги недели.
 
+import { CITIES, CITIES_MORE } from "../supabase/functions/eltar/words.ts";
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
 import { buildCost, dealRoles, endPhase, LAND, nextLetter, playWord, ShadowState, shadowPick, WordState } from "../supabase/functions/eltar/chatlife.ts";
@@ -62,6 +63,47 @@ Deno.test("слова в беседе: ходы без обращения, ра�
   t.vk.reset();
   await t.bot.chatlife.tick();
   assertMatch(t.vk.last().message, /закончена[\s\S]*Никто не успел/);
+});
+
+Deno.test("города: словарь без мусора, на редкие буквы есть чем ответить, начало не с трудной буквы", async () => {
+  const all = `${CITIES} ${CITIES_MORE}`.split(" ");
+  assertEquals(new Set(all).size, all.length, "без повторов");
+  assertEquals(all.filter((x) => !/^[а-я]+(-[а-я]+)*$/.test(x)), []);
+  const by = (l: string) => all.filter((x) => x[0] === l).length;
+  assert(by("ц") >= 15 && by("ф") >= 30 && by("ю") >= 15 && by("э") >= 25 && by("й") >= 8 && by("щ") >= 8);
+  for (const c of ["Цюрих", "Йошкар-Ола", "Щёлково", "Фрязино", "Южно-Сахалинск", "Набережные Челны", "Ростов-на-Дону"]) {
+    const w = c.toLowerCase().replace(/ё/g, "е").replace(/ /g, "-");
+    assertEquals(playWord({ m: "c", l: w[0], u: 0, last: "x", used: [], s: {}, by: 1 }, 1, c), "ok", c);
+  }
+  const t = await makeBot({ seed: 11 });
+  for (let i = 0; i < 60; i++) {
+    await t.press(1, { a: "wd", x: "c" }, X);
+    const r = (await t.db.query<any>("select id, state from eltar.chat_tables where status = 'active'")).rows[0];
+    assert(!"цйщфюэ".includes(r.state.l), r.state.last);
+    await t.db.query(`update eltar.chat_tables set status = 'done' where id = ${r.id}`);
+  }
+  await t.db.close();
+});
+
+Deno.test("города: незнакомый город с верной буквой - одно пояснение за ход, разговор без ответа", async () => {
+  const t = await makeBot();
+  await t.press(1, { a: "wd", x: "c" }, X);
+  await t.db.query("update eltar.chat_tables set state = state || '{\"l\":\"м\",\"used\":[]}'::jsonb");
+  t.vk.reset();
+  const quiet = async (u: number, w: string) => { t.vk.reset(); await say(t, u, w, X); assertEquals(t.vk.sent(), [], w); };
+  await quiet(2, "может быть");   // разговор
+  await quiet(2, "молоко");       // обычное слово
+  await quiet(2, "Машина");       // и с заглавной
+  await quiet(2, "мурлындия");    // чужой, со строчной
+  await quiet(2, "Кракозябринск"); // не та буква
+  await say(t, 2, "Мурлындинск", X);
+  assertMatch(t.vk.last().message, /Не знаю такого города: «Мурлындинск»\. Попробуйте другой на «М»/);
+  await quiet(3, "Мяуград");       // на этом ходу уже сказали
+  await say(t, 2, "Москва", X);
+  await say(t, 1, "Анапа", X);
+  await say(t, 2, "абырвалговск", X); // уже играет: можно и со строчной
+  assertMatch(t.vk.last().message, /Не знаю такого города/);
+  await t.db.close();
 });
 
 const table = (n: number): ShadowState => ({ ph: "join", n: 0, dl: 0, by: 1, p: Array.from({ length: n }, (_, i) => ({ u: i + 1, n: `И${i + 1}` })), a: {}, note: [] });
