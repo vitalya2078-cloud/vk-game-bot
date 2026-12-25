@@ -178,13 +178,15 @@ const same = (x: P, y: P) => x.a === y.a && (x.a !== "how" || x.k === y.k) && x.
 const words = (s: string) => s.replace(/^[^\p{L}]+/u, "");
 /** Короткие подписи для нижних кнопок: по две в ряд, до 13 знаков. */
 const SHORT: Record<string, string> = { way: "📆 Путь",  heroF: "👤 Герой", aw: "✨ Пробудить", eqB: "⚡ Лучшее", bj: "🃏 21", wv: "⚖ Судьба", cu: "🚩 Битва", fc: "⚑ Сторона" };
+const FAIR_FROM = 3;
 /** Нижние кнопки: Главная, Карта (в праздник Ярмарка) и разделы парами. У новичка вместо карты помощь. */
 export function lowList(p: Look | undefined, fair?: { b: string; a: P }): { b: string; a: P; c: Color }[] {
   const calm = !!p && isCalm(p as Player), at = (k: Place) => TREE.find((x) => x.k === k)!;
   const order: Place[] = [calm ? "uy" : "map", "hero", "gear", "shop", "life", "mir", calm ? "map" : "uy", "soc"];
   return [
     { b: "🏠 Главная", a: PLACES.home.a, c: "positive" },
-    !secOpen(p, "find") ? { b: "❓ Помощь", a: { a: "hlp" }, c: "secondary" } : fair ? { ...fair, c: "positive" } : { b: "🗺 Карта", a: PLACES.find.a, c: "secondary" },
+    // праздник не ждёт карты: Ярмарка внизу уже с 3 уровня
+    !secOpen(p, "find") && !(fair && p!.level >= FAIR_FROM) ? { b: "❓ Помощь", a: { a: "hlp" }, c: "secondary" } : fair ? { ...fair, c: "positive" } : { b: "🗺 Карта", a: PLACES.find.a, c: "secondary" },
     // мирного героя бои не ждут раньше, чем он освоится
     ...order.filter((k) => secOpen(p, k) && !(calm && k === "map" && !secOpen(p, "mir"))).map((k) => ({ b: `${at(k).e} ${PLACES[k].b}`, a: PLACES[k].a as P, c: (k === "map" ? "negative" : "primary") as Color })),
   ];
@@ -315,7 +317,7 @@ export const STEPS: Step[] = [
 
 /** Первые шаги мирного героя: столько же, но без единого боя. */
 export const CALM_STEPS: Step[] = [
-  { t: "Поймайте первую рыбу", hint: "Забросьте удочку и следите за поплавком.", b: "🎣 К заводи", a: { a: "fsh" }, done: (p) => (p.data.c?.fish ?? 0) > 0, gold: 50, xp: 20 },
+  { t: "Поймайте первую рыбу", hint: "Забросьте удочку и следите за поплавком.", b: "🎣 К заводи", a: { a: "fsh" }, done: (p) => (p.data.fish?.got ?? 0) > 0, gold: 50, xp: 20 },
   { t: "Накормите гостя", hint: "Послушайте, что он говорит, и угадайте блюдо.", b: "🍲 Харчевня", a: { a: "inn" }, done: (p) => (p.data.c?.guest ?? 0) > 0, gold: 80, xp: 20 },
   { t: "Ответьте на загадку дня", hint: "Она одна на весь Эльтар и меняется каждую ночь.", b: "🧩 Загадка", a: { a: "rdl" }, done: (p) => (p.data.c?.riddle ?? 0) > 0, gold: 80 },
   { t: "Заберите дар дня", hint: "Он ждёт каждый день, на седьмой дают кристаллы.", b: "🎁 Забрать дар", a: { a: "daily" }, done: (p) => !!p.data.daily, gold: 50, xp: 20 },

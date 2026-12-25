@@ -314,7 +314,7 @@ export class Life {
   async pull(u: number, x: string, o?: number): Promise<View> {
     if (!Object.hasOwn(PULLS, x)) throw new GameError("Кнопка устарела.");
     const { p, r, ach } = await this.c.mutate(u, (p) => pullRod(p, x as Pull, this.c.rng, this.c.now()));
-    if (!r.ok) return { ...this.fishing(p, o, ["💦 Сорвалась!", `Запомните: ${PULLS[r.right].tip}.`]), snack: "Сорвалась!" };
+    if (!r.ok) return { ...this.fishing(p, o, ["💦 Сорвалась!", `Запомните: ${PULLS[r.right].tip.replace(": ", ", ")}.`]), snack: "Сорвалась!" };
     const f = r.fish!;
     return {
       ...this.fishing(p, o, [
@@ -329,11 +329,12 @@ export class Life {
   }
 
   catches(p: Player, o?: number): View {
-    const rec = p.data.fish?.rec ?? {};
+    const rec = p.data.fish?.rec ?? {}, left = FISH.filter((f) => !rec[f.id]).length;
     return {
       text: [
         "📖 Мой улов", `Всего поймано: ${p.data.fish?.got ?? 0}`, "",
-        ...FISH.map((f) => (rec[f.id] ? `${f.e} ${f.name}\n      рекорд: ${kg(rec[f.id])}` : "❔ ещё не пойман")),
+        ...FISH.filter((f) => rec[f.id]).map((f) => `${f.e} ${f.name}\n      рекорд: ${kg(rec[f.id])}`),
+        ...(left ? [...(left < FISH.length ? [""] : []), `❔ Ждут в реке: ${left} из ${FISH.length}`] : []),
       ].join("\n"),
       kb: inline([[btn.cb("◀ К рыбалке", this.c.pl({ a: "fsh" }, o))]]),
     };

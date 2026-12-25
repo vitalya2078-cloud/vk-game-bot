@@ -1512,7 +1512,7 @@ export class Bot {
     const hub = hubOf(x0), low = web ? undefined : this.under(p);
     const mine = low !== undefined && !p.data.battle && (hub ?? low) === (hub ?? rootOf(x0)); // внизу кнопки этого раздела
     if (a === "home" && !mine) return v;
-    const st = step(p), gift = st?.ready && a !== "home" ? btn.cb(`🎁 Подарок ${st.i + 1}`, { a: "tut", i: st.i }, "positive") : null;
+    const st = step(p), gift = st?.ready && a !== "home" && !all.some((x) => x.p.a === "tut") ? btn.cb(`🎁 Подарок ${st.i + 1}`, { a: "tut", i: st.i }, "positive") : null;
     const top = place === "home", back = place ? JSON.stringify(PLACES[place].a) : "";
     const home = btn.cb("🏠 Главная", PLACES.home.a, "primary");
     const root = place && hubOf(PLACES[place].a);
@@ -3131,7 +3131,7 @@ export class Bot {
   private itemLine(it: Item): string {
     const st = itemStats(it);
     const parts = STAT_KEYS.filter((k) => Math.round(st[k])).map((k) => `${STAT_INFO[k].e}${Math.round(st[k])}${STAT_INFO[k].pct ? "%" : ""}`);
-    return `${RARITIES[it.rarity].emoji} ${it.name}${it.up ? ` +${it.up}` : ""} [ур. ${it.ilvl}; надеть с ${itemRequiredLevel(it)} ур.] (${parts.join(" ")})`;
+    return `${RARITIES[it.rarity].emoji} ${it.name}${it.up ? ` +${it.up}` : ""} [ур. ${it.ilvl}${itemRequiredLevel(it) === it.ilvl ? "" : `; надеть с ${itemRequiredLevel(it)} ур.`}] (${parts.join(" ")})`;
   }
 
   /** Характеристики героя столбиком. */
@@ -3733,7 +3733,8 @@ export class Bot {
 
   // ================= сумка =================
 
-  private bag(p: Player, page: number, o?: number): View {
+  /** worn - показать и надетое; сразу после «Надеть лучшее» оно уже перечислено выше. */
+  private bag(p: Player, page: number, o?: number, worn = true): View {
     const inv = [...p.data.inv].sort((a, b) => itemScore(b) - itemScore(a));
     const pages = Math.max(1, Math.ceil(inv.length / BAG_PAGE));
     page = Math.max(0, Math.min(pages - 1, Number.isFinite(page) ? page : 0));
@@ -3743,9 +3744,7 @@ export class Bot {
       `🎒 Сумка: ${inv.length}/${invMax(p)}`,
       ...(pages > 1 ? [`📄 Страница ${page + 1} из ${pages}`] : []),
       "",
-      "Надето:",
-      ...eq,
-      "",
+      ...(worn ? ["Надето:", ...eq, ""] : []),
       ...(slice.length ? slice.map((it, i) => `${i + 1}. ${SLOT_INFO[it.slot].emoji} ${this.itemLine(it)}`) : ["Пусто. Добыча падает с врагов в походах."]),
     ].join("\n");
     const nums = slice.map((it, i) => btn.cb(`${i + 1}`, this.pl({ a: "it", i: it.id }, o)));
@@ -3965,7 +3964,7 @@ export class Bot {
       ...r.changed.map((c) => `${SLOT_INFO[c.slot].emoji} ${this.itemLine(c.item)}`),
       "",
     ];
-    return { ...bag, text: [...lines, bag.text].join("\n"), snack: `Сила +${fmt(r.after - r.before)}` };
+    return { ...bag, text: [...lines, this.bag(p, 0, o, false).text].join("\n"), snack: `Сила +${fmt(r.after - r.before)}` };
   }
 
   /** Старая вещь исчезает навсегда, поэтому сначала вопрос. */
@@ -4129,13 +4128,17 @@ export class Bot {
   private craftView(p: Player, o?: number, slot?: Slot, set?: string): View {
     if (slot && Object.hasOwn(SLOT_INFO, slot)) return this.craftKind(p, slot, o, set && Object.hasOwn(NAMED_SETS, set) ? set : undefined);
     const gc = gearCraftCost(p);
+    const poor = p.data.mats.ore < gc.ore;
     const text = [
       "🔨 Ковка у Брана",
       `Новая вещь вашего класса, ${p.level} ур., не ниже 🟢 необычной.`,
       `Цена: ⛏ ${gc.ore}   🪙 ${fmt(gc.gold)}`,
       "",
       `⛏ Руда: ${p.data.mats.ore}   🪙 Золото: ${fmt(p.gold)}`,
+      ...(poor ? ["", `Не хватает руды: ещё ${gc.ore - p.data.mats.ore}. Её приносит промысел, пока вас нет.`] : []),
     ].join("\n");
+    // без руды выбирать нечего: каждая кнопка ответила бы отказом
+    if (poor) return { text, kb: inline([[btn.cb("⛏ Промысел", this.pl({ a: "gather" }, o), "positive")], [btn.cb("◀ Кузница", this.pl({ a: "forge" }, o))]]) };
     const b = SLOTS.map((sl) => btn.cb(`${SLOT_INFO[sl].emoji} ${SLOT_INFO[sl].name.split(" ")[0]}`, this.pl({ a: "cgV", s: sl }, o)));
     return { text, kb: inline([b.slice(0, 3), b.slice(3), [btn.cb("◀ Кузница", this.pl({ a: "forge" }, o)), btn.cb("⛏ Промысел", this.pl({ a: "gather" }, o))]]) };
   }
