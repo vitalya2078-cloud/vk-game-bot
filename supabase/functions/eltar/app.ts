@@ -321,6 +321,24 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
           return text(`ошибка: ${(e as Error).message}`, 500);
         }
       }
+      // показательная настройка беседы: eltar.kv «cmd_queue», JSON [{"peer": беседа, "cmd": "антимат вкл"}], ставится только из базы
+      if (url.searchParams.get("lesson") === "1") {
+        try {
+          let list = JSON.parse((await store.kvGet("cmd_queue")) || "[]") as { peer: number; cmd: string }[];
+          const out: string[] = [], till = Date.now() + 90_000;
+          while (list.length && Date.now() < till) {
+            const [x, ...rest] = list;
+            await store.kvSet("cmd_queue", rest.length ? JSON.stringify(rest) : ""); // сначала убираем: оборвётся вызов, второй раз не напишем
+            list = rest;
+            out.push(`${x.cmd.slice(0, 30)}: ${await bot.lesson(Number(x.peer), x.cmd).catch((e) => `ошибка ${(e as Error).message}`)}`);
+            if (list.length) await new Promise((r) => setTimeout(r, 2500));
+          }
+          return text(`${out.join("\n") || "пусто"}\nосталось: ${list.length}`);
+        } catch (e) {
+          console.error("lesson", e);
+          return text(`ошибка: ${(e as Error).message}`, 500);
+        }
+      }
       // отложенные записи на стену из eltar.kv «post_queue»: JSON [{"n": номер, "at": unix-время, "text": "..."}], кладёт loadPosts
       if (url.searchParams.get("posts") === "1") {
         try {

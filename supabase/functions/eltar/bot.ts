@@ -51,6 +51,7 @@ import { Dosug, DOSUG_WORDS } from "./dosug.ts";
 import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
 import { COLLECT, gained, isPrize, prizes } from "./collect.ts";
+import { OPTS } from "./options.ts";
 import { helpOn, Missed } from "./missed.ts";
 import { almost, restOk, said as spoken, sureName, tidy } from "./speech.ts";
 import { needName, TALK_MS, withName, OWN } from "./call.ts";
@@ -792,6 +793,67 @@ export class Bot {
     const m = { from_id: j.u, peer_id: j.peer, text: j.cmd } as IncomingMessage, game = ChatGames.WORDS[j.cmd.toLowerCase()];
     const v = game ? await this.playGame(j.u, j.peer, game) : (await this.chatNet(m, j.cmd, true)) ?? (await this.chat.command(m, j.cmd));
     if (v?.text) await this.publish(j.peer, { ...v, priv: false, note: false, fresh: true });
+  }
+
+  /**
+   * Показательная настройка беседы: команды из eltar.kv «cmd_queue» по одной, на глазах у беседы.
+   * Очередь ставится только из базы, а выполняется только от имени владельца бота и с его правами в этой беседе.
+   * Служебное: «!чисто» убирает сообщения, «!правила» присылает и закрепляет правила, «!итог» - полный список, «=quick 200» - пункт пульта.
+   */
+  async lesson(peer: number, cmd: string): Promise<string> {
+    const u = await this.ownerIdFn();
+    if (!u || peer <= CHAT_PEER) return "не беседа или нет владельца";
+    // кнопки под каждой строкой не нужны, а нижнюю клавиатуру отдаём: ради неё команду и пишут
+    const show = (x: string, t: string, kb?: View["kb"]) => this.send(peer, { text: `✍ Эль, ${/^правила\s/i.test(x) && x.length > 80 ? `${x.slice(0, 60).replace(/\s+\S*$/, "")}…` : x}\n\n${t}`, kb: (kb as Keyboard | undefined)?.inline === false ? kb : undefined });
+    if (cmd === "!чисто") {
+      const r = await this.vk.call<{ items?: { last_conversation_message_id?: number }[] }>("messages.getConversationsById", { peer_ids: peer });
+      const last = Number(r?.items?.[0]?.last_conversation_message_id ?? 0);
+      let gone = 0, left = 0;
+      for (let from = last; from > Math.max(0, last - 3000); from -= 100) {
+        const ids = Array.from({ length: Math.min(100, from) }, (_, i) => from - i);
+        const got = await this.vk.call<{ items?: { conversation_message_id: number }[] }>("messages.getByConversationMessageId", { peer_id: peer, conversation_message_ids: ids.join(",") }).catch(() => ({ items: [] }));
+        const live = (got.items ?? []).map((x) => x.conversation_message_id);
+        if (!live.length) continue;
+        // удаляем по одному куску: если ВК не отдаёт кусок целиком, пробуем каждое сообщение
+        const drop = (l: number[]) => this.vk.call("messages.delete", { peer_id: peer, cmids: l.join(","), delete_for_all: 1 });
+        await drop(live).catch(async () => { for (const id of live) await drop([id]).catch(() => {}); });
+        const after = await this.vk.call<{ items?: unknown[] }>("messages.getByConversationMessageId", { peer_id: peer, conversation_message_ids: live.join(",") }).catch(() => ({ items: [] }));
+        const n = after.items?.length ?? 0;
+        gone += live.length - n;
+        left += n;
+      }
+      return `убрано ${gone}, осталось ${left}, последний номер ${last}`;
+    }
+    if (cmd === "!правила") {
+      const t = (await this.store.chat(peer)).rules;
+      if (!t) return "правил нет";
+      const r = await this.vk.call<{ conversation_message_id?: number }[]>("messages.send", { peer_ids: peer, message: `📜 Правила беседы\n\n${t}`, random_id: Math.floor(Math.random() * 2 ** 31) });
+      const id = r?.[0]?.conversation_message_id;
+      if (!id) return "правила отправлены, номера нет";
+      return await this.vk.call("messages.pin", { peer_id: peer, conversation_message_id: id }).then(() => "правила закреплены", (e) => `закрепить не вышло: ${(e as Error).message}`);
+    }
+    if (cmd === "!итог") {
+      await this.send(peer, { text: await this.chat.panel.all(peer) });
+      return "итог отправлен";
+    }
+    if (cmd.startsWith("!")) return "нет такого";
+    if (cmd.startsWith("=")) {
+      const [id, v] = cmd.slice(1).split(" "), o = OPTS[id], to = o?.v.find((x) => x[0] === v);
+      if (!to) return "нет такого пункта";
+      await o.set({ peer, u, c: await this.store.chat(peer), chat: this.chat, store: this.store, say: () => Promise.resolve() }, v);
+      await show("настройки", `${o.e} ${o.n}: ${to[1]}`);
+      return "ок";
+    }
+    try {
+      const m = { from_id: u, peer_id: peer, text: cmd } as IncomingMessage;
+      const v = (await this.chatNet(m, cmd, true)) ?? (await this.chat.command(m, cmd));
+      if (!v?.text) return "бот не понял";
+      await show(cmd, v.text, v.kb);
+      return "ок";
+    } catch (e) {
+      if (!(e instanceof GameError)) throw e;
+      return `отказ: ${e.message}`;
+    }
   }
 
   /** Очередь рассылок: дослать, что осталось (расписание каждую минуту). */

@@ -189,7 +189,7 @@ export class Shield {
     const off = /^(выкл|навсегда|нет)$/.test(args[0] ?? ""), t = off ? 0 : term(args).minutes;
     if (t === null) throw new GameError("Напишите: «срок варнов 30д» или «срок варнов выкл».");
     await this.c.extra.setExt(peer, { wmin: t || null });
-    return { text: t ? `⏳ Новые варны сгорают сами через ${humanMinutes(t)}. Другой срок одному: «варн 7д причина».` : "⏳ Варны теперь без срока." };
+    return { text: t ? `⏳ Новые варны сгорают сами через ${humanMinutes(t).replace(/\.$/, "")}. Другой срок одному: «варн 7д причина».` : "⏳ Варны теперь без срока." };
   }
 
   private async warnsOf(peer: number, who: number): Promise<View> {
