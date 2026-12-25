@@ -341,7 +341,7 @@ export class ChatPanel {
     if (page === "fine") {
       const brief = (k: string) => on(k).map(([, o]) => o.b.toLowerCase()).join(", ") || "всё выключено";
       return {
-        text: ["🎛 Точная настройка", "", ...Object.keys(SECTIONS).flatMap((k) => [SECTIONS[k].t, `      ${brief(k)}`]), "", "🔐 Доступ: кому какие команды", "🧰 Ещё: журнал, баны, запретные слова, алиасы"].join("\n"),
+        text: [`🎛 Точная настройка беседы${name}`, "", ...Object.keys(SECTIONS).flatMap((k) => [SECTIONS[k].t, `      ${brief(k)}`]), "", "🔐 Доступ: кому какие команды", "🧰 Ещё: журнал, баны, запретные слова, алиасы"].join("\n"),
         kb: this.fineKb(),
       };
     }

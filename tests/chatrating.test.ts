@@ -33,7 +33,7 @@ Deno.test("рейтинг бесед: очки, места, названия б�
   t.vk.chatAdmins = [101, 104];
   await t.msg(104, "/настройки", { peer_id: C2 });
   const set = t.vk.calls.filter((c) => c.method === "messages.send" && c.params.peer_id === 104).at(-1)!.params;
-  assert(kbPayloads(set).some((p) => p.k === "s:fun"));
+  assert(kbPayloads(set).some((p) => p.k === "fine"));
   await t.press(104, { a: "ck", k: "s:fun", c: C2 });
   assertMatch(t.vk.last().message, /Рейтинг бесед: участвует/);
   await t.press(104, { a: "ck", k: "o:rating", c: C2 });

@@ -36,7 +36,7 @@ Deno.test("добавили без прав: путь в приветствии;
   assert(t.vk.calls.some((c) => c.method === "messages.edit" && /Выбран набор «Всё сразу»\. Выбор сделан: \[id10/.test(c.params.message)));
   // точечная настройка приходит админу в личку
   await t.press(A, { a: "su", k: "fine" }, CHAT);
-  assertMatch(texts(t, A).at(-1)!, /Настройки беседы/);
+  assertMatch(texts(t, A).at(-1)!, /Точная настройка беседы[\s\S]*Защита/);
   t.vk.blocked.add(A);
   await t.press(A, { a: "su", k: "fine" }, CHAT);
   assertMatch(JSON.stringify(t.vk.last().keyboard), /ref=nast_71/);
