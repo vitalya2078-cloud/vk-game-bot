@@ -20,6 +20,15 @@ def kart(n,w,h,cx=.5,cy=.5,q=84):
         x,y=(a.width-cw)*cx,(a.height-ch)*cy
         a.crop((round(x),round(y),round(x+cw),round(y+ch))).resize((w,h),Image.LANCZOS).save(f,quality=q,optimize=True)
     return 'file://'+f
+def obl_kart(n,x0,x1,dy=0):
+    """Обложка: полоса картинки от x0 до x1 (доли ширины) встаёт во всю ширину страницы, герои целиком. Ниже картинка уходит в тёмный фон."""
+    f=T+f'obl-{n}-{x0}-{x1}-{dy}.jpg'
+    if not os.path.exists(f):
+        a=Image.open(G+f'risunki/{n}.webp').convert('RGB'); a=a.crop((round(a.width*x0),0,round(a.width*x1),a.height)); h=round(a.height*1200/a.width); a=a.resize((1200,h),Image.LANCZOS)
+        c=Image.new('RGB',(1200,1943),(9,12,32))
+        if dy: c.paste(a.crop((0,0,1200,dy)).transpose(Image.FLIP_TOP_BOTTOM).filter(ImageFilter.GaussianBlur(14)),(0,0))
+        m=Image.new('L',(1,h)); m.putdata([255 if y<h*.66 else round(255*(1-(y-h*.66)/(h*.34))**1.4) for y in range(h)]); c.paste(a,(0,dy),m.resize((1200,h))); c.save(f,quality=86,optimize=True)
+    return 'file://'+f
 polosa=lambda n,cx=.5,cy=.45:f'<div class="polosa"><img src="{kart(n,900,450,cx,cy)}" alt=""></div>'
 def pergament():
     """Бумага под текстом: тёплый тон, волокна, края темнее. Одна на все страницы, поэтому почти ничего не весит."""
@@ -95,7 +104,7 @@ def iz_md(f,pics,tolko=None,krome=()):
 
 # ---------- части
 def putgeroya():
-    n=iz_md('teksty/nachalo.md',{'Первые шаги':('mr-zem1',.5,.5),'Как устроен бой':('gl-berserk',.6,.2)},['Первые шаги','Как устроен бой','Первый день','Что откроется дальше','Если застряли','Частые вопросы'])
+    n=iz_md('teksty/nachalo.md',{'Первые шаги':('mr-zem1',.5,.5),'Как устроен бой':('gl-berserk',.6,0)},['Первые шаги','Как устроен бой','Первый день','Что откроется дальше','Если застряли','Частые вопросы'])
     k=re.search(r'### Кого выбрать\n(.*?)\n### ',R('statya/text.md'),re.S)[1]
     lic=dict(Воин='warrior',Маг='mage',Следопыт='ranger',Паладин='paladin',Разбойник='rogue',Некромант='necro',Друид='druid',Берсерк='berserk')
     kl=''.join(f'<div class="klass"><img src="{kart("gl-"+lic[a]+"-lico",150,150)}" alt=""><p><b>{a}</b>{E(b[:1].upper()+b[1:])}</p></div>' for a,b in re.findall(r'\*\*(.+?)\*\* (.+)',k)); assert kl.count('klass')==8
@@ -105,12 +114,12 @@ def putgeroya():
     c[0].t='Команды первого дня'; c[0].b=vst+c[0].b
     return n+c
 def ustanovka():
-    gl=iz_md('ustanovka/text.md',{'Шаг 1. Добавить бота в беседу':('gl-loc-14',.5,.5),'Защита от спама':('mr-boss-fallen',.6,.2),'Игры, РП и активность':('gl-tavern',.5,.6),'Если бесед несколько':('mr-karta',.5,.5)})
+    gl=iz_md('ustanovka/text.md',{'Шаг 1. Добавить бота в беседу':('gl-loc-14',.5,.5),'Защита от спама':('mr-boss-fallen',.6,0),'Игры, РП и активность':('gl-tavern',.5,.6),'Если бесед несколько':('mr-karta',.5,.5)})
     gl[1].b=gl[1].b.split('<h3>Что есть в гайде')[0]; return gl  # содержание уже есть в начале
 def beseda():
-    return iz_txt('2-beseda.txt',{'Игры на всех':('gl-raid-colossus',.5,.3),'Игры для героев':('gl-raid-wyrm',.5,.4),'Репутация и актив':('gl-guild',.5,.4),'Пары и семья':('mr-sad',.5,.75),'Картинки и музыка':('gl-tavern',.5,.6),'Полезное':('bs-doska',.5,.35),'Союз и другие беседы':('mr-karta',.5,.5)},('Шутка 18+',))  # 18+ в книжки не берём
+    return iz_txt('2-beseda.txt',{'Игры на всех':('gl-raid-colossus',.5,.05),'Игры для героев':('gl-raid-wyrm',.5,.4),'Репутация и актив':('gl-guild',.5,.4),'Пары и семья':('mr-sad',.5,.75),'Картинки и музыка':('gl-tavern',.5,.6),'Полезное':('bs-doska',.5,.35),'Союз и другие беседы':('mr-karta',.5,.5)},('Шутка 18+',))  # 18+ в книжки не берём
 def admin():
-    return iz_txt('3-admin.txt',{'Наказания':('mr-boss-lord',.5,.2),'Защита':('mr-boss-fallen',.6,.2),'Помощники':('gl-paladin',.5,.1),'Казна и союз':('bs-rynok',.5,.5)})
+    return iz_txt('3-admin.txt',{'Наказания':('mr-boss-lord',.5,0),'Защита':('mr-boss-fallen',.6,0),'Помощники':('gl-paladin',.5,.1),'Казна и союз':('bs-rynok',.5,.5)})
 def rp():
     t=R('2-beseda.txt'); a=t.index('РП-ДЕЙСТВИЯ\n')+len('РП-ДЕЙСТВИЯ\n')
     kak=re.split(r'\n(?=[А-ЯЁ][А-ЯЁ ,-]{4,}\n)',t[a:])[0]
@@ -121,11 +130,11 @@ def rp():
         g.append(Glava(z,'<div class="rp">'+''.join(f'<p><i>{x[0]}</i>{E(x[1])}</p>' for x in s['acts'])+'</div>',(p,.5,.4) if p else None))
     return g
 CHASTI=[
- dict(id='igra',f='put-geroya',t='Путь героя',s='Как начать, как драться и все команды игры',vv='Первый герой создаётся за пару минут, и всё это прямо в сообщениях ВКонтакте.',pic=('gl-warrior',.42,.5),gl=putgeroya),
- dict(id='ustanovka',f='kak-postavit-elya',t='Эль у\u00a0ваших ворот',s='Как поставить бота в беседу и настроить',vv='От пустой беседы до готовой, по шагам. Хватит телефона.',pic=('gl-guild',.5,.5),gl=ustanovka),
- dict(id='beseda',f='komandy-besedy',t='Жизнь беседы',s='Команды для всех участников',vv='Игры, подарки, анкеты и полезные мелочи. Герой для этого не нужен.',pic=('gl-loc-14',.72,.5),gl=beseda),
- dict(id='admin',f='komandy-admina',t='Щит и\u00a0порядок',s='Команды для админов и модераторов',vv='Наказания, защита, помощники и всё, что держит беседу в порядке.',pic=('gl-paladin',.45,.5),gl=admin),
- dict(id='rp',f='rp-deystviya',t='РП-действия',s='Больше шестисот действий по разделам',vv='Ответьте на сообщение словом «обнять», и Эль опишет, как это было.',pic=('gl-tavern',.6,.5),gl=rp),
+ dict(id='igra',f='put-geroya',t='Путь героя',s='Как начать, как драться и все команды игры',vv='Первый герой создаётся за пару минут, и всё это прямо в сообщениях ВКонтакте.',pic=('gl-warrior',.1,.94),gl=putgeroya),
+ dict(id='ustanovka',f='kak-postavit-elya',t='Эль у\u00a0ваших ворот',s='Как поставить бота в беседу и настроить',vv='От пустой беседы до готовой, по шагам. Хватит телефона.',pic=('gl-guild',.14,.9),gl=ustanovka),
+ dict(id='beseda',f='komandy-besedy',t='Жизнь беседы',s='Команды для всех участников',vv='Игры, подарки, анкеты и полезные мелочи. Герой для этого не нужен.',pic=('gl-loc-14',.4,1),gl=beseda),
+ dict(id='admin',f='komandy-admina',t='Щит и\u00a0порядок',s='Команды для админов и модераторов',vv='Наказания, защита, помощники и всё, что держит беседу в порядке.',pic=('gl-paladin',.11,.98),gl=admin),
+ dict(id='rp',f='rp-deystviya',t='РП-действия',s='Больше шестисот действий по разделам',vv='Ответьте на сообщение словом «обнять», и Эль опишет, как это было.',pic=('gl-tavern',.3,1),gl=rp),
 ]
 def vzr():
     t=R('2-beseda.txt'); sh=re.split(r'\n(?=[А-ЯЁ][А-ЯЁ ,-]{4,}\n)',t[t.index('ШУТКА 18+\n')+10:])[0].split('\n')
@@ -139,7 +148,7 @@ def vzr():
     gr=[ch(b) for _,b,_ in kr]+[len(h)]; assert gr[0]==0 and gr==sorted(gr)
     g+=[Glava(n,sp(h[gr[i]:gr[i+1]]),p) for i,(n,_,p) in enumerate(kr)]
     return g+[Glava('Шуточные размеры',telo(sh))]
-CHASTI18=dict(id='vzr',f='rp-18',t='За закрытой дверью',s='РП-действия 18+. Только для взрослых',pic=('rp-18',.55,.5),gl=vzr)
+CHASTI18=dict(id='vzr',f='rp-18',t='За закрытой дверью',s='РП-действия 18+. Только для взрослых',pic=('rp-18',.22,.96),gl=vzr)
 RIM=['I','II','III','IV','V']
 
 # ---------- страницы
@@ -147,11 +156,11 @@ def ugly(c='#d9b45f'):
     u=f'<path d="M2 26V2h24M7 26V7h19" fill="none" stroke="{c}" stroke-width="1.1"/><path d="M12 12l5-5 5 5-5 5z" fill="{c}"/>'
     return ''.join(f'<svg class="ug u{i}" viewBox="0 0 28 28">{u}</svg>' for i in range(4))
 def oblozhka(pic,nad,t,pod,knigi=''):
-    return f'<section class="obl"><img src="{kart(pic[0],900,1457,pic[1],pic[2])}" alt=""><div class="ten"></div><div class="ram"></div>{ugly()}<div class="obl-v">{nad}</div><div class="obl-n"><p class="obl-t">{t}</p>{VET.replace("#a9813b","#d9b45f")}<p class="obl-p">{pod}</p>{knigi}</div></section>'
+    return f'<section class="obl"><img src="{obl_kart(*pic)}" alt=""><div class="ram"></div>{ugly()}<div class="obl-n"><p class="obl-v">{nad}</p><p class="obl-t">{t}</p>{VET.replace("#a9813b","#d9b45f")}<p class="obl-p">{pod}</p>{knigi}</div></section>'
 def chast_html(ch,nomer,celaya):
     gl=ch['gl'](); o=[]
     if celaya: gl=[g for g in gl if (ch['id'],g.t)!=('beseda','РП-действия')]  # в большой книге это пятая часть
-    if celaya: o.append(f'<section class="obl otkr"><img src="{kart(ch["pic"][0],900,1457,*ch["pic"][1:])}" alt=""><div class="ten"></div><div class="ram"></div>{ugly()}<div class="obl-n"><p class="nom">Часть {RIM[nomer]}</p><h1 id="{ch["id"]}">{E(ch["t"])}</h1>{VET.replace("#a9813b","#d9b45f")}<p class="obl-p">{E(ch["vv"])}</p></div></section>')
+    if celaya: o.append(f'<section class="obl otkr"><img src="{obl_kart(*ch["pic"])}" alt=""><div class="ram"></div>{ugly()}<div class="obl-n"><p class="nom">Часть {RIM[nomer]}</p><h1 id="{ch["id"]}">{E(ch["t"])}</h1>{VET.replace("#a9813b","#d9b45f")}<p class="obl-p">{E(ch["vv"])}</p></div></section>')
     o.append(f'<div class="tekst t-{ch["id"]}">')
     per=True
     for n,g in enumerate(gl):
@@ -205,12 +214,10 @@ body{font:400 11.6pt/1.36 Al,"Noto Color Emoji",serif;color:#2c1d10;font-variant
 a{color:#7a2318;text-decoration:none}
 .obl,.konec{page:pol;position:relative;width:105mm;height:170mm;overflow:hidden;break-after:page;break-before:page;background:#0b1026;color:#f6e7c1;text-align:center}
 .obl>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.ten{position:absolute;inset:0;background:linear-gradient(180deg,rgba(9,12,32,.72) 0,rgba(9,12,32,.05) 26%,rgba(9,12,32,0) 42%,rgba(9,12,32,.86) 70%,#090c20 100%)}
-.otkr .ten{background:linear-gradient(180deg,rgba(9,12,32,.25) 0,rgba(9,12,32,0) 38%,rgba(9,12,32,.86) 68%,#090c20 100%)}
 .ram{position:absolute;inset:5mm;border:.35mm solid #c79b45}.ram:after{content:"";position:absolute;inset:1mm;border:.15mm solid #c79b45}
 .ug{position:absolute;width:11mm;height:11mm}.u0{left:7.4mm;top:7.4mm}.u1{right:7.4mm;top:7.4mm;transform:scaleX(-1)}.u2{left:7.4mm;bottom:7.4mm;transform:scaleY(-1)}.u3{right:7.4mm;bottom:7.4mm;transform:scale(-1)}
-.obl-v{position:absolute;top:15mm;left:12mm;right:12mm;font:700 13pt/1.1 Ph;color:#f1cf7a;letter-spacing:.05em}
-.obl-n{position:absolute;left:12mm;right:12mm;bottom:19mm}
+.obl-v{font:700 13pt/1.1 Ph;color:#f1cf7a;letter-spacing:.05em;margin-bottom:3.4mm!important}
+.obl-n{position:absolute;left:12mm;right:12mm;top:84mm;bottom:15mm;display:flex;flex-direction:column;justify-content:center}
 .obl-t,.otkr h1{font:700 33pt/1 Co;color:#ffdf92}.otkr h1{font-size:32pt}.nom{font:700 12pt Ph;color:#f1cf7a;letter-spacing:.12em;margin-bottom:3mm}
 .obl-p,.obl-t,.otkr h1{text-wrap:balance}.obl-p{font-size:12.4pt;line-height:1.3;color:#f6e7c1}.vet{display:block;height:3.6mm;width:52mm;margin:2.6mm auto 3.4mm}
 .zag{break-after:avoid;break-inside:avoid;text-align:center}.gl{margin-top:9mm}.gl.pervaya{margin-top:0}
@@ -269,16 +276,16 @@ def sobrat(chasti,f,obl,title,pod,F):
         krup=any((pymupdf.Rect(i['bbox'])&p.rect).get_area()>.9*p.rect.get_area() for i in p.get_image_info())
         temno=krup or p.number==len(d)-1
         if not temno: p.show_pdf_page(p.rect,F,0,overlay=False)
-        p.draw_rect(p.rect,color=None,fill=(.035,.047,.125) if temno else (.86,.79,.66),overlay=False)  # без белой нитки по краю
+        p.draw_rect(p.rect,color=None,fill=(.035,.047,.125) if temno else (.86,.79,.66),overlay=False); p.set_cropbox(pymupdf.Rect(0,0,297.5,481.5))  # без белой нитки по краю
     d.set_metadata(dict(title=title,author='Хроники Эльтара',subject='Инструкции к боту ВКонтакте',creator='',producer=''))
     d.save(H+f+'.pdf',garbage=4,deflate=True,use_objstms=1)
-    x=d[0].get_pixmap(dpi=145); Image.frombytes('RGB',(x.width,x.height),x.samples).resize((560,round(560*x.height/x.width)),Image.LANCZOS).save(G+f'risunki/kn-{f}.webp',quality=84,method=6)
+    x=d[0].get_pixmap(dpi=145); Image.frombytes('RGB',(x.width,x.height),x.samples).crop((0,0,x.width-1,x.height-1)).resize((560,round(560*x.height/x.width)),Image.LANCZOS).save(G+f'risunki/kn-{f}.webp',quality=84,method=6)
     o=json.load(open(H+'polka.json')) if os.path.exists(H+'polka.json') else {}
     o[f]=dict(str=len(d),mb=round(os.path.getsize(H+f+'.pdf')/1e6,1)); json.dump(o,open(H+'polka.json','w'),indent=1,sort_keys=True)
     print(f,len(d),'стр.',round(os.path.getsize(H+f+'.pdf')/1e6,2),'МБ')
 if __name__=='__main__':
     nado=sys.argv[1:]; F=fon()
     if not nado or 'kniga' in nado:
-        sobrat(CHASTI,'kniga-letopisca',oblozhka(('gl-otryad',.62,.5),'Хроники Эльтара','Книга Летописца','Все инструкции под одной обложкой: игра, беседа, команды админа и&nbsp;<span style="white-space:nowrap">РП-действия</span>'),'Книга Летописца. Хроники Эльтара','Все инструкции под одной обложкой',F)
+        sobrat(CHASTI,'kniga-letopisca',oblozhka(('gl-otryad',.35,1),'Хроники Эльтара','Книга Летописца','Все инструкции под одной обложкой: игра, беседа, команды админа и&nbsp;<span style="white-space:nowrap">РП-действия</span>'),'Книга Летописца. Хроники Эльтара','Все инструкции под одной обложкой',F)
     for c in CHASTI+[CHASTI18]:
         if not nado or c['id'] in nado: sobrat([c],c['f'],oblozhka(c['pic'],'Хроники Эльтара',E(c['t']),E(c['s'])),f'{c["t"]}. Хроники Эльтара',c['s'].replace(' Только для взрослых','').rstrip('.'),F)
