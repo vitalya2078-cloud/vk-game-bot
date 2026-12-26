@@ -4,8 +4,8 @@
   "str": 32
  },
  "kniga-letopisca": {
-  "mb": 7.1,
-  "str": 184
+  "mb": 7.2,
+  "str": 190
  },
  "komandy-admina": {
   "mb": 0.9,
@@ -13,11 +13,11 @@
  },
  "komandy-besedy": {
   "mb": 1.2,
-  "str": 52
+  "str": 56
  },
  "put-geroya": {
   "mb": 1.8,
-  "str": 46
+  "str": 49
  },
  "rp-18": {
   "mb": 1.2,
