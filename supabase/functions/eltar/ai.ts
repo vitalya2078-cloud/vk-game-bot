@@ -7,7 +7,7 @@ import type { Store } from "./store.ts";
 /** model - хозяину, pmodel - игрокам; key - зашифрованный ключ, нет - берём из секрета. */
 export interface AiCfg { name: string; url: string; model: string; pmodel: string; day: number; on: boolean; key?: string }
 export interface Creds { url: string; key: string }
-export const AI_CFG: AiCfg = { name: "gpt-api.ru", url: "https://gpt-api.ru/v1", model: "claude-opus-5-5", pmodel: "claude-haiku-4-5", day: 300, on: true };
+export const AI_CFG: AiCfg = { name: "gpt-api.ru", url: "https://gpt-api.ru/v1", model: "claude-opus-5-5", pmodel: "claude-haiku-4-5", day: 5000, on: true };
 /** Недавний разговор: t - когда, l - реплики по очереди (человек, Эль). Вопрос ждёт ответа десять минут. */
 export interface Talk { t: number; l: string[] }
 export const TALK_MS = 10 * 60_000;

@@ -97,7 +97,7 @@ import { achLines, FEATURE_WORDS, Features, todayLabel } from "./features.ts";
 import { maybeSpawn } from "./world.ts";
 import { runTick } from "./notify.ts";
 import { CHAT_PEER, CHAT_WORDS, ChatModule } from "./chat.ts";
-import { bar, btn, Button, fmt, HIDE_KB, inline, pager, Keyboard, mention, Payload, persistent, rowFits, VkApi, spaced } from "./vk.ts";
+import { bar, btn, Button, fmt, HIDE_KB, inline, pager, Keyboard, mention, Payload, persistent, rowFits, VkApi, spaced, VkError } from "./vk.ts";
 import { awakenOpen, addToys, eventActive, eventWinDrop, weekId } from "./event.ts";
 import { care } from "./care.ts";
 import { AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
@@ -689,7 +689,7 @@ export class Bot {
     this.chat.warden.link = async (ref) => `https://vk.me/club${await this.groupIdFn()}?ref=${ref}`;
     this.chat.warden.owner = () => this.ownerIdFn();
     this.ai = new Ai({ store: this.store, now: this.now, key: deps.aiKey ?? "", seal: deps.aiSeal, fetch: deps.aiFetch });
-    this.aihelp = new AiHelp({ ai: this.ai, now: this.now, mutate: (u, fn) => this.mutate(u, fn) });
+    this.aihelp = new AiHelp({ ai: this.ai, now: this.now, store: this.store, typing: (peer) => this.vk.call("messages.setActivity", { peer_id: peer, type: "typing" }), mutate: (u, fn) => this.mutate(u, fn) });
     this.owner = new Owner({
       ai: this.ai, web: deps.webFetch,
       typing: (u) => this.vk.call("messages.setActivity", { peer_id: u, type: "typing" }),
@@ -1142,6 +1142,7 @@ export class Bot {
           pr.text = tidy(pr.text, addressed);
           if (!addressed) {
             const cmd = await this.meant(m, pr.text, text);
+            if (cmd === null && await this.toEl(m, pr.text)) return void await this.chatTalk(m, raw);
             if (cmd === null) return this.nearly(m, pr.text); // обычная речь: «бан бы тебе», «капча достала»
             pr.text = cmd;
           }
@@ -1175,6 +1176,7 @@ export class Bot {
         else if (game) view = { ...(await this.playGame(m.from_id, m.peer_id, game)), fresh: true };
         else view = (inChat ? await this.chatNet(m, text, addressed) : (await this.helpers.command(m.from_id, text.toLowerCase().replace(/ё/g, "е").trim())) ?? (await this.plainWord(m, text)) ?? (await this.dosugText(m.from_id, text))) ?? (await this.chat.command(m, text)) ?? (unknown = true, await this.command(m, text, addressed, inChat && read.named && !read.comma));
         // звали прямо, а команды такой нет: молчать невежливо, но и повторяться часто незачем
+        if (inChat && unknown && !view.text && !view.snack && (addressed ? read.comma || /\?\s*$/.test(raw) : await this.toEl(m, text)) && await this.chatTalk(m, text)) return;
         if (inChat && read.comma && unknown && !view.text && !view.snack) {
           await this.missed.note(m.peer_id, m.from_id, text).catch((e) => console.error("missed", e));
           if (await this.first(m.peer_id)) view = this.puzzled();
@@ -1203,6 +1205,37 @@ export class Bot {
     else if (!view.photo && !view.tpl && (view.priv || view.note || (payload?.a ? personalPress(payload) : personalText(said)))) {
       await this.personal(m.from_id, m.peer_id, view);
     } else await this.publish(m.peer_id, { ...view, fresh: true }, undefined, m.from_id);
+  }
+
+  /** Ответили на слова самого Эля: на реплику нейросети - любым текстом, на остальное - только вопросом. */
+  private async toEl(m: IncomingMessage, text: string): Promise<boolean> {
+    const r = m.reply_message;
+    return !!r && r.from_id < 0 && r.from_id === -(await this.groupIdFn()) && (/^🧠/u.test(r.text ?? "") || /\?\s*$/.test(text));
+  }
+  /** Разговор с нейросетью в беседе. false - не вышло, пусть отвечает обычный порядок. В первый раз предупреждаем, куда уходят слова, а сам вопрос не отправляем. */
+  private async chatTalk(m: IncomingMessage, text: string): Promise<boolean> {
+    const peer = m.peer_id, ext = await this.chat.extra.ext(peer);
+    await this.ai.load();
+    if (!this.ai.ready || ext.ai === false || await this.chat.order.blocked(peer, m.from_id, "нейросеть")) return false;
+    if (!ext.ait) {
+      await this.chat.extra.setExt(peer, { ait: true });
+      await this.send(peer, { text: "🧠 Теперь со мной можно просто поговорить: «Эль, как дела?» или ответьте на моё сообщение.\n\nОтвечает нейросеть, она может ошибаться. Вопрос и сообщение, на которое вы отвечаете, уйдут внешнему сервису без имён и ссылок, поэтому личного не пишите.\n\nАдмин может выключить это: «Эль, настройки», раздел «Живое».\n\nА теперь повторите вопрос, отвечу." });
+      return true;
+    }
+    const r = m.reply_message, v = await this.aihelp.chat(peer, m.from_id, text, (r?.text ?? "").replace(/^🧠\s*/u, "").slice(0, 300));
+    if (!v) return false;
+    if (v.note) await this.personal(m.from_id, peer, v);
+    else {
+      // ответом на вопрос, чтобы в шумной беседе было видно, кому
+      const msg = { peer_id: peer, random_id: Math.floor(Math.random() * 2_000_000_000), message: v.text, disable_mentions: 1, dont_parse_links: 1 }, id = m.conversation_message_id;
+      try {
+        await this.vk.call("messages.send", { ...msg, ...(id ? { forward: JSON.stringify({ peer_id: peer, conversation_message_ids: [id], is_reply: true }) } : {}) });
+      } catch (e) { // вопрос успели удалить: отвечаем просто так
+        if (!(e instanceof VkError) || !id) throw e;
+        await this.send(peer, v);
+      }
+    }
+    return true;
   }
 
   /** «Не понял» в беседе говорим не чаще раза в пару минут. true - сейчас можно. */

@@ -2,7 +2,7 @@
 import { assert, assertEquals, assertMatch, assertNotMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
 import { jsonOf } from "../supabase/functions/eltar/ai.ts";
-import { clean } from "../supabase/functions/eltar/aihelp.ts";
+import { AIH, clean } from "../supabase/functions/eltar/aihelp.ts";
 import { goodUrl, plainText, scrub } from "../supabase/functions/eltar/aitools.ts";
 import { order, serviceOf, spotKey } from "../supabase/functions/eltar/aikeys.ts";
 import { FIND } from "../supabase/functions/eltar/nav.ts";
@@ -91,8 +91,8 @@ Deno.test("помощник игрока: сначала согласие, по�
   let n = sent.length;
   await say(P, "рыбалка"); await say(P, "в бой");
   assertEquals(sent.length, n);
-  for (let i = 0; i < 25; i++) await say(P, Q);
-  assertEquals(sent.length, 20);
+  for (let i = 0; i < AIH.perDay + 5; i++) await say(P, Q);
+  assertEquals(sent.length, AIH.perDay);
   t.advance(86_400_000);
   assertMatch(await say(P, "нейросеть выкл"), /Выключено/);
   n = sent.length;
