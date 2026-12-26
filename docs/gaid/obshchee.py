@@ -2,7 +2,8 @@
 import html,os
 from PIL import Image
 H=os.path.dirname(os.path.abspath(__file__))+'/'; MEDIA=H+'../../assets/media/'; RIS=H+'risunki/'
-U='https://eltar.gitverse.site/'; BOT='https://vk.me/eltarhroniks?ref='; GR='https://vk.com/eltarhroniks'
+U='https://eltar.gitverse.site/'; DOB='https://vk.ru/app6441755_-244347792'  # окно ВК «добавить бота в беседу»
+BOT='https://vk.me/eltarhroniks?ref='; GR='https://vk.com/eltarhroniks'
 E=html.escape
 def stil(n): return open(H+f'stili/{n}.css',encoding='utf-8').read()
 def skript(n): return open(H+f'skripty/{n}.js',encoding='utf-8').read()
@@ -48,7 +49,7 @@ def menu(k,ref):
       f'<p class="menu-dop">Игра и бот для бесед живут в сообщениях ВКонтакте.</p><a class="kn v" href="{GR}">Группа ВКонтакте</a></nav>'
       f'<a class="kn m" data-qa="cta-bot" href="{BOT}{ref}">Играть</a><a class="burger" data-qa="menu-knopka" href="#karta" aria-label="Меню"><i></i><i></i><i></i></a></header>')
 def podval(k,ref): return (f'<footer class="podval"><div><div><p class="imya">Хроники Эльтара</p><p>Фэнтези в сообщениях ВКонтакте. Эля, он же Летописец, можно позвать и в свою беседу.</p>'
-      +('' if k in ('index','mir','besedy','statya') else f'<div class="dve"><a class="kn" data-qa="cta-bot" href="{BOT}{ref}">Начать играть</a><a class="kn v" data-qa="cta-chat" href="{GR}">Позвать в беседу</a></div>')+'</div>'
+      +('' if k in ('index','mir','besedy','statya') else f'<div class="dve"><a class="kn" data-qa="cta-bot" href="{BOT}{ref}">Начать играть</a><a class="kn v" data-qa="cta-chat" href="{DOB}">Позвать в беседу</a></div>')+'</div>'
       f'<nav class="karta" id="karta" aria-label="Карта сайта"><a href="./">Главная</a>{ssylki(k)}<a href="knizhki.html"{" aria-current=page" if k=="knizhki" else ""}>Книжки PDF</a><a href="{GR}">Группа ВКонтакте</a></nav></div></footer>')
 # сервер не разрешает браузеру хранить файлы, поэтому шрифты просим сразу, не дожидаясь разбора стилей
 SHRIFTY=('golos-cyrillic','golos-latin','brygada-cyrillic','brygada-latin')

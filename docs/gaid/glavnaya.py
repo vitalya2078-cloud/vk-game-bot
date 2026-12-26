@@ -55,7 +55,7 @@ SROK=f'<script>(function(){{var n=Date.now(),h=document.documentElement;h.classN
 
 def glavnaya(O,items):
     bot=lambda t='Начать играть',cl='':f'<a class="kn{" "+cl if cl else ""}" data-qa="cta-bot" href="{BOT}sait">{t}</a>'
-    chat=f'<a class="kn v" data-qa="cta-chat" href="{GR}">Позвать в беседу</a>'
+    chat=f'<a class="kn v" data-qa="cta-chat" href="{DOB}">Позвать в беседу</a>'
     kartinka("gl-el",O); S=stseny(O)
     tabs=''.join(f'<button type="button" role="tab" id="t-{k}" aria-controls="s-{k}" aria-selected="{"true" if not i else "false"}"{" tabindex=-1" if i else ""}{" class=prazd" if k=="boss" else ""}>{t}</button>' for i,(k,t,*_) in enumerate(S))
     paneli=''.join(f'''<div class="stsena" role="tabpanel" id="s-{k}" aria-labelledby="t-{k}"{" hidden" if i else ""}><div class="stsena-t"><h3>{h}</h3><p>{p}</p></div>
@@ -90,7 +90,7 @@ def glavnaya(O,items):
 <section class="sek saga" id="saga"><div class="fon">{kart("gl-loc-14",O)}</div><div class="vnutri"><div class="saga-t"><h2>Сорок три фонаря</h2><p class="vvodka">В Вересковом Броде каждый вечер горели сорок три фонаря. Однажды не загорелся ни один. Фонарщика никто не помнит, хотя чай у него на столе ещё тёплый.</p><p class="saga-p">Пять глав и одиннадцать концовок. Люди в этой истории помнят, как вы с ними поступили. Героя создавать не нужно.</p>{bot("Читать сагу")}</div><div class="fonari" aria-hidden="true">{'<svg><use href="#fonar"/></svg>'*43}</div><ol class="glavy">{glavy}</ol></div></section>
 <section class="sek svet besedy" id="besedy"><div class="vnutri"><div class="besedy-t"><h2>Позовите Эля к&nbsp;своим</h2><p class="vvodka">Эль, он же Летописец, ведёт беседы ВК. Он встретит новичка, уберёт спам, а вечером заведёт крокодила, стоит только попросить.</p>
 <ul class="umeet"><li><b>Игры на всех.</b> Набег, крокодил, викторина. Герой не нужен.</li><li><b>Порядок.</b> Правила, предупреждения, проверка новичков.</li><li><b>Люди.</b> Анкеты, репутация за «спасибо», браки и дни рождения.</li><li><b>РП.</b> Ответьте на сообщение словом «обнять», и Эль всё опишет.</li></ul>
-<div class="dve"><a class="kn" data-qa="cta-chat" href="{GR}">Позвать в беседу</a><a class="dal" href="{kuda("besedy","#dobavit","statya.html#r4")}">Как добавить и настроить</a></div></div>
+<div class="dve"><a class="kn" data-qa="cta-chat" href="{DOB}">Позвать в беседу</a><a class="dal" href="{kuda("besedy","#dobavit","statya.html#r4")}">Как добавить и настроить</a></div></div>
 <div class="razgovory"><div class="rg"><p class="r-ya"><b>Рина</b>Эль, мут 30м флуд</p><p class="r-el"><b>Эль</b>🔇 Тихон в муте на 30 мин.<br>Причина: флуд<span><i>⚖ Не согласен</i></span></p></div><div class="rg"><p class="r-ya"><b>Рина</b>обнять</p><p class="r-el"><b>Эль</b>🤗 Рина обнимает Тихона<span><i class="z">🤗 В ответ</i><i>💨 Увернуться</i></span></p></div><div class="rg"><p class="r-ya"><b>Вера</b>Эль, выбери пицца или суши</p><p class="r-el"><b>Эль</b>🤔 Летописец выбирает: суши</p></div></div><div class="rp-b" data-kniga="rp"><h3>Ответьте на сообщение словом</h3><ul>{rp}</ul><a class="dal" href="rp.html">Все РП-действия</a></div></div></section>
 <div class="sek nv"><div class="vnutri"><section class="novosti-gl" id="novosti"><div class="zag-r"><h2>Новости</h2><a class="dal" href="novosti.html">Все новости</a></div>{nov}</section>
 <section class="voprosy" id="voprosy"><h2>Частые вопросы</h2><div>{"".join(f'<details class="otv"><summary><h3>{a}</h3>{ic("vpered")}</summary><p>{b}</p></details>' for a,b in VOPROSY)}</div></section></div></div>

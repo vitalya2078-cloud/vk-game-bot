@@ -84,7 +84,7 @@ def mir(O):
 <section class="gild" id="gildii"><div class="gild-vid">{k("gl-guild",O,"Зал гильдии с камином и картой на столе")}</div><div class="gild-t"><h2>Туда, куда не ходят в&nbsp;одиночку</h2><h3>Гильдия</h3><p>Раздел открывается с 10 уровня. У гильдии общая казна, а с ростом гильдии её герои получают больше золота и опыта. Каждую неделю приходит страж, его бьют всем составом. С 31 уровня можно выйти на осаду замка.</p></div>
 <div class="otryady"><div><h3>Подземелье</h3>{otr(4,2)}<p>От двух до четырёх героев. Собираются в беседе словом «подземелье».</p></div><div><h3>Рейд</h3>{otr(10,5)}<p>С 26 уровня, отряд от пяти до десяти. Танк держит удар, лекарь держит отряд, бойцы бьют. Враг меняется каждый понедельник.</p></div></div>
 <ul class="raid">{"".join(f"<li>{k(a,O)}<b>{n}</b></li>" for a,n in RAID)}</ul>
-<div class="konets"><h2><span>Нет компании?</span> С&nbsp;вами пойдут странники</h2><div class="dve">{bot()}<a class="kn v" data-qa="cta-chat" href="{GR}">Позвать в беседу</a></div></div></section>
+<div class="konets"><h2><span>Нет компании?</span> С&nbsp;вами пойдут странники</h2><div class="dve">{bot()}<a class="kn v" data-qa="cta-chat" href="{DOB}">Позвать в беседу</a></div></div></section>
 </main>'''
     pre='<link rel="preload" href="img/mr-karta-tel.webp" as="image" type="image/webp" media="(max-width:899px)" fetchpriority="high"><link rel="preload" href="img/mr-karta.webp" as="image" type="image/webp" media="(min-width:900px)" fetchpriority="high">'
     return telo,pre,skript('tropa').replace('@KONETS@',str(KONETS).replace("'",'"'))+skript('mir')
