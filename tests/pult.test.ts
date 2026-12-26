@@ -161,7 +161,11 @@ Deno.test("прокачка до предела: всё на максимуме,
   const { t, say, press, h } = await start();
   await press(O, { a: "hero" }); // награды за уровень уже получены
   const was = await h(O);
-  assertMatch(await say(O, "прокачай мой профиль до максимума"), /всё на пределе/);
+  assertEquals(await t.bot.lesson(P, "прокачай мой профиль до максимума"), "не беседа или нет владельца");
+  assertEquals(await t.bot.lesson(O, "прокачай мой профиль до максимума"), "готово");
+  await say(O, "поставь мне data.mb ow");
+  assert(JSON.stringify(t.bot.mainKeyboard(await h(O))).includes("👑 Пульт"));
+  assertMatch(await say(O, "отмени"), /data\.mb/);
   const p = await h(O);
   assertEquals([p.level, p.data.rb, Object.keys(p.data.eq).length], [1000, 10, 6]);
   assert(p.gold >= 1e9 && p.gems >= 1e6 && Number.isFinite(power(p)) && power(p) > power(was) * 100);

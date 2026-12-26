@@ -826,6 +826,11 @@ export class Bot {
    */
   async lesson(peer: number, cmd: string): Promise<string> {
     const u = await this.ownerIdFn();
+    if (u && peer === u) { // распоряжение пульта в личке владельца
+      const v = await this.owner.text({ from_id: u, peer_id: u, text: cmd } as IncomingMessage, cmd);
+      if (v) await this.send(u, v);
+      return v ? "готово" : "не понял";
+    }
     if (!u || peer <= CHAT_PEER) return "не беседа или нет владельца";
     // кнопки под каждой строкой не нужны, а нижнюю клавиатуру отдаём: ради неё команду и пишут
     const show = (x: string, t: string, kb?: View["kb"]) => this.send(peer, { text: `✍ Эль, ${/^правила\s/i.test(x) && x.length > 80 ? `${x.slice(0, 60).replace(/\s+\S*$/, "")}…` : x}\n\n${t}`, kb: (kb as Keyboard | undefined)?.inline === false ? kb : undefined });
