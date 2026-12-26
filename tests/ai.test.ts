@@ -1,6 +1,7 @@
 // Нейросеть в пульте: переводит фразу в команду, выполняется только после «да»; сбой ничего не ломает.
 import { assert, assertEquals, assertMatch, assertNotMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
+import { jsonOf } from "../supabase/functions/eltar/ai.ts";
 import { clean } from "../supabase/functions/eltar/aihelp.ts";
 import { goodUrl, plainText, scrub } from "../supabase/functions/eltar/aitools.ts";
 import { order, serviceOf, spotKey } from "../supabase/functions/eltar/aikeys.ts";
@@ -248,4 +249,13 @@ Deno.test("адреса и чистка: внутренняя сеть закр�
   assert(goodUrl("https://wttr.in/Moscow?format=4"));
   assertEquals(plainText("<head><title>x</title></head><p>А&nbsp;б</p><script>z()</script>"), "А б");
   assertNotMatch(scrub("[id550304008|Аня] vk.com/id550304008 id550304008 sk-or-v1-0123456789abcdef0123"), /550304008|0123456789abcdef/);
+});
+
+Deno.test("ответ модели: несколько объектов, обёртка, обрыв, просто слова", () => {
+  assertEquals(jsonOf('{"tool":"page","q":"a}b"}\n\n{"tool":"look","q":"c"}\n{"say":"x"}'), { tool: "page", q: "a}b" });
+  assertEquals(jsonOf('Вот:\n```json\n{"say":"да \\"так\\"","go":[1]}\n```'), { say: 'да "так"', go: [1] });
+  assertEquals(jsonOf('{"say":"раз\nдва"}'), { say: "раз\nдва" });
+  assertEquals(jsonOf('{"say":"оборвалось на полусл'), { say: "оборвалось на полусл" });
+  assertEquals(jsonOf("привет"), { say: "привет" });
+  assertEquals([jsonOf(null), jsonOf("{бр")], [null, null]);
 });

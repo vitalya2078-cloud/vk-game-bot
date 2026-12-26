@@ -117,10 +117,23 @@ function cut(s: string | null): { say: string } | null {
   const x = s?.match(/\{\s*"say"\s*:\s*"((?:[^"\\]|\\[^])*)/)?.[1];
   return x ? { say: x.replace(/\\n/g, "\n").replace(/\\(.)/g, "$1") } : null;
 }
+/** Первый целый объект: модель порой пишет несколько подряд, а делаем мы по шагам. */
+function first(s: string): string | null {
+  const a = s.indexOf("{");
+  let n = 0, q = false;
+  for (let i = a; i >= 0 && i < s.length; i++) {
+    const c = s[i];
+    if (q) { if (c === "\\") i++; else if (c === '"') q = false; } else if (c === '"') q = true;
+    else if (c === "{") n++;
+    else if (c === "}" && !--n) return s.slice(a, i + 1);
+  }
+  return null;
+}
 /** Первый JSON-объект в ответе: модель любит обернуть его в слова или ```json. Ответила просто текстом - это её реплика. */
 export function jsonOf(s: string | null): Record<string, unknown> | null {
-  const m = s?.match(/\{[\s\S]*\}/);
-  if (!m) return cut(s) ?? (s && !/^[\s`]*\{/.test(s) ? { say: s } : null);
-  for (const y of [m[0], m[0].replace(/\r?\n/g, "\\n"), m[0].replace(/\r?\n/g, " ")]) try { const x = JSON.parse(y); if (x && typeof x === "object") return x; } catch { /* живой перенос строки внутри кавычек */ }
-  return null;
+  if (!s) return null;
+  if (!s.includes("{")) return { say: s };
+  const m = first(s);
+  if (m) for (const y of [m, m.replace(/\r?\n/g, "\\n"), m.replace(/\r?\n/g, " ")]) try { const x = JSON.parse(y); if (x && typeof x === "object") return x; } catch { /* живой перенос строки внутри кавычек */ }
+  return cut(s) ?? (/^[\s`]*\{/.test(s) ? null : { say: s });
 }
