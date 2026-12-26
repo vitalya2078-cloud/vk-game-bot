@@ -28,7 +28,12 @@ export function marks(text: string): Mark[] {
     else if (alone && (s.endsWith(":") || !ICON.test(next) || /: | - |^❤/.test(next))) add("bold");
     at += s.length + 1;
   });
-  return out.slice(0, RICH_MAX);
+  // после ссылки на человека ВК считает знаки иначе, и жирный уезжает на чужие слова: выделяем только до неё
+  const m = text.search(/\[(?:id|club|public|https?:)[^\]|]*\|/), end = m < 0 ? Infinity : m;
+  return out.flatMap((x) => {
+    const length = Math.min(x.length, end - x.offset), left = text.slice(x.offset, x.offset + Math.max(0, length)).trimEnd();
+    return x.offset + x.length <= end ? [x] : /\p{L}/u.test(left) ? [{ ...x, length: left.length }] : [];
+  }).slice(0, RICH_MAX);
 }
 
 /** Поле для messages.send и messages.edit; нечего выделять - пусто. */

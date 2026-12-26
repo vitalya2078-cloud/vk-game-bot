@@ -50,7 +50,7 @@ Deno.test("анкета: кнопка ждёт одно сообщение, ко
   t.vk.chatAdmins = [ADMIN];
   await t.press(A, { a: "anq" }, CHAT);
   await say(t, A, "Эль, анкета");
-  assertMatch(last(t), /ничего о себе не рассказали/);
+  assertMatch(last(t), /О себе\nПока пусто/);
   await say(t, A, "Аня из Твери, люблю чай [id1|Павел] @all");
   assertMatch(last(t), /записал/);
   await say(t, A, "Просто болтаю");
@@ -61,7 +61,7 @@ Deno.test("анкета: кнопка ждёт одно сообщение, ко
   await t.press(A, { a: "anq" }, CHAT);
   await say(t, A, "отмена");
   await say(t, A, "Эль, анкета");
-  assertMatch(last(t), /ничего о себе не рассказали/);
+  assertMatch(last(t), /О себе\nПока пусто/);
   await t.db.close();
 });
 

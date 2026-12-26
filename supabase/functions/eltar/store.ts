@@ -1683,9 +1683,10 @@ export class Store {
   async awardPut(peer: number, user: number, item: Omit<Award, "at"> | null, remove: number, now: number): Promise<Award[]> {
     return (await this.rpc("c_award_put", { p_peer: peer, p_user: user, p_item: item, p_remove: remove, p_now: new Date(now).toISOString() })) ?? [];
   }
-  async userCounts(peer: number, user: number): Promise<{ d: number; w: number; m: number }> {
+  /** v - голосовые за месяц */
+  async userCounts(peer: number, user: number): Promise<{ d: number; w: number; m: number; v: number }> {
     const r = await this.rpc("c_user_counts", { p_peer: peer, p_user: user });
-    return { d: Number(r?.d ?? 0), w: Number(r?.w ?? 0), m: Number(r?.m ?? 0) };
+    return { d: Number(r?.d ?? 0), w: Number(r?.w ?? 0), m: Number(r?.m ?? 0), v: Number(r?.v ?? 0) };
   }
   async markAdd(peer: number, user: number, title: string, body: string, att: string): Promise<number> {
     return Number(await this.rpc("c_mark_add", { p_peer: peer, p_user: user, p_title: title, p_body: body, p_att: att }));

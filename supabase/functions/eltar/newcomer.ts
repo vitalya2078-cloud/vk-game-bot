@@ -18,7 +18,6 @@ const ASK_MS = 10 * 60_000;
 const AUTO_MS = DAY, AUTO = 36_525 * DAY;
 export const QUIET_STEPS = [0, 3, 7, 14, 30];
 /** За сколько до исключения предупреждаем: за сутки, при сроке в один день - за полдня. */
-const LINE = "━━━━━━━━━━━━";
 export const warnLead = (d: number) => (d > 1 ? DAY : DAY / 2);
 const days = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "день" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "дня" : "дней"}`;
 
@@ -109,6 +108,19 @@ export class Newcomers {
     };
   }
 
+  /** Открытое в профиле ВК: имя целиком, пол, город. Скрытое человеком не спрашиваем и не показываем. */
+  private async page(id: number): Promise<{ name: string; lines: string[] }> {
+    const [hid, u] = await Promise.all([
+      this.store.kvGet(`nv:${id}`).catch(() => "1"),
+      this.c.vk.call<{ first_name: string; last_name?: string; sex?: number; city?: { title?: string } }[]>("users.get", { user_ids: id, fields: "sex,city" }).then((r) => r?.[0]).catch(() => undefined),
+    ]);
+    const safe = (s: string) => s.replace(/[\[\]|@*\n]/g, "").trim(), city = safe(u?.city?.title ?? "");
+    return {
+      name: safe(`${u?.first_name ?? "Участник"} ${u?.last_name ?? ""}`),
+      lines: hid ? [] : [...(u?.sex === 1 || u?.sex === 2 ? [`👤 Пол: ${u.sex === 1 ? "женский" : "мужской"}`] : []), ...(city ? [`🏙 Город: ${city}`] : [])],
+    };
+  }
+
   /** Кнопка «О себе»: следующее сообщение нажавшего станет его анкетой. */
   async ask(user: number, peer: number): Promise<View> {
     await this.store.memberExt(peer, user, { aw: new Date(this.now() + ASK_MS).toISOString() });
@@ -156,19 +168,31 @@ export class Newcomers {
 
   /** Анкета: свою можно менять, чужую читать. */
   async profile(peer: number, id: number, u: number): Promise<View> {
-    const me = id === u, [who, x, f] = await Promise.all([this.c.link(id), this.store.cardOf(peer, id), this.facts(id)]), e = x.ext ?? {}, g = x.shared;
-    const aw = alive(x.awards, this.now()).length;
+    const me = id === u, [pg, x, n, sum, p] = await this.store.together(() => Promise.all([
+      this.page(id), this.store.cardOf(peer, id), this.store.userCounts(peer, id), this.store.newcomer(id), this.store.getPlayer(id),
+    ])), e = x.ext ?? {}, g = x.shared, h = p && !p.banned ? p : null;
+    const mate = x.partner ? (await this.c.names([x.partner], "ins")).get(x.partner) : null;
+    const date = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric" }).replace(/ г\.$/, "");
+    const aw = [...alive(x.awards, this.now())].sort((a, b) => (b.d ?? 1) - (a.d ?? 1));
     const live = !!g && !e.ng, same = live && (["about", "nick"] as const).every((k) => (x[k] ?? "") === (g[k] ?? "")) && (e.motto ?? "") === (g.motto ?? "") && (e.bd ?? "") === (g.bd ?? "") && (e.by ?? 0) === (g.by ?? 0);
     const any = !!(x.about || x.nick || e.motto || e.bd);
     const all = !me ? [] : [...(!same && any ? [btn.cb("🌍 Показать везде", { a: "anG", on: 1 }, "positive")] : []), ...(g ? [btn.cb("🔒 Только здесь", { a: "anG", on: 0 })] : [])];
     return {
       text: [
-        `📜 Анкета: ${who}`, ...(e.motto ? [`🪶 «${e.motto}»`] : []), LINE, "",
-        ...(x.nick || e.bd ? [...(x.nick ? [`🏷 Прозвище: ${x.nick}`] : []), ...(e.bd ? [`🎂 День рождения: ${bdLine(e.bd, e.by, this.now())}`] : []), ""] : []),
-        x.about || (me ? "Вы пока ничего о себе не рассказали." : "Пока ничего о себе не рассказывает."), "", LINE,
-        ...f.lines, ...(aw ? [`🏅 Наград в этой беседе: ${aw}`] : []), ...(x.rep ? [`⭐ Репутация: ${x.rep > 0 ? "+" : ""}${x.rep}`] : []),
+        // ссылка на человека - в самом низу: жирный после ссылки ВК ставит не туда
+        `📜 ${pg.name}`, ...(e.motto ? [`🪶 «${e.motto}»`] : []), "",
+        ...pg.lines, ...(x.nick ? [`🏷 Прозвище: ${x.nick}`] : []), ...(e.bd ? [`🎂 День рождения: ${bdLine(e.bd, e.by, this.now())}`] : []),
+        ...(x.first_seen ? [`📅 ${x.invited_by ? "В беседе" : "Знакомы"} с ${date(x.first_seen)}`] : []), "",
+        "💬 Активность", `Сегодня: ${fmt(n.d)}`, `Неделя: ${fmt(n.w)}`, `Месяц: ${fmt(n.m)}`, `Всего: ${fmt(x.msgs)}`,
+        ...(sum.all > x.msgs ? [`Во всех беседах: ${fmt(sum.all)}`] : []), ...(n.v ? [`🎙 Голосовых за месяц: ${fmt(n.v)}`] : []), "",
+        ...(x.rep ? [`⭐ Репутация: ${x.rep > 0 ? "+" : ""}${x.rep}`] : []),
+        ...(aw.length ? [`🏅 Награды: ${aw.slice(0, 3).map((a) => a.n).join(", ")}${aw.length > 3 ? ` и ещё ${aw.length - 3}` : ""}`] : []),
+        ...(mate ? [`💍 В браке с ${mate}`] : []),
+        ...(h ? [`⚔ Герой: ${h.name}, ${CLASSES[h.cls].name.toLowerCase()}, ${h.level} ур.`] : []), "",
+        ...(x.about ? ["📝 О себе", x.about, ""] : me ? ["📝 О себе", "Пока пусто. Нажмите кнопку «О себе» и расскажите.", ""] : []),
+        `🔗 Страница: ${await this.c.link(id)}`,
         ...(all.length ? ["", same ? "🌍 Эту анкету видно во всех беседах со мной." : g ? "🌍 Во всех беседах видна ваша общая анкета, а здесь своя." : "🌍 Можно показывать её во всех беседах со мной: заполнять заново не придётся."] : []),
-      ].join("\n"),
+      ].join("\n").replace(/\n{3,}/g, "\n\n"),
       kb: inline([[...(me ? [btn.cb(x.about ? "✏ Изменить" : "📝 О себе", { a: "anq" }, "primary"), ...(any ? [btn.cb("🖼 Открыткой", { a: "pk", m: "pal", k: "mk" })] : [])] : []), ...(me && any ? [] : [this.c.person.back(id)])], ...(all.length ? [all] : []), ...(me && any ? [[this.c.person.back(id)]] : [])]), priv: true,
     };
   }
@@ -211,6 +235,11 @@ export class Newcomers {
   async command(m: { peer_id: number; from_id: number }, text: string, target: number | null): Promise<View | null> {
     const s = text.toLowerCase().replace(/ё/g, "е").trim(), peer = m.peer_id, u = m.from_id;
     if (s === "анкета везде" || s === "анкета только здесь") return this.share(peer, u, s === "анкета везде");
+    if (s === "скрыть пол и город" || s === "показать пол и город") {
+      const hide = s[0] === "с";
+      await this.store.kvSet(`nv:${u}`, hide ? "1" : "");
+      return { text: hide ? "🔒 Пол и город в вашей анкете больше не видны, ни в одной беседе. Вернуть: «Эль, показать пол и город»." : "👤 Пол и город снова видны в вашей анкете, если они открыты в профиле ВК.", priv: true };
+    }
     if (s === "анкета" || /^анкета[\s@\[]/.test(s)) {
       const v = this.c.cleanReason(text).slice(6).trim();
       if (v && !target) return { text: await this.save(peer, u, v), priv: true };
