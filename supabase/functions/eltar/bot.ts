@@ -35,7 +35,7 @@ import { ALL, answer, byLabel, closest, crumb, find, fixLayout, gradual, hubOf, 
 import { needAt } from "./levels.ts";
 import { mbSet, mbView } from "./mybutton.ts";
 import { Ai } from "./ai.ts";
-import { AiHelp } from "./aihelp.ts";
+import { AiHelp, SUM } from "./aihelp.ts";
 import { Owner } from "./owner.ts";
 import { tuneLoad } from "./tune.ts";
 import { growNews, lessonsView, lessonView, shutView } from "./grow.ts";
@@ -1176,7 +1176,7 @@ export class Bot {
         else if (game) view = { ...(await this.playGame(m.from_id, m.peer_id, game)), fresh: true };
         else view = (inChat ? await this.chatNet(m, text, addressed) : (await this.helpers.command(m.from_id, text.toLowerCase().replace(/ё/g, "е").trim())) ?? (await this.plainWord(m, text)) ?? (await this.dosugText(m.from_id, text))) ?? (await this.chat.command(m, text)) ?? (unknown = true, await this.command(m, text, addressed, inChat && read.named && !read.comma));
         // звали прямо, а команды такой нет: молчать невежливо, но и повторяться часто незачем
-        if (inChat && unknown && !view.text && !view.snack && (addressed ? read.comma || /\?\s*$/.test(raw) : await this.toEl(m, text)) && await this.chatTalk(m, text)) return;
+        if (inChat && unknown && !view.text && !view.snack && (addressed ? read.comma || /\?\s*$/.test(raw) || SUM.test(text) : await this.toEl(m, text)) && await this.chatTalk(m, text)) return;
         if (inChat && read.comma && unknown && !view.text && !view.snack) {
           await this.missed.note(m.peer_id, m.from_id, text).catch((e) => console.error("missed", e));
           if (await this.first(m.peer_id)) view = this.puzzled();
@@ -1210,7 +1210,7 @@ export class Bot {
   /** Ответили на слова самого Эля: на реплику нейросети - любым текстом, на остальное - только вопросом. */
   private async toEl(m: IncomingMessage, text: string): Promise<boolean> {
     const r = m.reply_message;
-    return !!r && r.from_id < 0 && r.from_id === -(await this.groupIdFn()) && (/^🧠/u.test(r.text ?? "") || /\?\s*$/.test(text));
+    return !!r && r.from_id < 0 && r.from_id === -(await this.groupIdFn()) && (/^🧠/u.test(r.text ?? "") || /\?\s*$/.test(text) || SUM.test(text));
   }
   /** Разговор с нейросетью в беседе. false - не вышло, пусть отвечает обычный порядок. В первый раз предупреждаем, куда уходят слова, а сам вопрос не отправляем. */
   private async chatTalk(m: IncomingMessage, text: string): Promise<boolean> {
@@ -1974,7 +1974,7 @@ export class Bot {
       const v = await this.owner.waits(u) ? await this.owner.smart(u, t) : this.aihelp.waits(me) ? await this.aihelp.reply(u, me, t) : null;
       if (v) return v;
     }
-    if (words.length > 1 && !m.web && (await this.owner.mine(u))) return (await this.owner.smart(u, text, pictures(m))) ?? this.findView(t, [], me);
+    if ((words.length > 1 || SUM.test(t)) && !m.web && (await this.owner.mine(u))) return (await this.owner.smart(u, text, pictures(m))) ?? this.findView(t, [], me);
     if (/^\d{1,6}$/.test(t)) return this.findView(" ", [say(`профиль ${t}`)]);
     if (/^(а )?(что|куда|чем) (мне )?(теперь )?(тут |здесь )?(делать|дальше|идти|заняться)( дальше| теперь)?\??$|^дальше$/.test(words.join(" "))) {
       if (me) return this.nextView(await this.look(me));

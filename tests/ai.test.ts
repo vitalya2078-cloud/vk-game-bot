@@ -50,6 +50,8 @@ Deno.test("нейросеть: служебное не проходит, сбо�
   assertNotMatch(await say(O, PHRASE), /Понял так/);
   r = said({ say: "Кому выдать?" });
   assertMatch(await say(O, PHRASE), /Кому выдать/);
+  t.advance(3_600_000);
+  assertMatch(await say(O, "2+2"), /Кому выдать/); // пример - это вопрос, а не поиск раздела
   r = said({ cmd: "рыбалка" });
   assertMatch(await say(O, "хочу чего-нибудь спокойного у воды"), /рыб|уд/i); // посмотреть можно без «да»
   for (const bad of [() => new Response("x", { status: 500 }), () => Promise.reject(new Error("сеть")), said("ой")]) {

@@ -12,6 +12,9 @@ import { btn, type Button, inline } from "./vk.ts";
 /** perDay - вопросов игроку в день; keep - сколько из общего запаса бережём для пульта; inChat, chat - в беседе на человека и на всех */
 export const AIH = { perDay: 50, keep: 200, inChat: 50, chat: 500 };
 
+/** Пример: «2+2», «15% от 300», «(3 + 4) * 2 =». */
+export const SUM = /^(?=.*\d\s*(?:[-+*\/:×÷^]|%\s*от|[хx])\s*\(?\d)[\d\s.,()+*\/:×÷^%=?хxот-]+$/i;
+
 /** Ключи и длинные коды наружу не уходят никогда. */
 export const noKeys = (s: string): string => s.replace(/(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{20,}/g, "[код]");
 /** Личное наружу не отдаём: почта, ссылки, упоминания, телефоны и длинные номера. */
@@ -63,6 +66,7 @@ export class AiHelp {
   /** Звать ли помощника: короткое и понятное находит обычный поиск, он мгновенный. */
   fits(text: string): boolean {
     const n = text.split(/\s+/).filter((w) => /\p{L}{2,}/u.test(w)).length;
+    if (this.d.ai.ready && SUM.test(text)) return true;
     return this.d.ai.ready && n > 0 && (n > 2 || !find(text, 1, true).length);
   }
   /** Эль только что спросил, и человек отвечает ему. */
@@ -81,7 +85,7 @@ export class AiHelp {
   /** Беседа: ответ тому, кто позвал. about - сообщение, на которое он ответил. Разговор помним полчаса, один на беседу. null - не вышло. */
   async chat(peer: number, u: number, text: string, about = ""): Promise<View | null> {
     await this.d.ai.load();
-    if (!this.d.ai.ready || !/\p{L}{2,}|\?/u.test(text)) return null;
+    if (!this.d.ai.ready || !/[\p{L}\d?]/u.test(text)) return null;
     const now = this.d.now(), day = mskDay(now), key = `ai_talk:${peer}`;
     if (await this.d.store.use(peer, u, "нейросеть", AIH.inChat, 0, day, now)) return { text: "🧠 На сегодня мы с вами наговорились, вопросы кончились. Завтра продолжим.", note: true };
     if (await this.d.store.use(peer, 0, "нейросеть", AIH.chat, 0, day, now)) return { text: "🧠 Беседа сегодня задала мне все вопросы. Завтра снова поболтаем.", note: true };

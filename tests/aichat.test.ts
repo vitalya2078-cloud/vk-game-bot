@@ -1,6 +1,8 @@
 // Нейросеть в беседе: когда отвечает, что уходит наружу, предупреждение, выключатель и пределы.
 import { assert, assertEquals, assertMatch, assertNotMatch } from "jsr:@std/assert@1";
-import { AIH } from "../supabase/functions/eltar/aihelp.ts";
+import { newPlayerData } from "../supabase/functions/eltar/engine.ts";
+import { KB_VER } from "../supabase/functions/eltar/nav.ts";
+import { AIH, SUM } from "../supabase/functions/eltar/aihelp.ts";
 import { makeBot } from "./harness.ts";
 
 const C = 2_000_000_081, A = 7101, B = 7102, G = 777;
@@ -35,6 +37,10 @@ Deno.test("беседа: «Эль, …» без команды и ответ н�
   assertMatch(hi, /^🧠/);
   assertEquals(sent.length, k);
   assertMatch(await say(A, "и тебе не хворать", { from_id: -G, text: hi }), /Точу перья/);
+  for (const w of ["Эль, 2+2", "Эль 2+2", "Эль, 2 + 2 = ?", "Эль, 15% от 300"]) assertMatch(await say(A, w), /Точу/, w);
+  assertMatch(await say(A, "2+2", { from_id: -G, text: "🧠 Точу перья. А вы?" }), /Точу/);
+  assertMatch(sent.at(-1)!, /2\+2/);
+  assertEquals(await say(A, "2+2"), "");
   const n = sent.length;
   assertEquals(await say(A, "Эль сегодня какой-то грустный"), "");
   assertEquals(await say(A, "всем привет, как дела?"), "");
@@ -64,5 +70,17 @@ Deno.test("беседа: нейросеть можно выключить, пр�
   assertMatch(await say(A, "Эль, чем занимаешься?"), /Завтра продолжим/);
   assertEquals(sent.length, n);
   assertMatch(await say(B, "Эль, чем занимаешься?"), /🧠 Точу/);
+  await t.db.close();
+});
+
+Deno.test("пример: что считаем примером, а что нет; личка", async () => {
+  for (const x of ["2+2", "2 + 2 =", "(3+4)*2", "15% от 300", "10:2", "3х4?"]) assert(SUM.test(x), x);
+  for (const x of ["+", "+5", "5", "8 800 555", "2 от 3 котов", "-", "мут 30м", "12.05"]) assert(!SUM.test(x), x);
+  const { t, sent } = await start(), U = 7103;
+  // deno-lint-ignore no-explicit-any
+  await t.store.createPlayer(U, "Счётовод", "mage", 100, { ...newPlayerData(t.now()), kbv: KB_VER, ai: { on: 1 } } as any);
+  await t.msg(U, "2+2");
+  assertMatch(String(t.vk.last().message), /Точу/);
+  assertEquals(sent.length, 1);
   await t.db.close();
 });
