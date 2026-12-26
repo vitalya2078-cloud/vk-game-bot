@@ -35,9 +35,10 @@
 - Пуш в `main` → CI: тесты → `scripts/deploy.ts` (если заданы секреты в GitHub).
 - Боевой стенд: Supabase `kapsula` (`borubfgvjhntepnijxxo`), схема `eltar`, функция `eltar`. Это чужой проект —
   ничего вне схемы `eltar`, функции `eltar` и секретов `ELTAR_*` не трогать.
-- Репозиторий закрыт. Выпуск: `scripts/vypusk.sh klyuch` (SQL с отпечатком разового ключа выполнить в базе) → `media` (если менялись картинки)
-  → `kod` (HEAD уходит в `eltar.code`) → выложить тонкий `index.ts` с напечатанным адресом. Склад - функция `eltar-kod`, картинки - хранилище `eltar-media`
-  (`assets.ts`); после выпуска ключ погасить (`kod_key` = пусто). Откат: `git checkout <sha>` и то же самое. На raw.githubusercontent не ссылаться.
+- Код закрыт. Выпуск после тестов и push: `scripts/vypusk.sh sborka` собирает HEAD в один файл (ветка `vypusk`) и печатает адрес →
+  сразу выложить тонкий `index.ts` с `import` этого адреса (ключ в нём живёт минуты, работающему боту он не нужен). Адреса не с GitHub сборщик Supabase не берёт.
+  Картинки: хранилище `eltar-media` (`assets.ts`). Менялись они или нужно обновить код для нейросети хозяина: `vypusk.sh klyuch` (SQL выполнить) → `media`, `kod`
+  (склад - функция `eltar-kod`), потом `kod_key` = пусто. Откат: `git checkout <sha>` и снова `sborka`. На raw.githubusercontent в коде не ссылаться.
 - Нижние кнопки одни и те же везде (`nav.ts` lowList), одно место игрока - «Моя кнопка» (`mybutton.ts`, `data.mb`). Пульт владельца: `owner.ts` + `ownwords.ts`
   (русские фразы, отмена в kv `own_log`), настройки игры на ходу `tune.ts` (kv `own_cfg`), прокачка `maxhero.ts`. Игрокам о пульте не рассказывать.
 

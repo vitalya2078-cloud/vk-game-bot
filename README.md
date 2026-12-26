@@ -129,8 +129,8 @@ Supabase-проект `kapsula` (ref `borubfgvjhntepnijxxo`), бот изоли�
 схема базы `eltar`, функция `eltar`, секреты с префиксом `ELTAR_`, задания pg_cron `eltar-*`.
 
 - Адрес функции: `https://borubfgvjhntepnijxxo.supabase.co/functions/v1/eltar`
-- Репозиторий закрыт, поэтому при выпуске код уходит в таблицу `eltar.code`, а сборка Supabase один раз забирает его
-  через функцию `eltar-kod` по ключу на 20 минут (`scripts/vypusk.sh`). Работающему боту ни GitHub, ни склад не нужны.
+- Код закрыт. `scripts/vypusk.sh sborka` собирает последний коммит в один файл в ветке `vypusk` и печатает адрес с ключом
+  на несколько минут; выложенный `index.ts` состоит из одного `import` этого адреса. После сборки GitHub боту не нужен.
 - Картинки и шрифты лежат в открытом хранилище `eltar-media` (копия папки `assets`).
 
 ## Запуск (один раз)
