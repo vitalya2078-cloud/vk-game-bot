@@ -13,3 +13,5 @@
 }
 .p-polka .vzr{margin-top:26px;color:var(--t2)}
 .glavn+.glavn{margin-top:72px;padding-top:56px;border-top:1px solid var(--lin)}#povest{scroll-margin-top:90px}
+#schet{display:none}#schet.idet{display:grid;grid-template-columns:repeat(4,1fr);max-width:430px;margin-top:22px;border-top:1px solid var(--lin2);border-bottom:1px solid var(--lin2)}#schet[hidden]{display:none}
+#schet span{padding:14px 4px 13px;text-align:center}#schet span+span{border-left:1px solid var(--lin)}#schet b{display:block;font:700 clamp(32px,9vw,44px)/1 var(--zag);color:var(--zol);font-variant-numeric:tabular-nums}#schet i{display:block;margin-top:6px;font-style:normal;font-size:15px;color:var(--t2)}

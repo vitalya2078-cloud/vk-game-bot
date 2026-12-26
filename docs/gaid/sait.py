@@ -54,7 +54,7 @@ telo,PREB,JSB=besedy(O)
 put('besedy.html',stranitsa(head('Бот Эль для беседы ВКонтакте: Хроники Эльтара','Что умеет Эль в беседе ВК, как его добавить и настроить по шагам: порядок, приветствия, игры, репутация, анкеты, РП.','besedy.html',og('el-zovet',O),stil('osnova')+stil('tropa')+stil('besedy'),PREB).replace('name="theme-color" content="#0D0F24"','name="theme-color" content="#E3E7F4"'),'p-bes','besedy','besedy',telo,JSB,' data-gde="beseda"'))
 
 # --- книжная полка. Разметка в polka.py
-put('knizhki.html',stranitsa(head('Книжная полка: инструкции к боту в PDF','Книга Летописца и пять отдельных книжек: игра, установка в беседу, команды участников, команды админа, РП-действия. Можно скачать.','knizhki.html',og('gl-otryad',O),stil('osnova')+stil('vnutri')+stil('polka')),'p-polka','knizhki','gaid',polka(O)))
+put('knizhki.html',stranitsa(head('Книжная полка: инструкции к боту в PDF','Книга Летописца и пять отдельных книжек: игра, установка в беседу, команды участников, команды админа, РП-действия. Можно скачать.','knizhki.html',og('gl-otryad',O),stil('osnova')+stil('vnutri')+stil('polka')),'p-polka','knizhki','gaid',polka(O),skript('polka')))
 
 # --- «С чего начать» и 404. Разметка в stranitsy.py
 put('statya.html',nachalo(O,OBL)); put('404.html',net(O,OBL))
