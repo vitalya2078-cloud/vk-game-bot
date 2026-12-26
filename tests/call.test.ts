@@ -84,3 +84,15 @@ Deno.test("онлайн: ВК скрывает - показываю, кто не
   assertNotMatch(x, /Игрок952/);
   await t.db.close();
 });
+
+Deno.test("«анкета» ответом человеку работает без имени, сама по себе - только по имени", async () => {
+  const C = 2_000_000_078, t = await makeBot({ named: true, seed: 3 });
+  await t.msg(7002, "привет всем", { peer_id: C });
+  const say = async (w: string, r?: unknown) => { t.vk.reset(); t.advance(600_000); await t.msg(7001, w, { peer_id: C, ...(r ? { reply_message: r } : {}) }); return t.vk.calls.filter((c) => c.method === "messages.send").map((c) => String(c.params.message)).join("\n"); };
+  const voice = { from_id: 7002, conversation_message_id: 5, text: "", attachments: [{ type: "audio_message" }] };
+  assertEquals(/Анкета: \[id7002\|/.test(await say("Анкета", voice)), true);
+  await say("анкета"); // первый раз бот подсказывает, как звать
+  assertEquals(await say("анкета"), "");
+  assertEquals(await say("анкета твоя понравилась", voice), "");
+  await t.db.close();
+});

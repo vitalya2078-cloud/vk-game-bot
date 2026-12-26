@@ -36,7 +36,8 @@ export function needName(text: string, target: boolean): string | null {
   for (let n = Math.min(4, w.length); n > 0; n--) {
     const k = w.slice(0, n).join(" ");
     if (FREE.has(k)) return null;
-    if (NAMED.has(k)) return target && TO_PERSON.has(k) ? null : k;
+    // «анкета» ответом - только одно слово: «анкета твоя понравилась» это разговор
+    if (NAMED.has(k)) return target && (TO_PERSON.has(k) || (k === "анкета" && w.length === 1)) ? null : k;
   }
   return null;
 }
