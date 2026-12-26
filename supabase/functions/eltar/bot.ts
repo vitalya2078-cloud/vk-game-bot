@@ -1114,6 +1114,9 @@ export class Bot {
     // рядом другой чат-менеджер: отвечаем только на кнопки и когда зовут по имени
     if (inChat && !payload && !read.named && (await this.chat.extra.ext(m.peer_id).catch(() => ({} as ChatExt))).quiet) return;
 
+    // «полка» сама по себе - книги, а ответом человеку - его полка подарков, как на кнопке в карточке
+    if (inChat && !payload && (m.reply_message?.from_id ?? 0) > 0) text = /^полка$/i.test(text) ? "полка подарков" : /^карточка$/i.test(text) ? "стата" : text;
+
     let view: View, come: View | null = null;
     let said = text, unknown = false;
     // «эль мир прекрасен» - разговор, а не весть во все беседы

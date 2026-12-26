@@ -28,7 +28,10 @@ export const FREE: ReadonlySet<string> = new Set(list(`
 `));
 
 /** Ответом человеку это уже поступок, а не разговор. */
-const TO_PERSON: ReadonlySet<string> = new Set(["подарить", "дарю", "дуэль", "перевести"]);
+const TO_PERSON: ReadonlySet<string> = new Set(["подарить", "дарю", "дуэль", "перевести", "прозвище", "грамота"]);
+/** Ответом человеку - вопрос о нём. Только слово целиком: «анкета твоя понравилась», «награды будут?» это разговор. */
+const ABOUT: ReadonlySet<string> = new Set(list(`анкета, профиль, карточка, стата, статистика, инфо, уровень, награды, график, подарки, мои подарки, отношения, совместимость, древо, закладки, кружок, айди, ид,
+статья дня, цитата, крестики, встречаться`));
 
 /** Слово, на которое без «Эль» отвечать не надо; null - можно отвечать. */
 export function needName(text: string, target: boolean): string | null {
@@ -36,8 +39,7 @@ export function needName(text: string, target: boolean): string | null {
   for (let n = Math.min(4, w.length); n > 0; n--) {
     const k = w.slice(0, n).join(" ");
     if (FREE.has(k)) return null;
-    // «анкета» ответом - только одно слово: «анкета твоя понравилась» это разговор
-    if (NAMED.has(k)) return target && (TO_PERSON.has(k) || (k === "анкета" && w.length === 1)) ? null : k;
+    if (NAMED.has(k)) return target && (TO_PERSON.has(k) || (n === w.length && ABOUT.has(k))) ? null : k;
   }
   return null;
 }

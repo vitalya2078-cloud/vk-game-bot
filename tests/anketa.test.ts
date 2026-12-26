@@ -40,3 +40,25 @@ Deno.test("жирный: после ссылки на человека ниче�
   assertEquals(bold("📇 [id5|Аня]\n\nтекст"), []);
   assertEquals(bold("📜 Заголовок\n\nпривет [id5|Аня]\n\n💬 Часть\nтекст"), ["📜 Заголовок"]);
 });
+
+Deno.test("слово о человеке ответом на его сообщение работает и без «Эль», а разговор - нет", async () => {
+  const t = await makeBot({ named: true, seed: 3 }), peer = 2_000_000_092, A = 7001, B = 7002;
+  let id = 100;
+  const say = async (u: number, w: string, r?: unknown) => {
+    t.vk.reset(); t.advance(200_000);
+    await t.msg(u, w, { peer_id: peer, conversation_message_id: ++id, ...(r ? { reply_message: r } : {}) });
+    return t.vk.calls.filter((c) => c.method === "messages.send").map((c) => String(c.params.message)).join("\n");
+  };
+  const re = { from_id: B, text: "привет", conversation_message_id: 5 };
+  t.vk.chatAdmins = [A];
+  await say(A, "всем привет");
+  await say(B, "и вам");
+  assertMatch(await say(A, "Полка", re), /Подарки \[id7002\|/);
+  assertMatch(await say(A, "Эль, полка", re), /Подарки \[id7002\|/);
+  for (const w of ["мои подарки", "награды", "график", "отношения", "совместимость", "древо", "закладки", "айди", "статья дня"]) assertMatch(await say(A, w, re), /id7002/, w);
+  for (const w of ["карточка", "стата", "инфо"]) assertMatch(await say(A, w, re), /^📇 (?!.*7001)/, w);
+  assertMatch(await say(A, "прозвище карась", re), /id7002\|[^\]]*\] теперь зовётся «карась»/);
+  assertMatch(await say(A, "погода", re), /отвечаю по имени/); // подсказка один раз
+  for (const w of ["награды будут?", "график у меня жуткий", "полка упала", "погода", "профиль у тебя странный"]) assertEquals(await say(A, w, re), "", w);
+  for (const w of ["полка", "награды", "график"]) assertEquals(await say(A, w), "", w);
+});
