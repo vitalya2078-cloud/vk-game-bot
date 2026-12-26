@@ -49,12 +49,12 @@ export async function authStartUrl(store: Store, appId: string, redirectUri: str
   await store.oauthPut(state, verifier, scope);
   const q = new URLSearchParams({
     response_type: "code", client_id: appId, redirect_uri: redirectUri, state,
-    code_challenge: await challenge(verifier), code_challenge_method: "S256", scope, prompt: "consent",
+    code_challenge: await challenge(verifier), code_challenge_method: "S256", ...(scope === "site" ? {} : { scope, prompt: "consent" }), // вход на сайт прав не просит
   });
   return `${VKID}/authorize?${q.toString().replace(/\+/g, "%20")}`; // пробелы как %20, как в документации VK ID
 }
 
-async function tokenRequest(params: Record<string, string>): Promise<any> {
+export async function tokenRequest(params: Record<string, string>): Promise<any> {
   const res = await fetch(`${VKID}/oauth2/auth`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -65,6 +65,14 @@ async function tokenRequest(params: Record<string, string>): Promise<any> {
     throw new Error(`VK ID: ${json.error ?? res.status} ${json.error_description ?? ""}`.trim());
   }
   return json;
+}
+
+/** Погасить ключ, который больше не нужен. */
+export async function dropToken(appId: string, token: string): Promise<void> {
+  await fetch(`${VKID}/oauth2/logout`, {
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: appId, access_token: token }),
+  }).then((r) => r.body?.cancel()).catch(() => {});
 }
 
 /** Возврат с VK ID: обмен кода на ключ. Параметры бывают простыми или в JSON «payload». */
@@ -87,10 +95,7 @@ export async function authFinish(
   });
   const userId = Number(t.user_id);
   if (!userId || !(await isAdmin(userId))) {
-    await fetch(`${VKID}/oauth2/logout`, {
-      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ client_id: appId, access_token: t.access_token }),
-    }).catch(() => {});
+    await dropToken(appId, t.access_token);
     return "Этот аккаунт не админ игры. Ключ не сохранён.";
   }
   await store.tokenSave(userId, t.access_token, t.refresh_token, p.device_id, t.scope ?? pending.scope, Number(t.expires_in) || 3600);

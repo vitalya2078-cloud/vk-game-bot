@@ -35,5 +35,7 @@ id('schet').addEventListener('click',function(e){
   else if(b.id==='s-nulya')v={f:{},b:{},m:{},p:{}};
   else if(r){var a=r.dataset.r.split(':');v[a[0]][a[1]]=Math.max(0,Math.min(5,(v[a[0]][a[1]]||0)+Number(b.dataset.d)))}
   pokaz()});
+/* вошли на сайт: считаем от того, что уже есть */
+window.moiVlozheniya=function(d){v={f:{},b:{},m:{},p:{}};for(var k in d.f)v.f[k]=d.f[k];for(k in d.b){v.b[k]=d.b[k][0];v.m[k]=d.b[k][1]}for(k in d.p)v.p[k]=1;pokaz()};
 id('schet').hidden=false;pokaz()
 })();

@@ -1,6 +1,7 @@
 // Приложение бота: события ВК, расписания, настройка сообщества. Одинаково работает в Supabase (index.ts) и на своём сервере (server/main.ts).
 
 import { blog } from "./blog.ts";
+import { lkApi } from "./lk.ts";
 import { refreshWidget, widgetConnect, type WidgetCtx } from "./widget.ts";
 import postgres from "npm:postgres@3.4.5";
 import { sendStory } from "./stories.ts";
@@ -101,6 +102,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
   const adminVk = () => userVk(store, VKID_APP);
   const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, ownerId: OWNER_ID, groupId: () => myGroupId().catch(() => 0), userVk: adminVk, rateLimit: 12, webUrl: WEB_URL, miniApp: mini.secret ? mini.app : 0, npc: !!o.dbUrl });
   bot.setup.auto = true;
+  const lk = lkApi({ store, now: Date.now, busy: moved });
   const api = webApi({ bot, store, webUrl: WEB_URL, mini, busy: moved });
 
   function safeEqual(a: string, b: string): boolean {
@@ -201,6 +203,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
     const url = new URL(req.url);
     if (url.pathname.endsWith("/api")) return api(req); // игра в браузере
     if (url.pathname.endsWith("/widget")) return widgetConnect(req, widget); // ключ виджета из мини-приложения
+    if (url.pathname.endsWith("/lk")) return lk(req); // «Моё хозяйство» на сайте
     if (url.pathname.endsWith("/blog")) return blog(req, store, await vkSecret()); // счётчики новостей на сайте
     if (req.method === "GET" && (await moved())) return text("бот переехал на свой сервер"); // расписания Supabase больше ничего не делают
     if (req.method === "GET") {

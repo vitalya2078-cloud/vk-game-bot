@@ -11,6 +11,7 @@ for r in('jobs','farm','biz','props','tools','rare'):
 X['titles']=[[n,e+('\ufe0f' if e=='⚖' else ''),t] for n,e,t in X['titles']]
 D=X['D']
 N=lambda n:f'{round(n):,}'.replace(',','\u00a0')
+LK='https://borubfgvjhntepnijxxo.supabase.co/functions/v1/eltar/lk'
 RAZDELY=[('nachalo','С чего начать'),('raboty','Работы'),('schetovod','Счёт вложений'),('imuschestvo','Имущество'),('sobraniya','Собрания и базар'),('artel','В беседе')]
 def telo_(t): return t[0].upper()+t[1:]
 def delo(O):
@@ -33,6 +34,9 @@ def delo(O):
 <section class="pervyy"><div class="p-vid">{kart("bs-rynok",O,"Рыночная площадь Эльтара",tel="bs-rynok-tel",lazy=False)}</div>
 <div class="p-t"><p>Начните со ста крон и смены грузчика. Закончите верфью, замком и артелью на всю беседу. Героя создавать не нужно, драться тоже.</p><div class="dve">{bot()}<a class="dal" href="#schetovod">Посчитать доход</a></div></div>
 <aside class="segodnya" id="segodnya" hidden aria-label="Сегодня на рынке"><h2>Сегодня в Эльтаре</h2><p id="vest"></p><p class="ts">Урожай из амбара берут за <b id="tsena"></b> цены. <span id="sovet"></span></p><ol id="nedelya" aria-label="Цена урожая за неделю, в процентах"></ol></aside></section>
+<section class="moe" id="moe" data-vid="gost" aria-label="Моё хозяйство"><div class="vnutri"><h2>Моё хозяйство</h2>
+<div class="m-gost"><p>Войдите через ВКонтакте и увидите свои кроны, ферму, корабли и героя. Всё прямо из бота.</p><button type="button" class="kn" id="voyti">Войти через ВКонтакте</button><p class="m-osh" role="alert" hidden></p><p class="m-mel">Сохраняем только номер вашей страницы. Пароль и сообщения нам не видны.</p></div>
+<div class="m-dom" hidden></div></div></section>
 {tropa(RAZDELY,bot("Открыть").replace('class="kn"','class="kn m"').replace(' data-qa="cta-bot"',''))}
 <section class="sek nachalo" id="nachalo"><div class="vnutri"><h2>Первый вечер</h2><p class="vvodka">Напишите боту в личные сообщения. Слова можно нажать, они скопируются.</p>
 <ol class="shagi"><li><div>{cmd("паёк")} Заберите {D["ration"]} крон. Каждый день подряд прибавляет ещё по {D["rationStep"]}, до {D["rationMax"]}.</div></li><li><div>{cmd("на смену")} Плата сразу в кошелёк. Раз в час, до {D["shifts"]} смен в день.</div></li><li><div>{cmd("улов")} Закиньте сеть. Клюёт раз в три часа, и сапог тоже улов.</div></li><li><div>{cmd("ферма")} Купите грядку за {X["farm"][0]["cost"]} крон. С этого вечера что-то растёт само.</div></li></ol>
@@ -51,5 +55,6 @@ def delo(O):
 <ul class="slova">{slovo("на смену","отработать, смена пойдёт и в заказ беседы")}{slovo("улов","закинуть сеть прямо в чате")}{slovo("Эль, артель","уровень, заказ недели и кто больше вложил")}{slovo("артель вложить 100","помочь общему делу")}{slovo("передать 100 крон","ответом на сообщение человека")}{slovo("топ богачей","самые состоятельные в беседе")}</ul>
 <div class="dve"><a class="kn" data-qa="cta-chat" href="{DOB}">Позвать в беседу</a>{bot("Начать одному").replace('class="kn"','class="kn v"')}</div></div></section>
 </main>'''
-    js=skript('kopiya')+skript('tropa').replace('@KONETS@','{}')+skript('delo').replace('@DELO@',json.dumps({k:X[k] for k in('D','farm','biz','props','news','prices')},ensure_ascii=False,separators=(',',':')))
+    js=skript('kopiya')+skript('tropa').replace('@KONETS@','{}')+skript('delo').replace('@DELO@',json.dumps({k:X[k] for k in('D','farm','biz','props','news','prices','rare','tools')},ensure_ascii=False,separators=(',',':')))
+    js+=skript('moe').replace('@API@',LK).replace('@BOT@',BOT)
     return telo,js

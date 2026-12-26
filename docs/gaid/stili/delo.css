@@ -14,6 +14,15 @@ html{background:#0E1F1B}
 .segodnya{margin:26px 12px 0;padding:20px 18px 16px;border-radius:14px;background:#F4E5BD;color:#1B2A20}.segodnya h2{font-size:25px}.segodnya p{margin-top:8px;line-height:1.45}.segodnya .ts b{font-weight:700}
 #nedelya{display:grid;grid-template-columns:repeat(7,1fr);align-items:end;height:142px;margin-top:10px}#nedelya li{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:13.5px;line-height:1.3;color:#4B5638}#nedelya b{font-weight:600}#nedelya i{width:62%;margin:3px 0;border-radius:4px 4px 0 0;background:#C9AE6B}#nedelya .s{color:#1B2A20}#nedelya .s i{background:#B4500F}
 
+/* --- моё хозяйство --- */
+.moe{padding:8px var(--pol) 44px;scroll-margin-top:calc(var(--sh) + 8px)}.moe>.vnutri{max-width:var(--shir);margin:0 auto}.moe h2{font-size:36px}
+.m-gost>p{margin-top:12px;max-width:34em;font-size:17px}.m-gost .kn{margin-top:18px}.m-gost .kn:disabled{opacity:.6}.m-gost .m-osh{color:#FFB59E;font-size:16px}.m-gost .m-mel{font-size:14.5px;color:var(--t2)}
+[data-vid=zhdem] .m-gost{opacity:.55}
+.m-dom{margin-top:18px}.m-glav{padding:20px 18px;border-radius:14px;background:#F4E5BD;color:#1B2A20}.m-tit{font-weight:600}.m-kr{margin-top:4px;line-height:1.1}.m-kr b{font:700 52px/1 var(--zag);letter-spacing:-.02em}
+.m-glav dl{margin:14px 0 0}.m-glav dl>div{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid #CDB980}.m-glav dt{color:#4B5638;padding-right:12px}.m-glav dd{margin:0;font-weight:600;text-align:right}
+.m-kn{display:flex;align-items:center;margin-top:14px}.m-kn .kn{flex:1}.m-vyyti{min-height:48px;margin-left:8px;padding:0 16px;border:0;background:none;color:#1B2A20;font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.m-bl{margin-top:26px}.m-bl h3{font:700 25px/1.1 var(--zag);overflow-wrap:anywhere}.m-bl p{margin-top:8px;color:var(--t2)}.m-bl ul{margin-top:8px}.m-bl li{display:flex;align-items:baseline;padding:9px 0;border-top:1px solid var(--lin);line-height:1.3}.m-bl i{flex:none;width:34px;font-style:normal}.m-bl span{flex:1;min-width:0}.m-bl b{padding-left:12px;font-weight:600;color:var(--zol);text-align:right}
+
 /* --- первый вечер и звания --- */
 .nachalo .shagi{margin-top:22px;max-width:720px}.nachalo .shagi li>div{min-width:0}
 .tituly{display:flex;margin:34px calc(var(--pol)*-1) 0;padding:0 var(--pol) 6px;overflow-x:auto}.tituly li{flex:none;width:132px;margin-right:8px;padding:14px 12px;border-radius:10px;background:var(--panel)}.tituly i{font-style:normal;font-size:26px;line-height:1.1}.tituly b{display:block;margin-top:8px;font-weight:600;line-height:1.2}.tituly span{display:block;margin-top:3px;font-size:14px;color:var(--t2)}
@@ -59,4 +68,6 @@ html{background:#0E1F1B}
  .trans{display:grid;grid-template-columns:1fr 1.12fr 1.26fr;grid-gap:18px;margin-top:38px}.trans>li,.trans>li+li{margin:0;padding:28px 26px}.zn{font-size:52px}.trans h3{font-size:36px}.doma{display:grid;grid-template-columns:repeat(3,1fr);grid-gap:28px;margin-top:34px}
  .polki{display:grid;grid-template-columns:repeat(3,1fr);grid-gap:44px;margin-top:44px}.polki>li+li{margin:0}.polki h3{font-size:32px}.bazar{display:grid;grid-template-columns:repeat(3,1fr);grid-gap:44px;margin-top:64px}.bazar>div+div{margin:0}.bazar h3{font-size:30px}
  .slova{display:grid;grid-template-columns:1fr 1fr;grid-gap:0 56px;margin:36px 0 30px}.slova li{display:grid;grid-template-columns:210px minmax(0,1fr);align-items:baseline;padding:14px 0}
+ .moe{padding:30px var(--pol) 72px}.moe h2{font-size:56px}.m-gost{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-gap:0 48px;align-items:center}.m-gost>p{font-size:20px}.m-gost .kn{grid-column:2;grid-row:1/3;margin:0;min-height:60px;padding:12px 32px}.m-gost .m-osh{grid-column:1}
+ .m-dom:not([hidden]){display:grid;grid-template-columns:360px minmax(0,1fr);grid-gap:56px;align-items:start;margin-top:28px}.m-glav{padding:28px 26px}.m-kr b{font-size:64px}.m-ryad{display:grid;grid-template-columns:1fr 1fr;grid-gap:34px 48px}.m-bl{margin:0}.m-bl h3{font-size:28px}
 }

@@ -244,7 +244,7 @@ export async function sha(s: string): Promise<string> {
 
 type Code = "auth" | "slow" | "bad" | "busy";
 const STATUS: Record<Code, number> = { auth: 401, slow: 429, bad: 400, busy: 503 };
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(public code: Code, message: string) {
     super(message);
   }
@@ -291,7 +291,7 @@ export interface ApiDeps { bot: Bot; store: Store; webUrl?: string; /** мини
 
 /** Счётчики в памяти экземпляра: берегут базу от перебора и потока пустых запросов. Окно - минута. */
 export const GUARD = { login: 30, bad: 60, all: 600, session: 120 };
-class Guard {
+export class Guard {
   private n = new Map<string, number>();
   private win = 0;
   private bad = new Map<string, number>();
