@@ -46,26 +46,47 @@ function ssylki(e,a,v){a.forEach(function(x){if(x.subtype!=='Link'||!(x.url||x.d
   e.appendChild(l)})}
 
 /* --- переходы --- */
-function k_str(n){if(st[n].e.hidden)n++;var y=st[n].e.getBoundingClientRect().top+scrollY-$('verh').offsetHeight-8;scrollTo(0,Math.max(0,y))}
+function k_str(n){if(st[n].e.hidden)n++;sam=Date.now()+400;pan(true);var y=st[n].e.getBoundingClientRect().top+scrollY-$('verh').offsetHeight-8;scrollTo(0,Math.max(0,y))}
 function nomerPo(d){return (typeof d==='string'?doc.getDestination(d):Promise.resolve(d)).then(function(d){if(!d)throw 0;return typeof d[0]==='number'?d[0]:doc.getPageIndex(d[0])}).then(function(i){return i+1})}
 function kuda(d){nomerPo(d).then(k_str).catch(function(){})}
-function oglavl(o){if(!o||!o.length)return;var u=$('glavy');
-  (function sp(l,g){l.forEach(function(x){if(x.dest){var i=D.createElement('li'),b=D.createElement('button');b.type='button';b.textContent=x.title.replace(/^(.{4,})\1$/,'$1');if(g)b.className='g';b.onclick=function(){zakr();kuda(x.dest)};i.appendChild(b);u.appendChild(i)}if(x.items&&g<1)sp(x.items,g+1)})})(o,0);
-  $('sod').hidden=false}
+/* главы: крупные видны сразу, мелкие раскрываются. Номера страниц ищем, когда список открыли впервые */
+var gl=[],nashli=0;
+function oglavl(o){o=(o||[]).filter(function(x){return x.dest});if(!o.length){$('sod').hidden=true;return}
+  o.forEach(function(x){var g=punkt(x,$('glavy')),d=(x.items||[]).filter(function(y){return y.dest});if(!d.length)return;
+    var u=D.createElement('ul'),b=D.createElement('button');u.hidden=true;b.type='button';b.className='rask';b.setAttribute('aria-expanded','false');b.setAttribute('aria-label','Показать разделы: '+g.t);
+    b.onclick=function(){raskr(g,u.hidden)};g.b=b;g.u=u;g.li.appendChild(b);g.li.appendChild(u);d.forEach(function(y){punkt(y,u).mat=g})})}
+function raskr(g,da){g.u.hidden=!da;g.b.setAttribute('aria-expanded',String(da))}
+function punkt(x,u){var i=D.createElement('li'),b=D.createElement('button'),t=x.title.replace(/^(.{4,})\1$/,'$1').replace(/,(?=[^\s\d])/g,', '),s=D.createElement('span'),n=D.createElement('i'),g={x:x,t:t,li:i,go:b,n:n,p:0};
+  s.textContent=t;b.type='button';b.className='gl';b.appendChild(s);b.appendChild(n);b.onclick=function(){zakr();kuda(x.dest)};i.appendChild(b);u.appendChild(i);gl.push(g);return g}
+function gdeya(){var c=null;gl.forEach(function(g){g.go.removeAttribute('aria-current');if(g.p&&g.p<=tek)c=g});if(!c)return;c.go.setAttribute('aria-current','true');if(c.mat)raskr(c.mat,true);
+  var p=$('panel');p.scrollTop+=c.go.getBoundingClientRect().top-p.getBoundingClientRect().top-p.clientHeight/3}
 function zakr(){$('panel').hidden=true;$('sod').setAttribute('aria-expanded','false')}
-$('sod').onclick=function(){var p=$('panel');p.hidden=!p.hidden;this.setAttribute('aria-expanded',String(!p.hidden));if(!p.hidden)p.querySelector('button').focus()};
+$('sod').onclick=function(){begun(false);$('panel').hidden=false;this.setAttribute('aria-expanded','true');$('zakr').focus();
+  if(nashli)return gdeya();nashli=1;Promise.all(gl.map(function(g){return nomerPo(g.x.dest).then(function(n){g.p=n;g.n.textContent=n},function(){})})).then(gdeya)};
 $('zakr').onclick=function(){zakr();$('sod').focus()};
-D.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('panel').hidden){zakr();$('sod').focus()}});
+D.addEventListener('keydown',function(e){if(e.key==='Escape'){if(!$('panel').hidden){zakr();$('sod').focus()}begun(false)}else if(doc&&$('panel').hidden&&e.target.id!=='polz'){if(e.key==='ArrowRight')shag(1);if(e.key==='ArrowLeft')shag(-1)}});
+
+/* --- по страницам: стрелки, а по номеру открывается бегунок --- */
+function shag(d){var n=tek+d;while(st[n]&&st[n].e.hidden)n+=d;if(st[n])k_str(n)}
+$('pred').onclick=function(){shag(-1)};$('sled').onclick=function(){shag(1)};
+function begun(da){$('begun').hidden=!da;nom.setAttribute('aria-expanded',String(da))}
+nom.onclick=function(){var p=$('polz');p.max=doc.numPages;p.value=tek;$('kuda').textContent='Страница '+tek;begun($('begun').hidden)};
+$('polz').oninput=function(){$('kuda').textContent='Страница '+this.value};$('polz').onchange=function(){k_str(+this.value)};
+
+/* --- листаем вниз: панели прячутся и не закрывают текст. Чуть вверх или касание страницы: возвращаются --- */
+var byl=0,sam=0;function pan(da){D.body.classList.toggle('chitaem',!da)}
+addEventListener('scroll',function(){var y=scrollY,d=y-byl;if(Math.abs(d)<12)return;byl=y;if(Date.now()<sam||!$('begun').hidden)return;pan(d<0||y<80||y+innerHeight>D.body.scrollHeight-40)},{passive:true});
+list.addEventListener('click',function(e){if(e.target.tagName!=='A'){if($('begun').hidden)pan(D.body.classList.contains('chitaem'));begun(false)}});
 
 /* --- где читаем: счётчик и закладка --- */
 var t=0;function gde(){t=0;if(!doc)return;var y=innerHeight*.4,n=tek||1;
   while(n>1&&(st[n].e.hidden||st[n].e.getBoundingClientRect().top>y))n--;
   while(n<doc.numPages&&(st[n].e.hidden||st[n].e.getBoundingClientRect().bottom<y))n++;
-  if(n!==tek){tek=n;nom.textContent=n+' из '+doc.numPages;pam(n)}}
+  if(n!==tek){tek=n;nom.textContent=n+' из '+doc.numPages;$('pred').disabled=n===1;$('sled').disabled=n===doc.numPages;pam(n)}}
 addEventListener('scroll',function(){if(!t)t=requestAnimationFrame(gde)},{passive:true});
 function zum(d){var i=MASH.indexOf(mash)+d;if(!MASH[i]||!doc)return;var e=st[tek].e,r=e.getBoundingClientRect(),ch=(innerHeight*.4-r.top)/r.height;mash=MASH[i];peresch(ch);
   $('men').disabled=!i;$('bol').disabled=i===MASH.length-1}
-function peresch(ch){razmer();var r=st[tek].e.getBoundingClientRect();scrollTo(0,r.top+scrollY+ch*r.height-innerHeight*.4);var p=list.parentNode;p.scrollLeft=(p.scrollWidth-p.clientWidth)/2;
+function peresch(ch){sam=Date.now()+400;razmer();var r=st[tek].e.getBoundingClientRect();scrollTo(0,r.top+scrollY+ch*r.height-innerHeight*.4);var p=list.parentNode;p.scrollLeft=(p.scrollWidth-p.clientWidth)/2;
   for(var n in vidno)prosit(+n)}
 $('men').onclick=function(){zum(-1)};$('bol').onclick=function(){zum(1)};
 var pov=0;addEventListener('resize',function(){clearTimeout(pov);pov=setTimeout(function(){if(!doc||!tek||Math.min(list.parentNode.clientWidth,820)===shir)return;var r=st[tek].e.getBoundingClientRect();peresch((innerHeight*.4-r.top)/r.height)},200)});

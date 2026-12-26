@@ -279,6 +279,7 @@ def sobrat(chasti,f,obl,title,pod,F):
         p.draw_rect(p.rect,color=None,fill=(.035,.047,.125) if temno else (.86,.79,.66),overlay=False); p.set_cropbox(pymupdf.Rect(0,0,297.5,481.5))  # без белой нитки по краю
     d.set_metadata(dict(title=title,author='Хроники Эльтара',subject='Инструкции к боту ВКонтакте',creator='',producer=''))
     d.save(H+f+'.pdf',garbage=4,deflate=True,use_objstms=1)
+    sys.path.insert(0,H); from oglavlenie import pochinit; pochinit(H+f+'.pdf')
     x=d[0].get_pixmap(dpi=145); Image.frombytes('RGB',(x.width,x.height),x.samples).crop((0,0,x.width-1,x.height-1)).resize((560,round(560*x.height/x.width)),Image.LANCZOS).save(G+f'risunki/kn-{f}.webp',quality=84,method=6)
     o=json.load(open(H+'polka.json')) if os.path.exists(H+'polka.json') else {}
     o[f]=dict(str=len(d),mb=round(os.path.getsize(H+f+'.pdf')/1e6,1)); json.dump(o,open(H+'polka.json','w'),indent=1,sort_keys=True)

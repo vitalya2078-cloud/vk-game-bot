@@ -9,15 +9,15 @@ import type { View } from "./bot.ts";
 /** «Книга Летописца» - страница со всеми командами (docs/gaid; сайт на ГитВерсе, репозиторий eltar/eltar). Открывается сразу на нужном разделе. */
 export const bookBtn = (part: "igra" | "beseda") => btn.link("📖 Книга команд", `https://eltar.gitverse.site/kniga.html#${part}`);
 
-/** Инструкции в PDF (docs/gaid/knizhki). Одна большая книга и пять отдельных: файл, кнопка, о чём. */
-const PDF = "https://eltar.gitverse.site/knizhki/";
-export const pdfBtn = (f: string, label: string) => btn.link(label, `${PDF}${f}.pdf`);
+/** Инструкции (docs/gaid/knizhki): одна большая книга и пять отдельных. Открываются в читалке сайта: сам PDF телефон скачивает, а не показывает. */
+const READ = "https://eltar.gitverse.site/chitat.html?k=";
+export const pdfBtn = (f: string, label: string) => btn.link(label, `${READ}${f}`);
 /** Книжка 18+: ссылка ведёт на раздел сайта, где сперва спросят возраст. */
 export const book18Btn = btn.link("🔞 Книжка 18+", "https://eltar.gitverse.site/rp.html#rp-18");
 export const shelfBtn = btn.cb("📚 Книжки", { a: "bks" });
-/** Повесть по саге. Раскрывает финал, поэтому кнопка появляется 4 января 2027 в 13:00 мск, через час после последней главы. Ведёт на полку сайта. */
+/** Повесть по саге. Раскрывает финал, поэтому кнопка появляется 4 января 2027 в 13:00 мск, через час после последней главы. Ведёт в читалку. */
 export const TALE_BOOK_AT = Date.UTC(2027, 0, 4, 10);
-export const taleBook = (now: number) => now >= TALE_BOOK_AT ? [[btn.link("📗 Читать повесть", "https://eltar.gitverse.site/knizhki.html#povest")]] : [];
+export const taleBook = (now: number) => now >= TALE_BOOK_AT ? [[pdfBtn("sorok-tri-fonarya", "📗 Читать повесть")]] : [];
 export const isShelfWord = (t: string) => /^(?:инструкци[яи]|книжк[аи]|книга команд|книга летописца|гайды?|руководство|pdf|пдф)$/i.test(t.trim());
 /** Общие слова о книгах. В личке их разбирает guess, уже после игр: «книга» бывает и ответом на загадку. */
 const BOOK_WORDS = /^(?:книг[аиу]|(?:книжная )?полка|(?:по)?читать|(?:что )?почитать|сайт|наш сайт)$/i, TALE_WORDS = /^(?:повесть|читать повесть|книга сорок три фонаря|повесть сорок три фонаря)$/i;
@@ -41,7 +41,7 @@ export function shelf(hot = true, now = Date.now()): View {
   const tale = taleBook(now);
   return {
     text: [
-      "📚 Инструкции в PDF", "", "Открываются в телефоне. Можно скачать, читать без интернета и переслать друзьям.", "",
+      "📚 Инструкции в PDF", "", "Открываются прямо на сайте. Там же можно скачать, чтобы читать без интернета.", "",
       "📕 Книга Летописца: всё вместе", "⚔ Игра: герой, бой и команды", "🚪 Установка: как поставить Эля в беседу и настроить",
       "💬 Беседа: команды для всех", "🛡 Админу: порядок, защита, помощники", "🎭 РП: все действия по разделам",
       ...(hot ? ["🔞 Книжка 18+: взрослые шутки, сайт сначала спросит возраст"] : []),
@@ -52,7 +52,7 @@ export function shelf(hot = true, now = Date.now()): View {
       [pdfBtn("put-geroya", "⚔ Игра"), pdfBtn("kak-postavit-elya", "🚪 Установка")],
       [pdfBtn("komandy-besedy", "💬 Беседа"), pdfBtn("komandy-admina", "🛡 Админу")],
       [pdfBtn("rp-deystviya", "🎭 РП"), ...(hot ? [book18Btn] : [])],
-      [btn.link("🌐 Сайт", "https://eltar.gitverse.site/"), ...(tale.length ? [btn.link("📗 Повесть", "https://eltar.gitverse.site/knizhki.html#povest")] : [])],
+      [btn.link("🌐 Сайт", "https://eltar.gitverse.site/"), ...(tale.length ? [pdfBtn("sorok-tri-fonarya", "📗 Повесть")] : [])],
     ]),
   };
 }

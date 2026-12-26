@@ -108,7 +108,7 @@ Deno.test("в боте: без героя, до закрытой главы, з�
   await go("sgP");
   await read(/🏁 Концовка: «/);
   assertMatch(last(t).message, /Найдено: 1 из 11[\s\S]*ref=saga/);
-  assertMatch(JSON.stringify(last(t)), /knizhki\.html#povest/);
+  assertMatch(JSON.stringify(last(t)), /k=sorok-tri-fonarya/);
   await go("sgI", kbPayloads(last(t)).find((p) => p.x === "sgI")!);
   assert(last(t).attachment);
   assertMatch(await go("sgM"), /По реке[\s\S]*✅ /);

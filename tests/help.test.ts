@@ -105,13 +105,13 @@ Deno.test("инструкции в PDF: в личке и в беседе, кно
   const t = await makeBot();
   const links = (m: { keyboard?: unknown }) => {
     const k = typeof m.keyboard === "string" ? JSON.parse(m.keyboard) : m.keyboard as { buttons: { action: { link?: string } }[][] };
-    return k.buttons.flat().map((b: { action: { link?: string } }) => b.action.link).filter((x?: string) => x?.endsWith(".pdf")) as string[];
+    return k.buttons.flat().map((b: { action: { link?: string } }) => b.action.link).filter((x?: string) => x?.includes("chitat.html?k=")) as string[];
   };
   for (const w of ["инструкции", "книжка", "пдф"]) {
     await t.msg(N, w);
     assertEquals(links(t.vk.last()).length, 6, w);
   }
-  for (const u of links(t.vk.last())) await Deno.stat(new URL(`../docs/gaid/knizhki/${u.split("/").pop()}`, import.meta.url));
+  for (const u of links(t.vk.last())) await Deno.stat(new URL(`../docs/gaid/knizhki/${u.split("=").pop()}.pdf`, import.meta.url));
   t.vk.reset();
   await t.msg(N, "Эль, инструкция", { peer_id: CHAT });
   assertEquals(links(t.vk.last()).length, 6);
@@ -129,7 +129,7 @@ Deno.test("инструкции в PDF: в личке и в беседе, кно
 
 Deno.test("повесть по саге: кнопка появляется через час после последней главы, не раньше", () => {
   assertEquals(TALE_BOOK_AT, EPIC_OPEN[4] + 3_600_000);
-  const has = (now: number) => /#povest/.test(JSON.stringify(shelf(true, now)));
+  const has = (now: number) => /k=sorok-tri-fonarya/.test(JSON.stringify(shelf(true, now)));
   assert(!has(TALE_BOOK_AT - 1) && has(TALE_BOOK_AT));
   assert(rowFits(taleBook(TALE_BOOK_AT)[0]));
 });
@@ -149,6 +149,6 @@ Deno.test("слова о книгах: полка, повесть и сага в
   t.advance(TALE_BOOK_AT - t.now() + 1000);
   assertMatch(await say("повесть"), /Читать повесть/);
   assertMatch(await say("Эль, повесть", CHAT), /Читать повесть/);
-  assertMatch(await say("книга"), /#povest/);
+  assertMatch(await say("книга"), /k=sorok-tri-fonarya/);
   await t.db.close();
 });
