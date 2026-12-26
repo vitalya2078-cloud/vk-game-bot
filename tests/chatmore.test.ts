@@ -79,7 +79,7 @@ Deno.test("отключение команд и алиасы", async () => {
   await say(t, ADMIN, "алиас ку = кто я");
   assertMatch(lastText(t), /«ку» работает как «кто я»/);
   await say(t, A, "ку");
-  assertMatch(lastText(t), /📇 \[id601/);
+  assertMatch(lastText(t), /📇 Игрок601[^]*\[id601/);
   await say(t, ADMIN, "отключить команду рулетка");
   assertMatch(lastText(t), /отключена/);
   t.vk.reset();
@@ -128,7 +128,7 @@ Deno.test("запретные слова и игнор", async () => {
   assertMatch(lastText(t), /\[id602/);
   await say(t, ADMIN, "снять игнор", reply(B));
   await say(t, B, "стата");
-  assertMatch(lastText(t), /📇 \[id602/);
+  assertMatch(lastText(t), /📇 Игрок602[^]*\[id602/);
   await t.db.close();
 });
 
@@ -233,7 +233,7 @@ Deno.test("дни рождения, значки, случай, айди, пра
   await say(t, ADMIN, "значок 🐉", reply(A));
   assertMatch(lastText(t), /🐉 \[id601[\s\S]*получает значок/);
   await say(t, A, "стата");
-  assertMatch(lastText(t), /📇 \[id601\|[^\]]+\] 🐉[\s\S]*День рождения: 12\.05/);
+  assertMatch(lastText(t), /📇 Игрок601 🐉[\s\S]*День рождения: 12\.05/);
   await say(t, A, "выбери от 5 до 5");
   assertMatch(lastText(t), /от 5 до 5: 5/);
   await say(t, A, "кубики 3d6");
@@ -327,7 +327,7 @@ Deno.test("кнопки беседы внизу экрана: callback, без �
   await say(t, ADMIN, "кнопки");
   assertEquals(kbPayloads(t.vk.last()).length, 4);
   await t.press(B, { a: "ck", k: "me" }, CHAT);
-  assertMatch(lastText(t), /📇 \[id602/);
+  assertMatch(lastText(t), /📇 Игрок602[^]*\[id602/);
   await t.press(B, { a: "ck", k: "menu" }, CHAT);
   assertMatch(lastText(t), /Меню беседы/);
   // старая клавиатура с настройками у обычного участника заменяется игровой
@@ -342,7 +342,7 @@ Deno.test("кнопки беседы внизу экрана: callback, без �
 Deno.test("обращение по имени: «Эль, …»", async () => {
   const t = await makeBot();
   await say(t, A, "Эль, стата");
-  assertMatch(lastText(t), /📇 \[id601/);
+  assertMatch(lastText(t), /📇 Игрок601[^]*\[id601/);
   await say(t, A, "эль кубики 2d6");
   assertMatch(lastText(t), /2d6:/);
   await say(t, A, "Летописец: правила");

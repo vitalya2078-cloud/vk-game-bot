@@ -14,13 +14,13 @@ Deno.test("карточка: «стата», «искры», «реп» и «Э�
   await say(t, B, "привет всем");
   for (const w of ["стата", "искры", "реп", "Эль, я"]) {
     await say(t, B, w);
-    assertMatch(out(t).message, /📇[\s\S]*место[\s\S]*всего \d+\n🎇 Искры: 1\n/, w);
+    assertMatch(out(t).message, /📇[\s\S]*Всего: \d+\n\n[^\n]*место\n🎇 Искры: 1\n/, w);
   }
   const before = t.vk.calls.length;
   await say(t, B, "я");
   assert(!t.vk.calls.slice(before).some((c) => c.method === "messages.send"), "просто «я» в разговоре не команда");
   await say(t, A, "искры", B);
-  assertMatch(out(t).message, /id732[\s\S]*Искры: 1/);
+  assertMatch(out(t).message, /Искры: 1[\s\S]*id732/);
   assert(!out(t).message.includes("До «"), "подсказки только себе");
   await t.db.close();
 });

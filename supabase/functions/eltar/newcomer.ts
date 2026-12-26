@@ -117,7 +117,7 @@ export class Newcomers {
     const safe = (s: string) => s.replace(/[\[\]|@*\n]/g, "").trim(), city = safe(u?.city?.title ?? "");
     return {
       name: safe(`${u?.first_name ?? "Участник"} ${u?.last_name ?? ""}`),
-      lines: hid ? [] : [...(u?.sex === 1 || u?.sex === 2 ? [`👤 Пол: ${u.sex === 1 ? "женский" : "мужской"}`] : []), ...(city ? [`🏙 Город: ${city}`] : [])],
+      lines: hid === "1" ? [] : [...(u?.sex === 1 || u?.sex === 2 ? [`👤 Пол: ${u.sex === 1 ? "женский" : "мужской"}`] : []), ...(city && !hid ? [`🏙 Город: ${city}`] : [])],
     };
   }
 
@@ -235,10 +235,10 @@ export class Newcomers {
   async command(m: { peer_id: number; from_id: number }, text: string, target: number | null): Promise<View | null> {
     const s = text.toLowerCase().replace(/ё/g, "е").trim(), peer = m.peer_id, u = m.from_id;
     if (s === "анкета везде" || s === "анкета только здесь") return this.share(peer, u, s === "анкета везде");
-    if (s === "скрыть пол и город" || s === "показать пол и город") {
-      const hide = s[0] === "с";
-      await this.store.kvSet(`nv:${u}`, hide ? "1" : "");
-      return { text: hide ? "🔒 Пол и город в вашей анкете больше не видны, ни в одной беседе. Вернуть: «Эль, показать пол и город»." : "👤 Пол и город снова видны в вашей анкете, если они открыты в профиле ВК.", priv: true };
+    if (s === "скрыть город" || s === "скрыть пол и город" || s === "показать пол и город") {
+      const hide = s[0] === "с", one = s === "скрыть город";
+      await this.store.kvSet(`nv:${u}`, one ? "c" : hide ? "1" : "");
+      return { text: hide ? `🔒 ${one ? "Город в вашей анкете больше не виден" : "Пол и город в вашей анкете больше не видны"}, ни в одной беседе. Вернуть: «Эль, показать пол и город».` : "👤 Пол и город снова видны в вашей анкете, если они открыты в профиле ВК.", priv: true };
     }
     if (s === "анкета" || /^анкета[\s@\[]/.test(s)) {
       const v = this.c.cleanReason(text).slice(6).trim();

@@ -42,19 +42,21 @@ export class Hub {
     }
     const mute = m.muted_until && Date.parse(m.muted_until) > Date.now()
       ? new Date(m.muted_until).toLocaleString("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "";
-    const aw = alive(m.awards, this.now()), top = [...aw].sort((x, y) => (y.d ?? 1) - (x.d ?? 1)), about = (m.about ?? "").replace(/\s+/g, " ");
+    const aw = alive(m.awards, this.now()), top = [...aw].sort((x, y) => (y.d ?? 1) - (x.d ?? 1)), rows = (m.about ?? "").split("\n").map((x) => x.trim()).filter(Boolean), about = rows.slice(0, 4).map((x) => x.length > 90 ? `${x.slice(0, 90).trim()}…` : x);
     const long = m.first_seen ? Math.floor((this.now() - Date.parse(m.first_seen)) / 86_400_000) : 0;
     const w = { w: who };
     return {
       text: [
-        `📇 ${await this.c.link(who)}${e.badge ? ` ${e.badge}` : ""}`,
+        // ссылка - внизу: жирный после ссылки ВК ставит не туда
+        `📇 ${(await this.c.names([who])).get(who)}${e.badge ? ` ${e.badge}` : ""}`,
         `${RANK_EMOJI[rank]} ${cap(rankName(rank, c.ext?.rnames))}`, ...(roles.length ? [roles.join(", ")] : []),
         ...(e.ttl ? [`🎖 ${e.ttl}`] : []), ...(e.motto ? [`🪶 «${asIs(e.motto)}»`] : []), ...(m.nick ? [`🏷 Прозвище: ${m.nick}`] : []),
-        ...(about ? ["", `📝 ${about.length > 120 ? `${about.slice(0, 120).trim()}…` : about}`] : []),
+        ...(about.length ? ["", "📝 О себе", ...about, ...(rows.length > 4 ? ["Дальше: кнопка «Анкета»"] : [])] : []),
+        "",
+        "💬 Активность", `Сегодня: ${fmt(n.d)}`, `Неделя: ${fmt(n.w)}`, `Месяц: ${fmt(n.m)}`, `Всего: ${fmt(m.msgs)}`,
+        ...(sum.all > m.msgs ? [`Во всех беседах: ${fmt(sum.all)}`] : []),
         "",
         `${levelLine(s.xp)}, ${s.place}-е место`,
-        `💬 Сегодня ${fmt(n.d)}, неделя ${fmt(n.w)}, месяц ${fmt(n.m)}, всего ${fmt(m.msgs)}`,
-        ...(sum.all > m.msgs ? [`🌍 Во всех беседах: ${fmt(sum.all)}`] : []),
         `🎇 Искры: ${fmt(s.n)}`,
         ...(m.rep || rep ? [`⭐ Репутация: ${m.rep > 0 ? "+" : ""}${m.rep}`] : []),
         ...(m.warns ? [`⚠ Варны: ${m.warns}/${c.warn_limit}`] : []), ...(mute ? [`🔇 Мут до ${mute}`] : []), ...(e.immune ? [`🛡 Иммунитет до ранга ${e.immune}`] : []),
@@ -69,7 +71,8 @@ export class Hub {
         ...(m.invited_by ? [`🤝 По приглашению: ${await this.c.link(m.invited_by)}`] : []),
         ...(!own && m.last_msg_at ? [`🕒 Последнее сообщение: ${this.ago(m.last_msg_at)}`] : []),
         ...(own && next ? [`📈 До «${next[2]}» сообщений: ${fmt(next[0] - s.xp)}`] : []),
-      ].join("\n"),
+        "", `🔗 Страница: ${await this.c.link(who)}`,
+      ].join("\n").replace(/\n{3,}/g, "\n\n"),
       // w - хозяин карточки: его данные и откроются, кто бы ни нажал
       kb: inline([
         [btn.cb("📝 Анкета", { a: "anV", ...w }), btn.cb("🏅 Награды", { a: "awV", ...w })],

@@ -21,7 +21,7 @@ Deno.test("карточка: кнопки жмёт только вызвавши
   await say(t, B, "Эль, о себе Чужой текст");
   await say(t, A, "Эль, кто я");
   const card = last(t), kb = kbPayloads(t.vk.last());
-  assertMatch(card, /📇 \[id601[\s\S]*Участник[\s\S]*Первая строка Вторая строка[\s\S]*Сегодня 2, неделя 2, месяц 2, всего 2[\s\S]*В беседе с /);
+  assertMatch(card, /📇 Игрок601\n[\s\S]*Участник[\s\S]*О себе\nПервая строка\nВторая строка[\s\S]*Сегодня: 2\nНеделя: 2\nМесяц: 2\nВсего: 2[\s\S]*В беседе с /);
   assert(!/Репутация|Последнее сообщение/.test(card));
   assertEquals(kb.map((x) => x.a), ["anV", "awV", "crm", "bkV", "gfR", "gfS"]);
   assert(kb.every((x) => Number(x.w) === A));
@@ -36,7 +36,7 @@ Deno.test("карточка: кнопки жмёт только вызвавши
   assert(!kbPayloads(t.vk.last()).some((x) => x.a === "anq"), "чужую анкету не меняем");
   const back = kbPayloads(t.vk.last()).find((x) => x.a === "isM")!;
   await t.press(B, back, CHAT);
-  assertMatch(out(t), /📇 \[id601[\s\S]*Последнее сообщение/);
+  assertMatch(out(t), /📇 Игрок601\n[\s\S]*Последнее сообщение/);
   for (const [i, x] of [[1, /У \[id601[^\n]* пока нет наград/], [2, /\[id601[^\n]* пока не в кружке/], [3, /Закладки \[id601/], [4, /Отношения \[id601/], [5, /\[id601/]] as [number, RegExp][]) {
     await t.press(B, kb2[i], CHAT);
     assertMatch(out(t), x);

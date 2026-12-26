@@ -26,6 +26,9 @@ Deno.test("анкета: всё о человеке одним экраном, �
   assert(bold(s).includes("📝 О себе"));
   assertMatch(await say(7002, "Эль, скрыть пол и город"), /больше не видны/);
   assert(!/Пол:|Город:/.test(await say(7001, "анкета", re)));
+  assertMatch(await say(7002, "Эль, скрыть город"), /Город в вашей анкете больше не виден,/);
+  s = await say(7001, "анкета", re);
+  assert(/Пол:/.test(s) && !/Город:/.test(s));
   await say(7002, "Эль, показать пол и город");
   assertMatch(await say(7001, "анкета", re), /Город: Казань/);
   assertMatch(await say(7001, "Эль, анкета"), /Пока пусто/);
