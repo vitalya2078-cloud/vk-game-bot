@@ -129,26 +129,26 @@ export class Dosug {
       text: [
         "🎈 Забавы", "Без боёв и без спешки. Герой не нужен.", "", "🔤 Слово дня", `      ${wordOn ? "пять букв, шесть попыток" : wd!.ok ? "сегодня угадано" : "завтра новое"}`, "🕵 Дело недели", `      ${caseOn ? "каждый день новая улика" : "вы дали ответ"}`,
         "👥 С другом", "      морской бой, крестики, знания", "🔢 Пятнашки", "      соберите ряд от 1 до 8", "🏘 Деревушка", "      строить и знакомиться с жителями", "🐣 Малыш", "      кормить, играть, наряжать", "✨ Для себя", "      дневник, привычки, сказка на ночь", "🏮 Сага", "      большая история, где всё решаете вы",
-        ...(y ? ["🎆 Итоги года", `      ваш ${y} в Эльтаре`] : []),
+        ...(y ? ["🎆 Итоги года", p ? `      ваш ${y} в Эльтаре` : `      ваш ${y} в Эльтаре, в «Для себя»`] : []),
       ].join("\n"),
       kb: inline([
         [this.b("🔤 Слово дня", "wd", wordOn ? "positive" : "primary"), this.b("🕵 Дело", "bc", caseOn ? "positive" : "primary")], [this.b("👥 С другом", "gm", "primary"), this.b("🔢 Пятнашки", "pz", "primary")],
-        [this.b("🏘 Деревушка", "vl", "primary"), this.b("🐣 Малыш", "bb", "primary")], [this.b("✨ Для себя", "se", "primary"), ...(y ? [this.b("🎆 Итоги", "yr", "positive")] : [])], [this.b("🏮 Сага", "sg", "positive"), btn.cb("💼 Своё дело", { a: "bz" }, "positive")],
+        [this.b("🏘 Деревушка", "vl", "primary"), this.b("🐣 Малыш", "bb", "primary")], [this.b("✨ Для себя", "se", "primary"), ...(y && p ? [this.b("🎆 Итоги", "yr", "positive")] : [])], [this.b("🏮 Сага", "sg", "positive"), btn.cb("💼 Своё дело", { a: "bz" }, "positive")],
         ...(p ? [] : [[btn.cb("🎮 Начать игру", { a: "start" }, "positive")]]),
       ]),
     };
   }
-  private self(): View {
+  private self(hero: boolean): View {
     return {
       text: ["✨ Для себя", "", "📔 Дневник", "      настроение дня, видите только вы", "✅ Привычки", "      отмечайте, и дерево растёт", "⏳ Письмо себе", "      вернётся через неделю или год", "🌙 Сказка", "      на ночь, каждый день другая", "🌌 Гороскоп", "      по звёздам Эльтара", "🥠 Печенька", "      предсказание на день", "🔮 Тесты", "      кто вы и на кого похожи"].join("\n"),
-      kb: inline([[this.b("📔 Дневник", "di", "primary"), this.b("✅ Привычки", "hb", "primary")], [this.b("⏳ Письмо", "ls", "primary"), this.b("🌙 Сказка", "tl", "primary")], [this.b("🌌 Гороскоп", "hs", "primary"), btn.cb("🥠 Печенька", { a: "luk" }, "primary")], [btn.cb("🔮 Тесты", { a: "qz" }, "primary"), this.hub()]]),
+      kb: inline([[this.b("📔 Дневник", "di", "primary"), this.b("✅ Привычки", "hb", "primary")], [this.b("⏳ Письмо", "ls", "primary"), this.b("🌙 Сказка", "tl", "primary")], [this.b("🌌 Гороскоп", "hs", "primary"), btn.cb("🥠 Печенька", { a: "luk" }, "primary")], [btn.cb("🔮 Тесты", { a: "qz" }, "primary"), ...(!hero && this.year() ? [this.b("🎆 Итоги", "yr", "positive")] : [])], [this.hub()]]),
     };
   }
 
   async open(u: number, p: Player | null, peer: number, x: string, q: Record<string, unknown>): Promise<View> {
     const n = Number(q.n ?? 0), i = Number(q.i ?? -1), s = String(q.s ?? ""), code = String(q.c ?? "");
     switch (x) {
-      case "se": return this.self();
+      case "se": return this.self(!!p);
       case "stop": await this.edit(u, (m) => { delete m.w; }); return this.menu(u, p);
       case "wd": return this.word(u, p);
       case "pz": return this.puzzle(u, s, i, n);

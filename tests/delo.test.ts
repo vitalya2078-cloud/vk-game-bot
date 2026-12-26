@@ -95,7 +95,7 @@ Deno.test("ферма, бизнес, управляющий, имущество:
   await k.rich(A, 1_000_000, JSON.stringify({ pr: { wagon: { w: 20 } } }));
   assertMatch(await k.go(A, "propT", { k: "wagon" }), /пора чинить/);
   for (const x of d.PROPS) await k.go(A, "propV", { k: x.k });
-  for (const x of ["prop", "bank", "pat", "top", "shop", "mkt", "my", "bag", "job", "farm"]) await k.go(A, x);
+  for (const x of ["prop", "bank", "pat", "top", "lav", "baz", "my", "poz", "job", "farm"]) await k.go(A, x);
   assertMatch(await k.go(A, "patG"), /Даров всего: 1/);
   await t.db.close();
 });
@@ -142,7 +142,7 @@ Deno.test("вещи и базар: купить, продать скупщику
   await k.go(B, "sh");
   assertEquals((await t.store.bzGet(B))!.data.use!.glove, 29);
   await k.rich(B, 9000, JSON.stringify({ it: Object.fromEntries([...d.RARE, ...d.TOOLS].map((x) => [x.k, 1])) }));
-  for (let n = 0; n < 5; n++) await k.go(B, "bag", { n });
+  for (let n = 0; n < 5; n++) await k.go(B, "poz", { n });
   await t.db.close();
 });
 
