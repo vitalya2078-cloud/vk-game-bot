@@ -5,6 +5,7 @@ from glavnaya import glavnaya,SROK
 from mir import mir,SROK_MIR
 from besedy import besedy
 from polka import polka
+from chitalka import chitalka
 from stranitsy import inl,lenta,novost,nachalo,net
 O=os.path.abspath(sys.argv[1])+'/'
 os.makedirs(O+'statya',exist_ok=True); os.makedirs(O+'fonts',exist_ok=True); os.makedirs(O+'img',exist_ok=True)
@@ -56,10 +57,12 @@ put('besedy.html',stranitsa(head('Бот Эль для беседы ВКонта
 # --- книжная полка. Разметка в polka.py
 put('knizhki.html',stranitsa(head('Книжная полка: инструкции к боту в PDF','Книга Летописца и пять отдельных книжек: игра, установка в беседу, команды участников, команды админа, РП-действия. Можно скачать.','knizhki.html',og('gl-otryad',O),stil('osnova')+stil('vnutri')+stil('polka')),'p-polka','knizhki','gaid',polka(O),skript('polka')))
 
+put('chitat.html',chitalka(O))
+
 # --- «С чего начать» и 404. Разметка в stranitsy.py
 put('statya.html',nachalo(O,OBL)); put('404.html',net(O,OBL))
 put('statya/index.html',f'<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>С чего начать</title><link rel="canonical" href="{U}statya.html"><meta http-equiv="refresh" content="0;url=../statya.html"><script>location.replace("../statya.html"+location.hash)</script></head><body><a href="../statya.html">Открыть страницу</a></body></html>')
 open(O+'.nojekyll','w').close(); put('README.md',f'# Хроники Эльтара\n\nСайт игры и бота для бесед: {U}\n')
-bad=[(p,m) for p in os.listdir(O) if p.endswith('.html') for m in re.findall(r'(?:src|href)="(?!http|#|/"|\./")/?([^"#]+)',open(O+p,encoding='utf-8').read()) if not os.path.exists(O+m)]
+bad=[(p,m) for p in os.listdir(O) if p.endswith('.html') for m in re.findall(r'(?:src|href)="(?!http|#|/"|\./")/?([^"#]+)',open(O+p,encoding='utf-8').read()) if not os.path.exists(O+m.split("?")[0])]
 if bad: sys.exit(f'Ссылки на файлы, которых нет: {bad}')
 print(len(items),'новостей')

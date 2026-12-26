@@ -67,7 +67,7 @@ OLD['novosti.html'] = news;
 // ---------- страницы
 const files = []; (function walk(d) { for (const f of fs.readdirSync(d, { withFileTypes: true })) { if (f.name === '.git') continue; const p = path.join(d, f.name); f.isDirectory() ? walk(p) : files.push(path.relative(DIR, p).split(path.sep).join('/')) } })(DIR);
 const has = f => files.includes(f), html = files.filter(f => f.endsWith('.html'));
-for (const p of [...Object.keys(REF), '404.html', 'vidzhet.html', 'bridge.js', 'statya/index.html', ...news.map(n => `novost-${n}.html`)]) if (!has(p)) err('Нет файла: адрес существовал или заявлен в novosti.md', p);
+for (const p of [...Object.keys(REF), '404.html', 'vidzhet.html', 'chitat.html', 'bridge.js', 'statya/index.html', ...news.map(n => `novost-${n}.html`)]) if (!has(p)) err('Нет файла: адрес существовал или заявлен в novosti.md', p);
 const redirect = html.filter(p => /http-equiv=["']?refresh/i.test(read(path.join(DIR, p))));
 // страниц команд и РП-действий больше тысячи: в браузере смотрим образцы, остальные проверяем по тексту
 const MAL = html.filter(p => /^(komanda|rp)\//.test(p)), OBR = ['komanda/mut.html', 'komanda/bank.html', 'rp/obnyat.html', ...MAL.filter(p => /^rp\/18-/.test(p)).slice(0, 1)];
@@ -78,7 +78,7 @@ const MAL = html.filter(p => /^(komanda|rp)\//.test(p)), OBR = ['komanda/mut.htm
     if (/^rp\/18-/.test(p) && !(/noindex/.test(h) && /id="vzr" hidden/.test(h))) err('Страница 18+ открыта без вопроса о возрасте', p);
     for (const m of h.matchAll(/(?:href|src)="(?!https?:|#|data:|mailto:)([^"]*)"/g)) { const [f0, x] = m[1].split('#'), f = path.posix.normalize(path.posix.join(path.posix.dirname(p), f0)).replace(/^\.?\/?$/, 'index.html'); if (!has(f)) err('Битая ссылка на странице команды: ' + m[1], p); else if (x && !ids(f).has(x)) err('Нет такого места: ' + m[1], p) } }
   if (MAL.length < 1200) err('Мало страниц команд и действий: ' + MAL.length); }
-const PAGES = html.filter(p => !redirect.includes(p) && p !== 'vidzhet.html' && p !== '404.html' && (!MAL.includes(p) || OBR.includes(p))), NEWS = PAGES.filter(p => /^novost-/.test(p));
+const PAGES = html.filter(p => !redirect.includes(p) && p !== 'vidzhet.html' && p !== 'chitat.html' && p !== '404.html' && (!MAL.includes(p) || OBR.includes(p))), NEWS = PAGES.filter(p => /^novost-/.test(p));
 for (const p of ['vidzhet.html', 'bridge.js']) if (has(p) && fs.existsSync(path.join(TXT, p)) && read(path.join(DIR, p)) !== read(path.join(TXT, p))) warn('Файл мини-приложения ВК отличается от исходника, проверьте, что это намеренно', p);
 
 // ---------- сервер ведёт себя как GitVerse: /kniga -> 301 /kniga/ -> 404.html с кодом 200, index.html в папках сам не открывается
@@ -128,7 +128,7 @@ const srv = http.createServer((q, r) => {
   // ---------- 1. каждая страница: разметка, ссылки, ширины, фокус, контраст
   const titles = {}, descs = {}, inbound = new Set, ids = {}, links = [], sizes = {};
   const pageJob = p => job('страница ' + p, async () => {
-    const c = await mk(), tech = p === 'vidzhet.html' || p === '404.html', g = await open(c, p);
+    const c = await mk(), tech = p === 'vidzhet.html' || p === 'chitat.html' || p === '404.html', g = await open(c, p === 'chitat.html' ? p + '?k=put-geroya' : p);
     const res = await g.evaluate(async () => (await Promise.all(performance.getEntriesByType('resource').map(r => r.name)))); sizes[p] = res;
     const d = await g.evaluate(() => {
       const $ = s => [...document.querySelectorAll(s)], m = k => document.querySelector(`meta[property="${k}"],meta[name="${k}"]`)?.content, vis = e => e.checkVisibility({ visibilityProperty: true });
@@ -364,7 +364,7 @@ const srv = http.createServer((q, r) => {
 
   // ---------- запуск
   const lc = await mk(), lab = await lc.newPage(); await lab.goto('about:blank');
-  const q = [fullJob, newsJob, urlJob, plainJob, ...['kniga.html', 'rp.html'].filter(has).map(listJob), ...[...PAGES, ...['404.html', 'vidzhet.html'].filter(has)].sort((a, b) => fs.statSync(path.join(DIR, b)).size - fs.statSync(path.join(DIR, a)).size).map(pageJob)];
+  const q = [fullJob, newsJob, urlJob, plainJob, ...['kniga.html', 'rp.html'].filter(has).map(listJob), ...[...PAGES, ...['404.html', 'vidzhet.html', 'chitat.html'].filter(has)].sort((a, b) => fs.statSync(path.join(DIR, b)).size - fs.statSync(path.join(DIR, a)).size).map(pageJob)];
   await Promise.all(Array.from({ length: 5 }, async () => { while (q.length) await q.shift()() }));
 
   // ---------- 7. ссылки, повторы, вес

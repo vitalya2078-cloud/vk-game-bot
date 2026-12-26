@@ -6,7 +6,7 @@ var K=+b.dataset.srok,n=[].slice.call(b.querySelectorAll('b')),s=[].slice.call(b
 function f(k,a){var d=k%10,h=k%100;return a[h>10&&h<15?2:d===1?0:d>1&&d<5?1:2]}
 function est(){fetch(b.dataset.pdf,{method:'HEAD',cache:'no-store'}).then(function(r){if(!r.ok)throw 0;
   var z=document.createElement('div');z.className='dve';
-  [['kn','Читать'],['kn v','Скачать']].forEach(function(x,i){var a=document.createElement('a');a.className=x[0];a.href=b.dataset.pdf;a.textContent=x[1];if(i)a.download='';else{a.target='_blank';a.rel='noopener'}z.appendChild(a)});
+  [['kn','Читать'],['kn v','Скачать']].forEach(function(x,i){var a=document.createElement('a');a.className=x[0];a.href=i?b.dataset.pdf:b.dataset.chit;a.textContent=x[1];if(i)a.download='';z.appendChild(a)});
   b.parentNode.replaceChild(z,b);var p=document.getElementById('kogda');if(p)p.textContent='Книга открыта. Приятного чтения.'})
  .catch(function(){document.getElementById('kogda').textContent='Время пришло, книгу уже ставят на полку. Страница обновится сама.';b.hidden=true;setTimeout(est,30000)})}
 function tik(){var o=Math.ceil((K-Date.now())/1000);if(o<=0){clearInterval(t);return est()}

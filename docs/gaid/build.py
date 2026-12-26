@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as T:
     D=T+'/sait'; os.makedirs(D); run('site.py',D); run('sait.py',D)
     files=sorted(os.path.relpath(os.path.join(r,f),D) for r,_,fs in os.walk(D) for f in fs)
     text={f:open(f'{D}/{f}','rb').read() for f in files if f.endswith(('.html','.js','.css','.md','.txt','.json','.svg'))}
-    bad=[f'{f}: {m[0][:60].decode(errors="replace")}' for f,b in text.items() for m in [LISHNEE.search(b)] if m]
+    bad=[f'{f}: {m[0][:60].decode(errors="replace")}' for f,b in text.items() for m in [LISHNEE.search(b.replace(b'file://',b'') if f.startswith('pdfjs/') else b)] if m]  # pdf.js сама упоминает file://
     if bad: sys.exit('В собранных файлах лишнее:\n'+'\n'.join(bad))
     # картинка, на которую не ссылается ни одна страница, на сайт не едет. Кроме обложки статьи: на неё ведут старые посты
     vse=b''.join(text.values())
