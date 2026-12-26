@@ -143,7 +143,8 @@ Deno.test("белый список: беседы, админы и казна з�
   for (const text of ["фонд", "фонд вывести все", "адм", "adm", "adm стат", "рассылка привет", "промокод создать X 5", "настройки беседы", "бан 502", "карточка", "сайт"]) {
     const r = await call(t, { op: "say", text }, s);
     assertEquals(r.status, 200, text);
-    assertNotMatch(r.view?.text ?? "", /Фонд владельца|Админ|adm |#k=/, text);
+    // на полке есть общая книжка «Админу»: она для всех
+    assertNotMatch(JSON.stringify(r.view ?? "").replace("🛡 Админу: порядок, защита, помощники", "").replaceAll("🛡 Админу\"", ""), /Фонд владельца|Админ|adm |#k=/, text);
     if (r.view) for (const b of btns(r.view)) assert(webAllowed(b), JSON.stringify(b));
   }
   assertEquals(t.vk.calls.filter((c) => c.method.startsWith("messages.")).length, 0);
