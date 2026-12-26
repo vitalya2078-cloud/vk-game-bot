@@ -312,3 +312,12 @@ Deno.test("полгода игры: первые дела на первой не
     assert(w > 300_000 && w < 60_000_000, String(w));
   }
 });
+
+Deno.test("своё дело: кнопка сайта и слово «дело» открывают его сразу, даже без героя", async () => {
+  const t = await makeBot({ seed: 3 });
+  for (const [u, text, extra] of [[7701, "Начать", { ref: "delo" }], [7702, "дело", {}]] as const) {
+    t.vk.reset();
+    await t.msg(u, text, extra);
+    assertMatch(JSON.stringify(t.vk.calls), /Кроны: 100/);
+  }
+});

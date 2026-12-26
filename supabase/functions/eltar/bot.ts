@@ -2679,6 +2679,7 @@ export class Bot {
     const tile = tileView(x.src ?? "");
     if (tile) return tile;
     if (x.src === "dosug") return this.route(u, u, { a: "zz" });
+    if (x.src === "delo") return this.route(u, u, { a: "bz" }); // кнопки страницы «Своё дело» на сайте
     if (x.src === "komandy" || x.src === "boss") return (await this.store.getPlayer(u)) ? this.route(u, u, { a: x.src === "boss" ? "wb" : "help" }) : null;
     return x.club && (await this.store.getPlayer(u)) ? this.mir.clubCome(u, x.club) : null;
   }
