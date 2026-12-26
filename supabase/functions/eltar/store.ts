@@ -200,7 +200,7 @@ export interface ChatExt {
   /** идёт «Сцена» */
   sc?: number;
   mr?: number; mra?: boolean; mt?: number;
-  qq?: number; mus?: boolean; mem?: boolean; rpic?: boolean; show?: boolean; nt?: boolean;
+  qq?: number; mus?: boolean; mem?: boolean; stk?: boolean; rpic?: boolean; show?: boolean; nt?: boolean;
   /** false - администратор выключил РП-действия 18+ */
   rp18?: boolean;
   /** свои РП-команды создают все; под действиями нет кнопок */

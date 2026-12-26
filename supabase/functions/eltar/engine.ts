@@ -345,6 +345,9 @@ export interface PlayerData {
   bk?: Record<string, number>;
   /** задания дня */
   q?: { day: string; list: { id: string; need: number; base: number; ab?: number; done?: boolean }[]; bonus?: boolean } | null;
+  /** энергия за дела дня: день, какие дела сделаны, был ли прилив; sgu - до какого времени длится «Прилив сил» */
+  eg?: { d: string; k?: string; u?: 1 };
+  sgu?: number;
   /** открытые достижения */
   ach?: string[];
   /** выбранный титул (id достижения или сезонный «s:...») */
@@ -652,6 +655,7 @@ export function tick(p: Player, now: number): void {
   } else {
     d.hpTs = now;
   }
+  if (d.sgu && now >= d.sgu) delete d.sgu; // «Прилив сил» прошёл
   if (d.energy >= BALANCE.energyMax) {
     d.enTs = now;
   } else {
@@ -663,6 +667,9 @@ export function tick(p: Player, now: number): void {
     }
   }
 }
+
+/** Хватит ли сил на бой в землях: энергия, конь или «Прилив сил». */
+export const canFight = (d: PlayerData): boolean => d.energy >= BALANCE.fightEnergy || !!d.sgu || mounted(d);
 
 /** Минут до полного здоровья. */
 export function minutesToHp(p: Player): number {
@@ -1111,10 +1118,12 @@ export function startBattle(p: Player, locId: number, rng: Rng, boss = false, pl
   }
   // к боссу подходят пешком: конь туда не идёт
   const ride = !auto && !boss && mounted(d);
-  if (!ride && d.energy < BALANCE.fightEnergy) throw new GameError("Ноги гудят, пора на привал. ⚡ вернётся сама, а пока загляните в «Дела».");
+  const surge = !auto && !!d.sgu; // «Прилив сил»: ни энергии, ни сил коня
+  if (!ride && !surge && d.energy < BALANCE.fightEnergy) throw new GameError("Ноги гудят, пора на привал. Как взбодриться, подскажет слово «энергия».");
   const max = stats(p).maxHp;
   if (d.hp < max * 0.15) throw new GameError("В таком виде в бой нельзя. Выпейте зелье или отдохните.");
-  if (ride) d.hr!.n--;
+  if (surge) { /* бой без траты */ }
+  else if (ride) d.hr!.n--;
   else d.energy -= BALANCE.fightEnergy; // отсчёт восстановления уже выставил tick()
   const rift = boss ? undefined : riftOf(locId, p.level);
   const mob = scaleMob(
@@ -1736,6 +1745,8 @@ export interface AutoBattleResult {
   potions: number;
   trophies: number;
   trophyGold: number;
+  /** последний враг и чем кончилось */
+  foe?: { e: string; n: string; ok: boolean };
   /** чего не хватает для следующего боя */
   wait: "energy" | "hp" | null;
   /** автобой надо закончить: причина */
@@ -1782,6 +1793,7 @@ export function autoBattle(p: Player, opt: AutoBattleOptions, rng: Rng, bonus = 
     const tr = battleTurn(p, drink ? "potion" : b.cd <= 0 ? "skill" : "hit", rng, bonus, (opt.reward ?? BALANCE.autoReward) * autoTired(autoFights(p, day)));
     out.turns++;
     if (day && (tr.end === "win" || tr.end === "lose")) d.ab = { ...d.ab, f: { d: day, n: autoFights(p, day) + 1 } };
+    if (tr.end === "win" || tr.end === "lose") out.foe = { e: b.mob.emoji, n: b.mob.name, ok: tr.end === "win" };
     if (tr.end === "win") {
       out.fights++;
       out.wins++;
@@ -2317,7 +2329,7 @@ export function claimDaily(p: Player, now: number): { gold: number; gems: number
   p.gold += gold;
   p.gems += gems;
   const energy = streak === 7;
-  if (energy) p.data.energy = BALANCE.energyMax;
+  if (energy) p.data.energy = Math.max(p.data.energy, BALANCE.energyMax);
   p.data.daily = { last: now, streak: streak === 7 ? 0 : streak };
   return { gold, gems, streak, energy };
 }

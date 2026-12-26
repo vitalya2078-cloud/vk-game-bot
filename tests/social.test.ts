@@ -198,7 +198,7 @@ Deno.test("меню: из разделов нижнего меню доступ�
     for (const p of offers(t)) seen.add(p.k ? `${p.a}:${p.k}` : p.a);
   }
   const need = [
-    "map", "hero", "q", "daily", "bag", "shop", "forge", "alch", "mkt", "gather", "drink", "refill",
+    "map", "hero", "q", "daily", "bag", "shop", "forge", "alch", "mkt", "gather", "drink", "en",
     "wb", "wbL", "arena", "dlF", "top", "tavern", "guild", "shP", "elx", "res", "chs", "bnk", "lux", "sl0", "bj", "rc", "dr", "lk", "mi", "mg",
     "tal", "aw", "pets", "bst", "ach", "ttl", "story", "card",
     "fr", "inv", "how:pm", "how:gift", "how:send", "how:find", "pio",

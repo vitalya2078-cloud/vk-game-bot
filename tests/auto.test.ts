@@ -3,6 +3,7 @@
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot, seeded } from "./harness.ts";
 import { afterAction, questProgress, snapshot } from "../supabase/functions/eltar/progress.ts";
+import { autoShare, longBonus, pace } from "../supabase/functions/eltar/auto.ts";
 import { BALANCE } from "../supabase/functions/eltar/content.ts";
 import { autoFights, autoTired, autoBattle, battleTurn, newPlayerData, Player, startBattle, stats } from "../supabase/functions/eltar/engine.ts";
 
@@ -26,6 +27,10 @@ async function strong(t: Awaited<ReturnType<typeof makeBot>>, u: number, data: R
   await t.store.savePlayer(p);
 }
 const view = (t: any) => t.vk.last("messages.edit");
+/** Дождаться конца похода: бои идут по одному в минуту. */
+async function wait(t: Awaited<ReturnType<typeof makeBot>>, min: number) {
+  for (let i = 0; i < min; i++) { t.advance(MIN); await t.bot.autoBattleSweep(); }
+}
 const acts = (m: any) => kbPayloads(m).map((x) => x.a);
 
 Deno.test("порция: ровно заданное число боёв, энергия тратится, вещей и кристаллов нет", () => {
@@ -106,7 +111,11 @@ Deno.test("через бота: карта → земля → запуск; пе
   assertMatch(m.message, /Запусков на сегодня: 10 из 10/);
   assertEquals(acts(m).filter((a) => a === "abgo").length, 7);
   await t.press(U, { a: "abgo", l: 1, n: 10 });
-  assertMatch(view(t).message, /Автобой завершён[\s\S]*Все бои проведены[\s\S]*Бои: 10\n/);
+  assertMatch(view(t).message, /Автобой идёт\n[\s\S]*Сражается, следующий бой[\s\S]*Последний враг: [\s\S]*победа[\s\S]*Бои: 1 из 10/);
+  await wait(t, 8);
+  assertMatch(JSON.stringify((await t.store.autoBattleGet(U))?.stats), /"fights":9\b/);
+  await wait(t, 1);
+  assertMatch(t.vk.last().message, /Автобой завершён[\s\S]*Все бои проведены[\s\S]*Бои: 10\n/);
   const p = (await t.store.getPlayer(U))!;
   assertEquals(p.data.ab?.run, undefined);
   t.vk.reset();
@@ -122,11 +131,18 @@ Deno.test("через бота: энергия кончилась - ждёт и 
   const U = 3002;
   await strong(t, U, { energy: 3, enTs: t.now() });
   await t.press(U, { a: "abgo", l: 1, n: 5 });
-  assertMatch(view(t).message, /Автобой идёт[\s\S]*Ждёт энергию[\s\S]*Бои: 3 из 5/);
+  await wait(t, 4);
+  t.vk.reset();
+  assertEquals((await t.store.autoBattleGet(U))?.stats.fights, 4, "три своих и одна набежала за 4 минуты");
+  await t.press(U, { a: "ab" });
+  assertMatch(view(t).message, /Ждёт энергию|Сражается/);
+  await wait(t, 1);
+  await t.press(U, { a: "ab" });
+  assertMatch(view(t).message, /Ждёт энергию[\s\S]*Бои: 4 из 5/);
   t.vk.reset();
   t.advance(MIN);
   assertMatch(await t.bot.autoBattleSweep(), /шагов 0/); // раньше энергии не дёргаем
-  for (let i = 0; i < 10; i++) { t.advance(MIN); await t.bot.autoBattleSweep(); }
+  await wait(t, 5);
   const sent = t.vk.calls.filter((c) => c.method === "messages.send");
   assertEquals(sent.length, 1);
   assertMatch(sent[0].params.message, /Автобой завершён[\s\S]*Бои: 5\n/);
@@ -202,6 +218,8 @@ Deno.test("через бота: своё число, обычные команд
   await t.msg(U, "500");
   assertMatch(t.vk.last().message, /от 1 до 300/);
   await t.msg(U, "7");
+  assertMatch(t.vk.last().message, /Бои: 1 из 7/);
+  await wait(t, 6);
   assertMatch(t.vk.last().message, /Бои: 7\n/);
   await t.press(U, { a: "abask", l: 1 });
   await t.press(U, { a: "abloc", l: 1 });
@@ -310,21 +328,27 @@ Deno.test("через бота: сундук похода за 25 боёв бе�
     delete v.data.ab?.en;
     await t.store.savePlayer(v);
   };
+  // долгий поход по минутам проверен выше: здесь считаем сундуки, поэтому 24 боя уже позади
+  const go = async (u: number, n: number) => {
+    await t.press(u, { a: "abgo", l: 1, n });
+    await t.db.query("update eltar.auto_battle_runs set stats = jsonb_set(stats, '{fights}', to_jsonb($2::int)) where player_id = $1", [u, n - 1]);
+    t.advance(MIN);
+    t.vk.reset();
+    await t.bot.autoBattleSweep();
+    return t.vk.last().message as string;
+  };
   const got: boolean[] = [], own: boolean[] = [];
   for (let i = 0; i < 3; i++) {
     await refill();
     const was = (await t.store.getPlayer(U))!.data.mats.herb;
-    await t.press(U, { a: "abgo", l: 1, n: 25 });
-    got.push(/Сундук похода/.test(view(t).message));
+    got.push(/Сундук похода/.test(await go(U, 25)));
     if (got[i]) assert((await t.store.getPlayer(U))!.data.mats.herb >= was + 4);
-    await t.press(V, { a: "abgo", l: 1, n: 25 });
-    own.push(/Сундук похода/.test(view(t).message));
+    own.push(/Сундук похода/.test(await go(V, 25)));
   }
   assertEquals(got, [true, true, false]);
   assertEquals(own, [true, true, false], "и герою без ограничений");
   await refill();
-  await t.press(U, { a: "abgo", l: 1, n: 24 });
-  assert(!/Сундук/.test(view(t).message));
+  assert(!/Сундук/.test(await go(U, 24)));
   await t.db.close();
 });
 
@@ -356,4 +380,35 @@ Deno.test("экономика: без ограничений бои не иду�
   };
   assert(x(6, false) > x(1, false) * 4.9);
   assert(Math.abs(x(6, true) / x(1, true) - BALANCE.autoScaleMax) < 0.05);
+});
+
+Deno.test("через бота: на выбранное время силы растягиваются, а не сгорают в первую минуту", async () => {
+  const t = await makeBot();
+  const U = 3020;
+  await strong(t, U);
+  await t.press(U, { a: "abgo", l: 1, t: 60 });
+  const n = async () => (await t.store.autoBattleGet(U))!.stats.fights as number;
+  assertEquals(await n(), 1);
+  await wait(t, 14);
+  const q = await n();
+  assert(q >= 9 && q <= 14, `за четверть часа ${q}`);
+  await wait(t, 20);
+  await t.press(U, { a: "ab" });
+  assertMatch(view(t).message, /Надбавка за время: \+10%/);
+  await wait(t, 25);
+  const all = await n();
+  assert(all >= 40 && all <= 46, `за час ${all}: 30 своих и 15 набежавших`);
+  assert(all - q >= 28, "бои идут до самого конца");
+  await wait(t, 2);
+  assertMatch(t.vk.last().message, /Время вышло[\s\S]*Надбавка за время дошла до \+20%/);
+  await t.db.close();
+});
+
+Deno.test("надбавка за время растёт, но ручной бой всегда выгоднее", () => {
+  assertEquals([0, 29, 30, 60, 119, 120, 180].map(longBonus), [0, 0, 0.1, 0.2, 0.2, 0.3, 0.3]);
+  for (const boss of [true, false]) for (const m of [0, 30, 60, 120, 1440]) assert(autoShare(boss, m) <= 0.95);
+  assertEquals(autoShare(false, 0), BALANCE.autoReward);
+  assertEquals(autoShare(true, 180), 0.95);
+  assertEquals(pace(30, 30), 1);
+  assertEquals(pace(180, 30), 180 / 75);
 });

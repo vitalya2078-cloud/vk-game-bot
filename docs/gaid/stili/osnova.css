@@ -71,6 +71,7 @@ h1,h2{word-spacing:.035em;font:700 30px/1.06 var(--zag);letter-spacing:-.015em;t
 
 /* --- подсказка внизу экрана --- */
 .vspl{position:fixed;z-index:45;left:10px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap;align-items:center;max-width:480px;margin:auto;padding:7px 8px 7px 16px;border-radius:var(--r);background:#070818;color:#F5F2EC;border:1px solid var(--lin2);font-size:15px;line-height:1.35;visibility:hidden;opacity:0;transition:opacity .15s}.vspl.on{visibility:visible;opacity:1}
+.ogon{z-index:44}.ogon .kn{margin:2px 0}.fonar{position:relative;z-index:1;margin-left:auto;white-space:nowrap}
 .vspl p{flex:1 1 180px;padding:5px 10px 5px 0}.vspl b{color:var(--ok);font-weight:600}.vspl a{display:flex;align-items:center;min-height:44px;padding:0 14px;background:var(--kn);color:var(--knt);border-radius:6px;font-weight:600;text-decoration:none}
 .rukami{display:flex;flex:1 1 100%;margin:2px 0 1px}.rukami input{flex:1;min-width:0;height:44px;padding:0 12px;border:1px solid var(--lin2);border-radius:6px;background:var(--pole);color:var(--zol);font-weight:600;-webkit-user-select:text;user-select:text}.zakryt{width:44px;height:44px;border:0;background:none;display:grid;place-items:center}
 

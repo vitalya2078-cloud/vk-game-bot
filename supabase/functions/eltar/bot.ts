@@ -15,7 +15,7 @@ import {
   Battle, battleTurn, turnNo, BattleAction, buyGear, buyPotion, claimDaily, claimGather, craftGear, craftPotion, dice,
   autoEquip, bestGear, canMoveUp, FORGE_RUN, forgeExpect, forgeTo, takeBoon, moveUp, MOVE_UP, brewPrice, canMaster, potionPrice, drinkPotion, duelSim, free, invMax, equip, firstFight, forge, forgeCost, GameError, gearCraftCost, guildBonus, Item, itemScore, itemRequiredLevel, locationById, minutesToEnergy,
   critK, minutesToFull, minutesToHp, bossProgress, bossReady, landKills, mobScale, newPlayerData, Player, potionLimit, power, refillEnergy, Rng, scaleReward, sellItem, sellJunk, sellPrice, shopGearPrice, startBattle,
-  startGather, craftCost, kindsFor, stats, tick, TurnResult, upMult, xpToNext, Affix, buyCons, buyStock, findItem, itemStats, shopStock, kindOf, ownKind, rerollCost, rerollItem, Stats, skillEl, skillName
+  startGather, craftCost, kindsFor, stats, tick, TurnResult, upMult, xpToNext, Affix, buyCons, buyStock, findItem, itemStats, shopStock, kindOf, ownKind, rerollCost, rerollItem, Stats, skillEl, skillName, canFight,
 } from "./engine.ts";
 import { ChatExt, DbError, Store, TopBy } from "./store.ts";
 import { AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, PETS, REFERRAL, seasonName, TALENT_RESET_GEMS, WB } from "./meta.ts";
@@ -26,7 +26,6 @@ import {
 import { AutoModule } from "./auto.ts";
 import { recruitShare, ChatGames } from "./chatgames.ts";
 import { bookBtn, chatCommands, guideChat, guideDm, bookWord, isShelfWord, shelf, tileView } from "./help.ts";
-import { graffiti } from "./posts.ts";
 import { updates, updatesFor } from "./updates.ts";
 import { ChatPanel } from "./chat4.ts";
 import { UnionModule } from "./union.ts";
@@ -76,6 +75,7 @@ import { Gifts } from "./gifts.ts";
 import { parseRef, sourceLines, sourceLink } from "./sources.ts";
 import { Sparks } from "./sparks.ts";
 import { Whispers } from "./whisper.ts";
+import { Stickers } from "./stickers.ts";
 import { Babble } from "./babble.ts";
 import { Guests } from "./guests.ts";
 import { Halls } from "./halls.ts";
@@ -107,6 +107,7 @@ import { care } from "./care.ts";
 import { AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
 import { petLevel } from "./meta3.ts";
+import { deed, EN, energyView, silaCode, surge } from "./energy.ts";
 import { horseGather, mounted } from "./stable.ts";
 import { HORSE_WORDS, Stable } from "./horse.ts";
 import type { Ctx } from "./features.ts";
@@ -479,7 +480,10 @@ export class Bot {
   private miniApp: number;
   private npc: boolean;
 
+  private seal: string;
+  sticks!: Stickers;
   constructor(deps: BotDeps) {
+    this.seal = deps.aiSeal ?? "";
     this.store = deps.store;
     this.vk = npcSafe(deps.vk);
     this.rng = deps.rng ?? Math.random;
@@ -657,6 +661,7 @@ export class Bot {
     this.chat.scene.send = (peer, v) => this.publish(peer, v);
     this.chat.scene.note = (u, peer, text) => this.personal(u, peer, { text, note: true });
     this.chat.wed = new Weddings(this.chat, this.store, this.now);
+    this.chat.sticks = this.sticks = new Stickers({ store: this.store, now: this.now, ext: (p) => this.chat.extra.ext(p), call: (m, p) => this.vk.call(m, p) });
     this.chat.babble = new Babble(this.chat, this.store, this.rng, this.now, memes);
     this.chat.snow = new Snow(this.chat, this.store, this.rng, this.now);
     this.chat.nyBoss = new NewYearBoss(this.chat, this.store, this.now);
@@ -888,10 +893,6 @@ export class Bot {
         }
         return `прошли: ${ok.join(" ") || "нет"}; отказ: ${[...bad].map(([w, n]) => `${w} ×${n}`).join("; ") || "нет"}`;
       }
-      if (/^!граффити [a-z_]+$/.test(cmd)) {
-        await this.vk.call("messages.send", { peer_ids: peer, attachment: await graffiti(this.vk, cmd.slice(10), peer), random_id: Math.floor(Math.random() * 2e9) });
-        return "картинка ушла";
-      }
       const v = await this.owner.text({ from_id: u, peer_id: u, text: cmd } as IncomingMessage, cmd);
       if (v) await this.send(u, v);
       return v ? "готово" : "не беседа и не распоряжение пульта";
@@ -1104,6 +1105,16 @@ export class Bot {
         return;
       }
     }
+    // стикер Элю: в личке или ответом на его слова - отвечаем стикером
+    if (!m.payload && !raw && m.attachments?.some((x) => x.type === "sticker")) {
+      if (inChat) {
+        const r = m.reply_message;
+        if (r && r.from_id < 0 && r.from_id === -(await this.groupIdFn())) await this.sticks.back(m.peer_id, false);
+        return;
+      }
+      if (m.from_id === await this.ownerIdFn()) await this.sticks.seen(m.attachments.find((x) => x.type === "sticker")).catch((e) => console.error("sticker", e));
+      if (await this.store.getPlayer(m.from_id) && await this.sticks.back(m.peer_id, true)) return;
+    }
     let payload: Payload | null = null;
     if (m.payload) {
       try {
@@ -1245,6 +1256,7 @@ export class Bot {
     else if (!view.photo && !view.tpl && (void (view.text.startsWith("🧠") && await this.spoke(m)), view.priv || view.note || (payload?.a ? personalPress(payload) : personalText(said)))) {
       await this.personal(m.from_id, m.peer_id, view);
     } else await this.publish(m.peer_id, { ...view, fresh: true }, undefined, m.from_id);
+    if (inChat && !payload && addressed) await this.sticks.after(m.peer_id, text).catch((e) => console.error("sticker", e));
   }
 
   /** Запоминаем, кому Эль сейчас ответил и на какое по счёту сообщение беседы. */
@@ -1282,6 +1294,11 @@ export class Bot {
   }
   /** Разговор с нейросетью в беседе. false - не вышло, пусть отвечает обычный порядок. В первый раз предупреждаем, куда уходят слова, а сам вопрос не отправляем. */
   private async chatTalk(m: IncomingMessage, text: string): Promise<boolean> {
+    const ok = await this.talkNet(m, text);
+    if (ok) await this.sticks.after(m.peer_id, text).catch((e) => console.error("sticker", e));
+    return ok;
+  }
+  private async talkNet(m: IncomingMessage, text: string): Promise<boolean> {
     const peer = m.peer_id, ext = await this.chat.extra.ext(peer);
     await this.ai.load();
     if (!this.ai.ready || ext.ai === false || await this.chat.order.blocked(peer, m.from_id, "нейросеть")) return false;
@@ -1998,7 +2015,7 @@ export class Bot {
       lines.push(st ? "А ещё можно:" : "🧭 Что дальше", ...(st ? [] : [""]), ...list.map((t) => `${t.b}\n      ${t.why}`));
       for (const t of list) rows.push([btn.cb(t.b, t.a, st && !st.ready && t.c === "positive" ? "secondary" : t.c)]);
     }
-    if (!list.some((t) => t.a.a === "map" || t.a.a === "go") && p.data.energy < BALANCE.fightEnergy && !mounted(p.data)) lines.push("", restText(p, this.now(), !list.length && !st));
+    if (!list.some((t) => t.a.a === "map" || t.a.a === "go") && !canFight(p.data)) lines.push("", restText(p, this.now(), !list.length && !st));
     return { text: lines.join("\n"), kb: inline(rows), at: { a: "nx" } };
   }
 
@@ -2296,7 +2313,7 @@ export class Bot {
     if (clean === "ник") return this.rename(u, restRaw);
     if (clean === "гильдия" || clean === "ги") return this.guildText(u, peer, rest[0] ?? "", text.split(/\s+/).slice(2).join(" ").trim());
     if (clean === "дуэль") return this.duelText(m, rest);
-    if (clean === "энергия") return go("refill");
+    if (clean === "энергия") return go("en");
     if (clean === "уведомления" || clean === "напоминания") return this.setNotify(u, rest[0] ?? "", inChat ? u : undefined);
     if (clean === "титул" && /^\d+$/.test(rest[0] ?? "")) return this.features.titleByNumber(u, Number(rest[0]), inChat ? u : undefined);
     if (lower.startsWith("меня пригласил")) return this.refByCommand(u, text.split(/\s+/).slice(2).join(" "));
@@ -2681,6 +2698,8 @@ export class Bot {
       case "gc": return this.doClaim(u, o);
       case "daily": return this.doDaily(u, o);
       case "refill": return this.doRefill(u, o);
+      case "en": return this.energy(await this.look(player));
+      case "enS": return this.doSurge(u);
       case "tavern": return this.tavern(player, o);
       case "dice": return this.doDice(u, Number(p.s), o);
       case "guild": return this.guildView(player, o);
@@ -3497,11 +3516,7 @@ export class Bot {
     if (d.gather) lines.push(this.now() >= d.gather.end ? "📦 Промысел закончен - заберите добычу!" : `${GATHER[d.gather.kind].emoji} На промысле ещё ${Math.ceil((d.gather.end - this.now()) / 60000)} мин.`);
     const rows: Button[][] = d.battle ? [[btn.cb("⚔ Вернуться в бой", this.pl({ a: "map" }, o), "negative")]] : [];
     const quick: Button[] = [];
-    if (d.energy < BALANCE.energyMax && passRefillsLeft(p, this.now()) > 0) {
-      quick.push(btn.cb(`⚡ Энергия (${passRefillsLeft(p, this.now())})`, this.pl({ a: "refill" }, o), "positive"));
-    } else if (d.energy < BALANCE.energyMax) {
-      quick.push(btn.cb(`⚡ +${BALANCE.energyMax} за ${BALANCE.energyRefillGems}💎`, this.pl({ a: "refill" }, o), "positive"));
-    }
+    if (d.energy < BALANCE.energyMax) quick.push(btn.cb("⚡ Энергия", { a: "en" }, "positive"));
     if (giftReady(p, this.now())) quick.push(btn.cb("🎀 Подарок", this.pl({ a: "pgf" }, o), "positive"));
     const drinkH = this.drinkButton(p, "hero", o);
     if (drinkH && quick.length < 2) quick.unshift(drinkH);
@@ -3707,7 +3722,8 @@ export class Bot {
       ...(pages > 1 ? [`📄 Земли ${first + 1}-${end} из ${open.length}`] : []),
       `⚡ Энергия: ${p.data.energy}/${BALANCE.energyMax}`,
       `🎒 Вылазка стоит: ${BALANCE.fightEnergy} ⚡`,
-      ...(mounted(p.data) ? [`🐎 Верхом: ${p.data.hr!.n} без ⚡, с натиском`] : []),
+      ...(p.data.sgu ? [`🌊 Прилив сил: ещё ${mins(Math.max(1, Math.ceil((p.data.sgu - this.now()) / 60_000)))} без ⚡`] : []),
+      ...(mounted(p.data) && !p.data.sgu ? [`🐎 Верхом: ${p.data.hr!.n} без ⚡, с натиском`] : []),
       ...(k > 1 ? [`🎁 Ваши вещи лучше обычных: награда ×${fmt2(scaleReward(k))}, враги крепче лишь немного`] : []),
       ...(huntOpen(p, this.now()) ? [`🐾 Охота дня: ${huntOf(p, this.now())?.n ?? 0} из ${HUNT.fights}`] : []),
       "",
@@ -4157,6 +4173,7 @@ export class Bot {
       if (passRefillsLeft(p, this.now()) > 0 || p.data.energy >= BALANCE.energyMax) return null;
       cost = BALANCE.energyRefillGems;
       what = `⚡ Восполнить энергию: ${p.data.energy} → ${BALANCE.energyMax}`;
+      back = { a: "en" };
     } else if (a === "tr") {
       if (!p.data.tal?.length) return null;
       cost = TALENT_RESET_GEMS;
@@ -4175,6 +4192,12 @@ export class Bot {
       cost = AWAKEN_SWAP_GEMS;
       what = `✨ Сменить путь пробуждения на «${path.name}»`;
       back = { a: "aw" };
+    } else if (a === "enS") {
+      if (p.data.sgu) return null;
+      surge(structuredClone(p), this.now()); // сегодня уже был или не хватает - скажет сразу
+      cost = EN.surge;
+      what = "🌊 Прилив сил: час ручных боёв в землях без энергии. Время пойдёт сразу.";
+      back = { a: "en" };
     } else {
       return null;
     }
@@ -4634,24 +4657,35 @@ export class Bot {
     };
   }
 
+  /** Экран энергии: дела дня, костёр и фонарь на сайте, покупки. */
+  private async energy(p: Player, pre: string[] = []): Promise<View> {
+    const v = energyView(p, this.now(), await this.silaCode(p.num ?? 0), pre);
+    return { ...gradual(p, v), at: { a: "en" } };
+  }
+  private silaCode(num: number): Promise<string> {
+    return silaCode(this.seal, num, mskDay(this.now()));
+  }
+  private async doSurge(u: number): Promise<View> {
+    const { p } = await this.mutate(u, (p) => surge(p, this.now()));
+    return { ...(await this.energy(p, ["🌊 Прилив сил! Целый час бои в землях не тратят энергию."])), snack: "🌊 Прилив сил на час" };
+  }
+  /** Бодрость с сайта: костёр или фонарь. */
+  async sila(u: number, k: "s" | "b"): Promise<{ n: number; energy: number }> {
+    const { p, r } = await this.mutate(u, (p) => deed(p, k, this.now()));
+    return { n: r, energy: p.data.energy };
+  }
+
   private async doRefill(u: number, o?: number): Promise<View> {
     const me = await this.look((await this.store.getPlayer(u))!);
     if (me.data.energy < BALANCE.energyMax && passRefillsLeft(me, this.now()) <= 0 && me.gems < BALANCE.energyRefillGems) {
-      return {
-        text: [
-          "⚡ Энергия", "", `Сейчас: ${me.data.energy}/${BALANCE.energyMax}`, `Ещё одна через ${mins(minutesToEnergy(me, this.now()))}`, `Полная через ${mins(minutesToFull(me, this.now()))}`, "",
-          `Восполнить сразу: ${BALANCE.energyRefillGems} 💎`, `У вас: ${me.gems} 💎`, "", "Без энергии можно рыбачить, строить дом и сражаться на арене.",
-        ].join("\n"),
-        kb: inline([[btn.cb("📜 Дела", { a: "cat", c: "life" }, "primary"), btn.cb("🏟 Арена", this.pl({ a: "arena" }, o))]]),
-        snack: `Нужно ${BALANCE.energyRefillGems} 💎, у вас ${me.gems}`,
-      };
+      return { ...(await this.energy(me)), snack: `Нужно ${BALANCE.energyRefillGems} 💎, у вас ${me.gems}` };
     }
     const { p, r: free } = await this.mutate(u, (p) => {
       if (passRefill(p, this.now())) return true;
       refillEnergy(p, this.now());
       return false;
     });
-    return { ...(await this.hero(p, o)), snack: free ? "Энергия восполнена по пропуску ⚡" : "Энергия восполнена ⚡" };
+    return { ...(await this.energy(p)), snack: free ? "Энергия восполнена по пропуску ⚡" : "Энергия восполнена ⚡" };
   }
 
   // ================= таверна =================

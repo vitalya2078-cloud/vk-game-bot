@@ -177,7 +177,7 @@ Deno.test("пропуск: продление - новый сундук, бес�
   assertEquals(await gems(t, V), 340, "продление - ещё сундук");
   await t.db.query("update eltar.players set data = jsonb_set(data, '{energy}', '0'), version = version + 1 where id = $1", [V]);
   await t.press(V, { a: "hero" });
-  assert(JSON.stringify(t.vk.last("messages.edit").keyboard).includes("⚡ Энергия (1)"));
+  assert(JSON.stringify(t.vk.last("messages.edit").keyboard).includes("⚡ Энергия"));
   const g = await gems(t, V);
   await t.press(V, { a: "refill" });
   const p = (await t.store.getPlayer(V))!;

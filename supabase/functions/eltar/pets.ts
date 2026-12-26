@@ -1,5 +1,6 @@
 // Питомцы: рост и стадии, навыки, походы за ресурсами. Числа и формулы - в meta3.ts.
 
+import { deed, deedLine } from "./energy.ts";
 import { SLOTS } from "./content.ts";
 import { addToInventory, free, GameError, gatherYield, Item, makeItem, Player, randInt, Rng, rollRarity, stats, tierForLevel } from "./engine.ts";
 import { achLines, Ctx } from "./features.ts";
@@ -334,9 +335,12 @@ export class Pets {
   }
 
   async claim(u: number, o?: number): Promise<View> {
-    const { p, r, ach } = await this.c.mutate(u, (p) => claimTrips(p, this.c.rng, this.c.now()));
+    const { p, r, ach } = await this.c.mutate(u, (p) => {
+      const l = claimTrips(p, this.c.rng, this.c.now());
+      return Object.assign(l, { en: deed(p, "t", this.c.now()) });
+    });
     return {
-      text: ["🎁 Добыча похода", "", ...r.flatMap((x) => this.lootLines(x)), ...achLines(ach), "", `В пути: ${tripsOf(p.data).length} из ${tripSlots(p)}`].join("\n"),
+      text: ["🎁 Добыча похода", "", ...r.flatMap((x) => this.lootLines(x)), ...deedLine(r.en), ...achLines(ach), "", `В пути: ${tripsOf(p.data).length} из ${tripSlots(p)}`].join("\n"),
       photo: this.c.attachment(`pet_${r[0].id}`), snack: "Добыча ваша!",
       kb: inline([[this.k("🔁 Отправить снова", { a: "exR" }, o, "positive")], [this.k("🧭 Другой поход", { a: "ex" }, o), this.k("🐾 Питомец", { a: "ptc", t: r[0].id }, o)]]),
     };

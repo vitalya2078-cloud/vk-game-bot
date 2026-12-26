@@ -14,6 +14,7 @@ import type { NewYearBoss, Snow } from "./winter.ts";
 import type { Pals } from "./pals.ts";
 import type { QuickPack } from "./quick.ts";
 import type { Music } from "./music.ts";
+import type { Stickers } from "./stickers.ts";
 import type { Babble } from "./babble.ts";
 import type { Halls } from "./halls.ts";
 import type { Scene } from "./scene.ts";
@@ -126,6 +127,7 @@ export class ChatModule {
   quick?: QuickPack;
   music?: Music;
   babble?: Babble;
+  sticks?: Stickers;
   halls?: Halls;
   newpage?: NewPage;
   scene?: Scene;
@@ -409,7 +411,7 @@ export class ChatModule {
   async say(peer: number, text: string, mention = false): Promise<boolean> {
     return await this.vk.call("messages.send", {
       peer_id: peer, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: mention ? 0 : 1,
-    }).then(() => true).catch((e) => {
+    }).then(async () => (await this.sticks?.event(peer, text).catch((e) => console.error("sticker", e)), true)).catch((e) => {
       console.error("say", e);
       this.lost(peer, e);
       return false;

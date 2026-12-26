@@ -336,7 +336,7 @@ Deno.test("подсказки: слабого лечим, босса зовём 
   const t = await makeBot({ seed: 7 });
   await newbie(t, A, (q) => { q.data.energy = 3; q.gems = 0; q.data.enTs = t.now(); });
   await t.msg(A, "энергия");
-  assertMatch(last(t).message, /Сейчас: 3\/30[\s\S]*У вас: 0 💎/);
+  assertMatch(t.vk.last().message, /Полная через[\s\S]*Пополнить даром[\s\S]*загадку дня/);
   await t.msg(A, "что дальше");
   assertMatch(last(t).message, /Что дальше/);
   for (const a of ["rf", "hn", "bd", "bdL", "heroF", "tal", "story"]) {

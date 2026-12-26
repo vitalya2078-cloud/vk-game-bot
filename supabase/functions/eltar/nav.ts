@@ -11,7 +11,7 @@ import { petPoints } from "./meta3.ts";
 import { idlePets, stageLack, tripsReady } from "./pets.ts";
 import { BALANCE, LOCATIONS, TRIAL } from "./content.ts";
 import { giftReady } from "./donut.ts";
-import { addXp, bestGear, bossReady, free, invMax, makeItem, minutesToEnergy, minutesToFull, minutesToHp, Player, Rng, stats, xpToNext } from "./engine.ts";
+import { addXp, bestGear, bossReady, canFight, free, invMax, makeItem, minutesToEnergy, minutesToFull, minutesToHp, Player, Rng, stats, xpToNext } from "./engine.ts";
 import { awakenOpen, weekId } from "./event.ts";
 import { duoCalls, mentorReady } from "./bonds.ts";
 import { HUNT, huntOf, huntOpen } from "./hunt.ts";
@@ -380,7 +380,7 @@ function lastStep(p: Player, s: Step): Step {
   const hint = `${left > 1 ? `Осталось уровней: ${left}. ` : ""}До ${p.level + 1} уровня ${fmt(need)} ✨ опыта.`;
   if (isCalm(p)) return { ...s, hint };
   const land = LOCATIONS.filter((l) => p.level >= l.minLevel).at(-1)!;
-  return p.data.energy >= BALANCE.fightEnergy
+  return canFight(p.data)
     ? { ...s, hint: `${hint} За него откроется первый талант.`.replace("За него", left > 1 ? "На 5 уровне" : "Там"), b: "⚔ В бой!", a: { a: "go", l: land.id } }
     : { ...s, hint: `${hint} Энергия восстановится сама, а пока опыт дают дела дня.`, b: "🧭 Сегодня", a: { a: "q" } };
 }
@@ -484,12 +484,12 @@ export function tips(p: Player, x: TipCtx): Tip[] {
   add(weak && d.potions.small + d.potions.big === 0, "❤ Купить зелье", { a: "shP" }, `${rest}, зелье лечит сразу`);
   add(d.ab?.run, "🤖 Автобой идёт", { a: "ab" }, "посмотреть, как дела");
   if (!d.battle && !d.ab?.run) {
-    const boss = !weak && d.energy >= BALANCE.fightEnergy && LOCATIONS.find((l) => p.level >= l.minLevel && !d.bk?.[l.boss.key] && bossReady(p, l));
+    const boss = !weak && (d.energy >= BALANCE.fightEnergy || d.sgu) && LOCATIONS.find((l) => p.level >= l.minLevel && !d.bk?.[l.boss.key] && bossReady(p, l));
     add(x.boss?.active && x.boss.left > 0 && d.energy >= 2, "🐲 Бить мирового босса", { a: "wb" }, `осталось атак: ${x.boss?.left}`, "negative");
     add(boss, "👑 Вызвать босса", boss ? { a: "go", l: boss.id, b: 1 } : { a: "map" }, boss ? `${boss.emoji} ${boss.name}: новая глава` : "", "negative");
-    const hunt = huntOf(p, x.now), go = d.energy >= BALANCE.fightEnergy || mounted(d);
+    const hunt = huntOf(p, x.now), go = canFight(d);
     add(!weak && go && huntOpen(p, x.now), "🐾 Охота дня", { a: "hn" }, hunt ? `след: ${hunt.n} из ${HUNT.fights}` : "пять боёв, развилки и вожак", "primary");
-    add(!weak && go, "🗺 Земли", { a: "map" }, mounted(d) ? `верхом: ${d.hr!.n} без энергии` : `энергии: ${d.energy}`, "primary");
+    add(!weak && go, "🗺 Земли", { a: "map" }, d.sgu ? "прилив сил: без энергии" : mounted(d) ? `верхом: ${d.hr!.n} без энергии` : `энергии: ${d.energy}`, "primary");
     add(d.energy >= TRIAL.energy && trialLeft(p, x.now) > 0, "🗼 Башня Испытаний", { a: "tri" }, `попыток: ${free(p) ? "без счёта" : trialLeft(p, x.now)}`);
   }
   add(!d.bnk?.g && p.gold > questReward(p.level).gold * 15, "🏦 Спрятать золото", { a: "bnk" }, "в банке оно в безопасности и растёт");
@@ -576,7 +576,7 @@ export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["кузниц", "заточ", "улучш", "ковк", "скова", "руд", "перековк"], b: "⚒ Кузница", a: { a: "forge" }, t: "заточка и ковка" },
   { w: ["зель", "лечи", "здоров", "выпи", "хил", "жизн"], b: "🧪 Выпить зелье", a: { a: "drink", r: "hero" }, t: "восстановить здоровье" },
   { w: ["алхим", "трав", "свари"], b: "⚗ Алхимик", a: { a: "alch" }, t: "зелья из трав" },
-  { w: ["энерг", "устал", "восполн"], b: "🔋 Энергия", a: { a: "refill" }, t: "восполнить за кристаллы" },
+  { w: ["энерг", "устал", "восполн"], b: "⚡ Энергия", a: { a: "en" }, t: "как пополнить" },
   { w: ["промыс", "добыч", "ресурс", "шахт", "собира"], b: "⛏ Промысел", a: { a: "gather" }, t: "руда и травы по таймеру" },
   { w: ["рынок", "рынк", "торг", "лот"], b: "⚖ Рынок", a: { a: "mkt" }, t: "вещи между игроками" },
   { w: ["аукцион", "торги"], b: "🔨 Аукцион", a: { a: "auc" }, t: "торги за вещи" },

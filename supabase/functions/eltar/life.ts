@@ -10,6 +10,7 @@ import {
 } from "./meta3.ts";
 import { CALM, calmXp, isCalm } from "./calm.ts";
 import { isOpen } from "./levels.ts";
+import { deed, deedLine } from "./energy.ts";
 import { givePet, mskDay, questProgress, questReward } from "./progress.ts";
 import { btn, Button, fmt, inline } from "./vk.ts";
 import type { View } from "./bot.ts";
@@ -313,12 +314,16 @@ export class Life {
 
   async pull(u: number, x: string, o?: number): Promise<View> {
     if (!Object.hasOwn(PULLS, x)) throw new GameError("Кнопка устарела.");
-    const { p, r, ach } = await this.c.mutate(u, (p) => pullRod(p, x as Pull, this.c.rng, this.c.now()));
+    const { p, r, ach } = await this.c.mutate(u, (p) => {
+      const r = pullRod(p, x as Pull, this.c.rng, this.c.now());
+      return { ...r, en: r.ok ? deed(p, "f", this.c.now()) : 0 };
+    });
     if (!r.ok) return { ...this.fishing(p, o, ["💦 Сорвалась!", `Запомните: ${PULLS[r.right].tip.replace(": ", ", ")}.`]), snack: "Сорвалась!" };
     const f = r.fish!;
     return {
       ...this.fishing(p, o, [
         `${f.e} ${f.name}!`, `⚖ Вес: ${kg(r.g!)}${r.first ? " (новый вид!)" : r.record ? " (рекорд!)" : ""}`, r.free ? "🎭 Дневная норма позади: рыбу отпустили" : `🪙 Цена: ${fmt(r.gold!)}`, ...(r.xp ? [`✨ Опыт: +${fmt(r.xp)}`] : []),
+        ...deedLine(r.en),
         ...(r.chest ? ["", "🧰 На крючке ещё и сундучок:", `+${fmt(r.chest.gold)} 🪙`, `+${r.chest.ore} ⛏ руды`] : []),
         ...(r.stone ? ["🔮 В рыбе блеснул камень перемен!"] : []),
         ...(r.cat ? ["", "🐈 На запах рыбы пришёл Рыжий кот и остался с вами!"] : []),

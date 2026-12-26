@@ -7,6 +7,7 @@ import { DECOR, decorate, Dish, dishGold, DISH_KEYS, DISHES, guestOf, INN, innNo
 import { span } from "./life.ts";
 import { mskDay } from "./progress.ts";
 import { puzzleOf, RD, riddleAnswer, riddleHint, riddleNo, riddleNow, riddleOpen, Solved, starsNow } from "./riddles.ts";
+import { deed, deedLine } from "./energy.ts";
 import { postcard } from "./finds.ts";
 import { ripe } from "./garden.ts";
 import { SERIAL } from "./serial.ts";
@@ -111,10 +112,10 @@ export class Uyut {
   async answer(u: number, d: number, i: number): Promise<View> {
     const { p, r, ach } = await this.c.mutate(u, (p) => {
       const r = riddleAnswer(p, d, i, this.c.now());
-      return { ...r, pc: r.ok ? postcard(p, 0.2, this.c.rng) : null };
+      return { ...r, pc: r.ok ? postcard(p, 0.2, this.c.rng) : null, en: r.ok ? deed(p, "r", this.c.now()) : 0 };
     });
     const say = (r: Solved) => r.ok ? [`🎉 Разгадано! +${fmt(r.gold)} 🪙${r.xp ? `, +${fmt(r.xp)} ✨` : ""}${r.gems ? `, +${r.gems} 💎` : ""}`] : r.over ? ["🌫 Не угадали. Бывает и с мудрецами."] : ["✖ Нет, не то. Подумайте ещё."];
-    return { ...(await this.riddle(p, [...say(r), ...(r.pc ? [`🖼 В придачу открытка: «${r.pc}»`] : []), ...achLines(ach), ""])), snack: r.ok ? "Верно!" : r.over ? "Не угадали" : "Нет, не то" };
+    return { ...(await this.riddle(p, [...say(r), ...deedLine(r.en), ...(r.pc ? [`🖼 В придачу открытка: «${r.pc}»`] : []), ...achLines(ach), ""])), snack: r.ok ? "Верно!" : r.over ? "Не угадали" : "Нет, не то" };
   }
 
   // ---------------- истории ----------------

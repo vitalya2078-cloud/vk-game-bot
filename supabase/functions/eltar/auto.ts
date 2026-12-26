@@ -32,6 +32,14 @@ export const AUTO = {
   atOnce: 6,
 };
 
+/** Надбавка к награде за время в походе. */
+export const longBonus = (min: number): number => BALANCE.autoLong.steps.find((x) => min >= x.min)?.k ?? 0;
+/** Доля ручной награды: основа (или за босса) и надбавка за время, но не выше потолка. */
+export const autoShare = (boss: boolean, min: number): number =>
+  Math.min(BALANCE.autoLong.cap, (boss ? BALANCE.autoRewardBoss : BALANCE.autoReward) * (1 + longBonus(min)));
+/** Пауза до следующего боя: запас энергии ровно ложится на оставшееся время, но не чаще боя в минуту. */
+export const pace = (leftMin: number, energy: number): number => Math.max(1, leftMin / Math.max(1, energy + leftMin / BALANCE.energyRegenMin));
+
 const BOSS_PCT = `${Math.round(BALANCE.autoRewardBoss * 100)}%`;
 
 type Mode = "count" | "time";
@@ -74,6 +82,8 @@ interface AutoStats {
   wait: "energy" | "hp" | null;
   err: number;
   ach: string[];
+  /** последний враг */
+  foe?: { e: string; n: string; ok: boolean };
 }
 
 const EMPTY: AutoStats = { fights: 0, wins: 0, losses: 0, streak: 0, potionsUsed: 0, gold: 0, goldLost: 0, xp: 0, stones: 0, levels: 0, herb: 0, ore: 0, potions: 0, trophies: 0, trophyGold: 0, wait: null, err: 0, ach: [] };
@@ -214,12 +224,14 @@ export class AutoModule {
       "🎁 Награда:",
       `• ${this.bossToday(p) ? `${BOSS_PCT} золота и опыта (👑 бонус за босса до полуночи)` : "2/3 золота и опыта"}, реже камни перемен`,
       ...(this.bossToday(p) ? [] : [`• победите босса земли сами: до полуночи будет ${BOSS_PCT}`]),
+      `• за время: ${[...BALANCE.autoLong.steps].reverse().map((x) => `+${Math.round(x.k * 100)}% после ${span(x.min)}`).join(", ")}`,
       "• травы, руда, иногда зелье",
       "• трофеи: сразу продаются за золото",
       `• сундук похода: от ${BALANCE.autoChest.fights} боёв без поражений, до ${BALANCE.autoChest.daily} в день`,
       "Вещи, кристаллы, очки сезона и достижения за победы даёт только ручной бой.",
       "",
-      `Один бой стоит ${BALANCE.fightEnergy} ⚡. Кончится энергия - герой подождёт: +1 каждые ${BALANCE.energyRegenMin} мин.`,
+      `Бои идут по одному, не чаще раза в минуту. Если выбрать время, герой растянет силы до конца похода.`,
+      `Один бой стоит ${BALANCE.fightEnergy} ⚡. Кончится энергия, герой подождёт: +1 каждые ${BALANCE.energyRegenMin} мин.`,
       ...this.tired(p, true),
       `После ${AUTO.lossStreak} поражений подряд герой вернётся сам.`,
       "",
@@ -348,6 +360,10 @@ export class AutoModule {
     return r;
   }
 
+  /** Минут в походе. */
+  private gone(r: AutoRun): number {
+    return (new Date(r.finished_at ?? this.c.now()).getTime() - new Date(r.started_at).getTime()) / 60_000;
+  }
   private limitReason(r: AutoRun, fights: number): string | null {
     if (r.limit_mode === "count" && fights >= r.fight_limit) return "Все бои проведены.";
     if (new Date(r.ends_at).getTime() <= this.c.now()) return r.limit_mode === "time" ? "Время вышло." : "Прошли сутки, герой вернулся отдохнуть.";
@@ -365,9 +381,9 @@ export class AutoModule {
       const { p, r: x, ach } = await this.c.mutateBg(id, (p) =>
         autoBattle(p, {
           locId: Number(r.loc_id), potionThresholdPct: autoThreshold(p), streak: s.streak, maxStreak: AUTO.lossStreak,
-          maxBattles: Number(r.fight_limit) - s.fights,
+          maxBattles: 1, // по одному: время похода должно что-то значить
           now: this.c.now(), day: mskDay(this.c.now()),
-          reward: this.bossToday(p) ? BALANCE.autoRewardBoss : BALANCE.autoReward,
+          reward: autoShare(this.bossToday(p), this.gone(r)),
         }, this.c.rng, guildBonus(p.guild_level)));
       s.fights += x.fights;
       s.wins += x.wins;
@@ -381,8 +397,10 @@ export class AutoModule {
       s.levels += x.levels;
       for (const k of ["herb", "ore", "potions", "trophies", "trophyGold"] as const) s[k] += x[k];
       s.wait = x.wait;
+      if (x.foe) s.foe = x.foe;
       s.err = 0;
       s.ach = [...s.ach, ...achLines(ach as AchDef[]).filter(Boolean)].slice(-12);
+      if (r.limit_mode === "time" && !x.wait) next = Math.max(next, this.c.now() + pace((new Date(r.ends_at).getTime() - this.c.now()) / 60_000, autoEnergy(p, this.c.now())) * 60_000 - 30_000); // расписание идёт по минутам: округляем до ближайшей
       if (x.wait === "energy") next = Math.max(next, this.c.now() + minutesToAutoEnergy(p, this.c.now()) * 60_000);
       reason = x.halt ?? this.limitReason(r, s.fights);
     } catch (e) {
@@ -443,12 +461,16 @@ export class AutoModule {
     const leftMin = (new Date(r.ends_at).getTime() - this.c.now()) / 60_000;
     const state = s.wait === "energy"
       ? `💤 Ждёт энергию: следующий бой примерно через ${span(Math.max(1, minutesToAutoEnergy(p, this.c.now())))}`
-      : s.wait === "hp" ? "💤 Отдыхает и лечится перед следующим боем" : "⚔ Сражается";
+      : s.wait === "hp" ? "💤 Отдыхает и лечится перед следующим боем" : `⚔ Сражается, следующий бой примерно через ${span(Math.max(1, (new Date(r.next_at).getTime() - this.c.now()) / 60_000))}`;
+    const more = longBonus(this.gone(r)), step = [...BALANCE.autoLong.steps].reverse().find((x) => x.min > this.gone(r) && (r.limit_mode === "count" || x.min < this.gone(r) + leftMin));
     return {
       text: [
         "🤖 Автобой идёт",
         `${loc.emoji} ${loc.name}`,
         state,
+        ...(s.foe ? [`${s.foe.e} Последний враг: ${s.foe.n}, ${s.foe.ok ? "победа" : "поражение"}`] : []),
+        ...(more ? [`⏳ Надбавка за время: +${Math.round(more * 100)}%`] : []),
+        ...(step ? [`⏳ Через ${span(step.min - this.gone(r))} надбавка станет +${Math.round(step.k * 100)}%`] : []),
         ...(this.bossToday(p) ? [`👑 Бонус за босса: ${BOSS_PCT} награды до полуночи`] : []),
         "",
         r.limit_mode === "count" ? `⚔ Бои: ${fmt(s.fights)} из ${fmt(r.fight_limit)}` : `⏱ Осталось: ${span(leftMin)} (до ${msk(r.ends_at)} МСК)`,
@@ -492,6 +514,7 @@ export class AutoModule {
         r.reason ?? "",
         "",
         `⏱ Длился: ${min < 1 ? "меньше минуты" : span(min)}`,
+        ...(longBonus(min) ? [`⏳ Надбавка за время дошла до +${Math.round(longBonus(min) * 100)}%`] : []),
         `⚔ Бои: ${fmt(s.fights)}`,
         `🏆 Победы: ${fmt(s.wins)}`,
         ...(s.losses ? [`☠ Поражения: ${fmt(s.losses)}`] : []),
