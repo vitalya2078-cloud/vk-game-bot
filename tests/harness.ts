@@ -199,6 +199,13 @@ export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?:
   };
 }
 
+// картинки и шрифты бота в тестах всегда с диска, а не из хранилища
+const web = globalThis.fetch;
+globalThis.fetch = ((i: string | URL | Request, o?: RequestInit) => {
+  const m = String(i instanceof Request ? i.url : i).match(/\/eltar-media\/([^?]+)/);
+  return m ? Deno.readFile(new URL(`../assets/${m[1]}`, import.meta.url)).then((b) => new Response(b)) : web(i, o);
+}) as typeof fetch;
+
 /** Подменяет загрузку картинок из хранилища на локальные файлы (шрифты, картинки классов). */
 export function localAssets(): () => void {
   const orig = globalThis.fetch;

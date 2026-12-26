@@ -2,7 +2,7 @@
 import { assert, assertEquals, assertMatch, assertNotMatch, assertThrows } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
 import { RP_HOT_LIST, RP_LIST, rpBare, RP_TABS, rpFind, rpParse, rpView } from "../supabase/functions/eltar/rp.ts";
-import { RP_ALSO } from "../supabase/functions/eltar/rptext3.ts";
+import { RP_ALSO, RP_SAME } from "../supabase/functions/eltar/rptext3.ts";
 import { SWEAR_RE } from "../supabase/functions/eltar/meta.ts";
 import { words } from "../docs/gaid/slova.ts";
 import { habit } from "../supabase/functions/eltar/habit.ts";
@@ -315,4 +315,21 @@ Deno.test("рп предложить: любой участник, на пров
   await say(t, C, "доброе утро");
   assertEquals(sent(t), n);
   await t.db.close();
+});
+
+Deno.test("слова из разговора ведут к готовым действиям, обычная речь - нет", () => {
+  const seen = new Set<string>();
+  for (const [w, list] of Object.entries(RP_SAME)) {
+    const act = rpFind(w)?.act;
+    assert(act, w);
+    for (const a of list.split("|").map((x) => x.replace("!", ""))) {
+      assert(!seen.has(a), `дважды: ${a}`);
+      seen.add(a);
+      assertEquals([rpFind(a)?.act, rpFind(a)?.rest], [act, ""], a);
+      assertEquals(rpBare(a, true), true, a);
+    }
+  }
+  assertEquals(rpFind("в лоб")?.act.words[0], "ударить по лбу");
+  assertEquals(rpFind("стукнуть в лоб")?.act.words[0], "ударить по лбу");
+  assertEquals([rpBare("стукнуть по башке", false), rpBare("налить воды в чайник", false), rpBare("выкинуть старый диван", false)], [true, false, false]);
 });

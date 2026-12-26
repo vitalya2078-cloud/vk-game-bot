@@ -149,7 +149,7 @@ Deno.test("нейросеть показывает погоду, рисует м
     const u = String(i);
     asked.push(u);
     if (u === PIC) return new Response(await file("media/home.jpg") as BodyInit);
-    const m = u.match(/\/main\/assets\/(.+)$/);
+    const m = u.match(/\/eltar-media\/(.+)$/);
     return m ? new Response(await file(m[1]) as BodyInit) : back(i as string, o);
   }) as typeof fetch;
   ext.fetchFn = (u: string) => (asked.push(u), Promise.resolve(Response.json(/geocoding/.test(u) ? { results: [{ name: "Вена", country: "Австрия", latitude: 48.2, longitude: 16.4 }] }

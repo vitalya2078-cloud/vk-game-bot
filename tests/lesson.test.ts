@@ -57,7 +57,7 @@ Deno.test("оформление беседы: аватарка и закрепл
     return /^messages\./.test(m) ? Promise.resolve(1) : was(m, p);
   };
   let bad = 2; // сервер картинок ВК ошибается через раз
-  globalThis.fetch = ((u: string) => String(u).includes("up.test") && bad-- > 0 ? Promise.resolve(new Response("<!DOCTYPE html>")) : Promise.resolve(String(u).includes("raw.") ? new Response("jpg") : Response.json(String(u).includes("Chat") ? { response: "R" } : { photo: "p", server: 1, hash: "h" }))) as typeof fetch;
+  globalThis.fetch = ((u: string) => String(u).includes("up.test") && bad-- > 0 ? Promise.resolve(new Response("<!DOCTYPE html>")) : Promise.resolve(String(u).includes("eltar-media") ? new Response("jpg") : Response.json(String(u).includes("Chat") ? { response: "R" } : { photo: "p", server: 1, hash: "h" }))) as typeof fetch;
   try {
     assertEquals(await t.bot.lesson(CHAT, "!фото tartar"), "аватарка стоит");
     assertEquals(did.map((x) => x[0]), ["photos.getChatUploadServer", "photos.getChatUploadServer", "photos.getChatUploadServer", "messages.setChatPhoto"]);
