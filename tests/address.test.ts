@@ -57,14 +57,14 @@ Deno.test("«Эль, …» без такой команды: короткий о
   const t = await start();
   const r = await t.say(U, "Эль, ты тут?");
   assertEquals(r.here.length, 1);
-  assertMatch(r.here[0], /^🪶/);
+  assertMatch(r.here[0], /^🧠/);
   assertEquals(kbPayloads(r.last!).map((p) => p.a), ["cm", "hlp"]);
   assertEquals((await t.say(U, "Эль, ау")).here, []);
   assertEquals((await t.say(ADM, "Летописец, абракадабра")).here, [], "счёт общий на беседу");
   assertMatch((await t.say(U, "Эль, стата")).here.join(), /📇/, "настоящие команды ждать не должны");
   t.advance(3 * MIN);
-  assertMatch((await t.say(U, "Эль, 😀")).here.join(), /^🪶/);
-  assertMatch((await t.say(U, "Эль, привет")).here.join(), /^🪶/, "приветствия отвечают как прежде");
+  assertMatch((await t.say(U, "Эль, 😀")).here.join(), /^🧠/);
+  assertMatch((await t.say(U, "Эль, привет")).here.join(), /^🧠/, "приветствия отвечают как прежде");
   await t.db.close();
 });
 
@@ -83,7 +83,7 @@ Deno.test("тихий режим: отвечаем только по имени"
   await t.bot.chat.extra.setExt(C, { quiet: true });
   for (const s of ["/игры", "/защита", "!фыва", "игры", "эль пиво вкусное"]) assertEquals((await t.say(U, s)).here, [], s);
   assertMatch((await t.say(U, "Эль, игры")).here.join(), /🎮 Игры беседы/);
-  assertMatch((await t.say(U, "Эль, ты тут?")).here.join(), /^🪶/);
+  assertMatch((await t.say(U, "Эль, ты тут?")).here.join(), /^🧠/);
   assertEquals((await t.say(-5, "Эль, ты тут?")).here, [], "другому боту не отвечаем");
   await t.db.close();
 });

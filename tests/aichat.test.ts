@@ -30,6 +30,11 @@ Deno.test("беседа: «Эль, …» без команды и ответ н�
   assertMatch(await say(B, "а я сплю", { from_id: -G, text: "🧠 Точу перья. А вы?" }), /🧠/);
   assertMatch(sent[1], /Точу перья/);
   assertMatch(await say(A, "Эль чем занимаешься?"), /🧠/); // без запятой - только вопрос
+  // приветствие отвечает готовой фразой, а дальше разговор подхватывает нейросеть
+  const k = sent.length, hi = await say(A, "Эль, привет");
+  assertMatch(hi, /^🧠/);
+  assertEquals(sent.length, k);
+  assertMatch(await say(A, "и тебе не хворать", { from_id: -G, text: hi }), /Точу перья/);
   const n = sent.length;
   assertEquals(await say(A, "Эль сегодня какой-то грустный"), "");
   assertEquals(await say(A, "всем привет, как дела?"), "");
@@ -41,7 +46,7 @@ Deno.test("беседа: «Эль, …» без команды и ответ н�
   box.r = said({ say: "Смотри https://zlo.ru [id1|Павел] @all — да" });
   assertNotMatch(await say(A, "Эль, расскажи что-нибудь необычное"), /zlo|\[|@|—/);
   box.r = () => new Response("x", { status: 500 });
-  assertNotMatch(await say(A, "Эль, а почему небо синее днём?"), /🧠/); // сбой: обычный ответ
+  assertNotMatch(await say(A, "Эль, а почему небо синее днём?"), /Точу|Смотри/); // сбой: обычный ответ
   await t.db.close();
 });
 
@@ -51,7 +56,7 @@ Deno.test("беседа: нейросеть можно выключить, пр�
   // deno-lint-ignore no-explicit-any
   const set = (ai: boolean | null) => (t.bot as any).chat.extra.setExt(C, { ai });
   await set(false);
-  assertNotMatch(await say(A, "Эль, чем занимаешься?"), /🧠/);
+  assertNotMatch(await say(A, "Эль, чем занимаешься?"), /Точу/);
   assertEquals(sent.length, 0);
   await set(null);
   for (let i = 0; i < AIH.inChat; i++) await t.store.use(C, A, "нейросеть", AIH.inChat, 0, new Date(t.now() + 200_000 + 10_800_000).toISOString().slice(0, 10), t.now());

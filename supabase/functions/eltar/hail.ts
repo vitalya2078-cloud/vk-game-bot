@@ -18,5 +18,5 @@ export function hail(text: string, now: number, rng: Rng): string | null {
   const t = text.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim(), i = TALK.findIndex(([re]) => re.test(t));
   if (i < 0) return null;
   const h = hour(now), l = i === 0 && (h >= 14 || h < 4) ? LATE : TALK[i][1];
-  return `🪶 ${l[Math.floor(rng() * l.length)]}`;
+  return `🧠 ${l[Math.floor(rng() * l.length)]}`;
 }

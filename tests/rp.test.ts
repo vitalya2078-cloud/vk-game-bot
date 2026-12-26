@@ -310,7 +310,7 @@ Deno.test("рп предложить: любой участник, на пров
   await say(t, B, "рп предложить жужелица = (кто) сажает на (кого) жужелицу");
   assertMatch(last(t), /«рп жужелица» отправлено на проверку/);
   assert(t.vk.calls.some((c) => c.method === "messages.send" && Number(c.params.peer_id) === 900 && /рп жужелица/.test(String(c.params.message))));
-  for (const [w, re] of [["Эль, привет", /^🪶/], ["Эль, доброе утро!", /^🪶/], ["Эль, спокойной ночи", /^🪶/], ["Эль, как дела?", /^🪶/], ["Эль, спасибо", /^🪶/]] as const) { await say(t, C, w); assertMatch(last(t), re, w); }
+  for (const [w, re] of [["Эль, привет", /^🧠/], ["Эль, доброе утро!", /^🧠/], ["Эль, спокойной ночи", /^🧠/], ["Эль, как дела?", /^🧠/], ["Эль, спасибо", /^🧠/]] as const) { await say(t, C, w); assertMatch(last(t), re, w); }
   const n = sent(t);
   await say(t, C, "доброе утро");
   assertEquals(sent(t), n);
