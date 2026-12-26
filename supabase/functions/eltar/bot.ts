@@ -26,6 +26,7 @@ import {
 import { AutoModule } from "./auto.ts";
 import { recruitShare, ChatGames } from "./chatgames.ts";
 import { bookBtn, chatCommands, guideChat, guideDm, bookWord, isShelfWord, shelf, tileView } from "./help.ts";
+import { graffiti } from "./posts.ts";
 import { updates, updatesFor } from "./updates.ts";
 import { ChatPanel } from "./chat4.ts";
 import { UnionModule } from "./union.ts";
@@ -912,6 +913,25 @@ export class Bot {
     if (cmd === "!итог") {
       await this.send(peer, { text: await this.chat.panel.all(peer) });
       return "итог отправлен";
+    }
+    if (/^!стикеры\+? [\d ]+$/.test(cmd)) { // какие стикеры ВК даёт слать группе: прошедшие сразу убираем, с «+» оставляем
+      const keep = cmd.startsWith("!стикеры+"), ok: number[] = [], bad = new Map<string, number>();
+      for (const id of cmd.split(" ").slice(1, 201).map(Number)) {
+        try {
+          const cmid = (await this.vk.call<{ conversation_message_id?: number }[]>("messages.send", { peer_ids: peer, sticker_id: id, random_id: Math.floor(Math.random() * 2e9) }))?.[0]?.conversation_message_id;
+          ok.push(id);
+          if (cmid && !keep) await this.vk.call("messages.delete", { peer_id: peer, cmids: cmid, delete_for_all: 1 }).catch(() => {});
+        } catch (e) {
+          const w = (e as Error).message.slice(0, 90);
+          bad.set(w, (bad.get(w) ?? 0) + 1);
+        }
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      return `прошли: ${ok.join(" ") || "нет"}; отказ: ${[...bad].map(([w, n]) => `${w} ×${n}`).join("; ") || "нет"}`;
+    }
+    if (/^!граффити [a-z_]+$/.test(cmd)) {
+      await this.vk.call("messages.send", { peer_ids: peer, attachment: await graffiti(this.vk, cmd.slice(10), peer), random_id: Math.floor(Math.random() * 2e9) });
+      return "картинка ушла";
     }
     if (cmd.startsWith("!")) return "нет такого";
     if (cmd.startsWith("=")) {

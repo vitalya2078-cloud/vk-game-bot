@@ -35,6 +35,20 @@ async function gif(vk: Vk, name: string, peer: number, get: typeof fetch): Promi
   return `doc${d.owner_id}_${d.id}${d.access_key ? `_${d.access_key}` : ""}`;
 }
 
+/** Картинка без фона вместо стикера (assets/<имя>.png): в переписке видна без рамки. */
+export async function graffiti(vk: Vk, name: string, peer: number, get: typeof fetch = fetch): Promise<string> {
+  const img = await get(`${BASE.replace(/\/assets\/.*$/, "/assets")}/${name}.png`);
+  if (!img.ok) throw new Error(`файл ${name}: HTTP ${img.status}`);
+  const server = await vk.call<{ upload_url: string }>("docs.getMessagesUploadServer", { type: "graffiti", peer_id: peer });
+  const form = new FormData();
+  form.append("file", new Blob([await img.arrayBuffer()], { type: "image/png" }), `${name}.png`);
+  const up = await (await get(server.upload_url, { method: "POST", body: form })).json().catch(() => null);
+  if (!up?.file) throw new Error(`ВК не принял ${name}: ${JSON.stringify(up).slice(0, 120)}`);
+  const r = await vk.call<{ graffiti?: { id: number; owner_id: number; access_key?: string }; doc?: { id: number; owner_id: number; access_key?: string } }>("docs.save", { file: up.file }), d = r.graffiti ?? r.doc;
+  if (!d?.id) throw new Error(`ВК не сохранил ${name}`);
+  return `doc${d.owner_id}_${d.id}${d.access_key ? `_${d.access_key}` : ""}`;
+}
+
 /** За один вызов до limit записей. Запись уходит из очереди только после ответа ВК, первая же ошибка останавливает очередь. */
 export async function queuePosts(vk: Vk, kv: Kv, gid: number, now: number, limit = 10, get: typeof fetch = fetch, peer = 0): Promise<string> {
   const raw = (await kv.kvGet("post_queue")) ?? "";
