@@ -2,6 +2,7 @@
 import { assert, assertEquals, assertMatch, assertNotMatch } from "jsr:@std/assert@1";
 import { newPlayerData } from "../supabase/functions/eltar/engine.ts";
 import { KB_VER } from "../supabase/functions/eltar/nav.ts";
+import { ACT_RULES, actOf, ART } from "../supabase/functions/eltar/aiact.ts";
 import { AIH, SUM } from "../supabase/functions/eltar/aihelp.ts";
 import { makeBot } from "./harness.ts";
 
@@ -122,4 +123,70 @@ Deno.test("беседа: нейросеть не ответила - говори
   t.advance(-190_000);
   box.r = said({ say: "21:10" });
   assertMatch(await say(A, "А в вене?"), /21:10/);
+});
+
+Deno.test("что нейросеть может сделать сама: только безобидное", async () => {
+  for (const c of ["погода Вена", "Погода Нижний Новгород", "время Вена", "курс", "анекдот", "гороскоп телец", "выбери чай или кофе", "ролл 100", "рифма дом", "Эль, погода Казань."]) assert(actOf({ cmd: c }, false), c);
+  for (const c of ["бан", "мут 30м", "бан [id5|x]", "настройки", "перевести 500", "подарить розу", "прозвище карась", "антимат выкл", "погода [id5|x]", "+", "рп обнять", "созыв", "сброс", "цитата", "отзеркалить", "ролл", "выбери да", "казна раздать", "мем", 5, null]) assertEquals(actOf({ cmd: c }, false), null, String(c));
+  assertEquals(actOf({ cmd: "мем верх | низ", art: "таверна" }, false), { cmd: "мем верх | низ", art: "tavern" });
+  assertEquals(actOf({ cmd: "мем верх | низ", art: "../x" }, false)!.art, "pet_cat");
+  assertEquals(actOf({ cmd: "мем верх | низ", art: "таверна" }, true), { cmd: "мем верх | низ" });
+  assert(actOf({ cmd: "отзеркалить" }, true));
+  for (const f of Object.values(ART)) assert((await Deno.stat(new URL(`../assets/media/${f}.jpg`, import.meta.url))).isFile, f);
+  assertNotMatch(ACT_RULES.join(), /—/);
+});
+
+const PIC = "https://sun9-1.userapi.com/p.jpg", snap = [{ type: "photo", photo: { id: 1, owner_id: 1, sizes: [{ url: PIC, width: 600, height: 400, type: "x" }] } }];
+Deno.test("нейросеть показывает погоду, рисует мем на картинке игры и на своём фото", async () => {
+  const { t, sent, say, box } = await start(), back = globalThis.fetch, asked: string[] = [], ext = (t.bot as any).chat.extra;
+  const file = (p: string) => Deno.readFile(new URL(`../assets/${p}`, import.meta.url));
+  globalThis.fetch = (async (i: unknown, o: RequestInit) => {
+    const u = String(i);
+    asked.push(u);
+    if (u === PIC) return new Response(await file("media/home.jpg") as BodyInit);
+    const m = u.match(/\/main\/assets\/(.+)$/);
+    return m ? new Response(await file(m[1]) as BodyInit) : back(i as string, o);
+  }) as typeof fetch;
+  ext.fetchFn = (u: string) => (asked.push(u), Promise.resolve(Response.json(/geocoding/.test(u) ? { results: [{ name: "Вена", country: "Австрия", latitude: 48.2, longitude: 16.4 }] }
+    : { current: { temperature_2m: 3, apparent_temperature: 0, relative_humidity_2m: 80, wind_speed_10m: 4, weather_code: 3 }, daily: { temperature_2m_min: [1, -2], temperature_2m_max: [5, 2] } })));
+  const shot = () => t.vk.calls.filter((c) => c.method === "messages.send").map((c) => c.params.attachment).filter(Boolean).length;
+  try {
+    await say(A, "Эль, чем занимаешься?");
+    box.r = said({ say: "Сейчас гляну в окно.", cmd: "погода Вена" });
+    const w = await say(A, "Эль, а погода в Вене?");
+    assertMatch(w, /^🧠 Сейчас гляну в окно\.\n\n🌍 Погода: Вена, Австрия[\s\S]*Сейчас \+3°[\s\S]*Завтра от -2° до \+2°/);
+    // итог помнится: следующий вопрос модель видит вместе с погодой, а ответить можно и на саму погоду
+    box.r = said({ say: "Шапку наденьте." });
+    assertMatch(await say(A, "а шапку брать", { from_id: -G, text: w }), /Шапку/);
+    assertMatch(sent.at(-1)!, /Погода: Вена/);
+    // запретное не выполняется, остаются только слова
+    box.r = said({ say: "Готово", cmd: "бан [id7102|x]" });
+    assertEquals(await say(A, "Эль, забань его уже"), "🧠 Готово");
+    // мем без фото - на картинке игры
+    box.r = said({ say: "Ловите.", cmd: "мем Погода в Вене | Не знаю, зато честно", art: "довольный рыжий кот" });
+    assertEquals(await say(A, "Эль, сделай мем"), "🧠 Ловите.");
+    assertEquals(shot(), 1);
+    assert(asked.some((u) => /media\/pet_cat\.jpg$/.test(u)));
+    // просит нарисовать: рисовать не умеет, ждёт фото; снимок без слов становится мемом
+    box.r = said({ say: "Рисовать пока не умею. Пришлите своё фото, сделаю мем." });
+    assertMatch(await say(A, "Эль, нарисуй кота"), /Пришлите своё фото/);
+    box.r = said({ say: "Вот.", cmd: "мем Дом | милый дом" });
+    t.vk.reset(); t.advance(5_000);
+    const post = (u: number, id: number, x: unknown = {}) => t.msg(u, "", { peer_id: C, conversation_message_id: id, attachments: snap, ...(x as object) });
+    await post(A, 108);
+    assertEquals(shot(), 1);
+    assert(asked.includes(PIC));
+    assertMatch(sent.at(-1)!, /есть фото/);
+    // чужой снимок и снимок без просьбы Эля не трогает
+    t.vk.reset();
+    await post(B, 109);
+    await post(A, 110);
+    assertEquals(shot(), 0);
+    // выключенная команда и выключенные картинки остаются выключенными
+    await ext.setExt(C, { off: ["погода"], mem: false });
+    box.r = said({ say: "Гляну.", cmd: "погода Вена" });
+    assertMatch(await say(A, "Эль, погоду бы мне в Вене"), /^🧠 «погода» в этой беседе выключили/);
+    box.r = said({ say: "Ловите.", cmd: "мем а | бы вот" });
+    assertMatch(await say(A, "Эль, сделай мем"), /Картинки в этой беседе выключены/);
+  } finally { globalThis.fetch = back; }
 });

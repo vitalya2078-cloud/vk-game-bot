@@ -21,6 +21,9 @@ async function bytes(url: string): Promise<Uint8Array> {
 
 export const font = (name: string) => bytes(`${RAW}/fonts/${name}`);
 
+/** Картинка игры из assets/media. */
+export const art = (name: string) => bytes(`${RAW}/media/${name}.jpg`);
+
 /** Только то, что есть в шрифте: буквы, цифры, пробелы и простая пунктуация. */
 export function plain(s: string, max = 40): string {
   const t = s.replace(/[^\p{L}\p{N} .,:;!?+%«»()'\-]/gu, "").replace(/\s+/g, " ").trim();

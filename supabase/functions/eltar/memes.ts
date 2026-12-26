@@ -4,7 +4,7 @@ import type { IncomingMessage, View } from "./bot.ts";
 import { ChatModule } from "./chat.ts";
 import { GameError } from "./engine.ts";
 import { plural } from "./foes.ts";
-import { font, frameOnly, plain, wrapText } from "./images.ts";
+import { art, font, frameOnly, plain, wrapText } from "./images.ts";
 import { SWEAR_RE } from "./meta.ts";
 import type { Ask, Pack } from "./packs.ts";
 import { mskDay } from "./progress.ts";
@@ -267,6 +267,13 @@ export class Memes implements Pack {
     const url = photoUrl(x.m);
     await this.spend(x.peer, x.u);
     return this.out(x.peer, await (url ? meme(await fetchPhoto(url), "", s) : card(date(mskDay(this.now())))));
+  }
+  /** Мем или демотиватор на картинке игры: своего фото у человека нет. */
+  async onArt(peer: number, u: number, name: string, cmd: string): Promise<View> {
+    const dem = /^дем/i.test(cmd), [a, b = ""] = cmd.replace(/^\S+\s+/, "").split(/\s*\|\s*/);
+    await this.spend(peer, u);
+    const pic = await art(name);
+    return this.out(peer, await (dem ? demotivator(pic, a, b) : meme(pic, b ? a : "", b || a)));
   }
   /** QR-код и другое готовое. */
   async drawn(peer: number, u: number, draw: () => Promise<Uint8Array>): Promise<View> {

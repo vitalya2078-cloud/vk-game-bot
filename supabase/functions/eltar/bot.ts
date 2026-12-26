@@ -35,7 +35,9 @@ import { ALL, answer, byLabel, closest, crumb, find, fixLayout, gradual, hubOf, 
 import { needAt } from "./levels.ts";
 import { mbSet, mbView } from "./mybutton.ts";
 import { Ai } from "./ai.ts";
+import { type Act, better } from "./aiact.ts";
 import { AiHelp, SUM } from "./aihelp.ts";
+import { SWEAR_RE } from "./meta.ts";
 import { Owner } from "./owner.ts";
 import { tuneLoad } from "./tune.ts";
 import { growNews, lessonsView, lessonView, shutView } from "./grow.ts";
@@ -87,7 +89,7 @@ import { Marathon } from "./mara.ts";
 import { Yarns } from "./yarns.ts";
 import { Weddings } from "./wed.ts";
 import { Kin } from "./kin.ts";
-import { Memes } from "./memes.ts";
+import { Memes, photoUrl } from "./memes.ts";
 import { Music } from "./music.ts";
 import { Offers } from "./offers.ts";
 import { QuickPack } from "./quick.ts";
@@ -410,6 +412,7 @@ export class Bot {
   private owner: Owner;
   readonly ai: Ai;
   private aihelp: AiHelp;
+  private memes: Memes;
   private ownerSeen: { id: number; at: number } | null = null;
   private now: () => number;
   private admins: Set<number>;
@@ -637,7 +640,7 @@ export class Bot {
     this.chat.music.owner = this.chat.offers.owner = () => this.ownerIdFn();
     this.chat.offers.send = (peer, v) => this.send(peer, v);
     this.chat.offers.link = (peer) => this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 }).then((r) => String(r.link));
-    const memes = new Memes(this.chat, this.store, this.vk, this.now);
+    const memes = this.memes = new Memes(this.chat, this.store, this.vk, this.now);
     this.chat.halls = new Halls(this.chat, this.store, this.rng, this.now);
     this.chat.halls.send = (peer, v) => this.send(peer, v);
     this.chat.mara = new Marathon(this.chat, this.store, this.rng, this.now);
@@ -857,8 +860,10 @@ export class Bot {
     if (cmd.startsWith("!нейро")) {
       if (cmd === "!нейро" && (await this.ai.load(), true)) return `ключ: ${this.ai.ready ? "есть" : "нет"}; модели: ${this.ai.ready ? (await this.ai.models()).filter((x) => /claude/.test(x)).join(", ") : "-"}`;
       const t0 = Date.now(), o = await this.ownerIdFn(), me = await this.store.getPlayer(o), as = cmd.startsWith("!нейроигрок "), all = cmd.startsWith("!нейробеседа ");
-      const v = all ? await this.aihelp.chat(o, o, cmd.slice(13)) : as ? me && await this.aihelp.reply(o, me, cmd.slice(12)) : await this.owner.smart(o, cmd.slice(7).replace(/https:\S+\.(?:png|jpg)\s*/, ""), cmd.match(/https:\S+\.(?:png|jpg)/) ?? []);
-      return `${v?.text.replace(/\s+/g, " ") ?? "нет ответа"} ${as ? (JSON.stringify(v?.kb ?? "").match(/"label":"[^"]+"/g) ?? []).join(" ") : ""} [${this.ai.why}, ${Date.now() - t0} мс]`;
+      const v = all ? await this.aihelp.chat(o, o, cmd.slice(13).replace(/^фото:\s*/, ""), "", /^фото:/.test(cmd.slice(13))) : as ? me && await this.aihelp.reply(o, me, cmd.slice(12)) : await this.owner.smart(o, cmd.slice(7).replace(/https:\S+\.(?:png|jpg)\s*/, ""), cmd.match(/https:\S+\.(?:png|jpg)/) ?? []);
+      const act = (v as { act?: Act } | null)?.act;
+      if (act) await (v as unknown as { save(): Promise<unknown> }).save();
+      return `${v?.text.replace(/\s+/g, " ") ?? "нет ответа"}${act ? ` → «${act.cmd}»${act.art ? ` на ${act.art}` : ""}` : ""} ${as ? (JSON.stringify(v?.kb ?? "").match(/"label":"[^"]+"/g) ?? []).join(" ") : ""} [${this.ai.why}, ${Date.now() - t0} мс]`;
     }
     const u = await this.ownerIdFn();
     if (u && peer === u) { // распоряжение пульта в личке владельца
@@ -1091,6 +1096,8 @@ export class Bot {
     const addressed = read.addressed;
     let text = read.text;
 
+    // Эль просил фото: прислали снимок без слов, ответом или следующим сообщением
+    if (inChat && !payload && !raw && m.attachments?.some((x) => x.type === "photo") && ((/^🧠[^]*(?:фото|картинк)/iu.test(m.reply_message?.text ?? "") && await this.toEl(m, "")) || await this.goesOn(m, "")) && await this.chatTalk(m, "Вот фото, сделай из него мем.")) return;
     // ответ на реплику нейросети - это разговор, даже если слова похожи на команду: «напиши стих» не «напомни»
     if (inChat && !payload && !addressed && /^🧠/u.test(m.reply_message?.text ?? "") && chatty(raw) && await this.toEl(m, raw) && await this.chatTalk(m, raw)) return;
 
@@ -1182,7 +1189,7 @@ export class Bot {
         else if (game) view = { ...(await this.playGame(m.from_id, m.peer_id, game)), fresh: true };
         else view = (inChat ? await this.chatNet(m, text, addressed) : (await this.helpers.command(m.from_id, text.toLowerCase().replace(/ё/g, "е").trim())) ?? (await this.plainWord(m, text)) ?? (await this.dosugText(m.from_id, text))) ?? (await this.chat.command(m, text)) ?? (unknown = true, await this.command(m, text, addressed, inChat && read.named && !read.comma));
         // звали прямо, а команды такой нет: молчать невежливо, но и повторяться часто незачем
-        if (inChat && unknown && !view.text && !view.snack && (addressed ? read.comma || /\?\s*$/.test(raw) || SUM.test(text) : await this.toEl(m, text) || await this.goesOn(m, raw)) && await this.chatTalk(m, text)) return;
+        if (inChat && unknown && !view.snack && (!view.text || (addressed && better(view.text, text))) && (addressed ? read.comma || /\?\s*$/.test(raw) || SUM.test(text) : await this.toEl(m, text) || await this.goesOn(m, raw)) && await this.chatTalk(m, text)) return;
         if (inChat && read.comma && unknown && !view.text && !view.snack) {
           await this.missed.note(m.peer_id, m.from_id, text).catch((e) => console.error("missed", e));
           if (await this.first(m.peer_id)) view = this.puzzled();
@@ -1214,20 +1221,37 @@ export class Bot {
   }
 
   /** Запоминаем, кому Эль сейчас ответил и на какое по счёту сообщение беседы. */
-  private async spoke(m: IncomingMessage): Promise<void> {
+  private async spoke(m: IncomingMessage, pic = false): Promise<void> {
     this.talking(m.peer_id, m.from_id); // и команды ещё три минуты понимаю без имени
-    if (m.conversation_message_id) await this.store.kvSet(`ai_next:${m.peer_id}`, `${m.from_id}|${m.conversation_message_id}|${this.now()}`).catch((e) => console.error("ai next", e));
+    if (m.conversation_message_id) await this.store.kvSet(`ai_next:${m.peer_id}`, `${m.from_id}|${m.conversation_message_id}|${this.now()}|${pic ? 1 : 0}`).catch((e) => console.error("ai next", e));
   }
   /** Это сообщение идёт сразу за ответом Эля тому же человеку: между ними никто не вклинился (одно чужое сообщение прощаем). */
   private async goesOn(m: IncomingMessage, raw: string): Promise<boolean> {
-    if (!m.conversation_message_id || m.reply_message || !asks(raw) || !chatty(raw)) return false;
-    const [u, id, at] = ((await this.store.kvGet(`ai_next:${m.peer_id}`).catch(() => null)) ?? "").split("|").map(Number);
-    return u === m.from_id && m.conversation_message_id > id && m.conversation_message_id - id <= 3 && this.now() - at < 3 * 60_000;
+    if (!m.conversation_message_id || m.reply_message || (raw && (!asks(raw) || !chatty(raw)))) return false;
+    const [u, id, at, pic] = ((await this.store.kvGet(`ai_next:${m.peer_id}`).catch(() => null)) ?? "").split("|").map(Number);
+    return (!!raw || pic === 1) && u === m.from_id && m.conversation_message_id > id && m.conversation_message_id - id <= 3 && this.now() - at < 3 * 60_000;
   }
   /** Ответили на слова самого Эля: на реплику нейросети - любым текстом, на остальное - только вопросом. */
   private async toEl(m: IncomingMessage, text: string): Promise<boolean> {
     const r = m.reply_message;
     return !!r && r.from_id < 0 && r.from_id === -(await this.groupIdFn()) && (/^🧠/u.test(r.text ?? "") || /\?\s*$/.test(text) || SUM.test(text));
+  }
+  /** Нейросеть попросила выполнить безобидную команду (aiact.ts). Запреты и лимиты беседы действуют и на неё. */
+  private async aiDo(m: IncomingMessage, act: Act): Promise<{ text: string; photo?: string; bad?: boolean }> {
+    const peer = m.peer_id, u = m.from_id, cmd = act.cmd;
+    try {
+      const off = (await this.chat.extra.prepare(peer, cmd)).off;
+      if (off) return { text: `«${off}» в этой беседе выключили админы.`, bad: true };
+      const wait = await this.chat.order.blocked(peer, u, cmd);
+      if (wait) return { text: wait, bad: true };
+      if (/^(?:мем|дем)/i.test(cmd) && SWEAR_RE.test(cmd)) return { text: "Надпись вышла грубой. Попросите ещё раз, придумаю другую.", bad: true };
+      const m2 = { ...m, text: cmd }, v = act.art ? await this.memes.onArt(peer, u, act.art, cmd) : (await this.chatNet(m2, cmd, true)) ?? (await this.chat.command(m2, cmd));
+      return v?.text ? { text: v.text, ...(v.photo ? { photo: v.photo } : {}) } : { text: "Не вышло. Попробуйте сказать иначе.", bad: true };
+    } catch (e) {
+      if (e instanceof GameError) return { text: e.message, bad: true };
+      console.error("ai do", cmd.split(" ")[0], e);
+      return { text: "Не вышло, попробуйте чуть позже.", bad: true };
+    }
   }
   /** Разговор с нейросетью в беседе. false - не вышло, пусть отвечает обычный порядок. В первый раз предупреждаем, куда уходят слова, а сам вопрос не отправляем. */
   private async chatTalk(m: IncomingMessage, text: string): Promise<boolean> {
@@ -1240,13 +1264,19 @@ export class Bot {
       await this.spoke(m);
       return true;
     }
-    const r = m.reply_message, v = await this.aihelp.chat(peer, m.from_id, text, (r?.text ?? "").replace(/^🧠\s*/u, "").slice(0, 300));
+    const r = m.reply_message, v = await this.aihelp.chat(peer, m.from_id, text, (r?.text ?? "").replace(/^🧠\s*/u, "").slice(0, 300), !!photoUrl(m));
     if (!v) return false;
+    if (v.act) {
+      const got = await this.aiDo(m, v.act);
+      await v.save!(got.photo ? "картинка отправлена" : got.text);
+      v.text = got.bad ? `🧠 ${got.text}` : /^🖼 Готово$/.test(got.text) ? v.text : `${v.text}\n\n${got.text}`.slice(0, 4000);
+      if (got.photo) v.photo = got.photo;
+    }
     if (v.note) await this.personal(m.from_id, peer, v);
     else {
-      await this.spoke(m);
+      await this.spoke(m, !v.act && /фото|картинк/i.test(v.text));
       // ответом на вопрос, чтобы в шумной беседе было видно, кому
-      const msg = { peer_id: peer, random_id: Math.floor(Math.random() * 2_000_000_000), message: v.text, disable_mentions: 1, dont_parse_links: 1 }, id = m.conversation_message_id;
+      const msg = { peer_id: peer, random_id: Math.floor(Math.random() * 2_000_000_000), message: v.text, disable_mentions: 1, dont_parse_links: 1, ...(v.photo ? { attachment: v.photo } : {}) }, id = m.conversation_message_id;
       try {
         await this.vk.call("messages.send", { ...msg, ...(id ? { forward: JSON.stringify({ peer_id: peer, conversation_message_ids: [id], is_reply: true }) } : {}) });
       } catch (e) { // вопрос успели удалить: отвечаем просто так

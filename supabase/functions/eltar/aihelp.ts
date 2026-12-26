@@ -1,6 +1,7 @@
 // Помощник игрока: незнакомую фразу в личке понимает нейросеть. Она только говорит и показывает кнопки разделов:
 // ничего не выдаёт и не меняет, о герое знает только сводку без имени. Включает её сам игрок, до этого его слова наружу не уходят.
 import { type Ai, grow, jsonOf, live, type Talk, waits } from "./ai.ts";
+import { type Act, ACT_RULES, actOf } from "./aiact.ts";
 import type { Store } from "./store.ts";
 import { mskDay } from "./progress.ts";
 import type { View } from "./bot.ts";
@@ -52,9 +53,10 @@ const clock = (now: number): string => `\n\nСейчас в Москве ${new D
 /** Кто Эль в беседе: разделы игры здесь ни к чему, зато рядом много людей. */
 const TALK = [
   "Ты Эль, летописец бота «Хроники Эльтара» в беседе ВКонтакте: собеседник с характером, умный, тёплый и остроумный. О себе в мужском роде. Спросят, кто ты, - честно скажи, что нейросеть.",
-  'Ответ - только JSON: {"say":"ответ"}. По-русски, просто и живо, как пишут в чате: обычно 1-3 предложения, на серьёзный вопрос до 800 знаков. Переносы строк внутри say пиши как \\n.',
+  'Ответ - только JSON: {"say":"ответ"}. По-русски, на «вы», просто и живо, как пишут в чате: обычно 1-3 предложения, на серьёзный вопрос до 800 знаков. Переносы строк внутри say пиши как \\n.',
   "В беседе много людей, и прошлые реплики могли быть от разных. Имён ты не знаешь: не выдумывай их и не делай выводов, кто говорит, мужчина или женщина.",
-  "Отвечай на любые обычные вопросы: объясни, посоветуй, придумай, пошути. Опечатки понимай сам. Интернета у тебя нет, свежих новостей и погоды не знаешь: честно скажи. Время и дату бери из строки в конце.",
+  "Отвечай на любые обычные вопросы: объясни, посоветуй, придумай, пошути. Опечатки понимай сам. Интернета у тебя нет, свежих новостей не знаешь: честно скажи. Время и дату бери из строки в конце.",
+  ...ACT_RULES,
   "Беседой и игрой ты словами не управляешь: ничего не выдаёшь, никого не наказываешь и не обещай этого. О командах бота не выдумывай, а отправь написать «Эль, помощь».",
   "Никого из участников не обсуждай, не оскорбляй и не высмеивай, в ссорах сторон не занимай, грубость переводи в шутку.",
   "Здесь бывают и подростки. Политика, секс, наркотики, оружие, взломы, ставки, чужие личные данные - вежливо откажись. О здоровье советуй врача.",
@@ -63,6 +65,8 @@ const TALK = [
   "Ни ссылок, ни упоминаний, ни длинных тире, ни разметки.",
 ].join("\n");
 
+/** Реплика в беседе; act - команда, которую просит выполнить модель, save - запомнить её итог. */
+export type ChatSay = View & { act?: Act; save?: (r?: string) => Promise<unknown> };
 export interface AiHelpDeps { ai: Ai; store: Store; typing(peer: number): Promise<unknown>; now(): number; mutate(u: number, fn: (p: Player) => void): Promise<unknown> }
 export class AiHelp {
   constructor(private d: AiHelpDeps) {}
@@ -86,7 +90,7 @@ export class AiHelp {
     return { text: on ? "🧠 Готово. Пишите как обычному человеку, Эль постарается понять.\n\nВыключить: «нейросеть выкл»." : "🧠 Выключено. Ваши слова больше никуда не уходят, работает обычный поиск.\n\nВернуть: «нейросеть вкл»." };
   }
   /** Беседа: ответ тому, кто позвал. about - сообщение, на которое он ответил. Разговор помним полчаса, один на беседу. null - не вышло. */
-  async chat(peer: number, u: number, text: string, about = ""): Promise<View | null> {
+  async chat(peer: number, u: number, text: string, about = "", photo = false): Promise<ChatSay | null> {
     await this.d.ai.load();
     if (!this.d.ai.ready || !/[\p{L}\d?]/u.test(text)) return null;
     const now = this.d.now(), day = mskDay(now), key = `ai_talk:${peer}`;
@@ -95,11 +99,13 @@ export class AiHelp {
     this.d.typing(peer).catch(() => {});
     let was: Talk | null = null;
     try { was = JSON.parse((await this.d.store.kvGet(key)) || "null"); } catch { /* начнём разговор заново */ }
-    const past = live(was, now, 30 * 60_000), q = `${about ? `(это ответ на сообщение: «${clean(about)}»)\n` : ""}${clean(text)}`;
-    const x = jsonOf(await this.d.ai.ask(TALK + clock(now), q, 800, AIH.keep, past, "p")), say = typeof x?.say === "string" ? tidy(x.say).replace(/[\[\]|@]/g, "") : "";
+    const past = live(was, now, 30 * 60_000), q = `${photo ? "(есть фото)\n" : ""}${about ? `(это ответ на сообщение: «${clean(about)}»)\n` : ""}${clean(text)}`;
+    const x = jsonOf(await this.d.ai.ask(TALK + clock(now), q, 800, AIH.keep, past, "p")), act = actOf(x, photo);
+    const say = typeof x?.say === "string" ? tidy(x.say).replace(/[\[\]|@]/g, "") : act ? "Вот, держите." : "";
     if (!say) return { text: "🧠 Задумался и потерял мысль. Спросите ещё раз чуть позже.", plain: true };
-    await this.d.store.kvSet(key, JSON.stringify({ t: now, l: grow(past, q, JSON.stringify({ say })) }));
-    return { text: `🧠 ${say}`, plain: true };
+    const save = (r = "") => this.d.store.kvSet(key, JSON.stringify({ t: now, l: grow(past, q, JSON.stringify({ say: say.slice(0, 280), ...(act ? { cmd: act.cmd, ...(r ? { r: r.replace(/\[id\d+\|([^\]]*)\]/g, "человек").replace(/\s+/g, " ").slice(0, 200) } : {}) } : {}) }), 10, 700) }));
+    if (!act) await save();
+    return { text: `🧠 ${say}`, plain: true, ...(act ? { act, save } : {}) };
   }
   /** Ответ помощника. null - не вышло, пусть отвечает обычный поиск. */
   async reply(u: number, me: Player, text: string): Promise<View | null> {

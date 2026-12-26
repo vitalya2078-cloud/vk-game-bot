@@ -727,7 +727,7 @@ export class ChatExtra {
       const g = await this.getJson(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=ru&name=${encodeURIComponent(q)}`);
       const p = g?.results?.[0];
       if (!p) return { text: `🌍 Не нашёл город «${q}».` };
-      const f = await this.getJson(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto&wind_speed_unit=ms`);
+      const f = await this.getJson(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=2&timezone=auto&wind_speed_unit=ms`);
       const c = f?.current ?? {};
       const t = (x: number) => `${x > 0 ? "+" : ""}${Math.round(x)}°`;
       return {
@@ -737,6 +737,7 @@ export class ChatExtra {
           `${WMO[Number(c.weather_code)] ?? "🌡"}`,
           `🌡 Сейчас ${t(Number(c.temperature_2m))}, ощущается как ${t(Number(c.apparent_temperature))}`,
           ...(f?.daily?.temperature_2m_min ? [`📈 Днём от ${t(f.daily.temperature_2m_min[0])} до ${t(f.daily.temperature_2m_max[0])}`] : []),
+          ...(f?.daily?.temperature_2m_min?.[1] != null ? [`📅 Завтра от ${t(f.daily.temperature_2m_min[1])} до ${t(f.daily.temperature_2m_max[1])}`] : []),
           `💨 Ветер ${Math.round(Number(c.wind_speed_10m) * 10) / 10} м/с, 💧 влажность ${Math.round(Number(c.relative_humidity_2m))}%`,
         ].join("\n"),
       };
