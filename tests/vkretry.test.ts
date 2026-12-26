@@ -26,7 +26,7 @@ Deno.test("повтор: сервер молчит один раз, два ра�
     if (mute-- > 0) { const p = new Promise((ok) => setTimeout(ok, 400)); keep.push(p); await p; }
     return Response.json({ response: 77 });
   });
-  Object.assign(VK_WAIT, { first: 100, second: 150, once: 200 });
+  Object.assign(VK_WAIT, { first: 100, second: 150, third: 180, once: 200 });
   try {
     const vk = new VkClient("ключ", "5.199", `http://127.0.0.1:${srv.addr.port}`);
     assertEquals(await vk.call("messages.send", { random_id: 9, message: "привет" }), 77);
@@ -35,7 +35,12 @@ Deno.test("повтор: сервер молчит один раз, два ра�
     mute = 5;
     seen.length = 0;
     await assertRejects(() => vk.call("messages.send", { random_id: 9 }));
-    assertEquals(seen.length, 2, "повтор только один");
+    assertEquals(seen.length, 3, "сообщение пробуем трижды");
+    assertEquals(new Set(seen).size, 1, "тот же номер сообщения");
+    mute = 5;
+    seen.length = 0;
+    await assertRejects(() => vk.call("messages.edit", { message_id: 9 }));
+    assertEquals(seen.length, 2, "правку - дважды");
     mute = 5;
     seen.length = 0;
     await assertRejects(() => vk.call("wall.post", { message: "x" }));

@@ -111,3 +111,15 @@ Deno.test("пример: что считаем примером, а что не�
   assertEquals(sent.length, 1);
   await t.db.close();
 });
+
+Deno.test("беседа: нейросеть не ответила - говорим честно, а не молчим", async () => {
+  const { t, say, box } = await start();
+  await say(A, "Эль, чем занимаешься?");
+  assertMatch(await say(A, "Эль, чем занимаешься?"), /Точу/);
+  box.r = () => new Response("", { status: 502 });
+  t.advance(-190_000);
+  assertMatch(await say(A, "А в вене?"), /потерял мысль\. Спросите ещё раз/);
+  t.advance(-190_000);
+  box.r = said({ say: "21:10" });
+  assertMatch(await say(A, "А в вене?"), /21:10/);
+});

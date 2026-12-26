@@ -97,7 +97,7 @@ export class AiHelp {
     try { was = JSON.parse((await this.d.store.kvGet(key)) || "null"); } catch { /* начнём разговор заново */ }
     const past = live(was, now, 30 * 60_000), q = `${about ? `(это ответ на сообщение: «${clean(about)}»)\n` : ""}${clean(text)}`;
     const x = jsonOf(await this.d.ai.ask(TALK + clock(now), q, 800, AIH.keep, past, "p")), say = typeof x?.say === "string" ? tidy(x.say).replace(/[\[\]|@]/g, "") : "";
-    if (!say) return null;
+    if (!say) return { text: "🧠 Задумался и потерял мысль. Спросите ещё раз чуть позже.", plain: true };
     await this.d.store.kvSet(key, JSON.stringify({ t: now, l: grow(past, q, JSON.stringify({ say })) }));
     return { text: `🧠 ${say}`, plain: true };
   }

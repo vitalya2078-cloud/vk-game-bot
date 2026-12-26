@@ -16,8 +16,8 @@ export class VkError extends Error {
 
 const RETRY = new Set([6, 9, 10]);
 
-/** Сколько ждать ответа ВК, мс: первый раз, повтор, и если повторять нельзя. */
-export const VK_WAIT = { first: 8_000, second: 12_000, once: 25_000 };
+/** Сколько ждать ответа ВК, мс: первый раз, повтор, третий раз (только сообщения) и если повторять нельзя. */
+export const VK_WAIT = { first: 8_000, second: 12_000, third: 20_000, once: 25_000 };
 const TWICE = /^(?:messages\.(?:edit|delete|sendMessageEventAnswer|get\w+)|users\.get|groups\.(?:get\w*|isMember))$/;
 /**
  * Можно ли послать запрос второй раз, не зная, дошёл ли первый. Сообщение - только с random_id: второе с тем же номером ВК не отправит.
@@ -42,19 +42,19 @@ export class VkClient implements VkApi {
     }
     body.set("access_token", this.token);
     body.set("v", this.version);
-    let again = repeatable(method, body), lost = false;
+    const tries = !repeatable(method, body) ? [VK_WAIT.once] : [VK_WAIT.first, VK_WAIT.second, ...(method === "messages.send" ? [VK_WAIT.third] : [])];
+    let silent = 0;
     for (let attempt = 0; ; attempt++) {
       let json;
       try {
-        const res = await fetch(`${this.base}/${method}`, { method: "POST", body, signal: AbortSignal.timeout(again ? VK_WAIT.first : lost ? VK_WAIT.second : VK_WAIT.once) });
+        const res = await fetch(`${this.base}/${method}`, { method: "POST", body, signal: AbortSignal.timeout(tries[silent]) });
         if (!res.ok) throw new VkError(-res.status, `HTTP ${res.status}`);
         json = await res.json();
       } catch (e) {
         // ВК молчит или связь оборвалась: спрашиваем ещё раз, но только то, что нельзя сделать дважды
-        if (e instanceof VkError || !again) throw e;
+        if (e instanceof VkError || silent + 1 >= tries.length) throw e;
         console.warn("vk silent, retry", method, (e as Error).name);
-        again = false;
-        lost = true;
+        silent++;
         continue;
       }
       // у execute ошибки отдельных вызовов лежат рядом с ответом
