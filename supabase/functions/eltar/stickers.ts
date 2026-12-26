@@ -20,6 +20,8 @@ const S = {
   night: [97, 9040, 17670, 18196, 19940, 70405, 61411, 110876, 90726, 772886],
   food: [16924, 18772, 17669, 19784, 4309, 17954, 3372, 18198, 62679, 772885, 13907],
 } as const;
+/** Зайка: только беседам с открытым разделом 18+, никогда в личке. */
+export const HOT = [16947, 16948, 16949, 16950, 16952];
 export type Mood = keyof typeof S;
 export const STICKERS: Record<Mood, readonly number[]> = S;
 /** Чем ответить на чужой стикер: доброе и весёлое. */
@@ -58,14 +60,16 @@ export class Stickers {
   chance = ST.chance;
   constructor(private d: { store: Store; now: () => number; ext: (peer: number) => Promise<ChatExt>; call: (m: string, p: Record<string, unknown>) => Promise<unknown> }) {}
 
-  private pick(m: Mood): number {
-    return S[m][Math.floor(Math.random() * S[m].length)];
+  private pick(m: Mood, hot: boolean): number {
+    const l = m === "love" && hot ? [...S[m], ...HOT] : S[m];
+    return l[Math.floor(Math.random() * l.length)];
   }
   /** true - стикер ушёл. Любой отказ молча: стикер только украшение. */
   private async put(peer: number, m: Mood): Promise<boolean> {
+    const hot = peer > 2e9 && (await this.d.ext(peer)).rp18 !== false;
     for (let i = 0; i < ST.tries; i++) {
       try {
-        const r = await this.d.call("messages.send", { peer_ids: peer, sticker_id: this.pick(m), random_id: Math.floor(Math.random() * 2e9) }) as { error?: unknown }[] | undefined;
+        const r = await this.d.call("messages.send", { peer_ids: peer, sticker_id: this.pick(m, hot), random_id: Math.floor(Math.random() * 2e9) }) as { error?: unknown }[] | undefined;
         return !(Array.isArray(r) && r[0]?.error); // отказ получателя (много сообщений, вышел): другой стикер не поможет
       } catch (e) {
         if (!/sticker/i.test((e as Error).message)) return console.error("sticker", (e as Error).message), false;
