@@ -210,6 +210,8 @@ export interface BotDeps {
   /** ключ нейросети (ai.ts); пустой - обходимся без неё */
   aiKey?: string;
   aiFetch?: typeof fetch;
+  /** чем шифровать ключ нейросети в базе */
+  aiSeal?: string;
   /** селить героев-ботов (npc.ts) */
   npc?: boolean;
 }
@@ -676,10 +678,11 @@ export class Bot {
     this.chat.warden.send = (peer, v) => this.send(peer, v);
     this.chat.warden.link = async (ref) => `https://vk.me/club${await this.groupIdFn()}?ref=${ref}`;
     this.chat.warden.owner = () => this.ownerIdFn();
-    this.ai = new Ai({ store: this.store, now: this.now, key: deps.aiKey ?? "", fetch: deps.aiFetch });
+    this.ai = new Ai({ store: this.store, now: this.now, key: deps.aiKey ?? "", seal: deps.aiSeal, fetch: deps.aiFetch });
     this.aihelp = new AiHelp({ ai: this.ai, now: this.now, mutate: (u, fn) => this.mutate(u, fn) });
     this.owner = new Owner({
       ai: this.ai,
+      wipe: (m) => m.conversation_message_id ? this.vk.call("messages.delete", { peer_id: m.peer_id, cmids: m.conversation_message_id, delete_for_all: m.peer_id >= CHAT_PEER ? 1 : 0 }) : Promise.resolve(),
       plain: async (u, cmd) => {
         const m = { from_id: u, peer_id: u, text: cmd } as IncomingMessage;
         return (await this.plainWord(m, cmd)) ?? (await this.command(m, cmd, true));
@@ -841,7 +844,7 @@ export class Bot {
   async lesson(peer: number, cmd: string): Promise<string> {
     // «!нейро фраза» - проба нейросети: ответ в отчёт, никому не пишем и ничего не выполняем
     if (cmd.startsWith("!нейро")) {
-      if (cmd === "!нейро") return `ключ: ${this.ai.ready ? "есть" : "нет"}; модели: ${this.ai.ready ? (await this.ai.models()).filter((x) => /claude/.test(x)).join(", ") : "-"}`;
+      if (cmd === "!нейро" && (await this.ai.load(), true)) return `ключ: ${this.ai.ready ? "есть" : "нет"}; модели: ${this.ai.ready ? (await this.ai.models()).filter((x) => /claude/.test(x)).join(", ") : "-"}`;
       const t0 = Date.now(), o = await this.ownerIdFn(), me = await this.store.getPlayer(o), as = cmd.startsWith("!нейроигрок ");
       const v = as ? me && await this.aihelp.reply(o, me, cmd.slice(12)) : await this.owner.smart(o, cmd.slice(7));
       return `${v?.text.replace(/\s+/g, " ") ?? "нет ответа"} ${as ? (JSON.stringify(v?.kb ?? "").match(/"label":"[^"]+"/g) ?? []).join(" ") : ""} [${this.ai.why}, ${Date.now() - t0} мс]`;
@@ -1916,6 +1919,7 @@ export class Bot {
   private async guess(m: IncomingMessage, text: string, map: Record<string, string>): Promise<View> {
     const u = m.from_id, me = await this.store.getPlayer(u);
     const t = fixLayout(text.trim()), words = t.toLowerCase().replace(/ё/g, "е").split(/\s+/).filter(Boolean);
+    await this.ai.load();
     const say = (s: string) => btn.cb(`👉 ${s}`.slice(0, 40), { a: "say", t: s.slice(0, 80) }, "positive");
     if (!m.web && words.length < 4 && me && !me.banned) { // ответ на вопрос Эля
       const v = await this.owner.waits(u) ? await this.owner.smart(u, t) : this.aihelp.waits(me) ? await this.aihelp.reply(u, me, t) : null;
@@ -2218,6 +2222,7 @@ export class Bot {
     if (a === "aiY" && !inChat) {
       const me = await this.store.getPlayer(u), q = String(p.t ?? "");
       if (!me || me.banned) return this.findView(q, [], me);
+      await this.ai.load();
       if (me.data.ai?.on !== 1) await this.aihelp.turn(u, true);
       return (await this.aihelp.reply(u, me, q)) ?? this.findView(q, [], me);
     }

@@ -3,6 +3,8 @@
 import type { IncomingMessage, View } from "./bot.ts";
 import { BALANCE, CLASSES, type ClassId, KINDS, type Kind, RARITIES } from "./content.ts";
 import { GameError, makeItem, type Player, power, stats } from "./engine.ts";
+import { AiKeys } from "./aikeys.ts";
+import { noKeys } from "./aihelp.ts";
 import { type Ai, grow, jsonOf, live, type Talk, waits } from "./ai.ts";
 import { AWAKEN, EVENT, EXTRA_TITLES } from "./meta2.ts";
 import { PETS } from "./meta.ts";
@@ -47,6 +49,8 @@ export interface OwnerDeps {
   admin(u: number, cmd: string): Promise<View>;
   profile(id: number, viewer: number): Promise<View>;
   ai: Ai;
+  /** убрать у себя сообщение с ключом */
+  wipe(m: IncomingMessage): Promise<unknown>;
   /** обычная команда игры от имени владельца */
   plain(u: number, cmd: string): Promise<View>;
 }
@@ -98,7 +102,8 @@ const byWord = <T>(rest: string, list: T[], name: (x: T) => string): T | undefin
 };
 
 export class Owner {
-  constructor(private d: OwnerDeps) {}
+  private keys: AiKeys;
+  constructor(private d: OwnerDeps) { this.keys = new AiKeys({ ai: d.ai, store: d.store, now: () => d.now(), wipe: (m) => d.wipe(m) }); }
   private async must(u: number): Promise<void> {
     if (!(await this.d.isOwner(u))) throw new GameError("Эта кнопка только у хозяина Эльтара.");
   }
@@ -356,6 +361,9 @@ export class Owner {
   async text(m: IncomingMessage, raw0: string, deep = false): Promise<View | null> {
     const u = m.from_id, inChat = m.peer_id >= CHAT, raw = raw0.trim(), low0 = tidyText(raw);
     if (!raw || !(await this.d.isOwner(u))) return null;
+    await this.d.ai.load();
+    const kv = deep ? null : await this.keys.text(m, raw, inChat).catch((e) => { if (e instanceof GameError) return { text: e.message, note: true } as View; throw e; });
+    if (kv) return inChat ? { ...kv, priv: true } : kv;
     if (!inChat) {
       const w = await this.asked();
       if (w?.k === "ai" && /^(?:да|ага|давай|верно|делай)$/.test(low0)) return this.press(u, { a: "owS", k: "ai", id: w.id });
@@ -395,7 +403,7 @@ export class Owner {
   mine(u: number): Promise<boolean> { return this.d.ai.ready ? this.d.isOwner(u) : Promise.resolve(false); }
   async smart(u: number, raw: string): Promise<View | null> {
     if (!this.d.ai.ready || !(await this.d.isOwner(u))) return null;
-    const past = await this.talk(OWN_MEM), x = jsonOf(await this.d.ai.ask(this.lore(), raw, 1500, 0, past));
+    const past = await this.talk(OWN_MEM), x = jsonOf(await this.d.ai.ask(this.lore(), noKeys(raw), 1500, 0, past));
     if (!x) return null;
     const cmds = (Array.isArray(x.cmds) ? x.cmds : [x.cmd]).filter((c): c is string => typeof c === "string").map((c) => c.replace(/\s+/g, " ").trim().replace(/^[«"]|[»"]$/g, "")).filter(Boolean).slice(0, 10);
     const say = typeof x.say === "string" ? x.say.replace(/[—–]/g, "-").replace(/\*\*|^#+ /gm, "").trim().slice(0, 3000) : "";
@@ -438,12 +446,10 @@ export class Owner {
     ].join("\n");
   }
   private async brain(low: string, raw: string): Promise<View> {
-    const ai = this.d.ai, md = raw.match(/модель\s+([A-Za-z0-9._:-]{3,60})\s*$/i)?.[1];
-    if (/ (?:вкл|включи|включить)$/.test(low)) await ai.save({ on: true });
-    if (/ (?:выкл|выключи|выключить)$/.test(low)) await ai.save({ on: false });
-    if (md) await ai.save({ model: md });
-    const c = await ai.cfg();
-    return { text: ["🧠 Нейросеть", "", `Работает: ${c.on ? "да" : "нет"}`, `Ключ: ${ai.ready ? "есть" : "не вставлен"}`, `Модель: ${c.model}`, `Сегодня вопросов: ${await ai.used()} из ${c.day}`, ...(ai.why ? [`Последний ответ: ${ai.why}`] : []), "", "«нейросеть выкл», «нейросеть вкл»", "«нейросеть модель claude-opus-5-5»"].join("\n") };
+    const md = raw.match(/(модель|игрокам)\s+([A-Za-z0-9._:\/-]{3,80})\s*$/i);
+    if (/ (?:вкл|включи|включить)$/.test(low)) return this.keys.press({ a: "owS", k: "aiO", v: 1 });
+    if (/ (?:выкл|выключи|выключить)$/.test(low)) return this.keys.press({ a: "owS", k: "aiO", v: 0 });
+    return md ? this.keys.press({ a: "owS", k: "aiM", w: /игрокам/i.test(md[1]) ? "p" : "o", m: md[2] }) : this.keys.status();
   }
 
   private async say2(m: IncomingMessage, low: string, raw: string, forced: boolean, inChat: boolean): Promise<View | null> {
@@ -793,6 +799,7 @@ export class Owner {
       return { text: "✍ Напишите текст одним сообщением.\n\nПередумали? Напишите «отмена»." };
     }
     if (k === "no") { await this.ask(null); return { text: "Хорошо, ничего не меняю." }; }
+    if (/^ai[A-Z]$/.test(k)) return this.keys.press(p);
     if (k === "ai") {
       const w = await this.asked();
       if (w?.k !== "ai" || w.id !== p.id) throw new GameError("Это подтверждение уже не действует.");

@@ -100,7 +100,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
   const isGameAdmin = async (id: number) => ADMIN_IDS.includes(id) || (await store.isAdmin(id).catch(() => false));
   const widget: WidgetCtx = { store, now: Date.now, groupId: () => myGroupId(), api: (t) => new VkClient(t) };
   const adminVk = () => userVk(store, VKID_APP);
-  const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, ownerId: OWNER_ID, groupId: () => myGroupId().catch(() => 0), userVk: adminVk, rateLimit: 12, webUrl: WEB_URL, miniApp: mini.secret ? mini.app : 0, npc: !!o.dbUrl, aiKey: env("ELTAR_AI_KEY").trim() });
+  const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, ownerId: OWNER_ID, groupId: () => myGroupId().catch(() => 0), userVk: adminVk, rateLimit: 12, webUrl: WEB_URL, miniApp: mini.secret ? mini.app : 0, npc: !!o.dbUrl, aiKey: env("ELTAR_AI_KEY").trim(), aiSeal: VK_TOKEN });
   bot.setup.auto = true;
   const lk = lkApi({ store, now: Date.now, busy: moved });
   const api = webApi({ bot, store, webUrl: WEB_URL, mini, busy: moved });

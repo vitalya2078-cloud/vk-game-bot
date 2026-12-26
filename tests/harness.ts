@@ -181,7 +181,7 @@ export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?:
   const uploads: number[] = [];
   const bot = new Bot({
     store, vk, rng: seeded(opts.seed ?? 42), now: () => clock, adminIds: opts.admins ?? [], ownerId: opts.owner,
-    groupId: () => Promise.resolve(vk.groupId), userVk: opts.userVk, rateLimit: opts.rateLimit, npc: opts.npc, aiKey: opts.aiKey, aiFetch: opts.aiFetch,
+    groupId: () => Promise.resolve(vk.groupId), userVk: opts.userVk, rateLimit: opts.rateLimit, npc: opts.npc, aiKey: opts.aiKey, aiSeal: "соль", aiFetch: opts.aiFetch,
     upload: (peer) => { uploads.push(peer); return Promise.resolve(`photo-777_${uploads.length}`); },
   });
   // герою в тестах ставят уровень прямо в базе: вести о новых разделах и замки нужны только тем, кто их проверяет

@@ -2,14 +2,15 @@
 import { assert, assertEquals, assertMatch, assertNotMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
 import { clean } from "../supabase/functions/eltar/aihelp.ts";
+import { order, serviceOf, spotKey } from "../supabase/functions/eltar/aikeys.ts";
 import { FIND } from "../supabase/functions/eltar/nav.ts";
 import { newPlayerData } from "../supabase/functions/eltar/engine.ts";
 import { KB_VER } from "../supabase/functions/eltar/nav.ts";
 
-const O = 7001, P = 7002, KEY = "тайна";
+const O = 7001, P = 7002, KEY = "taina-0";
 async function start(reply: () => Response | Promise<Response>, aiKey = KEY) {
-  const sent: { url: string; body: string }[] = [];
-  const t = await makeBot({ owner: O, seed: 5, aiKey, aiFetch: ((url: string, i: RequestInit) => { sent.push({ url, body: String(i.body) }); return Promise.resolve(reply()); }) as unknown as typeof fetch });
+  const sent: { url: string; body: string; key: string }[] = [];
+  const t = await makeBot({ owner: O, seed: 5, aiKey, aiFetch: ((url: string, i: RequestInit) => { sent.push({ url, body: String(i.body), key: new Headers(i.headers).get("authorization") ?? "" }); return Promise.resolve(reply()); }) as unknown as typeof fetch });
   for (const [u, n] of [[O, "Хозяин"], [P, "Странник"]] as const) await t.store.createPlayer(u, n, "mage", 100, { ...newPlayerData(t.now()), kbv: KB_VER } as any);
   const say = async (u: number, x: string) => { t.vk.reset(); t.advance(5000); await t.msg(u, x); return String(t.vk.last()?.message ?? ""); };
   return { t, sent, say, gold: async (u: number) => (await t.store.getPlayer(u))!.gold };
@@ -149,4 +150,55 @@ Deno.test("полноценный помощник: длинный ответ, �
   r = said({ cmds: ["сколько у игрока 2 золота"] });
   assertMatch(await say(O, "интересно, богат ли наш второй"), /Золото: /);
   await t.db.close();
+});
+
+Deno.test("ключ из лички: сервис узнан, модели показаны, старый работает до выбора; в базе и ответах ключа нет", async () => {
+  const K = "sk-or-v1-0123456789abcdef0123456789", M = ["openai/gpt-mini", "claude-opus-5-5", "text-embedding-3", "x/large-1", "x/large-2", "x/large-3"];
+  let bad = false;
+  const { t, sent, say } = await start(() => bad ? new Response("{}", { status: 401 }) : new Response(JSON.stringify({ data: M.map((id) => ({ id })), choices: [{ message: { content: '{"say":"привет"}' } }] })));
+  const kb = () => kbPayloads(t.vk.last()!), dump = async () => JSON.stringify((await t.db.query("select * from eltar.kv")).rows);
+  const x = await say(O, `вот новый ключ ${K}`);
+  assertMatch(x, /OpenRouter[^]*моделей: 5/);
+  assertEquals([sent.at(-1)!.url, sent.at(-1)!.key], ["https://openrouter.ai/api/v1/models", `Bearer ${K}`]);
+  assert(!x.includes(K) && !(await dump()).includes(K));
+  await say(O, "расскажи мне что-нибудь доброе");
+  assertEquals([sent.at(-1)!.url, sent.at(-1)!.key.slice(7)], ["https://gpt-api.ru/v1/chat/completions", KEY].map((y) => y));
+  await say(O, `вот новый ключ ${K}`);
+  await t.press(P, kb().find((y) => y.k === "aiM")!);
+  assertMatch(await say(O, "нейросеть"), /gpt-api\.ru/);
+  await say(O, `вот новый ключ ${K}`);
+  await t.press(O, kb().find((y) => y.k === "aiM" && y.m === "claude-opus-5-5") ?? { a: "owS", k: "aiM", w: "o", m: "claude-opus-5-5" });
+  await t.press(O, { a: "owS", k: "aiM", w: "p", m: "openai/gpt-mini" });
+  assertMatch(await say(O, "нейросеть"), /OpenRouter[^]*Для вас: claude-opus-5-5\nДля игроков: openai\/gpt-mini/);
+  await say(O, "расскажи мне что-нибудь доброе");
+  assertEquals(sent.at(-1)!.key, `Bearer ${K}`);
+  await say(P, "нейросеть вкл"); await say(P, "расскажи мне что-нибудь доброе");
+  assertMatch(sent.at(-1)!.body, /"model":"openai\/gpt-mini"[^]*Сводка о герое: /);
+  assert(!sent.at(-1)!.body.includes("Странник") && !(await dump()).includes(K));
+  bad = true;
+  assertMatch(await say(O, "ключ gc_live_abcdefgh12345678abcd"), /не принял[^]*Прежний ключ работает/);
+  assertMatch(await say(O, "нейросеть"), /OpenRouter/);
+  bad = false;
+  await t.press(O, { a: "owS", k: "aiB" });
+  assertMatch(await say(O, "нейросеть"), /gpt-api\.ru/);
+  await say(O, "расскажи мне что-нибудь доброе");
+  assertEquals(sent.at(-1)!.key.slice(7), KEY);
+  // похожий на все ключ не рассылаем наугад
+  let n = sent.length;
+  assertMatch(await say(O, "sk-0123456789abcdef0123456789abcdef"), /Откуда он/);
+  assertEquals(sent.length, n);
+  await t.press(O, kb().find((y) => y.v === "ds")!);
+  assertEquals(sent.at(-1)!.url, "https://api.deepseek.com/v1/models");
+  // чужой ключ наружу не уходит
+  n = sent.length;
+  await say(P, `посмотри мой ключ ${K} он хороший`);
+  assert(sent.length > n && !sent.at(-1)!.body.includes(K));
+  await t.db.close();
+});
+
+Deno.test("узнаём ключи и адреса, обычную речь за ключ не принимаем", () => {
+  assertEquals(["sk-ant-api03-aaaa", "gsk_aaaa", "AIzaaaaa", "sk-proj-a", "sk-aaaa"].map(serviceOf), ["an", "gq", "gg", "oa", null]);
+  assertEquals(spotKey("ключ abcDEF1234567890abcdef адрес https://api.site.ru/v1/chat/completions"), { key: "abcDEF1234567890abcdef", url: "https://api.site.ru/v1" });
+  for (const x of ["выдай игроку 5 1000 золота", "ключ от башни", "https://vk.com/wall-1_2345678901234567890123", "поставь игроку 5 data.fish.got 100"]) assertEquals(spotKey(x), null, x);
+  assertEquals(order(["a-opus", "a-haiku", "tts-1"], "p"), ["a-haiku", "a-opus"]);
 });

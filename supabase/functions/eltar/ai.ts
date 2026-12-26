@@ -1,10 +1,13 @@
-// Общая прослойка к нейросети: один вход для всего бота. Адрес и модель - в eltar.kv «ai_cfg», ключ - только в секрете ELTAR_AI_KEY.
+// Общая прослойка к нейросети: один вход для всего бота. Адрес, модели и ключ (зашифрован) - в eltar.kv «ai_cfg»;
+// ключа там нет - берём секрет ELTAR_AI_KEY. Меняет их владелец из лички (aikeys.ts).
 // Нет ключа, сервис молчит или кончился дневной запас - ask вернёт null, и бот отвечает как раньше.
 // Сюда нельзя отдавать переписку игроков, их id и что-либо из базы: сервис чужой.
 import type { Store } from "./store.ts";
 
-export interface AiCfg { url: string; model: string; day: number; on: boolean }
-export const AI_CFG: AiCfg = { url: "https://gpt-api.ru/v1", model: "claude-haiku-4-5", day: 300, on: true };
+/** model - хозяину, pmodel - игрокам; key - зашифрованный ключ, нет - берём из секрета. */
+export interface AiCfg { name: string; url: string; model: string; pmodel: string; day: number; on: boolean; key?: string }
+export interface Creds { url: string; key: string }
+export const AI_CFG: AiCfg = { name: "gpt-api.ru", url: "https://gpt-api.ru/v1", model: "claude-opus-5-5", pmodel: "claude-haiku-4-5", day: 300, on: true };
 /** Недавний разговор: t - когда, l - реплики по очереди (человек, Эль). Вопрос ждёт ответа десять минут. */
 export interface Talk { t: number; l: string[] }
 export const TALK_MS = 10 * 60_000;
@@ -18,8 +21,32 @@ const CFG = "ai_cfg", DAY = "ai_day", WAIT = 60_000;
 export class Ai {
   /** чем кончился последний вопрос: для «нейросеть» в пульте. Ключа здесь не бывает. */
   why = "";
-  constructor(private d: { store: Store; now(): number; key: string; fetch?: typeof fetch }) {}
-  get ready(): boolean { return !!this.d.key; }
+    key: string;
+  private at = 0;
+  /** seal - тайна сервера, которой шифруем ключ в базе */
+  constructor(private d: { store: Store; now(): number; key: string; seal?: string; fetch?: typeof fetch }) { this.key = d.key; }
+  get ready(): boolean { return !!this.key; }
+  /** Какой ключ сейчас в деле. Другой экземпляр функции узнаёт о смене за полминуты. */
+  async load(force = false): Promise<void> {
+    if (!force && Date.now() - this.at < 30_000) return;
+    const c = await this.cfg();
+    this.key = c.key ? (await this.open(c.key)) ?? "" : this.d.key;
+    this.at = Date.now();
+  }
+  private async box(): Promise<CryptoKey> {
+    const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`eltar-ai:${this.d.seal ?? ""}`));
+    return crypto.subtle.importKey("raw", h, "AES-GCM", false, ["encrypt", "decrypt"]);
+  }
+  async seal(key: string): Promise<string> {
+    const iv = crypto.getRandomValues(new Uint8Array(12)), x = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await this.box(), new TextEncoder().encode(key)));
+    return btoa(String.fromCharCode(...iv, ...x));
+  }
+  async open(s: string): Promise<string | null> {
+    try {
+      const x = Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+      return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: x.slice(0, 12) }, await this.box(), x.slice(12)));
+    } catch { return null; }
+  }
   async cfg(): Promise<AiCfg> {
     const s = await this.d.store.kvGet(CFG);
     try { return { ...AI_CFG, ...(s ? JSON.parse(s) : {}) }; } catch { return AI_CFG; }
@@ -27,6 +54,7 @@ export class Ai {
   async save(x: Partial<AiCfg>): Promise<AiCfg> {
     const c = { ...(await this.cfg()), ...x };
     await this.d.store.kvSet(CFG, JSON.stringify(c));
+    await this.load(true);
     return c;
   }
   private today(): string { return new Date(this.d.now() + 3 * 3600_000).toISOString().slice(0, 10); }
@@ -34,20 +62,36 @@ export class Ai {
     const [d, n] = ((await this.d.store.kvGet(DAY)) ?? "").split("|");
     return d === this.today() ? Number(n) || 0 : 0;
   }
-  private call(c: AiCfg, path: string, body?: unknown): Promise<Response> {
+  private call(c: Creds, path: string, body?: unknown): Promise<Response> {
     if (!/^https:\/\//.test(c.url)) throw new Error("адрес должен начинаться с https");
     return (this.d.fetch ?? fetch)(c.url.replace(/\/+$/, "") + path, {
       method: body ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(WAIT),
-      headers: { authorization: `Bearer ${this.d.key}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}),
+      headers: { authorization: `Bearer ${c.key}`, "content-type": "application/json", ...(/^https:\/\/api\.anthropic\.com\//.test(c.url) && !body ? { "x-api-key": c.key, "anthropic-version": "2023-06-01" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
     });
   }
-  async models(): Promise<string[]> {
-    const r = await this.call(await this.cfg(), "/models");
+  /** Вопрос модели. Новые модели OpenAI хотят другое имя для предела длины: пробуем второе. */
+  private async post(c: Creds, model: string, max: number, messages: unknown[]): Promise<Response> {
+    const r = await this.call(c, "/chat/completions", { model, max_tokens: max, messages });
+    if (r.status !== 400) return r;
+    await r.body?.cancel();
+    return this.call(c, "/chat/completions", { model, max_completion_tokens: max, messages });
+  }
+  /** Отвечает ли модель. null - да, иначе почему нет. */
+  async ping(c: Creds, model: string): Promise<string | null> {
+    try {
+      const r = await this.post(c, model, 300, [{ role: "user", content: "Ответь одним словом: да" }]);
+      if (!r.ok) { await r.body?.cancel(); return `сервис ответил ${r.status}`; }
+      return Array.isArray((await r.json())?.choices) ? null : "ответ не разобрать";
+    } catch (e) { return (e as Error).name === "TimeoutError" ? "молчит" : "нет связи"; }
+  }
+  async models(c0?: Creds): Promise<string[]> {
+    const r = await this.call(c0 ?? { url: (await this.cfg()).url, key: this.key }, "/models");
     if (!r.ok) { await r.body?.cancel(); throw new Error(`ответ ${r.status}`); }
     return ((await r.json()).data ?? []).map((x: { id: string }) => String(x.id));
   }
   /** Один вопрос - один ответ. null: нейросети сейчас нет, обойдёмся своими силами. keep - сколько из дневного запаса не трогать. */
-  async ask(system: string, text: string, max = 500, keep = 0, past: string[] = []): Promise<string | null> {
+  async ask(system: string, text: string, max = 500, keep = 0, past: string[] = [], who: "o" | "p" = "o"): Promise<string | null> {
+    await this.load();
     if (!this.ready) { this.why = "нет ключа"; return null; }
     const c = await this.cfg();
     if (!c.on) { this.why = "выключена"; return null; }
@@ -55,7 +99,7 @@ export class Ai {
     if (n >= c.day - keep) { this.why = "дневной запас кончился"; return null; }
     await this.d.store.kvSet(DAY, `${this.today()}|${n + 1}`); // считаем до вопроса: сбой тоже может стоить денег
     try {
-      const r = await this.call(c, "/chat/completions", { model: c.model, max_tokens: max, messages: [{ role: "system", content: system }, ...past.map((x, i) => ({ role: i % 2 ? "assistant" : "user", content: x })), { role: "user", content: text.slice(0, 4000) }] });
+      const r = await this.post({ url: c.url, key: this.key }, who === "p" ? c.pmodel : c.model, max, [{ role: "system", content: system }, ...past.map((x, i) => ({ role: i % 2 ? "assistant" : "user", content: x })), { role: "user", content: text.slice(0, 4000) }]);
       if (!r.ok) { await r.body?.cancel(); this.why = `сервис ответил ${r.status}`; return null; }
       const s = (await r.json())?.choices?.[0]?.message?.content;
       if (typeof s !== "string" || !s.trim()) { this.why = "пустой ответ"; return null; }
