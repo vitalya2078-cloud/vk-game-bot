@@ -228,3 +228,10 @@ Deno.test("живая речь: просьбы, другой порядок сл
   assertEquals((await h(P)).gold, g);
   await t.db.close();
 });
+
+Deno.test("проба стикеров: только в личку владельца, отказ ВК попадает в отчёт", async () => {
+  const t = await makeBot({ owner: 9001, admins: [9001] });
+  assertMatch(await t.bot.lesson(9001, "!стикеры 1 50"), /прошли: 1 50; отказ: нет/);
+  assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").map((c) => c.params.sticker_id), [1, 50]);
+  await t.db.close();
+});

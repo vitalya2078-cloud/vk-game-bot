@@ -869,6 +869,25 @@ export class Bot {
     }
     const u = await this.ownerIdFn();
     if (u && peer === u) { // распоряжение пульта в личке владельца
+      if (/^!стикеры\+? [\d ]+$/.test(cmd)) { // какие стикеры ВК даёт слать группе: прошедшие сразу убираем, с «+» оставляем
+        const keep = cmd.startsWith("!стикеры+"), ok: number[] = [], bad = new Map<string, number>();
+        for (const id of cmd.split(" ").slice(1, 201).map(Number)) {
+          try {
+            const cmid = (await this.vk.call<{ conversation_message_id?: number }[]>("messages.send", { peer_ids: peer, sticker_id: id, random_id: Math.floor(Math.random() * 2e9) }))?.[0]?.conversation_message_id;
+            ok.push(id);
+            if (cmid && !keep) await this.vk.call("messages.delete", { peer_id: peer, cmids: cmid, delete_for_all: 1 }).catch(() => {});
+          } catch (e) {
+            const w = (e as Error).message.slice(0, 90);
+            bad.set(w, (bad.get(w) ?? 0) + 1);
+          }
+          await new Promise((r) => setTimeout(r, 60));
+        }
+        return `прошли: ${ok.join(" ") || "нет"}; отказ: ${[...bad].map(([w, n]) => `${w} ×${n}`).join("; ") || "нет"}`;
+      }
+      if (/^!граффити [a-z_]+$/.test(cmd)) {
+        await this.vk.call("messages.send", { peer_ids: peer, attachment: await graffiti(this.vk, cmd.slice(10), peer), random_id: Math.floor(Math.random() * 2e9) });
+        return "картинка ушла";
+      }
       const v = await this.owner.text({ from_id: u, peer_id: u, text: cmd } as IncomingMessage, cmd);
       if (v) await this.send(u, v);
       return v ? "готово" : "не беседа и не распоряжение пульта";
@@ -913,25 +932,6 @@ export class Bot {
     if (cmd === "!итог") {
       await this.send(peer, { text: await this.chat.panel.all(peer) });
       return "итог отправлен";
-    }
-    if (/^!стикеры\+? [\d ]+$/.test(cmd)) { // какие стикеры ВК даёт слать группе: прошедшие сразу убираем, с «+» оставляем
-      const keep = cmd.startsWith("!стикеры+"), ok: number[] = [], bad = new Map<string, number>();
-      for (const id of cmd.split(" ").slice(1, 201).map(Number)) {
-        try {
-          const cmid = (await this.vk.call<{ conversation_message_id?: number }[]>("messages.send", { peer_ids: peer, sticker_id: id, random_id: Math.floor(Math.random() * 2e9) }))?.[0]?.conversation_message_id;
-          ok.push(id);
-          if (cmid && !keep) await this.vk.call("messages.delete", { peer_id: peer, cmids: cmid, delete_for_all: 1 }).catch(() => {});
-        } catch (e) {
-          const w = (e as Error).message.slice(0, 90);
-          bad.set(w, (bad.get(w) ?? 0) + 1);
-        }
-        await new Promise((r) => setTimeout(r, 60));
-      }
-      return `прошли: ${ok.join(" ") || "нет"}; отказ: ${[...bad].map(([w, n]) => `${w} ×${n}`).join("; ") || "нет"}`;
-    }
-    if (/^!граффити [a-z_]+$/.test(cmd)) {
-      await this.vk.call("messages.send", { peer_ids: peer, attachment: await graffiti(this.vk, cmd.slice(10), peer), random_id: Math.floor(Math.random() * 2e9) });
-      return "картинка ушла";
     }
     if (cmd.startsWith("!")) return "нет такого";
     if (cmd.startsWith("=")) {
