@@ -102,7 +102,7 @@ def razbor_voprosov(R): return re.findall(r'<p><b>(.+?)</b> (.+?)</p>',''.join(b
 # если нет и его, адрес уже кончается на .html, сюда он не подходит, и круга не выходит
 def net(O,OBL):
     KOR='''<script>(function(){var m=/^\\/(%s|novost-[a-z0-9-]+)\\/?$/.exec(location.pathname);if(!m)return;document.documentElement.style.visibility='hidden';location.replace('/'+m[1]+'.html'+location.search+location.hash)})()</script>'''%'|'.join(k for k,_ in STRANITSY if k in GOTOVY)
-    PRO={'mir':'герои, земли и боссы','besedy':'что умеет Эль','statya':'первый бой по шагам','kniga':'все слова, которые понимает бот','rp':'обнять, угостить, укусить','novosti':'что изменилось'}
+    PRO={'mir':'герои, земли и боссы','besedy':'что умеет Эль','statya':'первый бой по шагам','kniga':'все слова, которые понимает бот','rp':'обнять, угостить, укусить','knizhki':'инструкции и повесть','novosti':'что изменилось'}
     tropy=''.join(f'<li><a href="{k}.html"><b>{t}</b><span>{PRO[k]}</span></a></li>' for k,t in STRANITSY if k in GOTOVY)
     t=stranitsa(head('Страница не найдена: Хроники Эльтара','Такой страницы нет. Ролевая игра в сообщениях ВКонтакте и бот для бесед.','',OBL,CSS,golova=KOR+'<meta name="robots" content="noindex">'),'p-net','','sait',f'<div class="golova" data-qa="hero">{art("gl-zem1",O)}<h1>Тут только туман</h1><p>Тропа вывела к тому же пню. Такой страницы в Эльтаре нет, но дороги рядом.</p></div><main class="tuman" id="glavnoe" tabindex="-1"><ul>{tropy}</ul><a class="kn" href="./">Вернуться на главную</a></main>')
     t=re.sub(r'<link rel="canonical"[^>]*>|<meta property="og:url"[^>]*>','',t)
