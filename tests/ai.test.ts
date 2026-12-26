@@ -1,6 +1,8 @@
 // Нейросеть в пульте: переводит фразу в команду, выполняется только после «да»; сбой ничего не ломает.
 import { assert, assertEquals, assertMatch, assertNotMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
+import { clean } from "../supabase/functions/eltar/aihelp.ts";
+import { FIND } from "../supabase/functions/eltar/nav.ts";
 import { newPlayerData } from "../supabase/functions/eltar/engine.ts";
 import { KB_VER } from "../supabase/functions/eltar/nav.ts";
 
@@ -60,6 +62,73 @@ Deno.test("нейросеть: служебное не проходит, сбо�
   await t.store.kvSet("ai_cfg", JSON.stringify({ day: 0 }));
   n = sent.length;
   await say(O, PHRASE);
+  assertEquals(sent.length, n);
+  await t.db.close();
+});
+
+Deno.test("помощник игрока: сначала согласие, потом ответ и кнопки; личное, лимит, сбой, выключатель", async () => {
+  const fish = FIND.findIndex((f) => /Рыбалка/.test(f.b));
+  let r: () => Response | Promise<Response> = said({ say: "Вам к воде **сюда** — https://zlo.ru/x", go: [fish, 9999, fish] });
+  const { t, sent, say } = await start(() => r()), g = JSON.stringify((await t.store.getPlayer(P))!.gold);
+  const Q = "как бы мне провести вечер без сражений и суеты";
+  assertMatch(await say(P, Q), /внешнему сервису/);
+  assertEquals(sent.length, 0);
+  const kb = kbPayloads(t.vk.last()!), yes = kb.find((x) => x.a === "aiY")!;
+  assert((typeof t.vk.last()!.keyboard === "string" ? JSON.parse(t.vk.last()!.keyboard) : t.vk.last()!.keyboard).buttons.length <= 6);
+  await t.press(P, yes, P + 0);
+  assertEquals(sent.length, 1);
+  assert(!sent[0].body.includes("Странник") && !sent[0].body.includes(String(P)));
+  const x = await say(P, `${Q}, звоните 8 900 123-45-67 или me@mail.ru`);
+  assertMatch(x, /^🧠 Вам к воде сюда -/);
+  assertNotMatch(x, /zlo|—|\*/);
+  assert(!/900 123|mail\.ru/.test(sent[1].body));
+  assertEquals(kbPayloads(t.vk.last()!).filter((y) => y.a === FIND[fish].a.a).length, 1);
+  assertEquals(JSON.stringify((await t.store.getPlayer(P))!.gold), g);
+  for (const bad of [() => new Response("x", { status: 500 }), said("не json")]) { r = bad; assert((await say(P, Q)).length > 0); }
+  let n = sent.length;
+  await say(P, "рыбалка"); await say(P, "в бой");
+  assertEquals(sent.length, n);
+  for (let i = 0; i < 25; i++) await say(P, Q);
+  assertEquals(sent.length, 20);
+  t.advance(86_400_000);
+  assertMatch(await say(P, "нейросеть выкл"), /Выключено/);
+  n = sent.length;
+  await say(P, Q);
+  assertEquals(sent.length, n);
+  assertMatch(await say(P, "нейросеть вкл"), /Готово/);
+  await say(P, Q);
+  assertEquals(sent.length, n + 1);
+  assertEquals(clean("пиши @ivan и [id5|Аня], vk.com/x"), "пиши [человек] и [человек], [ссылка]");
+  await t.db.close();
+});
+
+Deno.test("без ключа всё как раньше: ни предложений, ни вопросов", async () => {
+  const { t, sent, say } = await start(said("x"), "");
+  assertNotMatch(await say(P, "как бы мне провести вечер без сражений"), /нейросет/);
+  assertEquals(sent.length, 0);
+  await t.db.close();
+});
+
+Deno.test("разговор: «мне» после вопроса - это ответ, а не поиск; через десять минут забывает", async () => {
+  let r: () => Response | Promise<Response> = said({ say: "Кому дать золото?" });
+  const { t, sent, say, gold } = await start(() => r()), g = await gold(O);
+  await say(O, "отсыпь-ка пять монеток звонких");
+  r = said({ cmd: "дай мне 5 золота" });
+  assertMatch(await say(O, "Мне"), /Понял так/);
+  assertMatch(sent.at(-1)!.body, /отсыпь-ка[^]*Кому дать золото/);
+  await say(O, "да");
+  assertEquals(await gold(O), g + 5);
+  r = said({ say: "Вам бой или отдых?" });
+  await say(P, "нейросеть вкл"); await say(P, "чем бы таким мне заняться вечерком дома");
+  r = said({ say: "Тогда к воде.", go: [] });
+  assertMatch(await say(P, "второе"), /к воде/);
+  assertMatch(sent.at(-1)!.body, /вечерком[^]*бой или отдых/);
+  let n = sent.length;
+  await say(P, "рыбалка");
+  assertEquals(sent.length, n);
+  r = said({ say: "А вы?" });
+  await say(P, "расскажи что-нибудь про погоду сегодня"); t.advance(11 * 60_000); n = sent.length;
+  await say(P, "5");
   assertEquals(sent.length, n);
   await t.db.close();
 });

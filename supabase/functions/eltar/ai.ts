@@ -4,7 +4,15 @@
 import type { Store } from "./store.ts";
 
 export interface AiCfg { url: string; model: string; day: number; on: boolean }
-export const AI_CFG: AiCfg = { url: "https://gpt-api.ru/v1", model: "claude-sonnet-5-5", day: 200, on: true };
+export const AI_CFG: AiCfg = { url: "https://gpt-api.ru/v1", model: "claude-haiku-4-5", day: 300, on: true };
+/** Недавний разговор: t - когда, l - реплики по очереди (человек, Эль). Живёт десять минут. */
+export interface Talk { t: number; l: string[] }
+export const TALK_MS = 10 * 60_000;
+export const live = (x: Talk | null | undefined, now: number): string[] => x && now - x.t < TALK_MS && Array.isArray(x.l) ? x.l : [];
+export const grow = (l: string[], a: string, b: string): string[] => [...l, a.slice(0, 200), b.slice(0, 300)].slice(-6);
+/** Последней репликой был вопрос: короткий ответ «мне» или «5» - это продолжение, а не новая команда. */
+export const waits = (l: string[]): boolean => /\?/.test(l.at(-1) ?? "");
+
 const CFG = "ai_cfg", DAY = "ai_day", WAIT = 25_000;
 
 export class Ai {
@@ -38,16 +46,16 @@ export class Ai {
     if (!r.ok) { await r.body?.cancel(); throw new Error(`ответ ${r.status}`); }
     return ((await r.json()).data ?? []).map((x: { id: string }) => String(x.id));
   }
-  /** Один вопрос - один ответ. null: нейросети сейчас нет, обойдёмся своими силами. */
-  async ask(system: string, text: string, max = 500): Promise<string | null> {
+  /** Один вопрос - один ответ. null: нейросети сейчас нет, обойдёмся своими силами. keep - сколько из дневного запаса не трогать. */
+  async ask(system: string, text: string, max = 500, keep = 0, past: string[] = []): Promise<string | null> {
     if (!this.ready) { this.why = "нет ключа"; return null; }
     const c = await this.cfg();
     if (!c.on) { this.why = "выключена"; return null; }
     const n = await this.used();
-    if (n >= c.day) { this.why = "дневной запас кончился"; return null; }
+    if (n >= c.day - keep) { this.why = "дневной запас кончился"; return null; }
     await this.d.store.kvSet(DAY, `${this.today()}|${n + 1}`); // считаем до вопроса: сбой тоже может стоить денег
     try {
-      const r = await this.call(c, "/chat/completions", { model: c.model, max_tokens: max, messages: [{ role: "system", content: system }, { role: "user", content: text.slice(0, 1000) }] });
+      const r = await this.call(c, "/chat/completions", { model: c.model, max_tokens: max, messages: [{ role: "system", content: system }, ...past.map((x, i) => ({ role: i % 2 ? "assistant" : "user", content: x })), { role: "user", content: text.slice(0, 1000) }] });
       if (!r.ok) { await r.body?.cancel(); this.why = `сервис ответил ${r.status}`; return null; }
       const s = (await r.json())?.choices?.[0]?.message?.content;
       if (typeof s !== "string" || !s.trim()) { this.why = "пустой ответ"; return null; }

@@ -35,6 +35,7 @@ import { ALL, answer, byLabel, closest, crumb, find, fixLayout, gradual, hubOf, 
 import { needAt } from "./levels.ts";
 import { mbSet, mbView } from "./mybutton.ts";
 import { Ai } from "./ai.ts";
+import { AiHelp } from "./aihelp.ts";
 import { Owner } from "./owner.ts";
 import { tuneLoad } from "./tune.ts";
 import { growNews, lessonsView, lessonView, shutView } from "./grow.ts";
@@ -396,6 +397,7 @@ export class Bot {
   /** пульт владельца */
   private owner: Owner;
   readonly ai: Ai;
+  private aihelp: AiHelp;
   private ownerSeen: { id: number; at: number } | null = null;
   private now: () => number;
   private admins: Set<number>;
@@ -675,6 +677,7 @@ export class Bot {
     this.chat.warden.link = async (ref) => `https://vk.me/club${await this.groupIdFn()}?ref=${ref}`;
     this.chat.warden.owner = () => this.ownerIdFn();
     this.ai = new Ai({ store: this.store, now: this.now, key: deps.aiKey ?? "", fetch: deps.aiFetch });
+    this.aihelp = new AiHelp({ ai: this.ai, now: this.now, mutate: (u, fn) => this.mutate(u, fn) });
     this.owner = new Owner({
       ai: this.ai,
       plain: async (u, cmd) => {
@@ -839,8 +842,9 @@ export class Bot {
     // «!нейро фраза» - проба нейросети: ответ в отчёт, никому не пишем и ничего не выполняем
     if (cmd.startsWith("!нейро")) {
       if (cmd === "!нейро") return `ключ: ${this.ai.ready ? "есть" : "нет"}; модели: ${this.ai.ready ? (await this.ai.models()).filter((x) => /claude/.test(x)).join(", ") : "-"}`;
-      const t0 = Date.now(), v = await this.owner.smart(await this.ownerIdFn(), cmd.slice(7));
-      return `${v?.text.replace(/\s+/g, " ") ?? "нет ответа"} [${this.ai.why}, ${Date.now() - t0} мс]`;
+      const t0 = Date.now(), o = await this.ownerIdFn(), me = await this.store.getPlayer(o), as = cmd.startsWith("!нейроигрок ");
+      const v = as ? me && await this.aihelp.reply(o, me, cmd.slice(12)) : await this.owner.smart(o, cmd.slice(7));
+      return `${v?.text.replace(/\s+/g, " ") ?? "нет ответа"} ${as ? (JSON.stringify(v?.kb ?? "").match(/"label":"[^"]+"/g) ?? []).join(" ") : ""} [${this.ai.why}, ${Date.now() - t0} мс]`;
     }
     const u = await this.ownerIdFn();
     if (u && peer === u) { // распоряжение пульта в личке владельца
@@ -1913,15 +1917,21 @@ export class Bot {
     const u = m.from_id, me = await this.store.getPlayer(u);
     const t = fixLayout(text.trim()), words = t.toLowerCase().replace(/ё/g, "е").split(/\s+/).filter(Boolean);
     const say = (s: string) => btn.cb(`👉 ${s}`.slice(0, 40), { a: "say", t: s.slice(0, 80) }, "positive");
+    if (!m.web && words.length < 4 && me && !me.banned) { // ответ на вопрос Эля
+      const v = await this.owner.waits(u) ? await this.owner.smart(u, t) : this.aihelp.waits(me) ? await this.aihelp.reply(u, me, t) : null;
+      if (v) return v;
+    }
     if (/^\d{1,6}$/.test(t)) return this.findView(" ", [say(`профиль ${t}`)]);
     if (/^(а )?(что|куда|чем) (мне )?(теперь )?(тут |здесь )?(делать|дальше|идти|заняться)( дальше| теперь)?\??$|^дальше$/.test(words.join(" "))) {
       if (me) return this.nextView(await this.look(me));
     }
+    const sw = words.join(" ").match(/^нейро(?:сеть|нка)(?: (вкл|выкл)\S*)?$/);
+    if (sw && me && this.ai.ready && !m.web) return this.aihelp.turn(u, sw[1] !== "выкл");
     const book = bookWord(t.replace(/[?!.]+$/, ""), this.now(), true, true);
     if (book) return { at: { a: "bks" }, ...book };
     const ans = answer(t);
     if (ans) return { text: ans.t, kb: inline([ans.b.map((x) => btn.cb(x[0], x[1], "primary")), [btn.cb("🏠 Главная", { a: "home" })]]) };
-    if (words.length > 1 && !m.web) { const v = await this.owner.smart(u, t); if (v) return v; }
+    if (words.length > 1 && !m.web && (await this.owner.mine(u))) return (await this.owner.smart(u, t)) ?? this.findView(t, [], me);
     if (words.length === 1) {
       const word = words[0].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
       const hit = word in map ? word : find(word, 5, true).length ? null : closest(word, Object.keys(map));
@@ -1937,7 +1947,9 @@ export class Bot {
       const rest = t.split(/\s+/).slice(1).join(" ");
       if (cmd && (t !== text.trim() || cmd !== words[0])) return this.findView(find(t, 5, true).length ? t : " ", [say(`${cmd} ${rest}`)], me);
     }
-    return this.findView(t || " ", [], me);
+    const v = this.findView(t || " ", [], me), on = me?.data.ai?.on;
+    if (!me || me.banned || m.web || on === 0 || !this.aihelp.fits(t)) return v;
+    return on ? (await this.aihelp.reply(u, me, t)) ?? v : this.aihelp.offer(v, t);
   }
 
   // ================= текстовые команды =================
@@ -2201,6 +2213,12 @@ export class Bot {
     if (a === "ms") {
       if (inChat || u !== await this.ownerIdFn()) throw new GameError("Эта кнопка только для владельца бота.");
       return this.missed.press(p);
+    }
+    if (a === "aiY" && !inChat) {
+      const me = await this.store.getPlayer(u), q = String(p.t ?? "");
+      if (!me || me.banned) return this.findView(q, [], me);
+      if (me.data.ai?.on !== 1) await this.aihelp.turn(u, true);
+      return (await this.aihelp.reply(u, me, q)) ?? this.findView(q, [], me);
     }
     if (a === "ow" || a === "owS") {
       if (inChat && !(a === "owS" && ["undo", "yes", "no"].includes(String(p.k)))) throw new GameError("Пульт открывается в сообщениях сообщества.");
