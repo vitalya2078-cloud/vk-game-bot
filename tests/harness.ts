@@ -174,14 +174,14 @@ export function seeded(seed = 42): () => number {
   };
 }
 
-export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?: () => Promise<VkApi | null>; rateLimit?: number; start?: number; owner?: number; aiKey?: string; aiFetch?: typeof fetch; npc?: boolean; grow?: boolean; named?: boolean } = {}) {
+export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?: () => Promise<VkApi | null>; rateLimit?: number; start?: number; owner?: number; aiKey?: string; webFetch?: typeof fetch; aiFetch?: typeof fetch; npc?: boolean; grow?: boolean; named?: boolean } = {}) {
   const { db, store } = await makeDb();
   const vk = new FakeVk();
   let clock = opts.start ?? Date.UTC(2026, 11, 18, 12, 0, 0);
   const uploads: number[] = [];
   const bot = new Bot({
     store, vk, rng: seeded(opts.seed ?? 42), now: () => clock, adminIds: opts.admins ?? [], ownerId: opts.owner,
-    groupId: () => Promise.resolve(vk.groupId), userVk: opts.userVk, rateLimit: opts.rateLimit, npc: opts.npc, aiKey: opts.aiKey, aiSeal: "соль", aiFetch: opts.aiFetch,
+    groupId: () => Promise.resolve(vk.groupId), userVk: opts.userVk, rateLimit: opts.rateLimit, npc: opts.npc, aiKey: opts.aiKey, webFetch: opts.webFetch, aiSeal: "соль", aiFetch: opts.aiFetch,
     upload: (peer) => { uploads.push(peer); return Promise.resolve(`photo-777_${uploads.length}`); },
   });
   // герою в тестах ставят уровень прямо в базе: вести о новых разделах и замки нужны только тем, кто их проверяет

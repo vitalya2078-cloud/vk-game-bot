@@ -210,11 +210,21 @@ export interface BotDeps {
   /** ключ нейросети (ai.ts); пустой - обходимся без неё */
   aiKey?: string;
   aiFetch?: typeof fetch;
+  /** чем открывать чужие страницы (aitools.ts); в тестах - подделка */
+  webFetch?: typeof fetch;
   /** чем шифровать ключ нейросети в базе */
   aiSeal?: string;
   /** селить героев-ботов (npc.ts) */
   npc?: boolean;
 }
+
+/** Картинки из сообщения, самый крупный размер каждой. */
+const pictures = (m: IncomingMessage): string[] =>
+  (m.attachments ?? []).flatMap((a) => {
+    const l = a.type === "photo" ? (a as { photo?: { sizes?: { url: string; width: number }[] } }).photo?.sizes ?? [] : [];
+    const x = [...l].sort((p, q) => q.width - p.width)[0]?.url;
+    return x && /^https:\/\//.test(x) ? [x] : [];
+  });
 
 export interface IncomingMessage {
   from_id: number;
@@ -681,7 +691,8 @@ export class Bot {
     this.ai = new Ai({ store: this.store, now: this.now, key: deps.aiKey ?? "", seal: deps.aiSeal, fetch: deps.aiFetch });
     this.aihelp = new AiHelp({ ai: this.ai, now: this.now, mutate: (u, fn) => this.mutate(u, fn) });
     this.owner = new Owner({
-      ai: this.ai,
+      ai: this.ai, web: deps.webFetch,
+      typing: (u) => this.vk.call("messages.setActivity", { peer_id: u, type: "typing" }),
       wipe: (m) => m.conversation_message_id ? this.vk.call("messages.delete", { peer_id: m.peer_id, cmids: m.conversation_message_id, delete_for_all: m.peer_id >= CHAT_PEER ? 1 : 0 }) : Promise.resolve(),
       plain: async (u, cmd) => {
         const m = { from_id: u, peer_id: u, text: cmd } as IncomingMessage;
@@ -1046,6 +1057,11 @@ export class Bot {
     }
     if (!inChat && !m.payload && !raw && m.attachments?.some((x) => x.type === "audio")) {
       const v = await this.chat.music!.offer(m.from_id, m.attachments);
+      if (v) return this.send(m.peer_id, v);
+    }
+    if (!inChat && !m.payload && !raw && pictures(m).length) {
+      await this.ai.load();
+      const v = await this.owner.smart(m.from_id, "Посмотри на картинку и скажи, что на ней важного.", pictures(m));
       if (v) return this.send(m.peer_id, v);
     }
     if (!inChat && !m.payload && raw) {
@@ -1925,6 +1941,7 @@ export class Bot {
       const v = await this.owner.waits(u) ? await this.owner.smart(u, t) : this.aihelp.waits(me) ? await this.aihelp.reply(u, me, t) : null;
       if (v) return v;
     }
+    if (words.length > 1 && !m.web && (await this.owner.mine(u))) return (await this.owner.smart(u, text, pictures(m))) ?? this.findView(t, [], me);
     if (/^\d{1,6}$/.test(t)) return this.findView(" ", [say(`профиль ${t}`)]);
     if (/^(а )?(что|куда|чем) (мне )?(теперь )?(тут |здесь )?(делать|дальше|идти|заняться)( дальше| теперь)?\??$|^дальше$/.test(words.join(" "))) {
       if (me) return this.nextView(await this.look(me));
@@ -1935,7 +1952,6 @@ export class Bot {
     if (book) return { at: { a: "bks" }, ...book };
     const ans = answer(t);
     if (ans) return { text: ans.t, kb: inline([ans.b.map((x) => btn.cb(x[0], x[1], "primary")), [btn.cb("🏠 Главная", { a: "home" })]]) };
-    if (words.length > 1 && !m.web && (await this.owner.mine(u))) return (await this.owner.smart(u, t)) ?? this.findView(t, [], me);
     if (words.length === 1) {
       const word = words[0].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
       const hit = word in map ? word : find(word, 5, true).length ? null : closest(word, Object.keys(map));

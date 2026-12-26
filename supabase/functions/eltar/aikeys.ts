@@ -34,9 +34,9 @@ export function spotKey(text: string): { key: string; url: string | null } | nul
 const host = (url: string): string => { const h = new URL(url).hostname; if (!/\.[a-z]{2,}$/i.test(h) || /\.(?:local|internal|localhost)$/i.test(h)) throw new GameError("Нужен адрес сервиса в интернете, например https://gpt-api.ru/v1."); return h; };
 const NOT_CHAT = /embed|tts|whisper|image|audio|moderation|dall|rerank|realtime|transcri|video|sora|veo|imagen|guard|review/i;
 const LIGHT = /haiku|mini|flash|lite|small|nano|luna|instant|\b[1-9]b\b/i;
-/** Модели для разговора: сначала сильные, потом быстрые. */
-export function order(l: string[]): string[] {
-  const k = (x: string) => (LIGHT.test(x) ? 1 : 0);
+/** Кому какие показать первыми: хозяину - сильные, игрокам - быстрые. */
+export function order(l: string[], who: "o" | "p"): string[] {
+  const k = (x: string) => (LIGHT.test(x) === (who === "p") ? 0 : 1);
   return [...new Set(l)].filter((x) => !NOT_CHAT.test(x) && x.length <= 80).sort((a, b) => k(a) - k(b) || b.localeCompare(a, "en", { numeric: true }));
 }
 const short = (id: string) => { const s = id.replace(/^models\//, ""); return `${LIGHT.test(id) ? "⚡" : "🧠"} ${s.length > 34 ? `${s.slice(0, 33)}…` : s}`; };
@@ -82,48 +82,48 @@ export class AiKeys {
       if (Array.isArray(l)) await this.d.store.kvSet(NEW, JSON.stringify({ ...n, url }));
       return l;
     });
-    if (!Array.isArray(list) || !order(list).length) {
+    if (!Array.isArray(list) || !order(list, "o").length) {
       await this.d.store.kvSet(NEW, "");
       const why = !Array.isArray(list) ? /40[13]/.test(list.message) ? "сервис его не принял" : /^ответ/.test(list.message) ? `сервис вернул ${list.message}` : "сервис не отвечает" : "по нему нет ни одной модели для разговора";
       return { text: `🔑 ${n.name}: ключ не подключил, ${why}.\n\nПрежний ключ работает как работал. Сообщение с ключом удалите.` };
     }
-    return this.list(0, `🔑 Сервис: ${n.name}\nКлюч подходит, моделей: ${order(list).length}.\n\nСвоё сообщение с ключом удалите: у себя я храню его зашифрованным.\n\nВыберите модель, она будет общей для вас и игроков. До этого работает прежний ключ.`);
+    return this.list("o", 0, `🔑 Сервис: ${n.name}\nКлюч подходит, моделей: ${order(list, "o").length}.\n\nСвоё сообщение с ключом удалите: у себя я храню его зашифрованным.\n\nВыберите модель для себя. До этого работает прежний ключ.`);
   }
-  async list(n: number, head = ""): Promise<View> {
-    const { c, n: nw } = await this.creds(), cfg = await this.d.ai.cfg(), l = order(await this.d.ai.models(c).catch(() => { throw new GameError("Сервис не отдал список моделей. Попробуйте позже."); }));
-    const pages = Math.max(1, Math.ceil(l.length / PAGE)), pg = Math.min(Math.max(0, n), pages - 1), now = cfg.model;
+  async list(who: "o" | "p", n: number, head = ""): Promise<View> {
+    const { c, n: nw } = await this.creds(), cfg = await this.d.ai.cfg(), l = order(await this.d.ai.models(c).catch(() => { throw new GameError("Сервис не отдал список моделей. Попробуйте позже."); }), who);
+    const pages = Math.max(1, Math.ceil(l.length / PAGE)), pg = Math.min(Math.max(0, n), pages - 1), now = who === "o" ? cfg.model : cfg.pmodel;
     return {
-      text: [head || "🧠 Модель, общая для вас и игроков", "", ...(nw ? [] : [`Сейчас: ${now}`]), "🧠 умнее и обычно дороже", "⚡ быстрее и обычно дешевле"].join("\n"),
-      kb: inline([...l.slice(pg * PAGE, (pg + 1) * PAGE).map((x) => [b(short(x), { k: "aiM", m: x }, x === now && !nw ? "positive" : "primary")]), ...(pages > 1 ? [pager(pg, pages, (i) => ({ a: "owS", k: "aiL", n: i }))] : []), [b("🧠 Нейросеть", { k: "aiS" })]]),
+      text: [head || (who === "o" ? "🧠 Модель для вас" : "👥 Модель для игроков"), "", ...(nw ? [] : [`Сейчас: ${now}`]), "🧠 умнее и обычно дороже", "⚡ быстрее и обычно дешевле"].join("\n"),
+      kb: inline([...l.slice(pg * PAGE, (pg + 1) * PAGE).map((x) => [b(short(x), { k: "aiM", w: who, m: x }, x === now && !nw ? "positive" : "primary")]), ...(pages > 1 ? [pager(pg, pages, (i) => ({ a: "owS", k: "aiL", w: who, n: i }))] : []), [b("🧠 Нейросеть", { k: "aiS" })]]),
     };
   }
   /** Модель ставим, только если она ответила. */
-  private async pick(model: string): Promise<View> {
+  private async pick(who: "o" | "p", model: string): Promise<View> {
     const { c, n } = await this.creds(), bad = await this.d.ai.ping(c, model);
-    if (bad) return this.list(0, `Модель ${model} не ответила: ${bad}. Выберите другую.`);
+    if (bad) return this.list(who, 0, `Модель ${model} не ответила: ${bad}. Выберите другую.`);
     if (!n) {
-      await this.d.ai.save({ model });
-      return this.status(`✅ Модель: ${model}`);
+      await this.d.ai.save(who === "o" ? { model } : { pmodel: model });
+      return this.status(`✅ ${who === "o" ? "Для вас" : "Для игроков"}: ${model}`);
     }
-    const { url, name, key, model: m0 } = await this.d.ai.cfg();
-    await this.d.store.kvSet(PREV, JSON.stringify({ url, name, key, model: m0 }));
-    await this.d.ai.save({ url: n.url, name: n.name, key: n.key, model });
+    const { url, name, key, model: m0, pmodel } = await this.d.ai.cfg();
+    await this.d.store.kvSet(PREV, JSON.stringify({ url, name, key, model: m0, pmodel }));
+    await this.d.ai.save({ url: n.url, name: n.name, key: n.key, model, pmodel: model });
     await this.d.store.kvSet(NEW, "");
-    return this.status(`✅ Подключил: ${n.name}`);
+    return this.list("p", 0, `✅ Подключил: ${n.name}\nДля вас: ${model}\n\nТеперь выберите модель для игроков. Пока у них та же.`);
   }
   async status(head = ""): Promise<View> {
     const ai = this.d.ai;
     await ai.load();
     const c = await ai.cfg(), prev = !!(await this.d.store.kvGet(PREV));
     return {
-      text: [...(head ? [head, ""] : []), "🧠 Нейросеть", "", `Работает: ${c.on ? "да" : "нет"}`, `Сервис: ${c.name}`, `Ключ: ${ai.ready ? "есть" : "не вставлен"}`, `Модель: ${c.model}`, `Сегодня вопросов: ${await ai.used()} из ${c.day}`, ...(ai.why ? [`Последний ответ: ${ai.why}`] : []), "", "Новый ключ просто пришлите сюда сообщением."].join("\n"),
-      kb: inline([[b("🧠 Выбрать модель", { k: "aiL" }, "primary")], [b(c.on ? "⏸ Выключить" : "▶ Включить", { k: "aiO", v: c.on ? 0 : 1 }), ...(prev ? [b("↩ Прежний", { k: "aiB" })] : [])]]),
+      text: [...(head ? [head, ""] : []), "🧠 Нейросеть", "", `Работает: ${c.on ? "да" : "нет"}`, `Сервис: ${c.name}`, `Ключ: ${ai.ready ? "есть" : "не вставлен"}`, `Для вас: ${c.model}`, `Для игроков: ${c.pmodel}`, `Сегодня вопросов: ${await ai.used()} из ${c.day}`, ...(ai.why ? [`Последний ответ: ${ai.why}`] : []), "", "Новый ключ просто пришлите сюда сообщением."].join("\n"),
+      kb: inline([[b("🧠 Моя модель", { k: "aiL", w: "o" }, "primary"), b("👥 Игрокам", { k: "aiL", w: "p" }, "primary")], [b(c.on ? "⏸ Выключить" : "▶ Включить", { k: "aiO", v: c.on ? 0 : 1 }), ...(prev ? [b("↩ Прежний", { k: "aiB" })] : [])]]),
     };
   }
   async press(p: Payload): Promise<View> {
-    const k = String(p.k);
-    if (k === "aiL") return this.list(Number(p.n) || 0);
-    if (k === "aiM") return this.pick(String(p.m ?? "").slice(0, 80));
+    const k = String(p.k), who = p.w === "p" ? "p" : "o";
+    if (k === "aiL") return this.list(who, Number(p.n) || 0);
+    if (k === "aiM") return this.pick(who, String(p.m ?? "").slice(0, 80));
     if (k === "aiX") { await this.d.store.kvSet(NEW, ""); return this.status("Новый ключ забыл, работает прежний."); }
     if (k === "aiO") { await this.d.ai.save({ on: p.v === 1 }); return this.status(); }
     if (k === "aiP") {
@@ -135,8 +135,8 @@ export class AiKeys {
     if (k === "aiB") {
       const s = await this.d.store.kvGet(PREV);
       if (!s) throw new GameError("Прежнего ключа нет.");
-      const { url, name, key, model } = await this.d.ai.cfg();
-      await this.d.store.kvSet(PREV, JSON.stringify({ url, name, key, model }));
+      const { url, name, key, model, pmodel } = await this.d.ai.cfg();
+      await this.d.store.kvSet(PREV, JSON.stringify({ url, name, key, model, pmodel }));
       await this.d.ai.save({ key: undefined, ...(JSON.parse(s) as Partial<AiCfg>) });
       return this.status("↩ Вернул прежний ключ.");
     }
