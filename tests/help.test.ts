@@ -133,3 +133,22 @@ Deno.test("повесть по саге: кнопка появляется че�
   assert(!has(TALE_BOOK_AT - 1) && has(TALE_BOOK_AT));
   assert(rowFits(taleBook(TALE_BOOK_AT)[0]));
 });
+
+Deno.test("слова о книгах: полка, повесть и сага вместо конюшни", async () => {
+  const t = await makeBot();
+  await t.press(A, { a: "cls", c: "mage" });
+  await t.press(A, { a: "nmK" });
+  const say = async (w: string, peer?: number) => { t.vk.reset(); await t.msg(A, w, peer ? { peer_id: peer } : {}); return t.vk.out().map((m: { message?: string; keyboard?: unknown }) => `${m.message} ${JSON.stringify(m.keyboard)}`).join("\n"); };
+  for (const w of ["книга", "Книги", "полка", "сайт", "читать", "почитать", "Эль книга"]) assertMatch(await say(w), /Инструкции в PDF[\s\S]*Сайт/, w);
+  assertMatch(await say("почитать"), /«сага»/);
+  assertMatch(await say("фонари"), /🏮 Сага «/);
+  assertMatch(await say("Эль, книга", CHAT), /Инструкции в PDF/);
+  assert(!/Инструкции/.test(await say("книга", CHAT)));
+  assertMatch(await say("повесть"), /откроется 4 января/);
+  assertMatch(await say("конь"), /Конюшня/);
+  t.advance(TALE_BOOK_AT - t.now() + 1000);
+  assertMatch(await say("повесть"), /Читать повесть/);
+  assertMatch(await say("Эль, повесть", CHAT), /Читать повесть/);
+  assertMatch(await say("книга"), /#povest/);
+  await t.db.close();
+});

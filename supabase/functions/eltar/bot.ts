@@ -25,7 +25,7 @@ import {
 } from "./progress.ts";
 import { AutoModule } from "./auto.ts";
 import { recruitShare, ChatGames } from "./chatgames.ts";
-import { bookBtn, chatCommands, guideChat, guideDm, isShelfWord, shelf, tileView } from "./help.ts";
+import { bookBtn, chatCommands, guideChat, guideDm, bookWord, isShelfWord, shelf, tileView } from "./help.ts";
 import { ChatPanel } from "./chat4.ts";
 import { UnionModule } from "./union.ts";
 import { boonOf } from "./boons.ts";
@@ -1093,6 +1093,7 @@ export class Bot {
         else if (set) view = await this.openPanel(m.from_id, m.peer_id, set);
         else if (inChat && /^(помощь|справка|help)$/i.test(text)) view = guideChat(await this.dmLink());
         else if (inChat ? addressed && isShelfWord(bare(text)) : isShelfWord(text)) view = shelf(!inChat || (await this.chat.extra.ext(m.peer_id)).rp18 !== false, this.now());
+        else if (inChat && addressed && bookWord(bare(text), this.now())) view = bookWord(bare(text), this.now(), (await this.chat.extra.ext(m.peer_id)).rp18 !== false)!;
         else if (inChat && /^команды$/i.test(text)) view = guideChat(await this.dmLink());
         else if (inChat && /^команды беседы$/i.test(text)) view = chatCommands("game");
         else if (inChat && /^(?:короткие слова|коротко|сокращения)$/i.test(text)) view = { text: shortList(), priv: true };
@@ -1872,6 +1873,8 @@ export class Bot {
     if (/^(а )?(что|куда|чем) (мне )?(теперь )?(тут |здесь )?(делать|дальше|идти|заняться)( дальше| теперь)?\??$|^дальше$/.test(words.join(" "))) {
       if (me) return this.nextView(await this.look(me));
     }
+    const book = bookWord(t.replace(/[?!.]+$/, ""), this.now(), true, true);
+    if (book) return { at: { a: "bks" }, ...book };
     const ans = answer(t);
     if (ans) return { text: ans.t, kb: inline([ans.b.map((x) => btn.cb(x[0], x[1], "primary")), [btn.cb("🏠 Главная", { a: "home" })]]) };
     if (words.length === 1) {

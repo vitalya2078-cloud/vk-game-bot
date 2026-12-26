@@ -19,6 +19,23 @@ export const shelfBtn = btn.cb("📚 Книжки", { a: "bks" });
 export const TALE_BOOK_AT = Date.UTC(2027, 0, 4, 10);
 export const taleBook = (now: number) => now >= TALE_BOOK_AT ? [[btn.link("📗 Читать повесть", "https://eltar.gitverse.site/knizhki.html#povest")]] : [];
 export const isShelfWord = (t: string) => /^(?:инструкци[яи]|книжк[аи]|книга команд|книга летописца|гайды?|руководство|pdf|пдф)$/i.test(t.trim());
+/** Общие слова о книгах. В личке их разбирает guess, уже после игр: «книга» бывает и ответом на загадку. */
+const BOOK_WORDS = /^(?:книг[аиу]|(?:книжная )?полка|(?:по)?читать|(?:что )?почитать|сайт|наш сайт)$/i, TALE_WORDS = /^(?:повесть|читать повесть|книга сорок три фонаря|повесть сорок три фонаря)$/i;
+export function bookWord(t: string, now: number, hot = true, dm = false): View | null {
+  const w = t.trim();
+  if (TALE_WORDS.test(w)) return taleView(now);
+  if (!BOOK_WORDS.test(w)) return null;
+  const v = shelf(hot, now);
+  return dm && /читать$/i.test(w) ? { ...v, text: `${v.text}\n\n🏮 Почитать прямо здесь: напишите «сага» или «истории»` } : v;
+}
+function taleView(now: number): View {
+  const open = taleBook(now);
+  return {
+    text: ["📗 Повесть «Сорок три фонаря»", "", "Город забыл фонарщика, который двадцать лет зажигал огни. Помнит его только друг.", "",
+      open.length ? "Внутри двенадцать иллюстраций и настоящий финал. Если ещё проходите сагу, сначала дойдите до конца." : "Книга откроется 4 января в 13:00 мск. На сайте идёт отсчёт."].join("\n"),
+    kb: inline(open.length ? open : [[btn.link("⏳ Сколько осталось", "https://eltar.gitverse.site/knizhki.html#povest")]]),
+  };
+}
 /** Полка с инструкциями. Одинаковая в личке и в беседе. */
 export function shelf(hot = true, now = Date.now()): View {
   const tale = taleBook(now);
@@ -35,7 +52,7 @@ export function shelf(hot = true, now = Date.now()): View {
       [pdfBtn("put-geroya", "⚔ Игра"), pdfBtn("kak-postavit-elya", "🚪 Установка")],
       [pdfBtn("komandy-besedy", "💬 Беседа"), pdfBtn("komandy-admina", "🛡 Админу")],
       [pdfBtn("rp-deystviya", "🎭 РП"), ...(hot ? [book18Btn] : [])],
-      ...tale,
+      [btn.link("🌐 Сайт", "https://eltar.gitverse.site/"), ...(tale.length ? [btn.link("📗 Повесть", "https://eltar.gitverse.site/knizhki.html#povest")] : [])],
     ]),
   };
 }
