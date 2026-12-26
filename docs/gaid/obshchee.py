@@ -60,5 +60,5 @@ def head(t,d,url,ogimg,css,pre='',tip='website',golova=''):
 def stranitsa(golova,cls,k,ref,telo,js='',data=''):
     return f'''{golova}<body class="{cls}" data-bot="{BOT}{ref}"{data}><a class="k-delu" href="#glavnoe">К содержанию</a>{menu(k,ref)}
 {telo}
-{podval(k,ref)}<script>{skript("obshchee")}{skript("sila")}{js}</script></body></html>'''
+{podval(k,ref)}<script>{skript("obshchee")}{js}</script></body></html>'''
 def cmd(c,t='',dop='',cl=''): return f'<button class="cmd{" "+cl if cl else ""}" type="button" data-qa="cmd" data-cmd="{E(c)}"><b>{E(c)}</b>{t}</button>'

@@ -11,3 +11,5 @@ b.addEventListener('keydown',function(e){if(e.key===' '||e.key==='Enter'){e.prev
 D.addEventListener('keydown',function(e){if(e.key==='Escape'&&est())menu(false,1)});
 m.addEventListener('click',function(e){if(e.target.closest('a')&&est())menu(false)});
 if(shir.addEventListener)shir.addEventListener('change',function(){menu(false)})})();
+/* костёр и фонарь: только по именной ссылке из бота */
+if(/[?&]sila=/.test(location.search)){var ogon=document.createElement('script');ogon.src='sila.js';document.body.appendChild(ogon)}

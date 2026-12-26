@@ -91,4 +91,5 @@ def rp_stranitsy(O,og,RP,HOT,FRAZY,GOR,fraza,mat,pary):
     print('страниц РП',n)
 def obshchie(O):
     open(O+'stranitsa.css','w',encoding='utf-8').write(stil('osnova')+stil('vnutri')+stil('komanda'))
+    open(O+'sila.js','w',encoding='utf-8').write(skript('sila'))
     open(O+'stranitsa.js','w',encoding='utf-8').write(skript('obshchee')+skript('kopiya')+skript('komanda'))
