@@ -230,7 +230,21 @@ export class ChatTools {
 
     // --- профиль ---
     if (w0 === "прозвище") {
-      const v = rest(1);
+      // ответом или с упоминанием - это прозвище тому человеку, а не себе
+      const him = target && target > 0 && target !== u ? target : 0, v = (him ? rest(1).replace(/\[id\d+\|[^\]]*\]|@\S+/gi, " ") : rest(1)).trim();
+      if (him && !v) {
+        const nick = (await this.store.chatMember(peer, him)).nick;
+        return { text: nick ? `🏷 Прозвище ${await this.c.link(him, "gen")}: ${nick}.` : `🏷 У ${await this.c.link(him, "gen")} прозвища нет. Дать: ответом «прозвище Гроза таверн».` };
+      }
+      if (him) {
+        await this.c.need(peer, u, "award").catch((e) => {
+          throw e instanceof GameError ? new GameError("Давать прозвища другим могут только админы. Себе: напишите то же самое обычным сообщением, не ответом.") : e;
+        });
+        const nick = /^(удалить|сброс|-)$/i.test(v) ? "" : plain(v, 30);
+        await this.store.memberSet(peer, him, "nick", nick);
+        this.c.log(peer, u, him, "nick", nick || "убрано");
+        return { text: nick ? `🏷 ${await this.c.link(him)} теперь зовётся «${nick}».` : `🏷 Прозвище ${await this.c.link(him, "gen")} убрано.` };
+      }
       if (!v) {
         const mem = await this.store.chatMember(peer, u);
         return { text: mem.nick ? `🏷 Ваше прозвище: ${mem.nick}. Сменить: «прозвище Гроза таверн», убрать: «прозвище удалить».` : "🏷 Прозвища нет. Задать: «прозвище Гроза таверн»." };

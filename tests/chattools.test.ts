@@ -220,6 +220,24 @@ Deno.test("антиботы, автокик вышедших, кто пригл�
   await t.msg(A, "", { peer_id: CHAT, action: { type: "chat_invite_user", member_id: D } });
   await say(t, D, "прозвище Гроза *таверн*");
   assertMatch(lastText(t), /зовётся «Гроза таверн»/);
+  // ответом на чужое сообщение прозвище получает тот человек, и только от админа; своё не меняется
+  const nick = async (u: number) => (await t.store.chatMember(CHAT, u)).nick ?? null;
+  await say(t, ADMIN, "прозвище Воевода");
+  await say(t, ADMIN, "Эль прозвище карась", reply(A));
+  assertMatch(lastText(t), new RegExp(`id${A}\\|[^\\n]*теперь зовётся «карась»`));
+  assertEquals(t.vk.last().peer_id ?? t.vk.last().peer_ids, CHAT);
+  assertEquals([await nick(ADMIN), await nick(A), await nick(D)], ["Воевода", "карась", "Гроза таверн"]);
+  await say(t, D, "прозвище Лещ", reply(A));
+  assertMatch(lastText(t), /только админы/);
+  assertEquals([await nick(A), await nick(D)], ["карась", "Гроза таверн"]);
+  await say(t, D, "прозвище", reply(A));
+  assertMatch(lastText(t), /карась/);
+  await say(t, D, "прозвище Гроза таверн", reply(D)); // ответ самому себе
+  assertEquals(await nick(D), "Гроза таверн");
+  await say(t, ADMIN, "прозвище удалить", reply(A));
+  assertEquals([await nick(A), await nick(ADMIN)], [null, "Воевода"]);
+  await say(t, D, "девиз Вперёд", reply(A));
+  assertMatch(lastText(t), /пишет себе сам/);
   await say(t, D, "о себе Люблю подземелья");
   await say(t, ADMIN, "наградить Лучший рассказчик", reply(D));
   assertMatch(lastText(t), /получает награду «Лучший рассказчик»/);
