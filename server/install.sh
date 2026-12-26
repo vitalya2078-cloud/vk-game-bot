@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Установка «Хроник Эльтара» на свой сервер (Ubuntu 22.04 / 24.04 или Debian 12, от имени root).
-#   curl -fsSL https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/server/install.sh -o i.sh && bash i.sh
+#   репозиторий закрыт: скопировать этот файл на сервер и запустить с ELTAR_REPO=адрес по ключу (README, «Свой сервер»)
 # Можно запускать повторно: установленное не ломает, данные не трогает.
 set -euo pipefail
-REPO=https://github.com/vitalya2078-cloud/vk-game-bot.git
+REPO=${ELTAR_REPO:-https://github.com/vitalya2078-cloud/vk-game-bot.git}
 DIR=/opt/eltar ENVF=/etc/eltar.env
 say() { printf '\n\033[1;33m%s\033[0m\n' "$*"; }
 [ "$(id -u)" = 0 ] || { echo "Запустите от имени root"; exit 1; }

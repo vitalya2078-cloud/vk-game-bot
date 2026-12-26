@@ -199,13 +199,13 @@ export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?:
   };
 }
 
-/** Подменяет загрузку ассетов с GitHub на локальные файлы (шрифты, картинки классов). */
+/** Подменяет загрузку картинок из хранилища на локальные файлы (шрифты, картинки классов). */
 export function localAssets(): () => void {
   const orig = globalThis.fetch;
   const root = new URL("../assets/", import.meta.url);
   globalThis.fetch = ((input: string | URL | Request) => {
     const url = String(input instanceof Request ? input.url : input);
-    const m = url.match(/\/assets\/(.+)$/);
+    const m = url.match(/\/(?:assets|eltar-media)\/([^?]+)/);
     if (!m) return Promise.reject(new Error(`нет сети в тестах: ${url}`));
     return Deno.readFile(new URL(m[1], root)).then((b) => new Response(b));
   }) as typeof fetch;

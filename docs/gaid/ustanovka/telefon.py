@@ -1,5 +1,5 @@
 import re
-B='https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets/gaid/'
+B='https://borubfgvjhntepnijxxo.supabase.co/storage/v1/object/public/eltar-media/gaid/'
 s=open('ustanovka.html').read()
 u=lambda n:f'{B}{int(n):02d}.jpg'
 s=re.sub(r'<p data-m hidden>\[картинка (\d+)\]</p>',lambda m:f'<p data-m hidden>{u(m[1])}</p>',s)

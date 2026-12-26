@@ -3,7 +3,8 @@
 // чтобы чужой текст не заставил унести разговор на чужой сайт.
 import { noKeys } from "./aihelp.ts";
 
-export const REPO = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/";
+/** Свой код лежит в базе (eltar.code): «код:supabase/functions/eltar/bot.ts». */
+export const REPO = "код:";
 const MAX = 9000, BYTES = 1_500_000;
 
 /** Адрес в интернете: https, имя сайта, а не номер машины и не внутренняя сеть. */
@@ -42,6 +43,7 @@ export class Web {
     }
     throw new Error("слишком много переходов");
   }
+  static cut = (s: string) => s.slice(0, MAX);
   async page(url: string): Promise<string> {
     const r = await this.get(url);
     return (r.html ? plainText(r.text) : r.text).slice(0, MAX) || "страница пустая";

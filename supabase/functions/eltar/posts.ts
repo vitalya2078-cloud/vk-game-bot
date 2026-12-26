@@ -1,9 +1,10 @@
 // Записи на стену группы по графику: отдаём ВК с датой выхода, дальше он публикует сам.
+import { ASSETS } from "./assets.ts";
 interface Vk { call<T>(method: string, params: Record<string, unknown>): Promise<T> }
 interface Kv { kvGet(k: string): Promise<string | null | undefined>; kvSet(k: string, v: string): Promise<unknown> }
 export interface QueuedPost { n: number; at: number; text: string; /** картинки и гифки: имена файлов из assets/wall, до 10 */ pics?: string[] }
 
-const BASE = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets/wall";
+const BASE = `${ASSETS}/wall`;
 
 /** Ключу сообщества загрузка на стену закрыта (ошибка 27), поэтому берём картинку, загруженную для сообщений. */
 async function photo(vk: Vk, name: string, get: typeof fetch): Promise<string> {

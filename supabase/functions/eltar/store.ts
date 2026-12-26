@@ -2079,6 +2079,10 @@ export class Store {
     return { pool: Number(r.pool), won: Number(r.won) };
   }
 
+  /** Файл своего кода: его кладёт в базу выпуск (scripts/vypusk.sh). */
+  async code(path: string): Promise<string | null> {
+    return (await this.rpc("g_code", { p_path: path }))?.text ?? null;
+  }
   /** Короткие служебные значения (отметки расписания). */
   async kvGet(key: string): Promise<string | null> {
     return (await this.rpc("g_kv_get", { p_key: key }))?.v ?? null;

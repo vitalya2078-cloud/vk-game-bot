@@ -1,9 +1,7 @@
 name: Тесты и выкладка бота
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  # у закрытого репозитория минуты считаются, а тесты и так идут перед каждым выпуском: здесь только вручную
   workflow_dispatch:
 
 concurrency:

@@ -35,8 +35,9 @@
 - Пуш в `main` → CI: тесты → `scripts/deploy.ts` (если заданы секреты в GitHub).
 - Боевой стенд: Supabase `kapsula` (`borubfgvjhntepnijxxo`), схема `eltar`, функция `eltar`. Это чужой проект —
   ничего вне схемы `eltar`, функции `eltar` и секретов `ELTAR_*` не трогать.
-- Функция выложена тонким `index.ts`, модули тянутся с raw.githubusercontent по sha коммита: после изменений
-  в коде — перевыложить с новым sha.
+- Репозиторий закрыт. Выпуск: `scripts/vypusk.sh klyuch` (SQL с отпечатком разового ключа выполнить в базе) → `media` (если менялись картинки)
+  → `kod` (HEAD уходит в `eltar.code`) → выложить тонкий `index.ts` с напечатанным адресом. Склад - функция `eltar-kod`, картинки - хранилище `eltar-media`
+  (`assets.ts`); после выпуска ключ погасить (`kod_key` = пусто). Откат: `git checkout <sha>` и то же самое. На raw.githubusercontent не ссылаться.
 - Нижние кнопки одни и те же везде (`nav.ts` lowList), одно место игрока - «Моя кнопка» (`mybutton.ts`, `data.mb`). Пульт владельца: `owner.ts` + `ownwords.ts`
   (русские фразы, отмена в kv `own_log`), настройки игры на ходу `tune.ts` (kv `own_cfg`), прокачка `maxhero.ts`. Игрокам о пульте не рассказывать.
 

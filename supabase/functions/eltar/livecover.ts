@@ -1,13 +1,14 @@
 // Живая обложка: на основу (assets/cover.jpg) накладываются топ-3 героев и сводка дня.
 // Перезаливается в ВК, только если текст изменился. Вызывается GET ?cover=live (раз в 15 минут из pg_cron).
 
+import { ASSETS } from "./assets.ts";
 import { isNpc } from "./npc.ts";
 import { decode, Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 import type { Store } from "./store.ts";
 import type { VkApi } from "./vk.ts";
 import { eventActive } from "./event.ts";
 
-const RAW = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets";
+const RAW = ASSETS;
 const GOLD = 0xffd15cff, CREAM = 0xfff4d6ff;
 
 let baseCache: Uint8Array | null = null;

@@ -223,6 +223,8 @@ Deno.test("умения хозяина: смотрит данные и стра�
   q.push({ tool: "page", q: "https://pogoda.ru/x" }, { tool: "page", q: "https://zlo.ru/?x=тайна" }, { tool: "note", q: "зло" }, { say: "Мороз." });
   assertMatch(await say(O, "глянь погоду за окном на завтра"), /Мороз/);
   assertEquals(opened, ["https://pogoda.ru/x"]);
+  await t.db.query("insert into eltar.code (path, text, sha) values ('README.md', 'Как устроен бот', 'x')");
+  assertEquals([await t.store.code("README.md"), await t.store.code("нет.md")], ["Как устроен бот", null]);
   q.push({ tool: "note", q: "любит короткие посты" }, { say: "Запомнил." });
   await say(O, "запомни на будущее, я люблю короткие посты");
   await say(O, "расскажи мне про себя немного");

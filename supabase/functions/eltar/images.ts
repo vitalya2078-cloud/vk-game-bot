@@ -1,12 +1,13 @@
 // Картинки на лету: карточка героя и график активности беседы. Рисуются imagescript и
 // загружаются в ВК как фото сообщения (photos.getMessagesUploadServer → saveMessagesPhoto).
 
+import { ASSETS } from "./assets.ts";
 import { decode, Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 import { CLASSES, SLOT_INFO, Slot } from "./content.ts";
 import { Player, power, stats } from "./engine.ts";
 import type { VkApi } from "./vk.ts";
 
-const RAW = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets";
+const RAW = ASSETS;
 const GOLD = 0xe9c478ff, CREAM = 0xf5ecd2ff, DIM = 0xbdb3d6ff, BG = 0x14102aff;
 const RARITY_COLORS = [0xd8d8d8ff, 0x6fd46fff, 0x5aa7ffff, 0xc07bffff, 0xffa53dff, 0xff5a5aff, 0xffe066ff];
 

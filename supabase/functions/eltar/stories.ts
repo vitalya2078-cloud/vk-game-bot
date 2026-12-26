@@ -1,10 +1,11 @@
 // Истории группы по графику. Очередь в eltar.kv «story_queue»: JSON [{n, at, img, text, link}], ставится только из базы.
+import { ASSETS } from "./assets.ts";
 interface Vk { call<T>(method: string, params: Record<string, unknown>): Promise<T> }
 interface Kv { kvGet(k: string): Promise<string | null | undefined>; kvSet(k: string, v: string): Promise<unknown>; logError(place: string, msg: string): Promise<unknown> }
 /** at - unix-время; img - имя файла в assets/stories; text - вид кнопки ВК (read, play, open…); link - только адреса vk.com */
 export interface QueuedStory { n: number; at: number; img: string; text: string; link: string; tries?: number }
 
-const BASE = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets/stories";
+const BASE = `${ASSETS}/stories`;
 const LATE = 6 * 3600, TRIES = 3;
 
 /** Публикует одну наступившую историю. Пустая строка - сейчас нечего. */

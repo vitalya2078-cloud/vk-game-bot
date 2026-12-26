@@ -1,5 +1,6 @@
 // Виджет в шапке группы: «Топ недели», а пока идёт охота на мирового босса - счёт боя.
 // Ключ с правом app_widget выдаёт мини-приложение (страница vidzhet.html) кнопкой админа. Обновление - вместе с живой обложкой, раз в 15 минут.
+import { ASSETS } from "./assets.ts";
 import { cors } from "./blog.ts";
 import { eventActive, weekId } from "./event.ts";
 import { isNpc } from "./npc.ts";
@@ -8,7 +9,7 @@ import type { VkApi } from "./vk.ts";
 
 export const WIDGET = { token: "widget_token", off: "widget_off", key: "widget_key", img: "widget_img", err: "widget_err", gapSec: 40 };
 const URL_BOT = "https://vk.me/eltarhroniks?ref=vidzhet";
-const RAW = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets/widget";
+const RAW = `${ASSETS}/widget`;
 const TOKEN = /^[A-Za-z0-9._-]{40,600}$/;
 
 export interface WidgetCtx { store: Store; now: () => number; groupId: () => Promise<number>; api: (token: string) => VkApi; load?: typeof fetch }

@@ -129,9 +129,9 @@ Supabase-проект `kapsula` (ref `borubfgvjhntepnijxxo`), бот изоли�
 схема базы `eltar`, функция `eltar`, секреты с префиксом `ELTAR_`, задания pg_cron `eltar-*`.
 
 - Адрес функции: `https://borubfgvjhntepnijxxo.supabase.co/functions/v1/eltar`
-- Выложенный `index.ts` берёт модули игры из этого репозитория по **закреплённому коммиту**
-  (`raw.githubusercontent.com/.../<sha>/supabase/functions/eltar/*.ts`). Чтобы выкатить новую версию —
-  перевыложить функцию с новым sha (или полной копией файлов через `scripts/deploy.ts`).
+- Репозиторий закрыт, поэтому при выпуске код уходит в таблицу `eltar.code`, а сборка Supabase один раз забирает его
+  через функцию `eltar-kod` по ключу на 20 минут (`scripts/vypusk.sh`). Работающему боту ни GitHub, ни склад не нужны.
+- Картинки и шрифты лежат в открытом хранилище `eltar-media` (копия папки `assets`).
 
 ## Запуск (один раз)
 
@@ -302,7 +302,8 @@ deno task check   # проверка типов
 (события по Long Poll, домен и открытые порты не нужны; расписания внутри; Postgres рядом).
 
 1. Сервер: Ubuntu 24.04, от 1 ГБ памяти, 10 ГБ диска.
-2. На нём от root: `curl -fsSL https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/server/install.sh -o i.sh && bash i.sh`
+2. Репозиторий закрыт: сначала дать серверу доступ к нему (GitHub → Settings → Deploy keys, только чтение), скопировать на него `server/install.sh`
+   и запустить от root `ELTAR_REPO=git@github.com:vitalya2078-cloud/vk-game-bot.git bash install.sh`
    (спросит ключ сообщества; он остаётся в `/etc/eltar.env`, видном только root).
 3. `eltar move` - старый бот замолкает, данные переезжают, новый запускается. Пароль базы не нужен: доступ по ключу, выведенному из ключа ВК.
 4. Дальше: `eltar status`, `eltar update`, `eltar logs`, `eltar backup` (сама каждую ночь, 14 копий), `eltar back` - вернуться в Supabase.

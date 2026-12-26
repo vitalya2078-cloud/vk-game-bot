@@ -1,6 +1,7 @@
 // Картинки бота: файлы лежат в репозитории (assets/media), при GET ?setup=1 загружаются в ВК
 // как фото сообщений сообщества, id сохраняются в eltar.media. Карусели ВК требуют 13:8 - файлы 650×400.
 
+import { ASSETS } from "./assets.ts";
 import { CLASSES, LOCATIONS, TRIAL } from "./content.ts";
 import { PETS, WORLD_BOSSES } from "./meta.ts";
 import { RAID_BOSSES } from "./raid.ts";
@@ -20,7 +21,7 @@ export const MEDIA_KEYS: string[] = [
   "tree_0", "tree_1", "tree_2", "tree_3", "tree_4", // ёлка беседы
 ];
 
-export const MEDIA_BASE = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets/media";
+export const MEDIA_BASE = `${ASSETS}/media`;
 
 /** Загружает недостающие картинки (или все, если force). Возвращает строки отчёта. */
 export async function uploadMedia(vk: VkApi, store: Store, force = false): Promise<string[]> {
@@ -65,7 +66,7 @@ export async function uploadMedia(vk: VkApi, store: Store, force = false): Promi
 
 /** Версия обложки: поменять, чтобы ?setup=1 загрузил новую assets/cover.jpg. */
 export const COVER_KEY = "cover_v2";
-const COVER_URL = "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets/cover.jpg";
+const COVER_URL = `${ASSETS}/cover.jpg`;
 
 /** Ставит обложку сообщества (1920×768), если эта версия ещё не стоит. */
 /** Картинки бесед: assets/chats/<имя>.jpg. В ВК уходит файл из репозитория, чужой адрес подставить нельзя. */
@@ -114,7 +115,7 @@ export async function chatPhoto(vk: VkApi, name: string): Promise<string> {
 
 export async function uploadCover(vk: VkApi, store: Store, gid: number, force = false): Promise<string> {
   if (!force && (await store.mediaList())[COVER_KEY]) return "обложка: уже стоит";
-  const img = await fetch(`${COVER_URL}?${COVER_KEY}`); // параметр - мимо кеша raw.githubusercontent
+  const img = await fetch(`${COVER_URL}?${COVER_KEY}`); // параметр - мимо кеша
   if (!img.ok) throw new Error(`cover.jpg: HTTP ${img.status}`);
   const bytes = await img.arrayBuffer();
   const server = await vk.call<{ upload_url: string }>("photos.getOwnerCoverPhotoUploadServer", {
