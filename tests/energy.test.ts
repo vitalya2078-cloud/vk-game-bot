@@ -2,7 +2,7 @@
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { makeBot } from "./harness.ts";
 import { EN, silaApi, silaCode } from "../supabase/functions/eltar/energy.ts";
-import { eventOf, moodOf, STICKERS } from "../supabase/functions/eltar/stickers.ts";
+import { eventOf, moodOf, STICKERS, Stickers } from "../supabase/functions/eltar/stickers.ts";
 
 const MIN = 60_000, A = 5101, C = 2_000_000_051;
 const view = (t: any) => t.vk.last("messages.edit");
@@ -98,7 +98,7 @@ Deno.test("стикеры: повод находится в словах, обы
   for (const [t, m] of Object.entries(w)) assertEquals(moodOf(t), m, t);
   assertEquals(eventOf("🎂 Сегодня день рождения у Рины!"), "gift");
   assertEquals(eventOf("🎂 Записал: 12 мая"), null);
-  const no = [5805, 2464, 16918, 16920, 16922, 16923, 19790, 17986, 18750, 9048, 9050, 19500, 19503, 19507, 19893];
+  const no = [95112, 86050, 84654, 63274, 16948, 5805, 2464, 16918, 16920, 16922, 16923, 19790, 17986, 18750, 9048, 9050, 19500, 19503, 19507, 19893];
   for (const l of Object.values(STICKERS)) for (const id of l) assert(!no.includes(id));
 });
 
@@ -127,4 +127,12 @@ Deno.test("стикеры: ответ на стикер, пауза, выклю�
   await t.msg(A, "Эль, спасибо", { peer_id: C });
   assertEquals(st(), 3, "не чаще раза в 10 минут");
   await t.db.close();
+});
+
+Deno.test("стикеры: после отказа ВК пробуем другой, но не бесконечно", async () => {
+  let n = 0, fails = 2;
+  const go = () => new Stickers({ store: {} as any, now: () => 0, ext: () => Promise.resolve({}), call: () => (n++, n <= fails ? Promise.reject(new Error("VK 100: this sticker is not available")) : Promise.resolve([{}])) }).back(1, true);
+  assertEquals([await go(), n], [true, 3]);
+  [n, fails] = [0, 99];
+  assertEquals([await go(), n], [false, 3]);
 });
