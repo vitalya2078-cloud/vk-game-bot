@@ -1,4 +1,4 @@
-// «Своё дело»: экраны и слова. В личке кнопки, в беседе короткие ответы без кнопок. Правила и числа - delo.ts.
+// «Своё дело»: экраны и слова. В беседе то же, что в личке: слова «улов» и «на смену» отвечают коротко, разделы открываются с кнопками того, кто позвал. Правила и числа - delo.ts.
 import type { View } from "./bot.ts";
 import * as d from "./delo.ts";
 import { weekId } from "./event.ts";
@@ -17,9 +17,10 @@ const WORDS: Record<string, string> = {
 const FREE_ONLY: Record<string, string> = { "бонус": "ra", "банк": "bank" };
 /** Слова беседы: без «Эль» только те, что в обычной речи не скажешь отдельной фразой. */
 const CHAT: Record<string, string> = {
-  "улов": "fish", "на смену": "sh", "работать": "sh", "смена": "sh", "работа": "sh", "ферма": "farm", "моя ферма": "farm", "собрать урожай": "farm", "собрать доход": "all", "кошелек": "wal", "мой кошелек": "wal", "баланс": "wal", "мой баланс": "wal", "деньги": "wal", "кроны": "wal", "мои кроны": "wal", "счет": "wal", "золото": "wal", "монеты": "wal", "сколько денег": "wal",
-  "паек": "ra", "бонус": "ra", "топ богачей": "top", "богачи": "top", "артель": "art", "свое дело": "dm", "мое дело": "dm", "бизнес": "dm", "мой бизнес": "dm", "имущество": "dm", "казначей": "dm", "базар": "dm", "пожитки": "dm",
+  "улов": "fish", "на смену": "sh", "работать": "sh", "смена": "sh", "работа": "job", "сменить работу": "job", "ферма": "farm", "моя ферма": "farm", "собрать урожай": "all", "собрать доход": "all", "кошелек": "wal", "мой кошелек": "wal", "баланс": "wal", "мой баланс": "wal", "деньги": "wal", "кроны": "wal", "мои кроны": "wal", "счет": "wal", "золото": "wal", "монеты": "wal", "сколько денег": "wal",
+  "паек": "ra", "бонус": "ra", "топ богачей": "top", "богачи": "top", "артель": "art", "свое дело": "", "мое дело": "", "бизнес": "biz", "мой бизнес": "biz", "предприятия": "biz", "имущество": "prop", "мое имущество": "prop", "казначей": "bank", "базар": "baz", "пожитки": "poz", "меценат": "pat", "амбар": "farm", "лавочка": "lav", "случай дня": "case",
 };
+const CHAT_SHORT = new Set(["sh", "fish", "ra", "all", "wal", "top", "art"]);
 export const deloWord = (k: string): boolean => Object.hasOwn(WORDS, k);
 const norm = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/[.!?]+$/, "").replace(/\s+/g, " ").trim();
 const HOUR = 3_600_000;
@@ -34,7 +35,7 @@ const thing = (k: string) => `${d.THINGS[k].e} ${d.THINGS[k].n}`;
 export class Delo {
   constructor(private c: {
     store: Store; now: () => number; rng: Rng; names(ids: number[]): Promise<Map<number, string>>; link(u: number, c?: "nom" | "dat"): Promise<string>;
-    toDm(text: string): Promise<View>; on(peer: number): Promise<boolean>;
+    on(peer: number): Promise<boolean>;
   }) {}
   private b(l: string, x: string, color?: "primary" | "positive" | "negative", e: Record<string, string | number> = {}): Button { return btn.cb(l, { a: "bzx", x, ...e }, color); }
   private async get(u: number): Promise<d.Purse> {
@@ -158,7 +159,7 @@ export class Delo {
   private shiftText(r: ReturnType<typeof d.shift>, p: d.Purse): string[] {
     return [
       `${r.job.e} ${r.job.n}: +${fmt(r.pay)} 💰`, r.say, ...(r.item ? [`🎁 Находка: ${thing(r.item)}`] : []), ...(r.up ? [`⬆ Вы теперь ${r.up}: плата выше.`] : []),
-      ...(r.open ? [`🆕 Открылась работа: ${r.open.e} ${r.open.n}. Сменить: «работа» в личке.`] : []), "", `💰 Кроны: ${fmt(p.cash)}`,
+      ...(r.open ? [`🆕 Открылась работа: ${r.open.e} ${r.open.n}. Сменить: «работа».`] : []), "", `💰 Кроны: ${fmt(p.cash)}`,
     ];
   }
   private async shift(u: number): Promise<View> {
@@ -441,15 +442,29 @@ export class Delo {
     return { ...(await this.bank(u, [n > 0 ? `✅ Положили ${fmt(n)} 💰` : `✅ Забрали ${fmt(-n)} 💰`, ""])), at: at("bank") };
   }
 
-  /** Беседа: коротко, без кнопок. Выключается админом: «Своё дело» в настройках. */
+  /** Раздел в беседе: тот же экран, но кнопки слушаются только того, кто позвал. */
+  async chat(peer: number, u: number, x: string, q: Record<string, unknown> = {}): Promise<View> {
+    if (!(await this.c.on(peer))) throw new GameError("«Своё дело» в этой беседе выключили админы.");
+    if (x === "sh" || x === "fish" || x === "top") {
+      const v = await this.say(peer, u, x);
+      return { ...v, kb: v.kb ?? inline([...(x === "sh" ? [[this.b("🧰 Сменить работу", "job", "primary")]] : []), back]) };
+    }
+    return { ...(x ? await this.open(u, null, x, q) : await this.menu(u)), priv: true };
+  }
+  /** Беседа. Выключается админом: «Своё дело» в настройках. */
   async command(m: { peer_id: number; from_id: number }, text: string, to: number | null): Promise<View | null> {
     const t = norm(text.replace(/\[(?:id|club|public)\d+\|[^\]]*\]/g, " ")), peer = m.peer_id, u = m.from_id;
-    const k = CHAT[t], give = t.match(/^артель (?:вложить|положить|дать) (\d{1,9})(?: крон[аыу]?)?$/), pay = t.match(/^(?:передать|дать|перевести) (\d{1,9}) крон[аыу]?$/);
-    if (!k && !give && !pay) return null;
+    const k = CHAT[t], give = t.match(/^артель (?:вложить|положить|дать) (\d{1,9})(?: крон[аыу]?)?$/), pay = t.match(/^(?:передать|дать|перевести) (\d{1,9}) крон[аыу]?$/), chest = /^казначей (?:положить|взять|снять) \d{1,12}$/.test(t);
+    if (k === undefined && !give && !pay && !chest) return null;
     if (!(await this.c.on(peer))) return { text: "🔕 «Своё дело» в этой беседе выключили админы. В личке оно работает.", priv: true };
-    const now = this.c.now(), mine = (l: string[]): View => ({ text: l.join("\n"), priv: true });
+    if (chest) return { ...(await this.word(u, null, t))!, priv: true };
     if (pay) return this.pay(u, to, Number(pay[1]));
     if (give) return this.artelGive(peer, u, Number(give[1]));
+    return CHAT_SHORT.has(k) ? this.say(peer, u, k) : this.chat(peer, u, k);
+  }
+  /** Короткие ответы беседы, без кнопок. */
+  private async say(peer: number, u: number, k: string): Promise<View> {
+    const now = this.c.now(), mine = (l: string[]): View => ({ text: l.join("\n"), priv: true });
     switch (k) {
       case "sh": {
         const art = await this.c.store.artel(peer, u, weekId(now)), lvl = d.artelLevel(Number(art.sum)), goal = d.orderGoal(lvl), pays = d.orderPay(lvl);
@@ -459,19 +474,19 @@ export class Delo {
       }
       case "fish": { const { done } = await this.c.store.artel(peer, u, weekId(now)), { p, r } = await this.edit(u, (p) => d.fish(p, now, this.c.rng, done ? D.orderBonus : 0)); return mine([...this.fishText(r, p), "Снова клюнет через 3 часа"]); }
       case "ra": { const { p, r } = await this.edit(u, (p) => d.ration(p, now)); return mine([`🎁 Паёк: +${fmt(r.pay)} 💰`, `Дней подряд: ${r.n}`, "", `💰 Кроны: ${fmt(p.cash)}`]); }
-      case "farm": case "all": {
+      case "all": {
         const p0 = await this.get(u);
-        if (!d.hourly(p0.data)) return this.c.toDm(`🌾 Фермы у вас пока нет.\n\nПервая грядка стоит ${d.FARM[0].cost} 💰, у вас ${fmt(p0.cash)}. Купить можно в личке: напишите мне «ферма».`);
+        if (!d.hourly(p0.data)) return this.chat(peer, u, "farm"); // доход ещё не с чего: сразу показываем, что купить
         const { p, r } = await this.edit(u, (p) => ({ f: d.reapFarm(p, now), b: d.reapBiz(p, now) }));
         return mine([r.f + r.b ? `📥 Собрано: +${fmt(r.f + r.b)} 💰` : "🌾 Пока собирать нечего, зайдите позже.", `📈 Доход: ${per(d.hourly(p.data))}`, "", `💰 Кроны: ${fmt(p.cash)}`]);
       }
       case "wal": {
         const [p, h, s] = [await this.get(u), await this.c.store.getPlayer(u), await this.c.store.sparkGet(peer, u, mskDay(now))];
-        return mine(["👛 Кошелёк", "", `💰 Кроны: ${fmt(p.cash)}`, ...(h ? [`🪙 Золото: ${fmt(h.gold)}`] : []), `🎇 Искры: ${fmt(s.n)}`, "", "Ещё крон: «улов», «на смену»"]);
+        return mine(["👛 Кошелёк", "", `💰 Кроны: ${fmt(p.cash)}`, ...(h ? [`🪙 Золото: ${fmt(h.gold)}`] : []), `🎇 Искры: ${fmt(s.n)}`, "", "Ещё крон: «улов», «на смену», «Эль, своё дело»"]);
       }
       case "top": return this.top(peer, u);
       case "art": return this.artel(peer, u);
-      default: return this.c.toDm("💼 Ферма, бизнес, имущество и базар живут в личке: напишите мне «своё дело».\n\nА здесь есть «улов», «на смену», «кошелёк», «артель» и «топ богачей».");
+      default: throw new GameError("Кнопка устарела.");
     }
   }
   private async pay(u: number, to: number | null, n: number): Promise<View> {

@@ -1978,6 +1978,17 @@ export class Store {
     return { p: toPlayer(r.p), guild: r.guild ?? null, wb: r.wb ? { active: !!r.wb.active, my_hits: Number(r.wb.my_hits) } : null, pend: r.pend.map(Number), build: r.build.map(Number), auto: r.auto ?? null, seen: r.p?.last_seen ? Date.parse(r.p.last_seen) : null };
   }
 
+  // пульт владельца (owner.ts)
+  ownRow(kind: string, a = 0, b = 0): Promise<any> {
+    return this.rpc("g_own_row", { p_kind: kind, p_a: a, p_b: b });
+  }
+  /** Прежнее значение; null - такой записи нет. */
+  ownSet(kind: string, a: number, b: number, col: string, val: string | number): Promise<{ old: string | number | null } | null> {
+    return this.rpc("g_own_set", { p_kind: kind, p_a: a, p_b: b, p_col: col, p_val: String(val) });
+  }
+  async ownAll(path: string, val: number, set: boolean, init: Record<string, unknown> | null, max: number): Promise<number> {
+    return Number(await this.rpc("g_own_all", { p_path: path, p_val: val, p_set: set, p_init: init, p_max: max }));
+  }
   adminGive(id: number, gold: number, gems: number): Promise<{ gold: number; gems: number } | null> {
     return this.rpc("g_admin_give", { p_id: id, p_gold: gold, p_gems: gems });
   }

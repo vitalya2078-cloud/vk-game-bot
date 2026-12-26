@@ -7,7 +7,7 @@ import { makeBot, makeDb } from "./harness.ts";
 const A = 101, B = 102, C = 2_000_000_001;
 
 async function start() {
-  const t = await makeBot({ seed: 3, grow: true, named: true });
+  const t = await makeBot({ owner: 9, seed: 3, grow: true, named: true });
   for (const [u, n] of [[A, "Борис"], [B, "Вера"]] as const) {
     await t.msg(u, "начать");
     await t.press(u, { a: "cls", c: "warrior" });
@@ -45,7 +45,7 @@ Deno.test("обращения к базе: удар и поход 3, сумка 
   assert(await t.cost(() => t.press(A, { a: "map" })) <= 3, "земли");
   assertEquals(await t.cost(() => t.press(A, { a: "bag" })), 1, "сумка");
   assert(await t.cost(() => t.msg(A, "сумка")) <= 5, "сумка словом");
-  assert(await t.cost(() => t.msg(A, "топ")) <= 5, "топ словом");
+  { const n = await t.cost(() => t.msg(A, "топ")); assert(n <= 5, `топ словом: ${n} ${t.log}`); }
   await t.msg(A, "меню"); // нижние кнопки вернулись, дальше главная ничего не сохраняет
   assert(await t.cost(() => t.msg(A, "меню")) <= 6, "главная словом");
   assert(await t.cost(() => t.msg(A, "Эль, стата", { peer_id: C, conversation_message_id: 5 })) <= 4, "стата в беседе");

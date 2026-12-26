@@ -41,7 +41,7 @@ type Color = "primary" | "positive" | "negative" | "secondary";
 export interface Tip { b: string; a: P; why: string; c?: Color }
 
 /** Версия нижней клавиатуры: подняли - каждый игрок один раз получит новую при следующем нажатии. */
-export const KB_VER = 12;
+export const KB_VER = 13;
 
 // ---------------- где что лежит ----------------
 
@@ -50,7 +50,7 @@ export const KB_VER = 12;
  * По этому же дереву рисуются «🗺 Карта» и строка «📍 Вещи › Кузница» над экраном.
  */
 export const PLACES = {
-  home: { b: "Главная", a: { a: "home" } }, find: { b: "Карта", a: { a: "find" } },
+  home: { b: "Главная", a: { a: "home" } }, find: { b: "Всё", a: { a: "find" } }, mb: { b: "Моя кнопка", a: { a: "mb" } }, ow: { b: "Пульт", a: { a: "ow" } },
   map: { b: "Походы", a: { a: "map" } }, arena: { b: "Арена", a: { a: "arena" } }, pvp: { b: "Все бои", a: { a: "cat", c: "pvp" } },
   hero: { b: "Герой", a: { a: "hero" } }, dev: { b: "Развитие", a: { a: "cat", c: "dev" } },
   gear: { b: "Вещи", a: { a: "cat", c: "gear" } }, shop: { b: "Лавка", a: { a: "shop" } },
@@ -67,7 +67,8 @@ export type Place = keyof typeof PLACES;
 
 /** Экраны каждого места. */
 const INSIDE: Partial<Record<Place, string>> = {
-  home: "map hero shop nx find ev evB",
+  home: "map hero shop nx find ev evB ow", ow: "owS",
+  find: "mb", mb: "mbS",
   map: "rd rdX ab abl abloc hn hnS hnC rf wb wbH wbC tri arena top duo rk", arena: "arF dlF",
   hero: "sk skS skC tal tp tr pets ach heroF aw awP bst story ch rb card", pets: "ptc pp pf pE pS pSk pSr",
   hs: "hsR hsT hsP",
@@ -180,19 +181,62 @@ const same = (x: P, y: P) => x.a === y.a && (x.a !== "how" || x.k === y.k) && x.
 const words = (s: string) => s.replace(/^[^\p{L}]+/u, "");
 /** Короткие подписи для нижних кнопок: по две в ряд, до 13 знаков. */
 const SHORT: Record<string, string> = { way: "📆 Путь",  heroF: "👤 Герой", aw: "✨ Пробудить", eqB: "⚡ Лучшее", bj: "🃏 21", wv: "⚖ Судьба", cu: "🚩 Битва", fc: "⚑ Сторона" };
-const FAIR_FROM = 3;
-/** Нижние кнопки: Главная, Карта (в праздник Ярмарка) и разделы парами. У новичка вместо карты помощь. */
-export function lowList(p: Look | undefined, fair?: { b: string; a: P }): { b: string; a: P; c: Color }[] {
-  const calm = !!p && isCalm(p as Player), at = (k: Place) => TREE.find((x) => x.k === k)!;
-  const order: Place[] = [calm ? "uy" : "map", "hero", "gear", "shop", "life", "mir", calm ? "map" : "uy", "soc"];
-  return [
-    { b: "🏠 Главная", a: PLACES.home.a, c: "positive" },
-    // праздник не ждёт карты: Ярмарка внизу уже с 3 уровня
-    !secOpen(p, "find") && !(fair && p!.level >= FAIR_FROM) ? { b: "❓ Помощь", a: { a: "hlp" }, c: "secondary" } : fair ? { ...fair, c: "positive" } : { b: "🗺 Карта", a: PLACES.find.a, c: "secondary" },
-    // мирного героя бои не ждут раньше, чем он освоится
-    ...order.filter((k) => secOpen(p, k) && !(calm && k === "map" && !secOpen(p, "mir"))).map((k) => ({ b: `${at(k).e} ${PLACES[k].b}`, a: PLACES[k].a as P, c: (k === "map" ? "negative" : "primary") as Color })),
-  ];
+/** Нижние кнопки, которые владелец назначил всем (tune.ts). Пусто - обычный набор. */
+export const LOW: { over: string[] } = { over: [] };
+/** Имя кнопки для хранения: «fsh», «cat:gear», «how:pm». */
+export const keyOf = (a: P): string => [a.a, ...(a.a === "cat" ? [a.c] : a.a === "how" ? [a.k] : [])].join(":");
+/** Пульт владельца: такая своя кнопка есть только у него. */
+export const OWN_KEY = "ow";
+/** Всё, что можно поставить вниз: разделы и функции. */
+let keys: Map<string, { b: string; a: P }> | null = null;
+export function lowKeys(): Map<string, { b: string; a: P }> {
+  if (keys) return keys;
+  keys = new Map([["home", { b: "🏠 Главная", a: PLACES.home.a }], ["find", { b: "☰ Всё", a: PLACES.find.a }]]);
+  for (const b of TREE) keys.set(keyOf(PLACES[b.k].a), { b: `${b.e} ${PLACES[b.k].b}`, a: PLACES[b.k].a });
+  // «Арена» и «Рынок» раньше разделов с тем же адресом: берём подпись функции
+  for (const b of ALL) for (const l of b.in) if (l.a.a !== "cat") keys.set(keyOf(l.a), { b: shortOf(l), a: l.a.a === "heroF" ? { a: "hero" } : l.a });
+  keys.set("hero", { b: "👤 Герой", a: PLACES.hero.a });
+  keys.set("map", { b: "⚔ В бой", a: PLACES.map.a });
+  keys.set("ev", { b: "🎪 Ярмарка", a: { a: "ev" } });
+  return keys;
 }
+/** Своя кнопка героя: выбранная или приглашение выбрать. */
+export function mineOf(p: Look | undefined): { b: string; a: P } {
+  const k = p?.data.mb;
+  if (k === OWN_KEY) return { b: "👑 Пульт", a: { a: "ow" } };
+  const x = k ? lowKeys().get(k) : undefined;
+  return x && !lockOf(p as Player, x.a) ? x : { b: "⭐ Моя кнопка", a: { a: "mb" } };
+}
+/**
+ * Нижние кнопки: одни и те же, где бы герой ни был. Внизу дела, а разделы живут в «Всё».
+ * Новичку четыре кнопки, остальные приходят до 5 уровня. У мирного героя вместо боя рыбалка, вместо сумки досуг.
+ */
+export function lowList(p: Look | undefined): { b: string; a: P; c: Color }[] {
+  const calm = !!p && isCalm(p as Player), lv = !p || p.data.rb ? 99 : p.level, all = secOpen(p, "find"), K = lowKeys();
+  const own = mineOf(p), last = all ? { ...K.get("find")!, c: "primary" as Color } : { b: "❓ Помощь", a: { a: "hlp" }, c: "secondary" as Color };
+  if (LOW.over.length) {
+    const mid = LOW.over.map((k) => k === "mb" ? own : K.get(k)).filter((x): x is { b: string; a: P } => !!x && !(p && lockOf(p as Player, x.a)));
+    return [{ ...K.get("home")!, c: "positive" }, ...mid.slice(0, 8).map((x) => ({ ...x, c: "primary" as Color })), last];
+  }
+  return ([
+    [1, { ...K.get("home")!, c: "positive" }],
+    [1, calm ? { ...K.get("fsh")!, c: "primary" } : { ...K.get("map")!, c: "negative" }],
+    [2, { ...K.get("q")!, c: "primary" }],
+    [3, { ...K.get("daily")!, c: "primary" }],
+    [1, { ...K.get("hero")!, c: "primary" }],
+    [3, { ...K.get(calm ? "cat:uy" : "bag")!, c: "primary" }],
+    [4, { ...K.get("bz")!, c: "primary" }],
+    [2, { ...K.get("shop")!, c: "primary" }],
+    [4, { ...own, c: own.a.a === "mb" ? "secondary" : "primary" }],
+    [1, last],
+  ] as [number, { b: string; a: P; c: Color }][]).filter(([l]) => lv >= l).map(([, x]) => x);
+}
+/** Отпечаток набора: изменился - пора прислать новые кнопки. */
+export const lowMark = (l: { b: string }[]): string => {
+  let h = 7;
+  for (const c of l.map((x) => x.b).join("|")) h = (h * 31 + c.codePointAt(0)!) >>> 0;
+  return `low:${h.toString(36)}`;
+};
 const bare = (s: string) => words(s).toLowerCase().replace(/ё/g, "е").trim();
 /** Подписи нижних кнопок: набранная руками, с эмодзи или без, подпись открывает то же, что и сама кнопка. */
 let labels: Map<string, P> | null = null;
@@ -201,6 +245,8 @@ export function byLabel(text: string): P | undefined {
     labels = new Map();
     const add = (b: string, a: P) => { if (!labels!.has(bare(b))) labels!.set(bare(b), a); };
     for (const l of lowList(undefined)) add(l.b, l.a);
+    for (const b of TREE) add(PLACES[b.k].b, PLACES[b.k].a);
+    add("Карта", PLACES.find.a);
     for (const b of TREE) for (const l of b.in) if (l.a.a !== "cat") add(shortOf(l), l.a.a === "heroF" ? { a: "hero" } : l.a);
     add("❓ Помощь", { a: "hlp" });
   }
@@ -513,7 +559,7 @@ export function answer(text: string): (typeof ANSWERS)[number] | null {
 export const FIND: { w: string[]; b: string; a: P; t: string }[] = [
   { w: ["начат", "новичк", "обучен", "играт", "правил", "помо", "справк", "непонятн"], b: "❓ Помощь", a: { a: "hlp" }, t: "с чего начать" },
   { w: ["главн", "домой"], b: "🏠 Главная", a: { a: "home" }, t: "герой и важное сейчас" },
-  { w: ["карта", "меню", "раздел"], b: "🗺 Карта", a: { a: "find" }, t: "где что лежит" },
+  { w: ["карта", "меню", "раздел"], b: "☰ Всё", a: { a: "find" }, t: "все дела по разделам" },
   { w: ["дальш", "делат", "скучн", "занят"], b: "🧭 Что дальше", a: { a: "nx" }, t: "готовые дела героя" },
   { w: ["охот", "развилк", "вожак", "тропа"], b: "🐾 Охота дня", a: { a: "hn" }, t: "пять боёв с развилками" },
   { w: ["стройк", "строим", "строите", "мост", "маяк"], b: "🏗 Стройка", a: { a: "bd" }, t: "строим всем миром" },

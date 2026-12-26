@@ -1,18 +1,18 @@
-// Мелочи новичка: ярмарка внизу с 3 уровня, рыба засчитана только пойманная, один подарок на экране, ковка без руды, короткие списки.
+// Мелочи новичка: нижние кнопки растут с героем, рыба засчитана только пойманная, один подарок на экране, ковка без руды, короткие списки.
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
 import { newPlayerData } from "../supabase/functions/eltar/engine.ts";
 import { CALM_STEPS, KB_VER, lowList } from "../supabase/functions/eltar/nav.ts";
 
 const U = 501, T0 = Date.parse("2027-01-12T09:00:00Z");
-const fair = { b: "🎄 Ярмарка", a: { a: "ev" } };
 const hero = (level: number, data = {}) => ({ level, data: { ot: 1, ...data } }) as any;
 
-Deno.test("Ярмарка внизу с 3 уровня и у новых героев; без праздника помощь до карты", () => {
-  const has = (l: number, f?: typeof fair) => lowList(hero(l), f).map((x) => String(x.a.a));
-  assertEquals([1, 2, 3, 5, 6, 30].map((l) => has(l, fair).includes("ev")), [false, false, true, true, true, true]);
-  assertEquals([1, 3, 5].map((l) => has(l).includes("hlp")), [true, true, true]);
-  assert(has(6).includes("find") && lowList(undefined, fair).some((x) => x.a.a === "ev"));
+Deno.test("нижние кнопки: у новичка четыре, с 4 уровня десять, последняя - «Всё» или помощь", () => {
+  const has = (l: number, d = {}) => lowList(hero(l, d)).map((x) => String(x.a.a));
+  assertEquals([1, 2, 3, 4, 30].map((l) => has(l).length), [4, 6, 8, 10, 10]);
+  assertEquals([1, 2, 3, 30].map((l) => has(l).at(-1)), ["hlp", "hlp", "find", "find"]);
+  assertEquals(lowList(undefined).length, 10);
+  assert(!has(30, { calm: 1 }).includes("ev"));
 });
 
 Deno.test("первая рыба: сорвалась - не считается, поймана - считается", () => {

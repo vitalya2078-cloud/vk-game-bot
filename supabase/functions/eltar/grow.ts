@@ -3,7 +3,7 @@ import { isCalm } from "./calm.ts";
 import type { Player } from "./engine.ts";
 import { LESSONS } from "./lessons.ts";
 import { isOpen, needAt } from "./levels.ts";
-import { ALL, EARLY, Look, NEST, openedAt, panel, Place, PLACES, SECT, secOpen, shutAt, TREE } from "./nav.ts";
+import { ALL, EARLY, lowList, NEST, openedAt, panel, Place, PLACES, SECT, shutAt, TREE } from "./nav.ts";
 import { btn, Button, inline, Keyboard, rowFits } from "./vk.ts";
 
 type P = Record<string, string | number>;
@@ -11,7 +11,7 @@ interface Screen { text: string; kb: Keyboard }
 
 const leafOf = (k: string) => ALL.flatMap((b) => b.in.map((l) => ({ l, b }))).find((x) => x.l.a.a === k && x.l.a.a !== "cat");
 const isPlace = (k: string): k is Place => k in SECT;
-const FIND = { e: "🗺", t: "что в каком разделе лежит" };
+const FIND = { e: "☰", t: "все дела по разделам" };
 const sect = (k: Place) => k === "find" ? FIND : TREE.find((b) => b.k === k)!;
 
 /** Имя урока - то же, что на кнопке. */
@@ -31,19 +31,19 @@ const open = (k: string) => btn.cb(lessonName(k), { a: "ls", k }, "primary");
 
 /**
  * Весть о новом уровне: одно сообщение на всё, что открылось. null - рассказать нечего.
- * low - открылся раздел: вместе с вестью приходят новые нижние кнопки, а их ВК с кнопками под текстом не совмещает.
+ * low - внизу появилась новая кнопка: она приходит вместе с вестью, а их ВК с кнопками под текстом не совмещает.
  */
-export function growNews(p: Player, from: number, fair = false): { low: boolean; text: string; kb?: Keyboard } | null {
+export function growNews(p: Player, from: number): { low: boolean; text: string; kb?: Keyboard } | null {
   if (p.data.rb) return null;
-  const x = openedAt(p, from), list = [...x.sect, ...x.fn].filter((k) => LESSONS[k]), low = x.sect.length > 0;
+  const x = openedAt(p, from), was = lowList({ ...p, level: from }).map((l) => l.b), down = lowList(p).map((l) => l.b), list = [...x.sect, ...x.fn].filter((k) => LESSONS[k]), low = down.join() !== was.join();
   if (!list.length) return null;
   // много нового сразу (герой вырос на несколько уровней): не больше восьми, остальное в «Уроках»
   const show = list.slice(0, 8), more = list.length > show.length;
   const fresh = new Set<string>(x.fn);
   const line = (k: string) => {
     const b = isPlace(k) ? null : leafOf(k)?.b;
-    // настройки живут на Главной, а в праздник туда уходит и карта: её место внизу занимает ярмарка
-    const where = k === "more" || (k === "find" && fair) ? ", кнопка на «Главной»" : isPlace(k) ? ", кнопка внизу" : b ? `, раздел «${PLACES[b.k].b}»` : "";
+    // настройки живут на Главной, лавка и «Всё» внизу, остальные разделы внутри «Всё»
+    const where = k === "more" ? ", кнопка на «Главной»" : k === "find" || down.includes(lessonName(k)) ? ", кнопка внизу" : isPlace(k) ? ", в «☰ Всё»" : b ? `, раздел «${PLACES[b.k].b}»` : "";
     // у раздела называем то, что в нём уже открыто, а не всё, что когда-нибудь будет
     const what = isPlace(k) && k !== "find" && k !== "more" ? panel(p, k).filter((l) => !fresh.has(String(l.a.a))).slice(0, 3).map((l) => l.b.replace(/^[^\p{L}]+/u, "").toLowerCase()).join(", ") : about(k);
     return [lessonName(k), `      ${what || about(k)}${where}`];
@@ -88,12 +88,6 @@ export function lessonsView(p: Player, s?: string): Screen {
     kb: inline([...pairs(GROUPS.map((x) => btn.cb(x.b, { a: "ls", s: x.k }, "primary"))), ...(GROUPS.length ? [] : [[btn.cb("🗺 Земли", { a: "map" }, "positive")]])]),
   };
 }
-/** Какие разделы видит герой: по ним узнаём, что нижние кнопки пора обновить. */
-export const stage = (p: Look): string => {
-  const n = Object.keys(SECT).filter((k) => secOpen(p, k)).length, calm = isCalm(p) ? "c" : "";
-  return n === Object.keys(SECT).length ? `home${calm}` : `home${calm}:${n}`;
-};
-
 /** Место ещё закрыто: когда откроется и что делать сейчас. null - открыто. */
 export function shutView(p: Player, x: P): Screen | null {
   const l = shutAt(p, x);

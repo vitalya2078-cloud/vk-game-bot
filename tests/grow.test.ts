@@ -58,11 +58,11 @@ Deno.test("рост: на каждом уровне кнопки влезают,
   assertEquals(growNews(p, 1), null, "после перерождения всё открыто");
 });
 
-Deno.test("через бота: у новичка пять кнопок, с уровнем приходят новые и урок, один раз", async () => {
+Deno.test("через бота: у новичка четыре кнопки, с уровнем приходят новые и урок, один раз", async () => {
   const t = await makeBot({ grow: true });
   await t.press(A, { a: "cls", c: "warrior" });
   await t.press(A, { a: "nmK" });
-  assertEquals(names(low(t)), ["🏠 Главная", "❓ Помощь", "⚔ Походы", "👤 Герой", "🎒 Вещи"]);
+  assertEquals(names(low(t)), ["🏠 Главная", "⚔ В бой", "👤 Герой", "❓ Помощь"]);
   t.advance(3000);
   await t.press(A, { a: "home" });
   assert(!offers(t).some((p) => p.a === "cat" && ["trk", "mir", "soc", "life"].includes(p.c)), "закрытых разделов на главной нет");
@@ -108,13 +108,13 @@ Deno.test("через бота: у новичка пять кнопок, с ур
   }
   t.advance(3000);
   await t.msg(A, "карта");
-  assertMatch(said(t).at(-1)!.message, /🔒 🗺 Карта[\s\S]*Откроется на 6 уровне/);
+  assertMatch(said(t).at(-1)!.message, /☰ Всё, что есть в Эльтаре/);
   await t.msg(A, "уроки");
   assertMatch(said(t).at(-1)!.message, /🎓 Уроки/);
   await level(t, 60);
   t.advance(3000);
   await t.press(A, { a: "home" });
-  assertEquals(names(low(t)).length, 10, "взрослому герою всё меню");
+  assertEquals(t.bot.mainKeyboard((await t.store.getPlayer(A))!).buttons.flat().length, 10, "взрослому герою всё меню");
   await t.db.close();
 });
 

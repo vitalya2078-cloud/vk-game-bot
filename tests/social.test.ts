@@ -166,12 +166,9 @@ Deno.test("главное меню: пять рядов по две, разде�
   const t = await setup();
   const menu = t.bot.mainKeyboard();
   const rows = menu.buttons.map((r: any[]) => r.length);
-  const xmas = menu.buttons.flat().some((b: any) => /"ev"/.test(b.action.payload)); // в праздник Ярмарка вместо Опций
   assertEquals(rows, [2, 2, 2, 2, 2]);
   assert(menu.buttons.every((r: any) => rowFits(r)), "подписи не обрезаются");
-  const cats = menu.buttons.flat().map((b: any) => JSON.parse(b.action.payload)).filter((p: any) => p.a === "cat").map((p: any) => p.c);
-  assertEquals(cats, ["gear", "life", "mir", "uy", "soc"]);
-  assertEquals(menu.buttons.flat().some((b: any) => /"find"/.test(b.action.payload)), !xmas, "в праздник вместо Карты Ярмарка");
+  assertEquals(JSON.parse(menu.buttons[4][1].action.payload), { a: "find" }, "последняя кнопка - «Всё»");
   // кнопка нижнего меню - новое сообщение с категорией
   await t.msg(A, "👥 Друзья", { payload: JSON.stringify({ a: "cat", c: "soc" }) });
   const soc = lastTo(t, A);

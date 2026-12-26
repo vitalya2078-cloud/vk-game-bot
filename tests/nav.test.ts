@@ -37,7 +37,7 @@ Deno.test("поиск: слова, фразы, опечатки, пустое; �
   assertMatch(lastAny(t).message, /такого в ней нет/);
   assertEquals(acts(t), [undefined, "home"]);
   await t.msg(A, "найти");
-  assertMatch(lastAny(t).message, /🗺 Карта игры[\s\S]*Настройки/);
+  assertMatch(lastAny(t).message, /☰ Всё, что есть в Эльтаре[\s\S]*Настройки/);
   await t.db.close();
 });
 
@@ -54,7 +54,7 @@ Deno.test("первые шаги: каждый шаг кнопкой с одно
   await t.press(A, { a: "nmK" });
   const menu = t.vk.calls.filter((c) => c.method === "messages.send").at(-2)!.params;
   assertMatch(menu.message, /«Главная»/);
-  assertEquals(kbPayloads(menu).slice(0, 3).map((p) => p.a), ["home", "hlp", "map"], "главные кнопки первые");
+  assertEquals(kbPayloads(menu).slice(0, 3).map((p) => p.a), ["home", "map", "hero"], "главные кнопки первые");
   await t.press(A, { a: "tut", i: 0 });
   assertEquals((await t.store.getPlayer(A))!.data.tut!.n, 0, "без дела подарка нет");
   for (let i = 0; i < STEPS.length; i++) {
@@ -92,7 +92,7 @@ Deno.test("готовые дела сверху; старый герой: нов
   d.gather = { kind: "ore", start: 0, end: 1 } as typeof d.gather;
   await t.store.createPlayer(B, "Ветеран", "mage", 100, d);
   await t.press(B, { a: "nx" });
-  const sent = t.vk.calls.filter((c) => c.method === "messages.send" && /Кнопок внизу стало меньше/.test(c.params.message));
+  const sent = t.vk.calls.filter((c) => c.method === "messages.send" && /Кнопки внизу теперь всегда/.test(c.params.message));
   assertEquals(sent.length, 1);
   assertEquals(kbPayloads(sent[0].params)[0].a, "home");
   assertEquals(kbPayloads(t.vk.last("messages.edit")).slice(0, 2).map((p) => p.a), ["gc", "daily"]);
@@ -100,7 +100,7 @@ Deno.test("готовые дела сверху; старый герой: нов
   await t.press(B, { a: "gc" });
   assert(t.vk.calls.flatMap((c) => kbPayloads(c.params)).some((p) => p.a === "cat"), "под итогом - дорога в «Дела»");
   assertEquals(kbPayloads(t.vk.last("messages.send")), [{ a: "rw" }], "промысел закрыл задание дня: весть с наградой");
-  assert(!t.vk.sent().some((x) => /Кнопок внизу стало меньше/.test(x)));
+  assert(!t.vk.sent().some((x) => /Кнопки внизу теперь всегда/.test(x)));
   await t.db.query("update eltar.players set data = jsonb_set(data, '{energy}', '0') where id = $1", [B]);
   await t.db.close();
 });
@@ -224,8 +224,8 @@ Deno.test("главная: герой, важное дело, все разде�
   // под главной - дела, двери в разделы внизу
   assert(!acts(t).includes("hero") && !acts(t).includes("trk"), "разделы внизу, а не под сообщением");
   assert(acts(t).includes("cat"), "настройки - на Главной");
-  const doors = t.bot.mainKeyboard().buttons.flat().map((b: any) => JSON.parse(b.action.payload)).map((p: any) => (p.a === "cat" ? p.c : p.a));
-  for (const b of TREE) assertEquals(doors.includes(b.k), b.k !== "more", b.k);
+  const doors = t.bot.mainKeyboard().buttons.flat().map((b: any) => JSON.parse(b.action.payload).a);
+  assertEquals(doors, ["home", "map", "q", "daily", "hero", "bag", "bz", "shop", "mb", "find"], "внизу дела, а не разделы");
   for (const b of TREE) {
     t.advance(3000);
     await t.press(A, { a: "find", s: b.k });
@@ -245,47 +245,53 @@ Deno.test("главная: герой, важное дело, все разде�
   await t.db.close();
 });
 
-Deno.test("нижние кнопки: у раздела свои, под сообщением только действия, лишних сообщений нет", async () => {
+Deno.test("нижние кнопки: везде одни и те же, каждая открывает экран, лишних сообщений нет", async () => {
   const t = await makeBot();
   await hero(t, 60);
   for (const a of ["map", "home"]) await t.press(A, { a }); // разовые вести позади
   const sends = () => t.vk.calls.filter((c) => c.method === "messages.send").map((c) => c.params);
   const low = () => sends().filter((x) => x.keyboard && !x.keyboard.inline).at(-1)?.keyboard;
   const tap = async (p: Record<string, unknown>) => { t.advance(3000); t.vk.reset(); await t.msg(A, "кнопка", { payload: JSON.stringify(p) }); };
+  const kb = t.bot.mainKeyboard((await t.store.getPlayer(A))!);
+  assert(kb.buttons.length <= 5 && kb.buttons.every((r: any) => rowFits(r)));
+  for (const p of [...TREE.map((b) => PLACES[b.k].a), ...kb.buttons.flat().map((x: any) => JSON.parse(x.action.payload))]) {
+    await tap(p);
+    assertEquals(sends().length, 1, JSON.stringify(p));
+    assert(!low(), `${JSON.stringify(p)}: кнопки внизу не меняются`);
+    assert(!/не понял|ошибк/i.test(sends()[0].message), sends()[0].message);
+  }
+  // раздел: из него или с него в одно нажатие видно всё, что в нём лежит
   for (const b of TREE) {
     await tap(PLACES[b.k].a);
-    const kb = low();
-    assert(kb, `${b.k}: кнопки раздела пришли`);
-    assert(kb.buttons.length <= 5 && kb.buttons.every((r: any) => rowFits(r)), `${b.k}: ${JSON.stringify(kb.buttons.map((r: any) => r.map((x: any) => x.action.label)))}`);
-    assertEquals(JSON.parse(kb.buttons[0][0].action.payload).a, "home");
-    assert(sends().length <= 2, b.k);
-    // под экраном нет того, что уже внизу
-    const down = new Set(kb.buttons.flat().map((x: any) => x.action.payload)), under = sends().filter((x) => x.keyboard?.inline).flatMap((x) => x.keyboard.buttons.flat());
-    for (const x of under) if (!/eqB/.test(x.action.payload ?? "")) assert(!down.has(x.action.payload), `${b.k}: повтор ${x.action.label}`);
-    // каждая нижняя кнопка открывает экран, и нижние кнопки при этом те же
-    for (const x of kb.buttons.flat().slice(1)) {
-      await tap(JSON.parse(x.action.payload));
-      assert(sends().length, x.action.label);
-      assert(!/не понял|ошибк/i.test(sends().at(-1)!.message), x.action.label);
-    }
-    await tap({ a: "home" });
-    assertEquals(low().buttons.length, t.bot.mainKeyboard().buttons.length, `${b.k}: главная вернула разделы`);
+    const got = kbPayloads(lastAny(t)), p = (await t.store.getPlayer(A))!;
+    assert(got.some((x) => x.a === "find" || x.c === "pvp") || b.in.every((l) => lockOf(p, l.a) || got.some((x) => x.a === l.a.a)), `${b.k}: ${JSON.stringify(got)}`);
   }
-  // повторный вход: одно сообщение, без строки про кнопки
-  await tap({ a: "map" });
-  assertEquals(sends().length, 2);
-  await tap({ a: "map" });
-  assertEquals(sends().length, 1);
-  // «◀ Вещи» под сообщением: экран переезжает вниз вместе с новыми кнопками, старый исчезает
-  t.vk.reset();
-  t.advance(3000);
+  // внутри раздела правим на месте
   await t.press(A, { a: "cat", c: "gear" }, A, 77);
-  assert(low() && t.vk.calls.some((c) => c.method === "messages.delete" && String(c.params.cmids) === "77"));
-  // дальше внутри раздела правим на месте
   t.vk.reset();
   t.advance(3000);
-  await t.press(A, { a: "forge" }, A, 78);
+  await t.press(A, { a: "forge" }, A, 77);
   assertEquals(sends().length, 0);
-  assert(!acts(t).includes("home") && !acts(t).includes("cat"), "«Главная» и раздел уже внизу");
+  await t.db.close();
+});
+
+Deno.test("моя кнопка: выбрал дело - оно внизу; пульт ставит только владелец", async () => {
+  const t = await makeBot({ owner: B });
+  await hero(t, 60);
+  const sends = () => t.vk.calls.filter((c) => c.method === "messages.send").map((c) => c.params);
+  await t.press(A, { a: "home" });
+  await t.press(A, { a: "mb" });
+  assert(!acts(t).includes("mbS"), "пульт игроку не предлагаем");
+  await t.press(A, { a: "mb", s: "life" });
+  assert(kbPayloads(lastAny(t)).some((p) => p.a === "mbS" && p.k === "fsh"));
+  t.vk.reset();
+  await t.press(A, { a: "mbS", k: "fsh" });
+  assert(sends().at(-1)!.keyboard.buttons.flat().some((x: any) => /Рыбалка/.test(x.action.label)));
+  t.advance(3000);
+  await t.press(A, { a: "mbS", k: "ow" });
+  assertEquals((await t.store.getPlayer(A))!.data.mb, "fsh");
+  await t.press(A, { a: "ow" });
+  await t.press(A, { a: "owS", k: "e", s: "g", p: "content.BALANCE.energyMax" });
+  assert(!t.vk.calls.some((c) => /Пульт хозяина|Сейчас:/.test(String(c.params.message ?? ""))));
   await t.db.close();
 });

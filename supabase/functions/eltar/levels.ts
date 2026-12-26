@@ -5,7 +5,7 @@ import { CALM_OPEN, isCalm } from "./calm.ts";
 import type { Player } from "./engine.ts";
 
 /** Что нужно знать о герое, чтобы решить, что ему открыто. */
-export type Look = { level: number; data: { rb?: number; clm?: { on?: 1 }; ot?: 1 } };
+export type Look = { level: number; data: { rb?: number; clm?: { on?: 1 }; ot?: 1; mb?: string } };
 /** Знамя группы ВК, взятое по ссылке, ведёт в бой с этого уровня: ждать остального «Мира» не нужно. */
 export const CLUB_FROM = 5;
 type Table = Record<string, number>;
@@ -16,10 +16,10 @@ type Table = Record<string, number>;
  */
 export const LEVELS: Table = {
   shop: 2, life: 2, fsh: 2,
-  forge: 3, more: 3,
+  forge: 3, more: 3, find: 3,
   sk: 4, ab: 4,
   hn: 5, story: 5,
-  uy: 6, rdl: 6, find: 6,
+  uy: 6, rdl: 6,
   arena: 7, pets: 7,
   soc: 8, tri: 8, wbL: 8,
   gm: 9, ex: 9, mn: 9,

@@ -247,6 +247,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
         return text(out.join("\n"));
       }
       if (url.searchParams.get("autobattle") === "1") {
+        await bot.tuned();
         // непрерывный автофарм: pg_cron каждую минуту обрабатывает активные сессии
         try {
           return text(await bot.autoBattleSweep());
@@ -283,6 +284,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
         }
       }
       if (url.searchParams.get("tick") === "1") {
+        await bot.tuned();
         // расписание (pg_cron раз в 10 минут): мировой босс, сезон, напоминания
         try {
           const st = await sendStory(new VkClient(VK_TOKEN), store, await myGroupId(), Date.now()).catch((e) => (console.error("story", e), "история: ошибка"));

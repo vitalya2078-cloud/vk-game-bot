@@ -246,8 +246,17 @@ Deno.test("беседа: короткие ответы без кнопок, бо
   assertMatch(await k.say(A, "Эль, баланс", at), /Кроны[\s\S]*Искры/);
   assertMatch(await k.say(A, "кошелёк", at), /Кроны/);
   assertMatch(await k.say(A, "Эль, бонус", at), /Паёк/);
-  assertMatch(await k.say(A, "Эль, ферма", at), /Фермы у вас пока нет/);
-  assertMatch(await k.say(A, "Эль, бизнес", at), /живут в личке/);
+  // разделы открываются здесь же, кнопки слушаются только того, кто позвал
+  for (const [w, re] of [["ферма", /🌾 Ферма[\s\S]*👆 Кнопки для/], ["бизнес", /🏭 Бизнес/], ["имущество", /🏡 Имущество/], ["пожитки", /🧺/], ["казначей", /🏦 Казначей/], ["базар", /🏪 Базар/], ["работа", /🧰 Работа/], ["своё дело", /💼 Своё дело/]] as const) {
+    assertMatch(await k.say(A, `Эль, ${w}`, at), re, w);
+    assert(kbPayloads(said(t).at(-1)!).every((p) => p.o === A), w);
+  }
+  const press = async (u: number, p: Record<string, unknown>) => { t.advance(3000); t.vk.reset(); await t.press(u, p, CHAT); return String(said(t).at(-1)?.message ?? snack(t)); };
+  await k.rich(A, 1000);
+  assertMatch(await press(A, { a: "bzx", x: "farmB", k: d.FARM[0].k, o: A }), /готово, доход пошёл/);
+  assertMatch(await press(B, { a: "bzx", x: "farmB", k: d.FARM[0].k, o: A }), /не ваша кнопка/);
+  assertMatch(await press(A, { a: "bz", o: A }), /💼 Своё дело/);
+  assertMatch(await k.say(A, "казначей положить 100", at), /Положили 100/);
   assertMatch(await k.say(A, "на смену", at), /Заказ беседы: 1 из 40/);
   assertMatch(await k.say(A, "топ богачей", at), /Богачи беседы[\s\S]*🥇/);
   const reply = { peer_id: CHAT, reply_message: { from_id: B, conversation_message_id: 5 } };
