@@ -1,5 +1,8 @@
 // «помощь» и «команды»: в личке и в беседе, с героем и без, без обращения, вкладки, длина, отключение.
 
+import { rowFits } from "../supabase/functions/eltar/vk.ts";
+import { EPIC_OPEN } from "../supabase/functions/eltar/epic.ts";
+import { shelf, TALE_BOOK_AT, taleBook } from "../supabase/functions/eltar/help.ts";
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
 
@@ -122,4 +125,11 @@ Deno.test("инструкции в PDF: в личке и в беседе, кно
   await t.press(N, { a: "bks" });
   assertMatch(t.vk.last("messages.edit").message, /Книга Летописца[\s\S]*18\+/);
   await t.db.close();
+});
+
+Deno.test("повесть по саге: кнопка появляется через час после последней главы, не раньше", () => {
+  assertEquals(TALE_BOOK_AT, EPIC_OPEN[4] + 3_600_000);
+  const has = (now: number) => /#povest/.test(JSON.stringify(shelf(true, now)));
+  assert(!has(TALE_BOOK_AT - 1) && has(TALE_BOOK_AT));
+  assert(rowFits(taleBook(TALE_BOOK_AT)[0]));
 });

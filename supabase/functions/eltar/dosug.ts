@@ -7,6 +7,7 @@ import { Duels, LinkKind } from "./duels.ts";
 import { bump, GameError, Player, Rng } from "./engine.ts";
 import { weekId } from "./event.ts";
 import type { VictoryCard } from "./images.ts";
+import { taleBook } from "./help.ts";
 import { FIVE } from "./know.ts";
 import { SWEAR_RE } from "./meta.ts";
 import { mskDay, mskHour, questReward } from "./progress.ts";
@@ -460,7 +461,7 @@ export class Dosug {
     };
     return {
       text: [`🏮 Сага «${EPIC_NAME}»`, "", ...EPIC_CH.map((n, i) => `${i + 1 > open ? "🔒" : s.sv[i + 1] || !i ? "📖" : "▫"} ${i + 1}. ${i + 1 > open || s.sv[i + 1] || !i ? n : "ещё впереди"}${i + 1 > open ? `, ${this.sagaDate(i + 1)}` : ""}`), "", `🏁 Концовок найдено: ${s.ends.length} из ${EPIC_ENDS.length}`, done ? `Последняя: «${EPIC[s.at].end}»` : wait ? `Глава ${ch} откроется ${this.sagaDate(ch)} в 12:00 мск.` : `Закладка: глава ${ch}`].join("\n"),
-      kb: inline([[done ? this.b("🔄 Пройти иначе", "sgC", "positive") : this.b(wait ? `🔔 Позвать на главу ${ch}` : "📖 Читать дальше", wait ? "sgR" : "sgP", "positive", wait ? { i: ch } : {})], [this.b("🗺 Пути", "sgM", "primary"), ...(done ? [] : [this.b("📑 Главы", "sgC", "primary")])], [p ? btn.cb("📚 Истории", { a: "tl" }) : this.hub()]]),
+      kb: inline([[done ? this.b("🔄 Пройти иначе", "sgC", "positive") : this.b(wait ? `🔔 Позвать на главу ${ch}` : "📖 Читать дальше", wait ? "sgR" : "sgP", "positive", wait ? { i: ch } : {})], [this.b("🗺 Пути", "sgM", "primary"), ...(done ? [] : [this.b("📑 Главы", "sgC", "primary")])], ...(done ? taleBook(now) : []), [p ? btn.cb("📚 Истории", { a: "tl" }) : this.hub()]]),
     };
   }
   private async sagaPage(u: number, p: Player | null, pre: string[] = [], got?: EpicState): Promise<View> {
@@ -474,7 +475,7 @@ export class Dosug {
       const k = EPIC_ENDS.findIndex((e) => e[0] === pg.end), link = await this.link(p, "saga");
       return {
         text: [...pre, epicText(s), "", `🏁 Концовка: «${pg.end}»`, `Найдено: ${s.ends.length} из ${EPIC_ENDS.length}`, "", `Друзьям: у меня сага кончилась так: «${pg.end}». А как будет у тебя? ${link}`].join("\n"),
-        kb: inline([[this.b("🔄 Пройти иначе", "sgC", "positive")], [this.b("🗺 Пути", "sgM", "primary"), this.b("🖼 Картинкой", "sgI", "primary", { i: k })], [this.share(link)]]),
+        kb: inline([[this.b("🔄 Пройти иначе", "sgC", "positive")], [this.b("🗺 Пути", "sgM", "primary"), this.b("🖼 Картинкой", "sgI", "primary", { i: k })], ...taleBook(now), [this.share(link)]]),
       };
     }
     return { text: [...pre, ...head, epicText(s)].join("\n"), kb: inline(epicOptions(s).map(([i, l]) => [this.b(l, "sgG", "primary", { k: s.at, i })])) };
