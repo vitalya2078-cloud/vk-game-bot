@@ -26,6 +26,9 @@ const HOUR = 3_600_000;
 const back = [btn.cb("◀ Своё дело", { a: "bz" })];
 const per = (n: number) => `${fmt(n)} в час`;
 const stars = (s: number) => "★".repeat(s) + "☆".repeat(D.stages - s);
+/** Имя вещи одним словом, чтобы влезло на половину строки. */
+const BRIEF: Record<string, string> = { scope: "Труба", penny: "Медяк", music: "Шкатулка", bird: "Птица", shell: "Ракушка", pearl: "Жемчужина", rod: "Удочка" };
+const brief = (k: string) => { const w = d.THINGS[k].n.split(" "), x = BRIEF[k] ?? (/(?:ый|ой|ая|ое)$/.test(w[0]) ? w[1] : w[0]); return x[0].toUpperCase() + x.slice(1); };
 const thing = (k: string) => `${d.THINGS[k].e} ${d.THINGS[k].n}`;
 
 export class Delo {
@@ -243,7 +246,7 @@ export class Delo {
   private async props(u: number, pre: string[] = []): Promise<View> {
     const p = await this.get(u), now = this.c.now(), rows: Button[][] = [];
     const st = (x: d.Prop) => { const y = p.data.pr?.[x.k]; return !y ? `${fmt(x.cost)} 💰, ${x.t}` : y.t === undefined ? x.go ? `на месте, состояние ${y.w}%` : `ваше, ${x.t}` : y.t > now ? `в пути, вернётся через ${d.span(y.t - now)}` : "✅ вернулись, встречайте"; };
-    const l = d.PROPS.map((x) => { const y = p.data.pr?.[x.k]; return this.b(`${x.e} ${x.k === "house" ? "Дом жильцов" : x.n}`.slice(0, 13), "propV", y ? "positive" : "primary", { k: x.k }); });
+    const l = d.PROPS.map((x) => { const y = p.data.pr?.[x.k]; return this.b(`${x.e} ${x.k === "house" ? "Дом" : x.n}`.slice(0, 13), "propV", y ? "positive" : "primary", { k: x.k }); });
     for (let i = 0; i < l.length; i += 2) rows.push(l.slice(i, i + 2));
     return { text: [...pre, "🏡 Имущество", "", ...d.PROPS.flatMap((x) => [`${x.e} ${x.n}`, `      ${st(x)}`]), "", `💰 Кроны: ${fmt(p.cash)}`].join("\n"), kb: inline([...rows, back]) };
   }
@@ -268,7 +271,7 @@ export class Delo {
 
   private async bag(u: number, n: number, pre: string[] = []): Promise<View> {
     const p = await this.get(u), m = p.data, l = Object.keys(m.it ?? {}).filter((k) => d.THINGS[k]), size = 4, last = Math.max(0, Math.ceil(l.length / size) - 1), at = Math.min(Math.max(0, n), last), page = l.slice(at * size, at * size + size), rows: Button[][] = [];
-    const b = page.map((k) => this.b(`${d.THINGS[k].e} ${d.THINGS[k].n.split(" ").at(-1)}`.slice(0, 13), "it", "primary", { k }));
+    const b = page.map((k) => this.b(`${d.THINGS[k].e} ${brief(k)}`, "it", "primary", { k }));
     for (let i = 0; i < b.length; i += 2) rows.push(b.slice(i, i + 2));
     const on = Object.entries(m.use ?? {}).filter(([k, x]) => x > 0 && d.THINGS[k]);
     return {
@@ -351,7 +354,7 @@ export class Delo {
   private async patron(u: number, pre: string[] = []): Promise<View> {
     const p = await this.get(u), n = p.data.pat ?? 0, c = d.patronCost(n);
     return {
-      text: [...pre, "🏛 Меценат", "", "Город строит фонтаны, школы и мосты. Кто помогает, того помнят.", "", `Ваших даров: ${n}`, `Следующий: ${fmt(c)} 💰`, "", "Доход это не прибавит, зато дары видны в списке богачей и поднимают в нём выше тех, кто просто копит.", "", `💰 Кроны: ${fmt(p.cash)}`].join("\n"),
+      text: [...pre, "🏛 Меценат", "", "Город строит фонтаны, школы и мосты. Кто помогает, того помнят.", "", `Ваших даров: ${n}`, `Следующий: ${fmt(c)} 💰`, "", "Доход это не прибавит, но подаренное остаётся в счёте нажитого, и место среди богачей вы не потеряете.", "", `💰 Кроны: ${fmt(p.cash)}`].join("\n"),
       kb: inline([[this.b(`🏛 Подарить: ${fmt(c)}`, "patG", p.cash >= c ? "positive" : undefined)], [this.b("🏦 Казначей", "bank", "primary")], back]),
     };
   }
