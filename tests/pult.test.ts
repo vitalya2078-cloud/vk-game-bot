@@ -26,11 +26,13 @@ async function start() {
   const say = async (u: number, w: string, e = {}) => { t.advance(3000); t.vk.reset(); await t.msg(u, w, e); check(); return said().filter((x) => x.peer_id !== P || u === P).map((x) => x.message).join("\n---\n"); };
   const press = async (u: number, p: Record<string, unknown>) => { t.advance(3000); t.vk.reset(); await t.press(u, p); check(); return said().at(-1)?.message ?? JSON.stringify(t.vk.calls.find((c) => c.method === "messages.sendMessageEventAnswer")?.params.event_data ?? ""); };
   const yes = async () => { const k = kbPayloads(said().find((x) => /yes/.test(JSON.stringify(x.keyboard ?? "")))!).find((p) => p.k === "yes")!; return press(O, k); };
-  return { t, said, say, press, yes, h: async (u: number) => (await t.store.getPlayer(u))! };
+  /** «Отменить» под последним действием */
+  const last = async () => ({ a: "owS", k: "undo", t: JSON.parse((await t.store.kvGet("own_log"))!).at(-1).t });
+  return { t, last, said, say, press, yes, h: async (u: number) => (await t.store.getPlayer(u))! };
 }
 
 Deno.test("пульт: чужому ни слов, ни кнопок; величины героя целы", async () => {
-  const { t, say, press, h } = await start(), was = await h(P);
+  const { t, last, say, press, h } = await start(), was = await h(P);
   for (const w of ["пульт", "выдай мне 1000 золота", "поставь мне уровень 500", "прокачай меня", "поставь шанс добычи 100%", "замени всем кнопки на: рыбалка", "выдай всем 100 кристаллов", "поставь gold 5", "отмени"]) assertNotMatch(await say(P, w), /✅|Пульт|ВСЕМ/, w);
   await say(P, "Эль, выдай мне 1000 золота", { peer_id: CHAT });
   for (const p of [{ a: "ow" }, { a: "owS", k: "e", s: "g", p: "content.BALANCE.energyMax" }, { a: "owS", k: "max", u: P }, { a: "owS", k: "undo" }, { a: "owS", k: "yes", id: "x" }, { a: "mbS", k: "ow" }]) assertMatch(await press(P, p), /хозяина/, JSON.stringify(p));
@@ -41,11 +43,11 @@ Deno.test("пульт: чужому ни слов, ни кнопок; велич
 });
 
 Deno.test("выдать, забрать, поставить, отменить: по номеру, имени, ответом, себе; числа с «к» и «млн», опечатки", async () => {
-  const { t, say, press, h, said } = await start(), n = (await h(P)).num;
+  const { t, last, say, press, h, said } = await start(), n = (await h(P)).num;
   assertMatch(await say(O, `эль передай игроку ${n} 23 новогодние игрушки`), /Игрушки[\s\S]*Стало: 23/);
   assertEquals((await h(P)).data.ev!.toys, 23);
   assert(t.vk.calls.some((c) => c.params.peer_id === P || String(c.params.peer_ids ?? c.params.user_id) === String(P)), "игрок узнал о подарке");
-  assertMatch(await press(O, { a: "owS", k: "undo" }), /Отменено/);
+  assertMatch(await press(O, await last()), /Отменено/);
   assertEquals((await h(P)).data.ev!.toys, 0);
   const g = (await h(P)).gold;
   await say(O, "выдай игроку Странник 5к золота");
@@ -87,12 +89,12 @@ Deno.test("выдать, забрать, поставить, отменить: �
 });
 
 Deno.test("всем: только после «да», отменяется; гильдия, беседа, искры", async () => {
-  const { t, say, press, yes, h } = await start(), g = (await h(P)).gold;
+  const { t, last, say, press, yes, h } = await start(), g = (await h(P)).gold;
   assertMatch(await say(O, "выдай всем 500 золота"), /ВСЕМ/);
   assertEquals((await h(P)).gold, g);
   await yes();
   assertEquals((await h(P)).gold, g + 500);
-  await press(O, { a: "owS", k: "undo" });
+  await press(O, await last());
   assertEquals((await h(P)).gold, g);
   await say(O, "выдай всем 10 игрушек"); await yes();
   assertEquals([(await h(P)).data.ev!.toys, (await h(O)).data.ev!.toys], [10, 10]);
@@ -114,7 +116,7 @@ Deno.test("всем: только после «да», отменяется; г�
 });
 
 Deno.test("игра на ходу: словом, по пути, кнопкой; сброс, отмена; ломающее не ставится; кнопки всем", async () => {
-  const { t, say, press, yes, h } = await start(), base = BALANCE.lootChance, en = BALANCE.energyMax;
+  const { t, last, say, press, yes, h } = await start(), base = BALANCE.lootChance, en = BALANCE.energyMax;
   try {
     assertMatch(await say(O, "поставь шанс добычи 40%"), /Стало: 0.4/);
     assertEquals(BALANCE.lootChance, 0.4);
@@ -123,11 +125,11 @@ Deno.test("игра на ходу: словом, по пути, кнопкой; 
     assertEquals(BALANCE.lootChance, base);
     await say(O, "поставь BALANCE.energyMax 44");
     assertEquals(BALANCE.energyMax, 44);
-    await press(O, { a: "owS", k: "undo" });
+    await press(O, await last());
     assertEquals(BALANCE.energyMax, en);
     await press(O, { a: "owS", k: "e", s: "g", p: "content.BALANCE.energyMax" });
     assertMatch(await say(O, "+6"), new RegExp(`Стало: ${en + 6}`));
-    await press(O, { a: "owS", k: "undo" });
+    await press(O, await last());
     assertMatch(await say(O, "поставь BALANCE.energyMax привет"), /число/);
     assertEquals([fullPath("BALANCE.__proto__.x"), fullPath("нет.такого"), tuneGet("content.BALANCE.нет")], [null, null, undefined]);
     // кнопки у всех
@@ -158,14 +160,14 @@ Deno.test("пульт кнопками: каждый раздел игры и г
 });
 
 Deno.test("прокачка до предела: всё на максимуме, игра после неё работает, отмена возвращает прежнего героя", async () => {
-  const { t, say, press, h } = await start();
+  const { t, last, say, press, h } = await start();
   await press(O, { a: "hero" }); // награды за уровень уже получены
   const was = await h(O);
   assertEquals(await t.bot.lesson(P, "прокачай мой профиль до максимума"), "не беседа или нет владельца");
   assertEquals(await t.bot.lesson(O, "прокачай мой профиль до максимума"), "готово");
   await say(O, "поставь мне data.mb ow");
   assert(JSON.stringify(t.bot.mainKeyboard(await h(O))).includes("👑 Пульт"));
-  assertMatch(await say(O, "отмени"), /data\.mb/);
+  assertMatch(await say(O, "отмени"), /Моя кнопка/);
   const p = await h(O);
   assertEquals([p.level, p.data.rb, Object.keys(p.data.eq).length], [1000, 10, 6]);
   assert(p.gold >= 1e9 && p.gems >= 1e6 && Number.isFinite(power(p)) && power(p) > power(was) * 100);
@@ -176,8 +178,53 @@ Deno.test("прокачка до предела: всё на максимуме,
     assert(!/ошибк|сломал/i.test(x), `${JSON.stringify(a)}: ${x}`);
   }
   await t.db.query("update eltar.players set data = jsonb_set(data, '{battle}', 'null') where id = $1", [O]);
-  await press(O, { a: "owS", k: "undo" });
+  await press(O, await last());
   const b = await h(O);
   assertEquals([b.level, b.gold, b.gems, b.data.pets], [was.level, was.gold, was.gems, was.data.pets]);
+  await t.db.close();
+});
+
+Deno.test("«Отменить» отменяет именно своё действие; что меняли позже, не затирает; отчёт по-русски", async () => {
+  const { t, last, say, press, h } = await start();
+  assertMatch(await say(O, "поставь мне data.mb ow"), /⭐ Моя кнопка\nБыло: свободно\nСтало: 👑 Пульт/);
+  const g = (await h(P)).gold;
+  await say(O, "выдай игроку Странник 100 золота");
+  const first = await last();
+  await say(O, "выдай игроку Странник 30 золота");
+  assertMatch(await press(O, first), /Отменено[\s\S]*\+100/);
+  assertEquals((await h(P)).gold, g + 30);
+  assertMatch(await press(O, first), /уже отменено/);
+  assertEquals((await h(P)).gold, g + 30);
+  const give = await last();
+  await say(O, "поставь игроку Странник золото 7");
+  assertMatch(await press(O, give), /Позже вы меняли/);
+  assertEquals((await h(P)).gold, 7);
+  // из меню пульта сперва спрашивает
+  assertMatch(await press(O, { a: "owS", k: "undo" }), /Отменить его\?/);
+  assertEquals((await h(P)).gold, 7);
+  await press(O, await last());
+  assertEquals((await h(P)).gold, g + 30);
+  assertEquals((await h(O)).data.mb, "ow");
+  await t.db.close();
+});
+
+Deno.test("живая речь: просьбы, другой порядок слов, имя в падеже; чужое не достаётся себе", async () => {
+  const { t, say, h } = await start(), n = (await h(P)).num, me = (await h(O)).gold;
+  let g = (await h(P)).gold;
+  for (const w of ["дай страннику 100 золота", `эль, пожалуйста, выдай игроку ${n} 100 золота`, `можешь выдать игроку ${n} 100 золота`, `выдать игроку ${n} 100 золота`, `игроку ${n} дай 100 золота`, `отправь игроку ${n} 100 золота`, `отдай игроку страннику 100 золота`]) {
+    await say(O, w);
+    assertEquals((await h(P)).gold, g += 100, w);
+  }
+  assertEquals((await h(O)).gold, me);
+  assertMatch(await say(O, "дай незнакомцу 100 золота"), /Не нашёл/);
+  assertEquals((await h(O)).gold, me);
+  await say(O, "хочу 500 золота");
+  assertEquals((await h(O)).gold, me + 500);
+  await say(O, `сделай игрока ${n} 50 уровнем`);
+  assertEquals((await h(P)).level, 50);
+  assertMatch(await say(O, "покажи всех игроков"), /👥 Игроки/);
+  assertMatch(await say(O, "дай мне денег"), /Сколько/);
+  await say(O, `отправь игроку ${n} держись, скоро 100 золота в подарок`);
+  assertEquals((await h(P)).gold, g);
   await t.db.close();
 });

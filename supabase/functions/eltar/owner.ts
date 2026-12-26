@@ -10,7 +10,7 @@ import { type RelicId, relicIds, RELICS, RL } from "./shore.ts";
 import { maxHero, maxPurse } from "./maxhero.ts";
 import { D, worth } from "./delo.ts";
 import { byLabel, find, keyOf, LOW, lowKeys, OWN_KEY } from "./nav.ts";
-import { GAME, numOf, RES, type Res, RES_MAX, tidyText, verbOf, type Who, whoOf } from "./ownwords.ts";
+import { GAME, numOf, plainly, RES, type Res, RES_MAX, sameName, tidyText, verbOf, type Who, whoOf } from "./ownwords.ts";
 import type { Store } from "./store.ts";
 import { cfg, cfgSave, fullPath, GROUPS, groupVars, tuneGet, tuneWas } from "./tune.ts";
 import { btn, type Button, fmt, inline, pager, type Payload } from "./vk.ts";
@@ -51,7 +51,13 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 const show = (v: unknown): string => v === undefined || v === null ? "пусто" : typeof v === "number" ? (Number.isInteger(v) ? fmt(v) : String(Math.round(v * 1e6) / 1e6)) : typeof v === "boolean" ? (v ? "да" : "нет")
   : isObj(v) ? (Array.isArray(v) ? `список, ${v.length}` : `набор, ${Object.keys(v).length}`) : String(v).slice(0, 60);
 const two = (l: Button[]) => l.reduce<Button[][]>((r, x, i) => (i % 2 ? r[r.length - 1].push(x) : r.push([x]), r), []);
-const undoRow = () => [b("↩ Отменить", { k: "undo" })];
+/** Кнопка отменяет именно то действие, под которым стоит: t - его метка в журнале. */
+const undoRow = (t: number) => [b("↩ Отменить", { k: "undo", t })];
+/** Путь по-русски: «Материалы › Руда». Чего не знаем, оставляем как в коде. */
+const nameOf = (path: string): string => path === "data.mb" ? "⭐ Моя кнопка" : RES.find((x) => x.path === path && !x.where)?.b ?? path.split(".").filter((k, i) => i || k !== "data").map((k) => LAB[k] ?? k).join(" › ");
+const valOf = (path: string, v: unknown): string => path === "data.mb" ? (v === OWN_KEY ? "👑 Пульт" : lowKeys().get(String(v))?.b ?? "свободно") : show(v);
+/** Чего касалась запись журнала: по этим ключам видно, меняли ли то же самое позже. */
+const touch = (x: Back): string => x.w === "snap" ? `u${x.u}` : x.w === "add" || x.w === "set" ? `u${x.u}.${x.path}` : x.w === "row" ? `${x.kind}.${x.a}.${x.b}.${x.col}` : x.w === "all" ? `all.${x.path}` : x.w === "low" ? "low" : `g.${x.path}`;
 function dig(o: unknown, path: string): unknown {
   for (const k of path.split(".")) {
     if (!isObj(o) || !Object.hasOwn(o, k)) return undefined;
@@ -98,16 +104,31 @@ export class Owner {
     return x && this.d.now() - x.t < ASK_MS ? x : null;
   }
   private async log(): Promise<Note[]> { return JSON.parse((await this.d.store.kvGet(LOG)) || "[]"); }
-  private async note(s: string, back: Back[]): Promise<void> {
-    await this.d.store.kvSet(LOG, JSON.stringify([...(await this.log()), { t: this.d.now(), s, b: back }].slice(-20)));
+  private async note(s: string, back: Back[]): Promise<number> {
+    const l = await this.log(), t = Math.max(this.d.now(), (l.at(-1)?.t ?? 0) + 1);
+    await this.d.store.kvSet(LOG, JSON.stringify([...l, { t, s, b: back }].slice(-20)));
+    return t;
   }
-  private async undo(): Promise<View> {
-    const l = await this.log(), x = l.pop();
-    if (!x) return { text: "↩ Отменять нечего: последние 20 действий уже отменены или их не было." };
+  /** t - какое действие; без него последнее. */
+  private async undo(t?: number): Promise<View> {
+    const l = await this.log(), i = t === undefined ? l.length - 1 : l.findIndex((x) => x.t === t), x = l[i];
+    if (!x) return { text: t === undefined ? "↩ Отменять нечего: последние 20 действий уже отменены или их не было." : "↩ Это действие уже отменено или оно слишком давнее." };
+    if (!x.b.length) {
+      await this.d.store.kvSet(LOG, JSON.stringify(l.filter((y) => y !== x)));
+      return { text: `↩ Это отменить нельзя: ${x.s}.` };
+    }
+    // то же самое меняли ещё раз: старое значение затёрло бы новое
+    const rel = (q: Back) => q.w === "add" || q.w === "all", own = x.b.map(touch), later = l.slice(i + 1).find((y) => y.b.some((q) => !(rel(q) && x.b.every(rel)) && own.some((k) => { const n = touch(q); return n === k || n.startsWith(`${k}.`) || k.startsWith(`${n}.`); })));
+    if (later) return { text: `↩ Позже вы меняли это ещё раз: ${later.s}.\n\nСначала отмените то действие.`, kb: inline([[b("↩ Отменить то", { k: "undo", t: later.t })]]) };
     // сперва убираем запись: повторное нажатие не отменит то же самое дважды
-    await this.d.store.kvSet(LOG, JSON.stringify(l));
+    await this.d.store.kvSet(LOG, JSON.stringify(l.filter((y) => y !== x)));
     for (const y of x.b) await this.back(y);
-    return { text: `↩ Отменено: ${x.s}`, kb: inline(l.length ? [[b("↩ Отменить ещё", { k: "undo" })]] : []) };
+    return { text: `↩ Отменено: ${x.s}` };
+  }
+  /** Из меню: сперва показываем, что именно отменим. */
+  private async lastUndo(): Promise<View> {
+    const x = (await this.log()).at(-1);
+    return x ? { text: `↩ Последнее действие\n\n${x.s}\n\nОтменить его?`, kb: inline([undoRow(x.t)]) } : this.undo();
   }
   private async back(y: Back): Promise<void> {
     const st = this.d.store;
@@ -183,12 +204,12 @@ export class Owner {
       back = add ? { w: "add", u: to, path: x.path, n: now - was } : { w: "set", u: to, path: x.path, v: r.was ?? null };
     }
     const d = now - was;
-    await this.note(`${x.b}, ${who}: ${d >= 0 ? "+" : ""}${fmt(d)}`, [back]);
+    const nt = await this.note(`${x.b}, ${who}: ${d >= 0 ? "+" : ""}${fmt(d)}`, [back]);
     let told = "";
     if (sign && d > 0 && to !== u) {
       await this.d.send(to, { text: `🎁 Подарок от хозяина Эльтара\n\n${x.b}: +${fmt(d)}` }).then(() => told = "\n\nИгрок получил весть о подарке.", () => told = "\n\nНаписать игроку не вышло: сообщения закрыты.");
     }
-    return { text: [`✅ ${who}`, "", x.b, `Было: ${fmt(was)}`, `Стало: ${fmt(now)}`].join("\n") + told, kb: inline([undoRow()]) };
+    return { text: [`✅ ${who}`, "", x.b, `Было: ${fmt(was)}`, `Стало: ${fmt(now)}`].join("\n") + told, kb: inline([undoRow(nt)]) };
   }
 
   /** Массовое - только после подтверждения. */
@@ -201,8 +222,8 @@ export class Owner {
     const st = this.d.store;
     if (x.x === "all") {
       const init = initOf(x.path) ?? null, n = await st.ownAll(x.path, x.n, x.set, init, x.max);
-      await this.note(`всем: ${x.b} ${x.set ? "=" : x.n > 0 ? "+" : ""}${fmt(x.n)}`, x.set ? [] : [{ w: "all", path: x.path, n: x.n, max: x.max }]);
-      return { text: `✅ Готово, героев: ${n}\n\n${x.b}: ${x.set ? "теперь" : x.n > 0 ? "прибавлено" : "убавлено"} ${fmt(Math.abs(x.n))}\n\nСообщений игрокам я не посылал. Рассказать: «напиши всем текст».`, ...(x.set ? {} : { kb: inline([undoRow()]) }) };
+      const nt = await this.note(`всем: ${x.b} ${x.set ? "=" : x.n > 0 ? "+" : ""}${fmt(x.n)}`, x.set ? [] : [{ w: "all", path: x.path, n: x.n, max: x.max }]);
+      return { text: `✅ Готово, героев: ${n}\n\n${x.b}: ${x.set ? "теперь" : x.n > 0 ? "прибавлено" : "убавлено"} ${fmt(Math.abs(x.n))}\n\nСообщений игрокам я не посылал. Рассказать: «напиши всем текст».`, ...(x.set ? {} : { kb: inline([undoRow(nt)]) }) };
     }
     if (x.x === "ban") {
       await st.adminBan(x.u, x.on);
@@ -210,8 +231,8 @@ export class Owner {
     }
     const c = await cfg(st), old = c.low;
     await cfgSave(st, { ...c, low: x.l });
-    await this.note("нижние кнопки у всех", [{ w: "low", l: old }]);
-    return { text: `✅ Нижние кнопки у всех: ${x.l.length ? "новые" : "обычные"}.\n\nКаждый увидит их, когда откроет любой раздел.`, kb: inline([undoRow()]) };
+    const nt = await this.note("нижние кнопки у всех", [{ w: "low", l: old }]);
+    return { text: `✅ Нижние кнопки у всех: ${x.l.length ? "новые" : "обычные"}.\n\nКаждый увидит их, когда откроет любой раздел.`, kb: inline([undoRow(nt)]) };
   }
 
   private async game(path: string, v: Prim): Promise<View> {
@@ -232,9 +253,9 @@ export class Owner {
       await cfgSave(this.d.store, c);
       throw new GameError("С таким значением игра ломается у всех, поэтому я вернул как было.");
     }
-    await this.note(`игра: ${path.split(".").slice(1).join(".")}`, [had === undefined ? { w: "game", path } : { w: "gameV", path, v: had }]);
+    const nt = await this.note(`игра: ${path.split(".").slice(1).join(".")}`, [had === undefined ? { w: "game", path } : { w: "gameV", path, v: had }]);
     const name = GAME.find((x) => x.path === path)?.b ?? path.split(".").slice(1).join(".");
-    return { text: [`✅ Игра: ${name}`, "", `Было: ${show(cur)}`, `Стало: ${show(v)}`, "", "Действует у всех в течение минуты."].join("\n"), kb: inline([undoRow()]) };
+    return { text: [`✅ Игра: ${name}`, "", `Было: ${show(cur)}`, `Стало: ${show(v)}`, "", "Действует у всех в течение минуты."].join("\n"), kb: inline([undoRow(nt)]) };
   }
   private async probe(): Promise<Player> {
     const { newPlayerData } = await import("./engine.ts");
@@ -251,14 +272,14 @@ export class Owner {
     const me = structuredClone(row?.data ?? {}), cash = Math.max(Number(row?.cash ?? 0), maxPurse(me, now));
     await st.bzSave(u, cash, worth({ cash, data: me }), me, row?.version ?? -1);
     const q = await this.hero(u);
-    await this.note(`прокачка до предела: ${await this.tag(u)}`, [{ w: "snap", u }]);
+    const nt = await this.note(`прокачка до предела: ${await this.tag(u)}`, [{ w: "snap", u }]);
     return {
       text: [
         `👑 ${q.name}: всё на пределе`, "", `🆙 Уровень: ${q.level}`, `💪 Сила: ${fmt(power(q))}`, `🪙 Золото: ${fmt(q.gold)}`, `💎 Кристаллы: ${fmt(q.gems)}`, `💰 Кроны: ${fmt(cash)}`, "",
         "Ещё на максимуме:", "🎽 вещи и заточка", "🐾 все питомцы", "🏡 дом и конюшня", "💠 реликвии", "🌟 таланты и звёзды", "🏅 достижения и альбом", "🧪 зелья, руда, травы, камни", "💼 «Своё дело»", "",
         "Прежний герой сохранён: «отмени» вернёт как было.",
       ].join("\n"),
-      kb: inline([undoRow()]),
+      kb: inline([undoRow(nt)]),
     };
   }
   private async restore(u: number): Promise<void> {
@@ -296,8 +317,8 @@ export class Owner {
         what = `${RARITIES[it.rarity].emoji} ${it.name}, ${l} уровень. Лежит в сумке`;
       });
     } else return null;
-    await this.note(`${await this.tag(u)}: ${what}`, keep.length && JSON.stringify(keep).length < 60_000 ? keep : []);
-    return { text: `✅ ${await this.tag(u)}\n\nТеперь есть: ${what}.`, kb: inline([undoRow()]) };
+    const nt = await this.note(`${await this.tag(u)}: ${what}`, keep.length && JSON.stringify(keep).length < 60_000 ? keep : []);
+    return { text: `✅ ${await this.tag(u)}\n\nТеперь есть: ${what}.`, kb: inline([undoRow(nt)]) };
   }
 
   // ================= слова =================
@@ -310,7 +331,8 @@ export class Owner {
       : "ref" in w ? m.reply_message?.from_id ?? m.fwd_messages?.[0]?.from_id ?? null : null;
     if (id) return id;
     if ("name" in w) {
-      const l = await this.d.store.find(w.name, 10), hit = l.filter((x) => x.name.toLowerCase().replace(/ё/g, "е") === w.name);
+      const l = [...new Map([...(await this.d.store.find(w.name, 10)), ...(await this.d.store.find(w.name.slice(0, Math.max(2, w.name.length - 3)), 10))].map((x) => [x.id, x])).values()];
+      const full = l.filter((x) => tidyText(x.name) === tidyText(w.name)), hit = full.length ? full : l.filter((x) => sameName(w.name, x.name));
       if (hit.length === 1) return hit[0].id;
       throw new GameError(l.length ? `Кого именно? Напишите номер:\n${l.map((x) => `ID ${x.num}: ${x.name}, ${x.level} ур.`).join("\n")}` : `Не нашёл героя «${w.name}».`);
     }
@@ -340,8 +362,10 @@ export class Owner {
       }
     }
     if (/^(?:пульт|админка|моя админка|пульт хозяина)$/.test(low0)) return inChat ? { text: "👑 Пульт открывается в личке: напишите мне там «пульт»." } : this.home();
-    const forced = /^(?:пульт|админ|хозяин)[,:]?\s+/.test(low0), low = low0.replace(/^(?:пульт|админ|хозяин)[,:]?\s+/, "");
-    const cut = raw.slice(raw.length - raw.trimStart().length).replace(/^(?:пульт|админ|хозяин)[,:]?\s+/i, "");
+    const forced = /^(?:пульт|админ|хозяин)[,:]?\s+/.test(low0), cut = plainly(raw.replace(/^(?:пульт|админ|хозяин)[,:]?\s+/i, "")), low = tidyText(cut);
+    if (!inChat && /^(?:покажи (?:мне )?)?(?:всех )?(?:игроки|игроков|список игроков)$|^(?:сколько игроков|кто (?:сейчас )?играет)$/.test(low)) return this.press(u, { a: "owS", k: "pp" });
+    // «хочу 500 кристаллов»
+    if (!inChat && /^хочу\s+\d/i.test(raw) && RES.some((x) => x.re.test(low))) return this.text(m, `дай мне ${cut}`);
     try {
       const v = await this.say2(m, low, cut, forced, inChat);
       return v && inChat ? { ...v, priv: true } : v;
@@ -352,7 +376,8 @@ export class Owner {
   }
 
   private async say2(m: IncomingMessage, low: string, raw: string, forced: boolean, inChat: boolean): Promise<View | null> {
-    const u = m.from_id, words = low.split(" "), v = verbOf(words[0]);
+    const u = m.from_id, words = low.split(" "), v0 = verbOf(words[0]), v = v0 === "write" && /^отправь/.test(low) && this.gift(low) ? "give" : v0;
+    if (/^(?:удали|удалить|сотри) (?:игрока|героя)(?:\s|$)/.test(low) && !inChat) return { text: "Удалять героев насовсем не умею: это не вернуть. Можно «забань игрока …», а потом «разбань»." };
     if (/^(?:что ты умеешь как хозяину|команды пульта|команды хозяина|список команд пульта)$/.test(low)) return this.guide(0);
     if (/^(?:сводка|отчет)$/.test(low)) return this.d.admin(u, "adm-сводка");
     if (/^(?:статистика бота|ошибки бота|источники игроков)$/.test(low) || (forced && /^(?:статистика|ошибки|источники)$/.test(low))) return this.d.admin(u, /^стат/.test(low) ? "adm" : /^ош/.test(low) ? "adm-errors" : "adm-источники");
@@ -370,8 +395,8 @@ export class Owner {
         const k = this.keyBy((list ?? low.split(/кнопк\S*/)[1] ?? "").trim()), id = (await this.who(m, w))!;
         if (!k) throw new GameError("Какую кнопку поставить? Пример: «поставь игроку 5 кнопку рыбалка».");
         const r = await this.one(id, "data.mb", k, false);
-        await this.note(`моя кнопка: ${await this.tag(id)}`, [{ w: "set", u: id, path: "data.mb", v: r.was ?? null }]);
-        return { text: `✅ ${await this.tag(id)}: «Моя кнопка» теперь ${lowKeys().get(k)!.b}.`, kb: inline([undoRow()]) };
+        const nt = await this.note(`моя кнопка: ${await this.tag(id)}`, [{ w: "set", u: id, path: "data.mb", v: r.was ?? null }]);
+        return { text: `✅ ${await this.tag(id)}: «Моя кнопка» теперь ${lowKeys().get(k)!.b}.`, kb: inline([undoRow(nt)]) };
       }
       if (!list) return w || forced ? { text: "На какие? Перечислите через запятую: «замени всем кнопки на: в бой, герой, сумка, рыбалка, моя кнопка».\n\nГлавная и «Всё» остаются всегда, между ними до восьми ваших." } : null;
       const keys: string[] = [], bad: string[] = [];
@@ -394,9 +419,13 @@ export class Owner {
 
     // --- беседа в конце фразы: «... в беседе Тартар» ---
     const inPeer = low.match(/\s(?:в|из) бесед[еуы]\s+(.+)$/), peer = inPeer ? (await this.place("chats", inPeer[1])).id : m.peer_id;
-    const { who: w, rest: r1 } = whoOf((inPeer ? low.slice(0, inPeer.index) : low).split(" ").slice(1).join(" "));
+    const { who: w0, rest: r1 } = whoOf((inPeer ? low.slice(0, inPeer.index) : low).split(" ").slice(1).join(" "));
     let rest = r1.replace(/(?:^|\s)(?:пожалуйста|еще|штук\S*|шт|ровно|на|до|в|=)(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
-    const all = !!w && "all" in w;
+    const w = w0 ?? (m.reply_message ? null : this.stray(rest)), all = !!w && "all" in w;
+    if (w && !w0 && "name" in w) {
+      if (inChat && !forced) return null; // «Эль, дай Маше пирожок»
+      rest = rest.replace(w.name, " ").replace(/\s+/g, " ").trim();
+    }
 
     if (v === "ban" || v === "unban") {
       if (!w || all || (inChat && !forced)) return null; // в беседе «забань» - это бан из беседы
@@ -430,8 +459,8 @@ export class Owner {
       const id = (await this.who(m, w))!, n = name[1].trim();
       if (!/^[\p{L}\p{N}][\p{L}\p{N} _-]{1,18}[\p{L}\p{N}]$/u.test(n)) throw new GameError("Имя: 3-20 символов, буквы, цифры, пробел, дефис.");
       const r = await this.one(id, "name", n, false);
-      await this.note(`имя: ${r.was} → ${n}`, [{ w: "set", u: id, path: "name", v: r.was }]);
-      return { text: `✅ Герой «${r.was}» теперь «${n}».`, kb: inline([undoRow()]) };
+      const nt = await this.note(`имя: ${r.was} → ${n}`, [{ w: "set", u: id, path: "name", v: r.was }]);
+      return { text: `✅ Герой «${r.was}» теперь «${n}».`, kb: inline([undoRow(nt)]) };
     }
     if (v === "set" && w && !all && /(?:^|\s)класс(?=\s|$)/.test(rest)) {
       const id = (await this.who(m, w))!, c = byWord(rest.replace(/(?:^|\s)класс(?=\s|$)/, " ").trim(), Object.keys(CLASSES) as ClassId[], (k) => CLASSES[k].name);
@@ -440,8 +469,8 @@ export class Owner {
       if (p.data.battle) throw new GameError("Герой сейчас в бою, класс поменяю после боя.");
       await this.d.mutate(id, (q) => { if (q.data.aw) q.data.aw = AWAKEN[c][0].id; delete q.data.sk; delete q.data.lw; });
       await this.d.store.ownSet("hero", id, 0, "cls", c);
-      await this.note(`класс: ${p.name}`, [{ w: "row", kind: "hero", a: id, b: 0, col: "cls", v: p.cls }, { w: "set", u: id, path: "data.sk", v: p.data.sk ?? null }, { w: "set", u: id, path: "data.aw", v: p.data.aw ?? null }, { w: "set", u: id, path: "data.lw", v: p.data.lw ?? null }]);
-      return { text: `✅ ${p.name}: теперь ${CLASSES[c].name.toLowerCase()}. Вещи остались прежние.`, kb: inline([undoRow()]) };
+      const nt = await this.note(`класс: ${p.name}`, [{ w: "row", kind: "hero", a: id, b: 0, col: "cls", v: p.cls }, { w: "set", u: id, path: "data.sk", v: p.data.sk ?? null }, { w: "set", u: id, path: "data.aw", v: p.data.aw ?? null }, { w: "set", u: id, path: "data.lw", v: p.data.lw ?? null }]);
+      return { text: `✅ ${p.name}: теперь ${CLASSES[c].name.toLowerCase()}. Вещи остались прежние.`, kb: inline([undoRow(nt)]) };
     }
 
     // --- настройка игры по-русски или по пути ---
@@ -525,8 +554,20 @@ export class Owner {
       val = Math.trunc(Math.min(top, Math.max(["level", "warn_limit", "hp"].includes(col[1]) ? 1 : 0, v === "give" ? Number(was) + n : v === "take" ? Number(was) - n : n)));
     }
     await this.d.store.ownSet(kind, at.id, 0, col[1], val);
-    await this.note(`${at.t}: ${col[2]}`, [{ w: "row", kind, a: at.id, b: 0, col: col[1], v: was }]);
-    return { text: `✅ ${at.t || "Без названия"}\n\n${col[2]}\nБыло: ${show(was)}\nСтало: ${show(val)}`, kb: inline([undoRow()]) };
+    const nt = await this.note(`${at.t}: ${col[2]}`, [{ w: "row", kind, a: at.id, b: 0, col: col[1], v: was }]);
+    return { text: `✅ ${at.t || "Без названия"}\n\n${col[2]}\nБыло: ${show(was)}\nСтало: ${show(val)}`, kb: inline([undoRow(nt)]) };
+  }
+
+  /** «отправь игроку 5 1000 золота» - подарок, а не письмо: кроме числа и ресурса ничего нет. */
+  private gift(low: string): boolean {
+    const { who, rest } = whoOf(low.split(" ").slice(1).join(" ")), x = RES.find((r) => r.re.test(rest)), n = x && numOf(rest.replace(x.re, " "));
+    return !!who && !!n && !n.cut.trim();
+  }
+  /** «дай страннику 100 золота»: лишнее слово рядом с числом и ресурсом - это имя, а не повод выдать себе. */
+  private stray(rest: string): Who | null {
+    const x = RES.find((r) => r.re.test(rest)), n = x && numOf(rest.replace(x.re, " "));
+    const left = n ? n.cut.replace(/(?:^|\s)(?:и|по|за|раз|целых|максимум|макс)(?=\s|$)/g, " ").trim() : "";
+    return /^[a-zа-я][a-zа-я0-9_-]+$/.test(left) ? { name: left } : null;
   }
 
   /** Название дела → имя кнопки. */
@@ -553,7 +594,7 @@ export class Owner {
         if ((/^-/.test(t) && dir === 0 && Number(cur ?? 0) >= 0) || sign) return Number(cur ?? 0) + (sign === -1 ? -Math.abs(n.n) : n.n);
         return n.n;
       }
-      if (typeof cur === "number") throw new GameError("Здесь нужно число.");
+      if (typeof cur === "number") throw new GameError(`Здесь нужно число, допишите его в конце. Сейчас: ${show(cur)}.`);
     }
     if (!t) throw new GameError("Какое значение поставить? Допишите его в конце.");
     if (t.length > 2000) throw new GameError("Слишком длинно.");
@@ -562,8 +603,8 @@ export class Owner {
   private async setAt(id: number, path: string, v: Prim): Promise<View> {
     if (path === "data.mb" && v === OWN_KEY && !(await this.d.isOwner(id))) throw new GameError("Пульт бывает только у вас.");
     const lim = RES.find((x) => x.path === path && !x.where), r = await this.one(id, path, v, false, { min: lim?.min ?? (typeof v === "number" ? Math.min(0, v) : 0), max: lim?.max });
-    await this.note(`${await this.tag(id)}: ${path}`, [{ w: "set", u: id, path, v: r.was ?? null }]);
-    return { text: [`✅ ${await this.tag(id)}`, "", path, `Было: ${show(r.was)}`, `Стало: ${show(r.now)}`].join("\n"), kb: inline([undoRow()]) };
+    const nt = await this.note(`${await this.tag(id)}: ${nameOf(path)}`, [{ w: "set", u: id, path, v: r.was ?? null }]);
+    return { text: [`✅ ${await this.tag(id)}`, "", nameOf(path), `Было: ${valOf(path, r.was)}`, `Стало: ${valOf(path, r.now)}`].join("\n"), kb: inline([undoRow(nt)]) };
   }
   private async valueAt(s: string, p: string): Promise<unknown> { return s === "g" ? tuneGet(p) : dig(await this.d.store.getPlayer(Number(s.slice(1))), p); }
   private async enter(u: number, s: string, p: string, raw: string): Promise<View> {
@@ -666,7 +707,7 @@ export class Owner {
     if (k === "max") return this.max(id);
     if (k === "nl") return this.d.admin(u, `adm-безлимит ${id} ${p.v ? "вкл" : "выкл"}`);
     if (k === "ban") return id === u ? { text: "Себя блокировать не буду 🙂" } : p.v ? this.sure([`⛔ Заблокировать героя ${await this.tag(id)}?`], { x: "ban", u: id, on: true }) : this.act({ x: "ban", u: id, on: false });
-    if (k === "undo") return this.undo();
+    if (k === "undo") return p.t === undefined ? this.lastUndo() : this.undo(Number(p.t));
     if (k === "help") return this.guide(Number(p.n) || 0);
     if (k === "adm") return ["adm", "adm-сводка", "adm-errors"].includes(String(p.c)) ? this.d.admin(u, String(p.c)) : this.home();
     if (k === "boss") return this.d.admin(u, "adm-boss");
