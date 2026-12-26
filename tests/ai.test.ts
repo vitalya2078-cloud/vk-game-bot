@@ -48,8 +48,7 @@ Deno.test("нейросеть: служебное не проходит, сбо�
   r = said({ say: "Кому выдать?" });
   assertMatch(await say(O, PHRASE), /Кому выдать/);
   r = said({ cmd: "рыбалка" });
-  assertMatch(await say(O, "хочу чего-нибудь спокойного у воды"), /«рыбалка»/);
-  assertNotMatch(await say(O, "да"), /Не смог|Понял так/);
+  assertMatch(await say(O, "хочу чего-нибудь спокойного у воды"), /рыб|уд/i); // посмотреть можно без «да»
   for (const bad of [() => new Response("x", { status: 500 }), () => Promise.reject(new Error("сеть")), said("ой")]) {
     r = bad;
     assert((await say(O, PHRASE)).length > 0);
@@ -130,5 +129,24 @@ Deno.test("разговор: «мне» после вопроса - это от�
   await say(P, "расскажи что-нибудь про погоду сегодня"); t.advance(11 * 60_000); n = sent.length;
   await say(P, "5");
   assertEquals(sent.length, n);
+  await t.db.close();
+});
+
+Deno.test("полноценный помощник: длинный ответ, живые переносы, несколько дел сразу, массовое переспрашивает", async () => {
+  let r: () => Response | Promise<Response> = said('{"say":"Первая строка\nВторая — **важная**"}');
+  const { t, say, gold } = await start(() => r()), g = await gold(P);
+  assertMatch(await say(O, "придумай пост про зиму в нашей игре"), /Первая строка\nВторая - важная/);
+  r = said("Просто текст без скобок");
+  assertMatch(await say(O, "а как ты вообще поживаешь сегодня"), /Просто текст/);
+  r = said({ say: "Готовлю подарки.", cmds: ["выдай игроку 2 100 золота", "выдай игроку 2 50 руды", "adm-удалить 2"] });
+  assertNotMatch(await say(O, PHRASE), /Делаю/);
+  r = said({ say: "Готовлю подарки.", cmds: ["выдай игроку 2 100 золота", "выдай всем 10 игрушек", "выдай игроку 2 1 золота"] });
+  assertMatch(await say(O, PHRASE), /Готовлю подарки[^]*«выдай игроку 2 100 золота»\n«выдай всем/);
+  assertEquals(await gold(P), g);
+  const x = await say(O, "да");
+  assertEquals(await gold(P), g + 100);
+  assertMatch(x, /Ещё не сделано:\n«выдай игроку 2 1 золота»/);
+  r = said({ cmds: ["сколько у игрока 2 золота"] });
+  assertMatch(await say(O, "интересно, богат ли наш второй"), /Золото: /);
   await t.db.close();
 });

@@ -1947,6 +1947,7 @@ export class Bot {
       const rest = t.split(/\s+/).slice(1).join(" ");
       if (cmd && (t !== text.trim() || cmd !== words[0])) return this.findView(find(t, 5, true).length ? t : " ", [say(`${cmd} ${rest}`)], me);
     }
+    if (!m.web && (await this.owner.mine(u))) return (await this.owner.smart(u, t)) ?? this.findView(t || " ", [], me);
     const v = this.findView(t || " ", [], me), on = me?.data.ai?.on;
     if (!me || me.banned || m.web || on === 0 || !this.aihelp.fits(t)) return v;
     return on ? (await this.aihelp.reply(u, me, t)) ?? v : this.aihelp.offer(v, t);

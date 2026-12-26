@@ -5,15 +5,15 @@ import type { Store } from "./store.ts";
 
 export interface AiCfg { url: string; model: string; day: number; on: boolean }
 export const AI_CFG: AiCfg = { url: "https://gpt-api.ru/v1", model: "claude-haiku-4-5", day: 300, on: true };
-/** Недавний разговор: t - когда, l - реплики по очереди (человек, Эль). Живёт десять минут. */
+/** Недавний разговор: t - когда, l - реплики по очереди (человек, Эль). Вопрос ждёт ответа десять минут. */
 export interface Talk { t: number; l: string[] }
 export const TALK_MS = 10 * 60_000;
-export const live = (x: Talk | null | undefined, now: number): string[] => x && now - x.t < TALK_MS && Array.isArray(x.l) ? x.l : [];
-export const grow = (l: string[], a: string, b: string): string[] => [...l, a.slice(0, 200), b.slice(0, 300)].slice(-6);
+export const live = (x: Talk | null | undefined, now: number, ms = TALK_MS): string[] => x && now - x.t < ms && Array.isArray(x.l) ? x.l : [];
+export const grow = (l: string[], a: string, b: string, n = 10, size = 300): string[] => [...l, a.slice(0, size), b.slice(0, size)].slice(-n);
 /** Последней репликой был вопрос: короткий ответ «мне» или «5» - это продолжение, а не новая команда. */
 export const waits = (l: string[]): boolean => /\?/.test(l.at(-1) ?? "");
 
-const CFG = "ai_cfg", DAY = "ai_day", WAIT = 25_000;
+const CFG = "ai_cfg", DAY = "ai_day", WAIT = 60_000;
 
 export class Ai {
   /** чем кончился последний вопрос: для «нейросеть» в пульте. Ключа здесь не бывает. */
@@ -55,21 +55,23 @@ export class Ai {
     if (n >= c.day - keep) { this.why = "дневной запас кончился"; return null; }
     await this.d.store.kvSet(DAY, `${this.today()}|${n + 1}`); // считаем до вопроса: сбой тоже может стоить денег
     try {
-      const r = await this.call(c, "/chat/completions", { model: c.model, max_tokens: max, messages: [{ role: "system", content: system }, ...past.map((x, i) => ({ role: i % 2 ? "assistant" : "user", content: x })), { role: "user", content: text.slice(0, 1000) }] });
+      const r = await this.call(c, "/chat/completions", { model: c.model, max_tokens: max, messages: [{ role: "system", content: system }, ...past.map((x, i) => ({ role: i % 2 ? "assistant" : "user", content: x })), { role: "user", content: text.slice(0, 4000) }] });
       if (!r.ok) { await r.body?.cancel(); this.why = `сервис ответил ${r.status}`; return null; }
       const s = (await r.json())?.choices?.[0]?.message?.content;
       if (typeof s !== "string" || !s.trim()) { this.why = "пустой ответ"; return null; }
       this.why = "отвечает";
       return s.trim();
     } catch (e) {
-      this.why = (e as Error).name === "TimeoutError" ? "не ответила за 25 секунд" : "нет связи";
+      this.why = (e as Error).name === "TimeoutError" ? "не ответила за минуту" : "нет связи";
       return null;
     }
   }
 }
 
-/** Первый JSON-объект в ответе: модель любит обернуть его в слова или ```json. */
+/** Первый JSON-объект в ответе: модель любит обернуть его в слова или ```json. Ответила просто текстом - это её реплика. */
 export function jsonOf(s: string | null): Record<string, unknown> | null {
   const m = s?.match(/\{[\s\S]*\}/);
-  try { const x = m && JSON.parse(m[0]); return x && typeof x === "object" ? x : null; } catch { return null; }
+  if (!m) return s && !/^[\s`]*\{/.test(s) ? { say: s } : null;
+  for (const y of [m[0], m[0].replace(/\r?\n/g, "\\n"), m[0].replace(/\r?\n/g, " ")]) try { const x = JSON.parse(y); if (x && typeof x === "object") return x; } catch { /* живой перенос строки внутри кавычек */ }
+  return null;
 }
