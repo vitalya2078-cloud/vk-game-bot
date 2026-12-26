@@ -88,6 +88,7 @@ for f,k,imya,_,podskazka in KN:
         if ol: s+=f'<div class="spisok">{shagi(ol)}</div>'
         if ul: s+=spisok(ul)
         if zam: s+=f'<div class="zametka">{zam}</div>'
+        if t=='Разговор с нейросетью': v,_,po=zam.partition('</p>'); s=f'<div class="zametka">{v}</p></div><div class="spisok">{shagi(ol)}</div><div class="zametka">{po}</div>' # вступление раньше шагов
         if i==1: s+=f'<div class="zametka">{vstup}</div>'
         if h=='РП-ДЕЙСТВИЯ': s=s.replace('<p>Своё действие тоже можно сделать:</p>','').replace('Все действия по разделам лежат на странице «РП-действия».','')+dalshe('rp.html','Все РП-действия')
         if sid=='beseda-1': s+=dalshe('statya.html#r4','Подробнее, по шагам')
