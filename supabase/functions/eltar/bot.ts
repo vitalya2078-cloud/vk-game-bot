@@ -26,6 +26,7 @@ import {
 import { AutoModule } from "./auto.ts";
 import { recruitShare, ChatGames } from "./chatgames.ts";
 import { bookBtn, chatCommands, guideChat, guideDm, bookWord, isShelfWord, shelf, tileView } from "./help.ts";
+import { updates, updatesFor } from "./updates.ts";
 import { ChatPanel } from "./chat4.ts";
 import { UnionModule } from "./union.ts";
 import { boonOf } from "./boons.ts";
@@ -1171,8 +1172,10 @@ export class Bot {
         const game = inChat && addressed ? ChatGames.WORDS[text.toLowerCase()] : undefined;
         // справка в беседе - и без обращения, и тем, у кого нет героя
         const about = !inChat || addressed ? helpOn(text, inChat, inChat && /^\S+\s/.test(text) && (await this.chat.extra.ext(m.peer_id)).rp18 !== false) : null;
-        const boss = text && (!inChat || addressed) ? await this.owner.text(m, text) : null;
-        if (boss) view = boss;
+        const asked = inChat || m.reply_message || m.fwd_messages?.length ? null : updatesFor(text, this.now()), news = asked && !(await this.busy(m.from_id)) ? asked : null;
+        const boss = !news && text && (!inChat || addressed) ? await this.owner.text(m, text) : null;
+        if (news) view = news;
+        else if (boss) view = boss;
         else if (about) view = about;
         else if (tab) view = tab === "help" ? guideChat(await this.dmLink()) : { ...this.chatMenu(tab), fresh: true };
         else if (set) view = await this.openPanel(m.from_id, m.peer_id, set);
@@ -1369,6 +1372,12 @@ export class Bot {
     // без героя и до открытия раздела «досуг» ведёт в «Забавы»: они доступны всем
     if (at) return !p || (at.c === "uy" && !secOpen(p, "uy")) ? null : { at, ...(await this.route(u, u, at)) };
     return care(text)!({ id: p?.num, fight: !!p?.data.battle, low: p ? this.mainKeyboard(p) : undefined });
+  }
+
+  /** Герой выбирает имя, пишет письмо или отвечает на него: это его слова, а не просьба. */
+  private async busy(u: number): Promise<boolean> {
+    const p = await this.store.getPlayer(u);
+    return !!p && !!(p.banned || p.data.askName || this.hall.waiting(p) || this.bottle.waiting(p) !== null || this.social.replyTarget(p));
   }
 
   /** Личка: ответ на вопрос из «Досуга» (слово дня, запись в дневник…) или его название. */
@@ -2302,6 +2311,7 @@ export class Bot {
       return this.toDm("🎮 Героя создают в сообщениях сообщества: там вся игра. А в беседе потом можно звать друзей на дуэли, подземелья и турниры.");
     }
     if (a === "bks") return shelf(!inChat || (await this.chat.extra.ext(peer)).rp18 !== false, this.now());
+    if (a === "upd") return updates(String(p.f ?? ""), String(p.t ?? ""), this.now(), Number(p.p) || 0);
     if (a === "hlp") return inChat ? guideChat(await this.dmLink()) : guideDm(String(p.t ?? "start"));
     if (a === "cc" || (inChat && a === "help")) return chatCommands(String(p.t ?? "game"), Number(p.n) || 0);
     if (a === "rpl") return inChat ? this.chat.rp.view(peer, String(p.t ?? ""), Number(p.n) || 0) : rpView();
