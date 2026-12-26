@@ -34,6 +34,7 @@ import { chapterLines, chapterNow, fateOpen, Road, roadWin } from "./road.ts";
 import { ALL, answer, byLabel, closest, crumb, find, fixLayout, gradual, hubOf, KB_VER, lockOf, Look, lowKeys, lowList, lowMark, nextTips, OWN_KEY, panel, Place, parentOf, picOf, PLACES, restText, shortOf, TREE, secOpen, shutAt, similar, step, stepClaim, stepReward, STEPS, stepSync, tipCtx, tips } from "./nav.ts";
 import { needAt } from "./levels.ts";
 import { mbSet, mbView } from "./mybutton.ts";
+import { Ai } from "./ai.ts";
 import { Owner } from "./owner.ts";
 import { tuneLoad } from "./tune.ts";
 import { growNews, lessonsView, lessonView, shutView } from "./grow.ts";
@@ -205,6 +206,9 @@ export interface BotDeps {
   webUrl?: string;
   /** номер мини-приложения ВК; 0 - нет */
   miniApp?: number;
+  /** ключ нейросети (ai.ts); пустой - обходимся без неё */
+  aiKey?: string;
+  aiFetch?: typeof fetch;
   /** селить героев-ботов (npc.ts) */
   npc?: boolean;
 }
@@ -391,6 +395,7 @@ export class Bot {
   private ownerId: number;
   /** пульт владельца */
   private owner: Owner;
+  readonly ai: Ai;
   private ownerSeen: { id: number; at: number } | null = null;
   private now: () => number;
   private admins: Set<number>;
@@ -669,7 +674,13 @@ export class Bot {
     this.chat.warden.send = (peer, v) => this.send(peer, v);
     this.chat.warden.link = async (ref) => `https://vk.me/club${await this.groupIdFn()}?ref=${ref}`;
     this.chat.warden.owner = () => this.ownerIdFn();
+    this.ai = new Ai({ store: this.store, now: this.now, key: deps.aiKey ?? "", fetch: deps.aiFetch });
     this.owner = new Owner({
+      ai: this.ai,
+      plain: async (u, cmd) => {
+        const m = { from_id: u, peer_id: u, text: cmd } as IncomingMessage;
+        return (await this.plainWord(m, cmd)) ?? (await this.command(m, cmd, true));
+      },
       store: this.store, now: this.now, rng: () => this.rng(), isOwner: (u) => this.treasury.isOwner(u),
       mutate: (u, fn) => this.mutate(u, fn, true), resolve: (m, arg) => this.resolveTarget(m, arg), send: (peer, v) => this.send(peer, v),
       admin: (u, cmd) => this.admin({ from_id: u, peer_id: u, text: cmd } as IncomingMessage, cmd.toLowerCase()), profile: (id, v) => this.publicProfile(id, undefined, null),
@@ -825,6 +836,12 @@ export class Bot {
    * Служебное: «!чисто» убирает сообщения, «!правила» присылает и закрепляет правила, «!фото tartar» ставит аватарку из assets/chats, «!итог» - полный список, «=quick 200» - пункт пульта.
    */
   async lesson(peer: number, cmd: string): Promise<string> {
+    // «!нейро фраза» - проба нейросети: ответ в отчёт, никому не пишем и ничего не выполняем
+    if (cmd.startsWith("!нейро")) {
+      if (cmd === "!нейро") return `ключ: ${this.ai.ready ? "есть" : "нет"}; модели: ${this.ai.ready ? (await this.ai.models()).filter((x) => /claude/.test(x)).join(", ") : "-"}`;
+      const t0 = Date.now(), v = await this.owner.smart(await this.ownerIdFn(), cmd.slice(7));
+      return `${v?.text.replace(/\s+/g, " ") ?? "нет ответа"} [${this.ai.why}, ${Date.now() - t0} мс]`;
+    }
     const u = await this.ownerIdFn();
     if (u && peer === u) { // распоряжение пульта в личке владельца
       const v = await this.owner.text({ from_id: u, peer_id: u, text: cmd } as IncomingMessage, cmd);
@@ -1904,6 +1921,7 @@ export class Bot {
     if (book) return { at: { a: "bks" }, ...book };
     const ans = answer(t);
     if (ans) return { text: ans.t, kb: inline([ans.b.map((x) => btn.cb(x[0], x[1], "primary")), [btn.cb("🏠 Главная", { a: "home" })]]) };
+    if (words.length > 1 && !m.web) { const v = await this.owner.smart(u, t); if (v) return v; }
     if (words.length === 1) {
       const word = words[0].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
       const hit = word in map ? word : find(word, 5, true).length ? null : closest(word, Object.keys(map));
