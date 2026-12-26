@@ -1848,6 +1848,19 @@ export class Store {
   }
   /** Вернуть вещь с базара; lot 0 - все, у которых вышел срок. */
   async bzBack(user: number, lot: number, now: number): Promise<number> { return Number(await this.rpc("g_bz_back", { p_user: user, p_lot: lot, p_now: iso(now) })); }
+  /** Заявка «куплю»: кроны сразу уходят в неё. */
+  bzAsk(user: number, item: string, price: number, until: number, max: number, now: number): Promise<{ ok: boolean; why?: string; cash?: number }> {
+    return this.rpc("g_bz_ask", { p_user: user, p_item: item, p_price: price, p_until: iso(until), p_max: max, p_now: iso(now) });
+  }
+  /** Заявки; user < 0 - свои; item - только на эту вещь. */
+  async bzAsks(user: number, item: string | null, now: number, limit: number, offset: number): Promise<{ id: number; item: string; price: number }[]> {
+    return ((await this.rpc("g_bz_asks", { p_user: user, p_item: item, p_now: iso(now), p_limit: limit, p_offset: offset })) ?? []).map((x: { id: number; item: string; price: number }) => ({ id: Number(x.id), item: x.item, price: Number(x.price) }));
+  }
+  bzBring(user: number, ask: number, fee: number, now: number): Promise<{ ok: boolean; why?: string; item?: string; price?: number; pay?: number }> {
+    return this.rpc("g_bz_bring", { p_user: user, p_ask: ask, p_fee: fee, p_now: iso(now) });
+  }
+  /** Вернуть кроны из заявки; ask 0 - из всех, у которых вышел срок. */
+  async bzUnask(user: number, ask: number, now: number): Promise<number> { return Number(await this.rpc("g_bz_unask", { p_user: user, p_ask: ask, p_now: iso(now) })); }
   artel(peer: number, user: number, week: number): Promise<{ sum: number; n: number; done: boolean; mine: number; my: number; who: number; top: { u: number; n: number }[] }> {
     return this.rpc("c_artel", { p_peer: peer, p_user: user, p_week: week });
   }

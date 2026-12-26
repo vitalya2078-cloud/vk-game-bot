@@ -58,3 +58,8 @@ Deno.test("книга: каждая команда беседы боту зна�
   await new Promise((r) => setTimeout(r, 100));
   await t.db.close();
 });
+
+Deno.test("сайт: числа страницы «Своё дело» те же, что в боте", async () => {
+  const { delo } = await import("../docs/gaid/delo.ts");
+  assertEquals(JSON.parse(await Deno.readTextFile(new URL("../docs/gaid/delo.json", import.meta.url))), JSON.parse(JSON.stringify(delo())), "deno run -A docs/gaid/delo.ts > docs/gaid/delo.json");
+});

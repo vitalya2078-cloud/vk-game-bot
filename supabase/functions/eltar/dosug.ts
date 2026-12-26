@@ -2,6 +2,7 @@
 // Работает и без героя: личные записи лежат в таблице me.
 
 import { chOf, EPIC, EPIC_CH, EPIC_ENDS, EPIC_NAME, EPIC_OPEN, epicBack, epicGo, epicNew, epicOpen, epicOptions, EpicState, epicText } from "./epic.ts";
+import { D } from "./delo.ts";
 import { BABIES, BIG, HOMES, SIGNS, SKY, TALES_NIGHT, WEAR } from "./dosugtext.ts";
 import { Duels, LinkKind } from "./duels.ts";
 import { bump, GameError, Player, Rng } from "./engine.ts";
@@ -86,6 +87,8 @@ const TERMS: [string, number][] = [["Через неделю", 7], ["Через 
 const ago = (ms: number) => { const m = Math.max(1, Math.ceil(ms / MIN)); return m < 60 ? `${m} мин.` : `${Math.floor(m / 60)} ч${m % 60 ? ` ${m % 60} мин.` : "."}`; };
 /** Сколько тепла ждёт в деревушке. */
 export const warmNow = (v: { t: number }, now: number): number => Math.min(DS.warmMax, Math.floor((now - v.t) / DS.warmMs));
+/** Сколько крон берут мастера за единицу недостающего тепла. */
+const HANDS = D.hands;
 const plural = (n: number, a: string, b: string, c: string) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? b : c}`;
 
 export class Dosug {
@@ -94,6 +97,7 @@ export class Dosug {
     store: Store; now: () => number; rng: Rng; groupId(): Promise<number>;
     mutate<R>(id: number, fn: (p: Player) => R): Promise<{ p: Player; r: R }>;
     sendView(to: number, v: View): Promise<unknown>; name(u: number): Promise<string>;
+    /** Кроны: + жители принесли, - мастерам; не хватает - отказ. */ crowns(u: number, n: number): Promise<void>;
     draw(peer: number, card: VictoryCard): Promise<string | undefined>;
   }) {
     this.duels = new Duels(c);
@@ -179,6 +183,7 @@ export class Dosug {
       case "vl": return this.village(u);
       case "vlG": return this.gather(u);
       case "vlB": return this.build(u, i, n);
+      case "vlH": return this.hands(u, i, n, Number(q.c));
       case "vlV": return this.visit(u);
       case "bb": return this.baby(u);
       case "bbN": return this.babyNew(u, s);
@@ -549,25 +554,40 @@ export class Dosug {
     const now = this.c.now(), { r } = await this.edit(u, (m) => {
       const v = m.vl;
       const k = v ? warmNow(v, now) : 0;
-      if (!v || !k) return 0;
+      if (!v || !k) return null;
       v.t = k >= DS.warmMax ? now : v.t + k * DS.warmMs;
       v.w += k * DS.warm;
-      return k * DS.warm;
+      return { w: k * DS.warm, c: 2 * k * v.h.reduce((s, x) => s + x, 0) };
     });
-    return this.village(u, r ? [`🔆 Собрано тепла: ${r}`, ""] : []);
+    if (r) await this.c.crowns(u, r.c);
+    return this.village(u, r ? [`🔆 Собрано тепла: ${r.w}`, `💰 Жители принесли крон: ${r.c}`, ""] : []);
   }
-  private async build(u: number, i: number, n: number): Promise<View> {
+  private async build(u: number, i: number, n: number, pay = 0): Promise<View> {
     const { r } = await this.edit(u, (m) => {
       const v = m.vl, x = v && this.plans(v.h).find((q) => q.i === i && q.n === n);
       if (!v || !x) return "Это уже построено.";
-      if (v.w < x.cost) return `Не хватает тепла: нужно ещё ${x.cost - v.w} 🔆`;
-      v.w -= x.cost;
+      const lack = Math.max(0, x.cost - v.w);
+      if (lack * HANDS > pay) return lack;
+      v.w = Math.max(0, v.w - x.cost);
       v.h[i] = n;
       return null;
     });
-    if (r) return { text: "", snack: r };
+    if (pay && r) await this.c.crowns(u, pay);
     const h = HOMES[i];
+    if (typeof r === "number") {
+      return {
+        text: [`${h.e} ${h.n}`, "", `Не хватает тепла: нужно ещё ${r} 🔆`, "", `Можно подождать или нанять мастеров. Они возьмут ${fmt(r * HANDS)} 💰 и построят сразу.`].join("\n"),
+        kb: inline([[this.b(`🔨 Нанять: ${fmt(r * HANDS)} 💰`, "vlH", "positive", { i, n, c: r * HANDS })], [this.b("🏘 Деревушка", "vl", "primary")]]),
+      };
+    }
+    if (r) return { text: "", snack: r };
     return this.village(u, [n > 1 ? `⬆ ${h.n} теперь ${n}-го уровня!` : `🎉 Новый житель: ${h.who}`, `«${h.say[n - 1]}»`, ""]);
+  }
+  /** Мастера: сначала берём кроны, не вышло - build вернёт. */
+  private async hands(u: number, i: number, n: number, c: number): Promise<View> {
+    if (!Number.isInteger(c) || c < HANDS || c > 100_000) return { text: "", snack: "Кнопка устарела." };
+    await this.c.crowns(u, -c);
+    return this.build(u, i, n, c);
   }
   private async visit(u: number): Promise<View> {
     const { r } = await this.edit(u, (m) => {

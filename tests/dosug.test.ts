@@ -142,8 +142,7 @@ Deno.test("деревушка, малыш, пятнашки, дело недел
   await go(A, "vl");
   assertMatch(await go(A, "vlG"), /Собрано тепла: 9/);
   assertMatch(await go(A, "vlB", { i: 1, n: 1 }), /Новый житель: Пекарь Аглая/);
-  await t.press(A, { a: "zx", x: "vlB", i: 2, n: 1 });
-  assertMatch(snack(t), /Не хватает тепла/);
+  assertMatch(await go(A, "vlB", { i: 2, n: 1 }), /Не хватает тепла[\s\S]*мастеров/);
   for (let i = 0; i < 500 && !/Всё построено/.test(last(t).message); i++) {
     t.advance(12 * HOUR);
     await go(A, "vlG");

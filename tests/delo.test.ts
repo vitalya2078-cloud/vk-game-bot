@@ -146,6 +146,95 @@ Deno.test("вещи и базар: купить, продать скупщику
   await t.db.close();
 });
 
+Deno.test("амбар: цена дня, предел, сразу всегда полная цена", async () => {
+  const t = await makeBot(), k = kit(t);
+  assertMatch(await k.go(A, "barn"), /собирать нечего/);
+  await k.rich(A, 0, JSON.stringify({ f: { bed: 5, hen: 2 }, ft: t.now() }));
+  t.advance(8 * HOUR);
+  const due = d.farmDue((await t.store.bzGet(A))!.data, t.now());
+  assertMatch(await k.go(A, "barn"), new RegExp(`В амбар убрано: ${due}[\\s\\S]*Продать запас|В амбар убрано: ${due}`));
+  assertEquals((await t.store.bzGet(A))!.data.gr, due);
+  assertEquals(await k.cash(A), 0);
+  await k.go(A, "barnS");
+  assertEquals(await k.cash(A), Math.floor(due * d.cropPrice(t.now()) / 100));
+  assertMatch(await k.go(A, "barnS"), /пусто/);
+  await k.rich(A, 0, JSON.stringify({ gr: 72 * 20, ft: 0 }));
+  assertMatch(await k.go(A, "barn"), /Амбар полон/);
+  const l = Array.from({ length: 400 }, (_, i) => d.cropPrice(i * DAY));
+  assert(Math.min(...l) === 70 && Math.max(...l) === 150);
+  assert(Math.abs(l.reduce((a, b) => a + b) / 400 - 104) < 5);
+  await t.db.close();
+});
+
+Deno.test("улучшение повозки: рейс дороже, три ступени, в пути нельзя", async () => {
+  const t = await makeBot({ seed: 6 }), k = kit(t);
+  await k.rich(A, 50_000, JSON.stringify({ pr: { wagon: { w: 100 } } }));
+  const w0 = d.worth({ cash: 50_000, data: (await t.store.bzGet(A))!.data });
+  assertMatch(await k.go(A, "propV", { k: "wagon" }), /кованые колёса[\s\S]*188 за 1 200/);
+  for (const n of ["кованые", "крытый", "вторая"]) assertMatch(await k.go(A, "propU", { k: "wagon" }), new RegExp(n));
+  assertMatch(await k.go(A, "propU", { k: "wagon" }), /уже некуда/);
+  const p = (await t.store.bzGet(A))!;
+  assertEquals(p.cash, 50_000 - 1200 - 2400 - 3600);
+  assertEquals(d.worth(p), w0);
+  await k.go(A, "propT", { k: "wagon" });
+  assertMatch(await k.go(A, "propU", { k: "wagon" }), /дождитесь/);
+  t.advance(4 * HOUR);
+  const pay = Number((await k.go(A, "propM", { k: "wagon" })).match(/\+(\d+)/)![1]);
+  assert(pay >= 235 && pay <= 290 * 1.25, String(pay));
+  await t.db.close();
+});
+
+Deno.test("заявки: кроны в залоге, вещь отдают один раз, снятие и срок возвращают всё", async () => {
+  const t = await makeBot(), k = kit(t);
+  await k.rich(A, 1000);
+  await k.rich(B, 0, JSON.stringify({ it: { amber: 1 } }));
+  assertMatch(await k.go(A, "askN"), /Берег/);
+  assertMatch(await k.go(A, "askN", { k: "amber" }), /Янтарь/);
+  assertMatch(await k.go(A, "askP", { k: "amber", n: 130 }), /Заявка висит/);
+  assertEquals(await k.cash(A), 805);
+  assertMatch(await k.go(A, "askP", { k: "pearl", n: 100 }), /Не хватает крон/);
+  assertMatch(await k.go(A, "askP", { k: "glove", n: 100 }), /устарела/);
+  assertMatch(await k.go(B, "ask"), /Янтарь.*195.*есть у вас/);
+  assertMatch(await k.go(B, "it", { k: "amber" }), /ищут и дают 195/);
+  const [a] = await t.store.bzAsks(B, null, t.now(), 9, 0);
+  assertMatch(await k.go(A, "askS", { n: a.id }), /уже закрыли/); // свою не закрыть
+  assertMatch(await k.go(C, "askS", { n: a.id }), /пока нет/);
+  assertMatch(await k.go(B, "askS", { n: a.id }), /\+176/);
+  assertMatch(await k.go(B, "askS", { n: a.id }), /уже закрыли/);
+  assertEquals([await k.cash(A), await k.cash(B)], [805, 176]);
+  assertEquals([d.have((await t.store.bzGet(A))!.data, "amber"), d.have((await t.store.bzGet(B))!.data, "amber")], [1, 0]);
+  assertMatch(await k.go(A, ""), /По вашей заявке принесли «Янтарь/);
+  for (const x of ["shell", "globe", "penny"]) await k.go(A, "askP", { k: x, n: 100 });
+  assertMatch(await k.go(A, "askP", { k: "shell", n: 100 }), /уже 3 заявки/);
+  const mine = await t.store.bzAsks(-A, null, t.now(), 9, 0);
+  assertMatch(await k.go(B, "askX", { n: mine[0].id }), /уже нет/);
+  assertMatch(await k.go(A, "askX", { n: mine[0].id }), /кроны вернулись/);
+  t.advance(4 * DAY);
+  await k.go(A, "");
+  assertEquals(await k.cash(A), 805);
+  await t.db.close();
+});
+
+Deno.test("деревушка: жители приносят кроны, мастера строят за кроны и не берут лишнего", async () => {
+  const t = await makeBot(), k = kit(t), z = (x: string, e = {}) => { t.advance(3000); t.vk.reset(); return t.press(A, { a: "zx", x, ...e }).then(() => String(said(t).at(-1)?.message ?? snack(t))); };
+  await z("vl");
+  assertMatch(await z("vlG"), /Жители принесли крон: 6/);
+  assertEquals(await k.cash(A), 106);
+  await z("vlB", { i: 1, n: 1 });
+  const x = await z("vlB", { i: 2, n: 1 });
+  assertMatch(x, /нанять мастеров/);
+  const c = Number(x.match(/возьмут ([\d ]+) /)![1].replace(/ /g, ""));
+  assertMatch(await z("vlH", { i: 2, n: 1, c }), /Не хватает крон/);
+  await k.rich(A, 5000);
+  await z("vlH", { i: 2, n: 1, c: 40 });
+  assertEquals(await k.cash(A), 5000);
+  assertMatch(await z("vlH", { i: 2, n: 1, c }), /Новый житель/);
+  assertEquals(await k.cash(A), 5000 - c);
+  await z("vlH", { i: 2, n: 1, c });
+  assertEquals(await k.cash(A), 5000 - c);
+  await t.db.close();
+});
+
 Deno.test("беседа: короткие ответы без кнопок, болтовне не мешает, передача с пределами, выключатель", async () => {
   const t = await makeBot({ seed: 2 }), k = kit(t), at = { peer_id: CHAT };
   t.vk.chatAdmins = [C];
@@ -190,6 +279,7 @@ Deno.test("заказ недели: платят один раз и только
   assert(!(await t.store.artelShift(CHAT, C, 5, 7, 150, 3)).fresh);
   assertEquals(await Promise.all([A, B, C].map(async (u) => Number((await t.store.bzGet(u))!.cash))), [150, 150, 0]);
   assertEquals((await t.store.artelShift(CHAT, C, 6, 7, 150, 3)).n, 1);
+  assertEquals((await t.store.artel(CHAT, A, 5)).done, false); // неделя сменилась
   // двое сразу: ничего не теряется
   const x = (await t.store.bzGet(A))!;
   assert(await t.store.bzSave(A, 10, 10, {}, x.version));
@@ -211,7 +301,7 @@ Deno.test("полгода игры: первые дела на первой не
         can(() => d.decide(p, A, false, now, rng));
         d.reapFarm(p, now);
         d.reapBiz(p, now);
-        for (const x of d.PROPS) if (x.go) { can(() => d.meet(p, x.k, now, rng)); if ((p.data.pr?.[x.k]?.w ?? 100) <= 30) can(() => d.repair(p, x.k, now)); can(() => d.trip(p, x.k, now)); }
+        for (const x of d.PROPS) if (x.go) { can(() => d.meet(p, x.k, now, rng)); can(() => { if (p.cash > 3 * d.levelCost(x, p.data.pr![x.k].l ?? 0)) d.upgrade(p, x.k); }); if ((p.data.pr?.[x.k]?.w ?? 100) <= 30) can(() => d.repair(p, x.k, now)); can(() => d.trip(p, x.k, now)); }
         for (let g = 0; g < 8; g++) if (![...d.BIZ.map((x) => () => d.buyBiz(p, x.k, now)), ...d.PROPS.map((x) => () => d.buyProp(p, x.k, now)), ...[...d.FARM].reverse().map((x) => () => d.buyFarm(p, x.k, now))].some(can)) break;
         assert(p.cash >= 0 && Number.isInteger(p.cash));
         if (!first && p.data.b) first = day + 1;

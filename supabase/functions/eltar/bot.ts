@@ -571,7 +571,7 @@ export class Bot {
     this.sad = new Sad(pals);
     const social = { ...pals, name: async (u: number) => (await this.store.getPlayer(u))?.name ?? (await this.chat.names([u])).get(u) ?? "Друг" };
     this.quizzes = new Quizzes(social);
-    this.dosug = new Dosug({ ...social, draw: async (peer, card) => this.upload(peer, await renderVictory(null, card)) });
+    this.dosug = new Dosug({ ...social, crowns: (u, n) => this.delo.move(u, n), draw: async (peer, card) => this.upload(peer, await renderVictory(null, card)) });
     this.missed = new Missed(this.store, this.now);
     this.bottle = new Bottle({ ...pals, owner: () => this.ownerIdFn() });
     this.hall = new Hall({ ...pals, news: (peer, text, skip) => this.guildNews(peer, text, skip) });

@@ -13,7 +13,8 @@ export const D = {
   lots: 5, lotMs: 3 * DAY, lotFee: 0.1, buyer: 0.5, shopUp: 1.3,
   wage: 0.15, man: 0.2, stages: 5, units: 5,
   wear: 10, wornOut: 20, repair: 0.25,
-  artel: [5_000, 20_000, 60_000, 150_000, 400_000], artelBonus: 0.03, orderMin: 3,
+  artel: [5_000, 20_000, 60_000, 150_000, 400_000], artelBonus: 0.03, orderMin: 3, orderBonus: 0.1,
+  barn: 72, asks: 3, levels: 3, levelPay: 0.25, levelCost: 0.6, hands: 40,
 };
 
 // ---------------- работы ----------------
@@ -47,12 +48,12 @@ export const BIZ: Biz[] = [
   { k: "tavern", e: "🍺", n: "Трактир", cost: 75_000, h: 430, st: ["три стола", "зал с очагом", "постоялый двор", "дом у тракта", "трактир на весь край"] },
   { k: "yard", e: "⚓", n: "Верфь", cost: 200_000, h: 1_000, st: ["сарай и лодки", "малый причал", "сухой док", "верфь", "верфь короны"] },
 ];
-export interface Prop { k: string; e: string; n: string; cost: number; t: string; go?: { h: number; pay: number; t: string }; rent?: number; all?: number }
+export interface Prop { k: string; e: string; n: string; cost: number; t: string; go?: { h: number; pay: number; t: string }; up?: string[]; rent?: number; all?: number }
 export const PROPS: Prop[] = [
-  { k: "wagon", e: "🛒", n: "Повозка", cost: 2_000, t: "возит грузы", go: { h: 4, pay: 150, t: "В рейс" } },
+  { k: "wagon", e: "🛒", n: "Повозка", cost: 2_000, t: "возит грузы", go: { h: 4, pay: 150, t: "В рейс" }, up: ["кованые колёса", "крытый кузов", "вторая лошадь"] },
   { k: "house", e: "🏘", n: "Доходный дом", cost: 9_000, t: "жильцы платят каждый час", rent: 60 },
-  { k: "boat", e: "⛵", n: "Ладья", cost: 15_000, t: "ходит по реке с товаром", go: { h: 8, pay: 900, t: "В плавание" } },
-  { k: "ship", e: "🚢", n: "Корабль", cost: 60_000, t: "уходит за море на сутки", go: { h: 24, pay: 4_200, t: "За море" } },
+  { k: "boat", e: "⛵", n: "Ладья", cost: 15_000, t: "ходит по реке с товаром", go: { h: 8, pay: 900, t: "В плавание" }, up: ["просмолённый борт", "новый парус", "просторный трюм"] },
+  { k: "ship", e: "🚢", n: "Корабль", cost: 60_000, t: "уходит за море на сутки", go: { h: 24, pay: 4_200, t: "За море" }, up: ["медная обшивка", "третья мачта", "опытный лоцман"] },
   { k: "manor", e: "🏡", n: "Усадьба", cost: 90_000, t: "к любому доходу 5%", all: 0.05 },
   { k: "castle", e: "🏰", n: "Замок", cost: 400_000, t: "к любому доходу 10% и почёт", all: 0.1 },
 ];
@@ -107,7 +108,7 @@ export interface Me {
   /** сколько смен всего */ n?: number; job?: string; sk?: Record<string, number>; sh?: { t: number; d: string; n: number };
   ct?: number; cs?: { d: number; n: number }; ra?: { d: number; n: number };
   f?: Record<string, number>; ft?: number; b?: Record<string, { s: number; m?: 1 }>; bt?: number;
-  pr?: Record<string, { w: number; t?: number }>; it?: Record<string, number>; use?: Record<string, number>;
+  /** gr - урожай в амбаре */ gr?: number; pr?: Record<string, { w: number; t?: number; l?: number }>; it?: Record<string, number>; use?: Record<string, number>;
   bk?: { n: number; t: number }; cz?: number; sp?: { d: number; k: string[] }; pat?: number;
   out?: { d: string; n: number }; in?: { d: string; n: number }; sold?: { k: string; n: number }[];
 }
@@ -178,13 +179,13 @@ export function shift(p: Purse, now: number, rng: Rng, bonus = 0): { pay: number
   return { pay, job, say: job.s[Math.floor(rng() * job.s.length)], item, up: rankOf(was + 1) > r ? RANKS[r + 1] : undefined, open: JOBS.find((x) => x.need === n && n > 0), left: D.shifts - m.sh.n };
 }
 export const catchWait = (m: Me, now: number): number => Math.max(0, (m.ct ?? 0) + D.catchMs - now);
-export function fish(p: Purse, now: number, rng: Rng): { pay: number; e: string; t: string; item?: string; days: number } {
+export function fish(p: Purse, now: number, rng: Rng, bonus = 0): { pay: number; e: string; t: string; item?: string; days: number } {
   const m = p.data, wait = catchWait(m, now), d = dayNum(now);
   if (wait > 0) throw new GameError(`Рыба пока не клюёт. Забросьте снова через ${span(wait)}`);
   const cs = m.cs = m.cs?.d === d ? m.cs : { d, n: m.cs?.d === d - 1 ? m.cs.n + 1 : 1 };
   let r = rng() * FISH.reduce((s, x) => s + x[0], 0), i = 0;
   while ((r -= FISH[i][0]) >= 0 && i < FISH.length - 1) i++;
-  const [, base, e, t] = FISH[i], pay = Math.round(base * Math.min(1.5, 1 + 0.05 * (cs.n - 1)) * mod(now, "catch") * tool(m, "rod", 1.25));
+  const [, base, e, t] = FISH[i], pay = Math.round(base * Math.min(1.5, 1 + 0.05 * (cs.n - 1)) * mod(now, "catch") * (1 + bonus) * tool(m, "rod", 1.25));
   p.cash += pay;
   m.ct = now;
   const item = rng() < 0.05 ? find(rng) : undefined;
@@ -211,6 +212,27 @@ export function reapBiz(p: Purse, now: number): number {
   const m = p.data, n = bizDue(m, now);
   p.cash += n;
   if (n > 0 || m.bt === undefined) m.bt = now;
+  return n;
+}
+/** Цена урожая на рынке, в процентах: своя каждый день, одна на весь Эльтар. Скупщик у ворот всегда даёт 100. */
+export const PRICES = [70, 80, 90, 95, 100, 105, 115, 130, 150];
+export const cropPrice = (now: number): number => PRICES[Math.floor(seedRng(dayNum(now) * 4243 + 11)() * PRICES.length)];
+export const barnCap = (m: Me): number => Math.round(farmHour(m) * D.barn);
+/** Урожай в амбар вместо продажи. Что не влезло, остаётся на грядках. */
+export function store(p: Purse, now: number): number {
+  const m = p.data, due = farmDue(m, now), room = barnCap(m) - (m.gr ?? 0);
+  if (!due) throw new GameError("Пока собирать нечего.");
+  if (due > room) throw new GameError(room > 0 ? `В амбаре осталось места на ${room}, а урожая ${due}. Продайте запас.` : "Амбар полон. Продайте запас.");
+  tool(m, "crate", 1);
+  m.gr = (m.gr ?? 0) + due;
+  m.ft = now;
+  return due;
+}
+export function sellBarn(p: Purse, now: number): number {
+  const n = Math.floor((p.data.gr ?? 0) * cropPrice(now) / 100);
+  if (!n) throw new GameError("В амбаре пусто.");
+  p.cash += n;
+  delete p.data.gr;
   return n;
 }
 export function buyFarm(p: Purse, k: string, now: number): Farm {
@@ -262,6 +284,18 @@ export function repair(p: Purse, k: string, now: number): number {
   y.w = 100;
   return n;
 }
+/** Рейс приносит на четверть больше за каждую ступень. */
+export const tripPay = (x: Prop, l = 0): number => Math.round((x.go?.pay ?? 0) * (1 + D.levelPay * l));
+export const levelCost = (x: Prop, l: number): number => Math.round(x.cost * D.levelCost * (l + 1) / 100) * 100;
+export function upgrade(p: Purse, k: string): { x: Prop; l: number } {
+  const x = by(PROPS, k), y = p.data.pr?.[k], l = y?.l ?? 0;
+  if (!y || !x.up) throw new GameError("Кнопка устарела.");
+  if (y.t !== undefined) throw new GameError("Сначала дождитесь возвращения.");
+  if (l >= D.levels) throw new GameError("Лучше уже некуда.");
+  spend(p, levelCost(x, l));
+  y.l = l + 1;
+  return { x, l: l + 1 };
+}
 export function trip(p: Purse, k: string, now: number): Prop {
   const x = by(PROPS, k), y = p.data.pr?.[k];
   if (!y || !x.go) throw new GameError("Кнопка устарела.");
@@ -274,7 +308,7 @@ export function meet(p: Purse, k: string, now: number, rng: Rng): { x: Prop; pay
   const x = by(PROPS, k), y = p.data.pr?.[k];
   if (!y || y.t === undefined || !x.go) throw new GameError("Встречать пока некого.");
   if (y.t > now) throw new GameError(`Ещё в пути. Вернётся через ${span(y.t - now)}`);
-  const pay = Math.round(x.go.pay * (0.9 + rng() * 0.2) * mod(now, "trip"));
+  const pay = Math.round(tripPay(x, y.l) * (0.9 + rng() * 0.2) * mod(now, "trip"));
   delete y.t;
   y.w = Math.max(0, y.w - D.wear);
   p.cash += pay;
@@ -340,7 +374,8 @@ export function worth(p: Purse): number {
   let s = p.cash + (m.bk?.n ?? 0);
   for (const x of FARM) for (let i = 0; i < (m.f?.[x.k] ?? 0); i++) s += farmCost(x, i);
   for (const x of BIZ) { const b = m.b?.[x.k]; if (b) { s += x.cost + (b.m ? manCost(x) : 0); for (let i = 1; i < b.s; i++) s += stageCost(x, i); } }
-  for (const x of PROPS) if (m.pr?.[x.k]) s += x.cost;
+  for (const x of PROPS) { const y = m.pr?.[x.k]; if (y) { s += x.cost; for (let i = 0; i < (y.l ?? 0); i++) s += levelCost(x, i); } }
+  s += m.gr ?? 0;
   for (const [k, n] of Object.entries(m.it ?? {})) s += (THINGS[k]?.v ?? 0) * n;
   for (let i = 0; i < (m.pat ?? 0); i++) s += patronCost(i);
   return Math.round(s);
