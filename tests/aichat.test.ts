@@ -127,10 +127,15 @@ Deno.test("беседа: нейросеть не ответила - говори
 
 Deno.test("что нейросеть может сделать сама: только безобидное", async () => {
   for (const c of ["погода Вена", "Погода Нижний Новгород", "время Вена", "курс", "анекдот", "гороскоп телец", "выбери чай или кофе", "ролл 100", "рифма дом", "Эль, погода Казань."]) assert(actOf({ cmd: c }, false), c);
-  for (const c of ["бан", "мут 30м", "бан [id5|x]", "настройки", "перевести 500", "подарить розу", "прозвище карась", "антимат выкл", "погода [id5|x]", "+", "рп обнять", "созыв", "сброс", "цитата", "отзеркалить", "ролл", "выбери да", "казна раздать", "мем", 5, null]) assertEquals(actOf({ cmd: c }, false), null, String(c));
-  assertEquals(actOf({ cmd: "мем верх | низ", art: "таверна" }, false), { cmd: "мем верх | низ", art: "tavern" });
-  assertEquals(actOf({ cmd: "мем верх | низ", art: "../x" }, false)!.art, "pet_cat");
-  assertEquals(actOf({ cmd: "мем верх | низ", art: "таверна" }, true), { cmd: "мем верх | низ" });
+  for (const c of ["бан", "мут 30м", "бан [id5|x]", "настройки", "перевести 500", "подарить розу", "прозвище карась", "антимат выкл", "погода [id5|x]", "+", "рп обнять", "созыв", "сброс", "цитата", "отзеркалить", "ролл", "выбери да", "казна раздать", "мем", "мем верх | низ", 5, null]) assertEquals(actOf({ cmd: c }, false), null, String(c));
+  const mem = { cmd: "мем", top: "Ночь", bottom: "и день", art: "таверна" };
+  assertEquals(actOf(mem, false), { cmd: "мем Ночь | и день", art: "tavern" });
+  assertEquals(actOf({ ...mem, art: "../x" }, false)!.art, "pet_cat");
+  assertEquals(actOf(mem, true), { cmd: "мем Ночь | и день" });
+  assertEquals(actOf({ cmd: "мем Ночь | и день" }, true), { cmd: "мем Ночь | и день" });
+  assertEquals(actOf({ ...mem, cmd: "мем верх | низ" }, true), { cmd: "мем Ночь | и день" });
+  assertEquals(actOf({ cmd: "мем верх | низ", say: "Погода как настроение" }, true), { cmd: "мем Погода как настроение" });
+  assertEquals(actOf({ cmd: "демотиватор", top: "Опыт", bottom: "его не купишь" }, true), { cmd: "демотиватор Опыт | его не купишь" });
   assert(actOf({ cmd: "отзеркалить" }, true));
   for (const f of Object.values(ART)) assert((await Deno.stat(new URL(`../assets/media/${f}.jpg`, import.meta.url))).isFile, f);
   assertNotMatch(ACT_RULES.join(), /—/);
