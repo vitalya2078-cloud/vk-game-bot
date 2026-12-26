@@ -68,7 +68,7 @@ Deno.test("нейросеть: служебное не проходит, сбо�
 
 Deno.test("помощник игрока: сначала согласие, потом ответ и кнопки; личное, лимит, сбой, выключатель", async () => {
   const fish = FIND.findIndex((f) => /Рыбалка/.test(f.b));
-  let r: () => Response | Promise<Response> = said({ say: "Вам к воде **сюда** — https://zlo.ru/x", go: [fish, 9999, fish] });
+  let r: () => Response | Promise<Response> = said({ say: "Вам к воде **сюда** — https://zlo.ru/x", go: [fish, 9999, fish, FIND.findIndex((f) => f.a.a === "home")] });
   const { t, sent, say } = await start(() => r()), g = JSON.stringify((await t.store.getPlayer(P))!.gold);
   const Q = "как бы мне провести вечер без сражений и суеты";
   assertMatch(await say(P, Q), /внешнему сервису/);
@@ -83,6 +83,7 @@ Deno.test("помощник игрока: сначала согласие, по�
   assertNotMatch(x, /zlo|—|\*/);
   assert(!/900 123|mail\.ru/.test(sent[1].body));
   assertEquals(kbPayloads(t.vk.last()!).filter((y) => y.a === FIND[fish].a.a).length, 1);
+  assertEquals(kbPayloads(t.vk.last()!).filter((y) => y.a === "home").length, 1);
   assertEquals(JSON.stringify((await t.store.getPlayer(P))!.gold), g);
   for (const bad of [() => new Response("x", { status: 500 }), said("не json")]) { r = bad; assert((await say(P, Q)).length > 0); }
   let n = sent.length;
