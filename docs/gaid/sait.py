@@ -4,6 +4,7 @@ from obshchee import *
 from glavnaya import glavnaya,SROK
 from mir import mir,SROK_MIR
 from besedy import besedy
+from delo import delo
 from polka import polka
 from chitalka import chitalka
 from stranitsy import inl,lenta,novost,nachalo,net
@@ -53,6 +54,10 @@ telo,PREM,JSM=mir(O)
 put('mir.html',stranitsa(head('Мир и герои: Хроники Эльтара','Восемь классов с умениями, десять земель и их хозяева, новый берег, мировые боссы, питомцы, мирные дела, гильдии и рейды.','mir.html',og('mr-raskol',O),stil('osnova')+stil('tropa')+stil('mir'),PREM).replace("document.documentElement.className='js'</script>","document.documentElement.className='js'</script>"+SROK_MIR),'p-mir','mir','mir',telo,JSM))
 telo,PREB,JSB=besedy(O)
 put('besedy.html',stranitsa(head('Бот Эль для беседы ВКонтакте: Хроники Эльтара','Что умеет Эль в беседе ВК, как его добавить и настроить по шагам: порядок, приветствия, игры, репутация, анкеты, РП.','besedy.html',og('el-zovet',O),stil('osnova')+stil('tropa')+stil('besedy'),PREB).replace('name="theme-color" content="#0D0F24"','name="theme-color" content="#E3E7F4"'),'p-bes','besedy','besedy',telo,JSB,' data-gde="beseda"'))
+
+# --- «Своё дело». Разметка в delo.py, числа в delo.json
+telo,JSD=delo(O)
+put('delo.html',stranitsa(head('Своё дело: Хроники Эльтара','Работа, ферма, бизнес и базар прямо в сообщениях ВКонтакте, без героя и без боёв. Цена урожая на сегодня и счёт, когда окупится ваше хозяйство.','delo.html',og('bs-rynok',O),stil('osnova')+stil('tropa')+stil('delo')).replace('name="theme-color" content="#0D0F24"','name="theme-color" content="#0E1F1B"'),'p-delo','delo','delo',telo,JSD))
 
 # --- книжная полка. Разметка в polka.py
 put('knizhki.html',stranitsa(head('Книжная полка: инструкции к боту в PDF','Книга Летописца и пять отдельных книжек: игра, установка в беседу, команды участников, команды админа, РП-действия. Можно скачать.','knizhki.html',og('gl-otryad',O),stil('osnova')+stil('vnutri')+stil('polka')),'p-polka','knizhki','gaid',polka(O),skript('polka')))

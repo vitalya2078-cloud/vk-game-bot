@@ -37,8 +37,8 @@ IC=dict(kniga='<path d="M4 5c3-1.500 6-1 8 1 2-2 5-2.500 8-1v14c-3-1.500-6-1-8 1
 def ic(k,cl=''): return f'<svg class="ik{" "+cl if cl else ""}" viewBox="0 0 24 24" aria-hidden="true">{IC[k]}</svg>'
 
 # Страницы сайта по порядку меню. В меню, подвал и ссылки главной (см. kuda) попадают те, чьё имя есть в GOTOVY
-STRANITSY=[('mir','Мир и герои'),('besedy','Для бесед'),('statya','С чего начать'),('kniga','Команды'),('rp','РП'),('knizhki','Книги'),('novosti','Новости')]
-GOTOVY={'mir','besedy','statya','kniga','rp','knizhki','novosti'}
+STRANITSY=[('mir','Мир и герои'),('besedy','Для бесед'),('delo','Своё дело'),('statya','С чего начать'),('kniga','Команды'),('rp','РП'),('knizhki','Книги'),('novosti','Новости')]
+GOTOVY={'mir','besedy','delo','statya','kniga','rp','knizhki','novosti'}
 MENU=[(k,t) for k,t in STRANITSY if k in GOTOVY]
 def kuda(k,yakor='',zapas='statya.html'): return f'{k}.html{yakor}' if k in GOTOVY else zapas
 ZNAK='<svg viewBox="0 0 28 33" aria-hidden="true"><path fill="#FFB347" d="M15.500 0c1.400 4.600 9.500 9 9.500 18.500a11 11 0 0 1-22 0c0-4.600 2.600-6.700 4-10.600 1.900 1.300 2.600 3.300 2.600 5.200C12.200 9.800 14.800 6.400 15.500 0z"/><path fill="#FFE7A3" d="M15 13.500c.7 3.900 4.800 5.200 4.800 9.700a5.800 5.800 0 0 1-11.600 0c0-2.600 1.300-3.900 2.600-5.800.7.700 1.300 1.900 1.300 2.600 1.300-1.300 2.900-3.300 2.900-6.500z"/></svg>'
@@ -49,7 +49,7 @@ def menu(k,ref):
       f'<p class="menu-dop">Игра и бот для бесед живут в сообщениях ВКонтакте.</p><a class="kn v" href="{GR}">Группа ВКонтакте</a></nav>'
       f'<a class="kn m" data-qa="cta-bot" href="{BOT}{ref}">Играть</a><a class="burger" data-qa="menu-knopka" href="#karta" aria-label="Меню"><i></i><i></i><i></i></a></header>')
 def podval(k,ref): return (f'<footer class="podval"><div><div><p class="imya">Хроники Эльтара</p><p>Фэнтези в сообщениях ВКонтакте. Эля, он же Летописец, можно позвать и в свою беседу.</p>'
-      +('' if k in ('index','mir','besedy','statya') else f'<div class="dve"><a class="kn" data-qa="cta-bot" href="{BOT}{ref}">Начать играть</a><a class="kn v" data-qa="cta-chat" href="{DOB}">Позвать в беседу</a></div>')+'</div>'
+      +('' if k in ('index','mir','besedy','delo','statya') else f'<div class="dve"><a class="kn" data-qa="cta-bot" href="{BOT}{ref}">Начать играть</a><a class="kn v" data-qa="cta-chat" href="{DOB}">Позвать в беседу</a></div>')+'</div>'
       f'<nav class="karta" id="karta" aria-label="Карта сайта"><a href="./">Главная</a>{ssylki(k)}<a href="{GR}">Группа ВКонтакте</a></nav></div></footer>')
 # сервер не разрешает браузеру хранить файлы, поэтому шрифты просим сразу, не дожидаясь разбора стилей
 SHRIFTY=('golos-cyrillic','golos-latin','brygada-cyrillic','brygada-latin')

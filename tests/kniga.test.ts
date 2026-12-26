@@ -63,3 +63,19 @@ Deno.test("сайт: числа страницы «Своё дело» те же
   const { delo } = await import("../docs/gaid/delo.ts");
   assertEquals(JSON.parse(await Deno.readTextFile(new URL("../docs/gaid/delo.json", import.meta.url))), JSON.parse(JSON.stringify(delo())), "deno run -A docs/gaid/delo.ts > docs/gaid/delo.json");
 });
+
+Deno.test("сайт: счёт вложений и рынок дня считаются так же, как в боте", async () => {
+  const d = await import("../supabase/functions/eltar/delo.ts"), dir = new URL("../docs/gaid/", import.meta.url), json = await Deno.readTextFile(new URL("delo.json", dir));
+  const src = (await Deno.readTextFile(new URL("skripty/delo.js", dir))).split("/*stranitsa*/")[0].replace("@DELO@", json);
+  const f = new Function(`${src};return { denNomer, vest, tsena, schitat }`)() as { denNomer(t: number): number; vest(n: number): number; tsena(n: number): number; schitat(v: unknown): { chas: number; cena: number } };
+  for (const [n, w, c] of JSON.parse(json).days) assertEquals([f.denNomer(n * 86_400_000), f.vest(n), f.tsena(n)], [n, w, c]);
+  let s = 5;
+  const r = (k: number) => (s = (s * 16807) % 2147483647) % k;
+  for (let i = 0; i < 300; i++) {
+    const v = { f: Object.fromEntries(d.FARM.map((x) => [x.k, r(6)])), b: Object.fromEntries(d.BIZ.map((x) => [x.k, r(6)])), m: Object.fromEntries(d.BIZ.map((x) => [x.k, r(2)])), p: Object.fromEntries(d.PROPS.map((x) => [x.k, r(2)])) };
+    const me = { f: v.f, b: Object.fromEntries(d.BIZ.filter((x) => v.b[x.k]).map((x) => [x.k, { s: v.b[x.k], ...(v.m[x.k] ? { m: 1 as const } : {}) }])), pr: Object.fromEntries(d.PROPS.filter((x) => v.p[x.k]).map((x) => [x.k, { w: 100 }])) };
+    const got = f.schitat(v);
+    assertEquals(got.cena, d.worth({ cash: 0, data: me }));
+    if (Math.abs(got.chas - d.hourly(me)) > 1) throw new Error(`доход в час: ${got.chas} и ${d.hourly(me)}`); // единица набегает на округлении
+  }
+});

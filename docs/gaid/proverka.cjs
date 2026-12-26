@@ -30,7 +30,7 @@ const DIR = arg[0] && !arg[0].startsWith('--') ? path.resolve(arg[0]) : null;
 const TXT = path.resolve(val('--texts') || __dirname);
 if (!DIR || !fs.existsSync(DIR + '/index.html')) { console.error('Нужна папка собранного сайта с index.html: node check.cjs <папка>'); process.exit(2) }
 const SITE = 'https://eltar.gitverse.site/', WIDTHS = [320, 360, 390, 768, 1280, 1920];
-const REF = { 'index.html': 'sait', 'mir.html': 'mir', 'besedy.html': 'besedy', 'kniga.html': 'gaid', 'rp.html': 'rp', 'statya.html': 'statya', 'novosti.html': 'novosti', 'knizhki.html': 'gaid' };
+const REF = { 'index.html': 'sait', 'mir.html': 'mir', 'besedy.html': 'besedy', 'delo.html': 'delo', 'kniga.html': 'gaid', 'rp.html': 'rp', 'statya.html': 'statya', 'novosti.html': 'novosti', 'knizhki.html': 'gaid' };
 const seq = (p, n) => Array.from({ length: n }, (_, i) => p + (i + 1));
 // якоря, на которые уже ведут ссылки из бота, постов и новостей
 const OLD = { 'kniga.html': ['igra', 'beseda', 'admin'], 'rp.html': [...seq('rp-', 10), 'rp-18', 'rp-own'], 'statya.html': [...seq('r', 7), 'geroi', 'boy', 'obr'], 'novosti.html': [],
