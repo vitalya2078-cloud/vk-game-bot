@@ -2,6 +2,7 @@
 // В бою используется supabase.rpc, в тестах - PGlite с той же схемой.
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { Me as Biz } from "./delo.ts";
 import type { Me, MeRow } from "./dosug.ts";
 import type { LinkRow, LinkState } from "./duels.ts";
 import type { WarState } from "./war.ts";
@@ -209,7 +210,7 @@ export interface ChatExt {
   /** первая настройка: wait - ждём права (at - с какого времени, n - когда проверить), ok - права были, out - бота убрали; back - права уже были раньше */
   su?: { s: "wait" | "ok" | "out"; at?: number; n?: number; back?: 1 };
   /** записки без подписи включены; не сообщать об уровнях и бинго */
-  anon?: boolean; lv?: boolean; bg?: boolean;
+  anon?: boolean; lv?: boolean; bg?: boolean; dl?: boolean;
   /** антирейд: входов за минуту; действуют общие баны союза; срок новых варнов в минутах; рядом другой чат-менеджер */
   raid?: number; ub?: string; wmin?: number; quiet?: boolean; /** отвечать на все команды без «Эль» */ loose?: boolean; /** про обращение по имени уже рассказал */ told?: boolean;
   /** false - новичков не встречаем, с вышедшими не прощаемся; свой текст прощания; админу уже рассказали; что входит в роли */
@@ -297,7 +298,7 @@ const KNOWN = /\b([A-Z_]{3,})\b/;
  * После любой другой память событий стирается целиком. Список сверяет с базой tests/memory.test.ts.
  */
 export const KEEPS: ReadonlySet<string> = new Set([
-  "g_player_get", "g_kv_get", "g_kv_set", "g_me_get", "g_rank", "g_top", "g_wb_state", "g_wb_pending", "g_build_state", "g_media_list", "g_visit", "g_war_add", "g_log_error",
+  "g_player_get", "g_kv_get", "g_kv_set", "g_me_get", "g_bz_get", "g_rank", "g_top", "g_wb_state", "g_wb_pending", "g_build_state", "g_media_list", "g_visit", "g_war_add", "g_log_error",
   "c_on_message", "c_chat", "c_member", "c_person", "c_spark_get", "c_bond_list", "c_circle_of", "c_user_counts", "c_newcomer",
   "c_card_set", "c_card_get", "c_card_body", "c_card_drop", "c_card_due", "c_card_move",
 ]);
@@ -1822,6 +1823,37 @@ export class Store {
   }
   tokenClaim(user: number): Promise<{ refresh_token: string; device_id: string } | null> {
     return this.rpc("g_token_claim", { p_user: user });
+  }
+
+  // ---------- «Своё дело»: кроны, базар, артель ----------
+
+  bzGet(user: number): Promise<{ cash: number; data: Biz; version: number } | null> { return this.rpc("g_bz_get", { p_user: user }); }
+  async bzSave(user: number, cash: number, worth: number, data: Biz, version: number, lot?: { item: string; price: number; until: string }): Promise<boolean> {
+    return !!(await this.rpc("g_bz_save", { p_user: user, p_cash: cash, p_worth: worth, p_data: data, p_version: version, p_lot: lot ?? null }));
+  }
+  bzPay(from: number, to: number, n: number, fee: number, day: string, out: number, inn: number, shifts: number, start: number): Promise<{ ok: boolean; why?: string; left?: number; cash?: number }> {
+    return this.rpc("g_bz_pay", { p_from: from, p_to: to, p_n: n, p_fee: fee, p_day: day, p_out: out, p_in: inn, p_shifts: shifts, p_start: start });
+  }
+  /** Богачи: 0 - все, иначе беседа. */
+  async bzTop(peer: number, limit: number): Promise<{ u: number; w: number }[]> {
+    return ((await this.rpc("g_bz_top", { p_peer: peer, p_limit: limit })) ?? []).map((x: { u: number; w: number }) => ({ u: Number(x.u), w: Number(x.w) }));
+  }
+  async bzPlace(user: number): Promise<number> { return Number(await this.rpc("g_bz_place", { p_user: user })); }
+  /** Лоты базара; user < 0 - свои. */
+  async bzLots(user: number, now: number, limit: number, offset: number): Promise<{ id: number; item: string; price: number }[]> {
+    return ((await this.rpc("g_bz_lots", { p_user: user, p_now: iso(now), p_limit: limit, p_offset: offset })) ?? []).map((x: { id: number; item: string; price: number }) => ({ id: Number(x.id), item: x.item, price: Number(x.price) }));
+  }
+  bzBuy(user: number, lot: number, fee: number, now: number): Promise<{ ok: boolean; why?: string; item?: string; price?: number; cash?: number }> {
+    return this.rpc("g_bz_buy", { p_user: user, p_lot: lot, p_fee: fee, p_now: iso(now) });
+  }
+  /** Вернуть вещь с базара; lot 0 - все, у которых вышел срок. */
+  async bzBack(user: number, lot: number, now: number): Promise<number> { return Number(await this.rpc("g_bz_back", { p_user: user, p_lot: lot, p_now: iso(now) })); }
+  artel(peer: number, user: number, week: number): Promise<{ sum: number; n: number; done: boolean; mine: number; my: number; who: number; top: { u: number; n: number }[] }> {
+    return this.rpc("c_artel", { p_peer: peer, p_user: user, p_week: week });
+  }
+  artelGive(peer: number, user: number, n: number): Promise<{ ok: boolean; cash: number; sum?: number }> { return this.rpc("c_artel_give", { p_peer: peer, p_user: user, p_n: n }); }
+  artelShift(peer: number, user: number, week: number, goal: number, pay: number, min: number): Promise<{ n: number; fresh: boolean; who: number }> {
+    return this.rpc("c_artel_shift", { p_peer: peer, p_user: user, p_week: week, p_goal: goal, p_pay: pay, p_min: min });
   }
 
   // ---------- досуг: личные записи, письма себе, партии по ссылке, беседные мелочи ----------

@@ -107,6 +107,12 @@ export class Sparks {
       await this.c.extra.setExt(peer, { [sw[1] === "бинго" ? "bg" : "lv"]: sw[2] === "вкл" ? null : false });
       return { text: `${sw[1] === "бинго" ? "🎯 О бинго" : "📈 О новых уровнях"} в беседе ${sw[2] === "вкл" ? "снова рассказываю" : "больше не сообщаю"}.` };
     }
+    const dl = low.replace(/ё/g, "е").match(/^свое дело (вкл|выкл)$/);
+    if (dl) {
+      await this.c.need(peer, u, "settings");
+      await this.c.extra.setExt(peer, { dl: dl[1] === "вкл" ? null : false });
+      return { text: dl[1] === "вкл" ? "💼 «Своё дело» в беседе снова работает: «улов», «на смену», «кошелёк»." : "🔕 «Своё дело» в беседе выключено. В личке оно работает у каждого." };
+    }
     if (w0 === "спор" || w0 === "спорим") {
       const body = text.replace(/\[(?:id|club|public)\d+\|[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
       const x = body.match(/^\S+(?: на)? (\d{1,5})(?: искр[а-я]*)?,?\s*(?:что\s+)?([\s\S]*)$/i);

@@ -1,5 +1,6 @@
 // Одно целое: карточка участника, дом беседы, общие вкладки недели, искры за игры и привязанность за дела.
 
+import { titleOf, worth } from "./delo.ts";
 import { own as asIs } from "./call.ts";
 import { ChatModule } from "./chat.ts";
 import { rankName } from "./chat2.ts";
@@ -26,8 +27,8 @@ export class Hub {
   /** Карточка участника: всё о нём в этой беседе на одном экране. */
   async card(peer: number, who: number, me: number, rep = false): Promise<View> {
     const day = mskDay(this.now());
-    const [m, c, hero, s, near, cir, n, sum] = await this.st.together(() => Promise.all([
-      this.st.cardOf(peer, who), this.st.chat(peer), this.st.getPlayer(who), this.st.sparkGet(peer, who, day), this.st.bondList(peer, who, 1), this.st.circleOf(peer, who), this.st.userCounts(peer, who), this.st.newcomer(who),
+    const [m, c, hero, s, near, cir, n, sum, bz] = await this.st.together(() => Promise.all([
+      this.st.cardOf(peer, who), this.st.chat(peer), this.st.getPlayer(who), this.st.sparkGet(peer, who, day), this.st.bondList(peer, who, 1), this.st.circleOf(peer, who), this.st.userCounts(peer, who), this.st.newcomer(who), this.st.bzGet(who),
     ]));
     const rank = c.admins.includes(who) ? 5 : Math.max(0, Math.min(4, m.role)), lvl = levelOf(s.xp), next = LEVELS[lvl + 1], e = m.ext ?? {}, own = who === me;
     const date = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" }), cap = (x: string) => x[0].toUpperCase() + x.slice(1);
@@ -62,6 +63,7 @@ export class Hub {
         ...(top.length ? [`🏅 Награды (${top.length})`, ...top.slice(0, 3).map((a) => `      ${awardIcon(a)} ${a.n}`)] : []),
         ...(cir ? [`⛺ Кружок: ${cir.name}`] : []),
         ...(hero ? [`⚔ Герой: ${CLASSES[hero.cls]?.emoji ?? ""} ${hero.name}, ${hero.level} ур.`] : []),
+        ...(bz && c.ext?.dl !== false ? [`💼 ${titleOf(worth({ cash: Number(bz.cash), data: bz.data }))[2]}, ${fmt(Number(bz.cash))} 💰`] : []),
         ...(e.bd ? [`🎂 День рождения: ${bdLine(e.bd, e.by, this.now())}`] : []),
         ...(m.first_seen ? [`📅 В беседе с ${date(m.first_seen)}, ${long ? `${fmt(long)} ${plural(long, "день", "дня", "дней")}` : "первый день"}`] : []),
         ...(m.invited_by ? [`🤝 По приглашению: ${await this.c.link(m.invited_by)}`] : []),

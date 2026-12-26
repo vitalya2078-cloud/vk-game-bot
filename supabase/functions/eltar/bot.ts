@@ -47,6 +47,7 @@ import { Uyut, UYUT_WORDS } from "./uyut.ts";
 import { Bottle } from "./bottle.ts";
 import { Sad } from "./sad.ts";
 import { Quizzes } from "./quiz.ts";
+import { Delo, deloWord } from "./delosk.ts";
 import { Dosug, DOSUG_WORDS } from "./dosug.ts";
 import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
@@ -426,6 +427,7 @@ export class Bot {
   private uyut: Uyut;
   private sad: Sad;
   private quizzes: Quizzes;
+  private delo: Delo;
   private dosug: Dosug;
   private bottle: Bottle;
   readonly bonds: Bonds;
@@ -635,6 +637,7 @@ export class Bot {
     this.chat.packs = [this.chat.snow, this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, vq, this.chat.music, this.chat.offers, this.chat.babble, memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
     this.gifts = new Gifts(this.chat, this.store, this.now);
     this.sparks = new Sparks(this.chat, this.store, this.now);
+    this.delo = new Delo({ store: this.store, now: this.now, rng: this.rng, names: (l) => this.chat.names(l), link: (id, c) => this.chat.link(id, c), toDm: (t) => this.toDm(t), on: async (peer) => (await this.chat.extra.ext(peer)).dl !== false });
     this.chat.hub = new Hub(this.chat, this.store, this.now);
     this.chat.durak = this.durak = new Durak(this.chat, this.store, this.rng, this.now);
     this.chat.sparks = this.sparks;
@@ -1226,8 +1229,12 @@ export class Bot {
     const k = text.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
     if (k === "записка" || k === "анонимка" || k === "валентинка") return this.whispers.menu(u, k === "валентинка");
     if (/^(?:дурак|в дурака|игра в дурака|сыграть в дурака|дурак с эль)$/.test(k)) return this.durak.solo(u, null);
-    const own = await this.dosug.input(u, me, text, Object.hasOwn(DOSUG_WORDS, k) || SCREEN_WORDS.has(k));
+    const own = await this.dosug.input(u, me, text, Object.hasOwn(DOSUG_WORDS, k) || SCREEN_WORDS.has(k) || deloWord(k));
     if (own) return own;
+    if (!me?.data.askName) {
+      const biz = await this.delo.word(u, me, text);
+      if (biz) return biz;
+    }
     if (!Object.hasOwn(DOSUG_WORDS, k)) return null;
     const [a, x, g] = DOSUG_WORDS[k].split(":"), at = { a, ...(x ? { x } : {}), ...(g ? { k: g } : {}) };
     return { ...(await this.route(u, u, at)), at };
@@ -1244,7 +1251,7 @@ export class Bot {
     if (dk) return dk;
     const hi = addressed && !this.chat.target(m, text) ? hail(text, this.now(), this.rng) : null;
     if (hi) return { text: hi, plain: true };
-    return (await this.gifts.command(m, text, addressed)) ?? (await this.sparks.command(m, text, addressed)) ?? (await this.whispers.command(m, text)) ?? (await this.union.command(m, text, addressed)) ?? (await this.bank.command(m, text, addressed)) ?? (await this.uevents.command(m, text, addressed)) ?? (await this.chatlife.command(m, text, addressed));
+    return (await this.gifts.command(m, text, addressed)) ?? (await this.sparks.command(m, text, addressed)) ?? (await this.delo.command(m, text, this.chat.target(m, text))) ?? (await this.whispers.command(m, text)) ?? (await this.union.command(m, text, addressed)) ?? (await this.bank.command(m, text, addressed)) ?? (await this.uevents.command(m, text, addressed)) ?? (await this.chatlife.command(m, text, addressed));
   }
 
   /** Сообщение участника; в беседе заодно держим живые карточки внизу чата. */
@@ -2326,10 +2333,13 @@ export class Bot {
     if (a === "vzH" && !inChat) return this.mir.dareMove(u, Number(p.k), Number(p.i));
     let player = await this.store.getPlayer(u);
     // тесты и печенька - для всех, герой не нужен
-    if (a === "luk" || a === "qz" || a === "qzQ" || a === "mtQ" || a === "zz" || a === "zx") {
+    if (a === "luk" || a === "qz" || a === "qzQ" || a === "mtQ" || a === "zz" || a === "zx" || a === "bz" || a === "bzx") {
       if (player?.banned) throw new GameError("Ваш герой заблокирован.");
       if (a === "luk") return this.quizzes.luck(u, player, inChat);
       if (inChat && a[0] === "z") return this.toDm("🎈 Забавы живут в сообщениях сообщества: там всё видно только вам. Герой не нужен, напишите «досуг». А для беседы есть «Эль, ещё игры».");
+      if (inChat && a[0] === "b") return this.toDm("💼 «Своё дело» живёт в личке: напишите мне «своё дело».");
+      if (a === "bz") return this.delo.menu(u);
+      if (a === "bzx") return this.delo.open(u, player, String(p.x), p);
       if (a === "zz") return this.dosug.menu(u, player);
       if (a === "zx") return this.dosug.open(u, player, peer, String(p.x), p);
       if (inChat) return this.toDm("🔮 Тесты проходят в сообщениях сообщества: там всё видно только вам. Герой не нужен, напишите «тесты».");

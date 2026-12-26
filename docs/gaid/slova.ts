@@ -26,7 +26,7 @@ export function words() {
     ...dict("bot.ts", "const map: Record<string, string>"), ...dict("features.ts", "FEATURE_WORDS"), ...dict("extra.ts", "EXTRA_WORDS"), ...dict("horse.ts", "HORSE_WORDS"),
     ...dict("trakt.ts", "TRAKT_WORDS"), ...dict("mir.ts", "MIR_WORDS"), ...dict("uyut.ts", "UYUT_WORDS"), ...dict("raskol.ts", "RASKOL_WORDS"), ...dict("saga.ts", "SAGA_WORDS"),
     ...dict("life.ts", "LIFE_WORDS"), ...dict("bonds.ts", "BOND_WORDS"), ...dict("economy.ts", "ECO_WORDS"), ...dict("build.ts", "BUILD_WORDS"), ...dict("hunt.ts", "HUNT_WORDS"),
-    ...dict("dosug.ts", "DOSUG_WORDS"), ...dict("casino.ts", "GAME_WORDS"), ...ifs("bot.ts"),
+    ...dict("dosug.ts", "DOSUG_WORDS"), ...dict("delosk.ts", "const WORDS"), ...dict("casino.ts", "GAME_WORDS"), ...ifs("bot.ts"),
   ]);
   const chat = uniq([
     ...dict("chatgames.ts", "static WORDS"), ...dict("salon.ts", "const g: Record<string, string>"),

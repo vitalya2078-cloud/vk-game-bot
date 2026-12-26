@@ -1,0 +1,443 @@
+// «Своё дело»: экраны и слова. В личке кнопки, в беседе короткие ответы без кнопок. Правила и числа - delo.ts.
+import type { View } from "./bot.ts";
+import * as d from "./delo.ts";
+import { weekId } from "./event.ts";
+import { GameError, type Player, type Rng } from "./engine.ts";
+import { mskDay } from "./progress.ts";
+import type { Store } from "./store.ts";
+import { btn, type Button, fmt, inline } from "./vk.ts";
+
+const { D } = d;
+/** Слова лички. С героем «бонус», «банк», «лавка», «рынок» остаются за игрой. */
+const WORDS: Record<string, string> = {
+  "свое дело": "", "мое дело": "", "бизнес": "biz", "мой бизнес": "biz", "предприятия": "biz", "работа": "job", "работать": "sh", "на смену": "sh", "смена": "sh", "улов": "fish", "ферма": "farm", "моя ферма": "farm",
+  "имущество": "prop", "мое имущество": "prop", "пожитки": "bag", "казначей": "bank", "базар": "mkt", "богачи": "top", "топ богачей": "top", "паек": "ra", "случай": "case", "меценат": "pat", "лоток": "biz",
+  "баланс": "wal", "мой баланс": "wal", "кошелек": "wal", "мой кошелек": "wal", "деньги": "wal", "мои деньги": "wal", "кроны": "wal", "мои кроны": "wal", "счет": "wal", "мой счет": "wal", "золото": "wal", "монеты": "wal", "кристаллы": "wal", "алмазы": "wal", "сколько золота": "wal", "сколько денег": "wal", "сколько у меня денег": "wal",
+};
+const FREE_ONLY: Record<string, string> = { "бонус": "ra", "банк": "bank" };
+/** Слова беседы: без «Эль» только те, что в обычной речи не скажешь отдельной фразой. */
+const CHAT: Record<string, string> = {
+  "улов": "fish", "на смену": "sh", "работать": "sh", "смена": "sh", "работа": "sh", "ферма": "farm", "моя ферма": "farm", "собрать урожай": "farm", "собрать доход": "all", "кошелек": "wal", "мой кошелек": "wal", "баланс": "wal", "мой баланс": "wal", "деньги": "wal", "кроны": "wal", "мои кроны": "wal", "счет": "wal", "золото": "wal", "монеты": "wal", "сколько денег": "wal",
+  "паек": "ra", "бонус": "ra", "топ богачей": "top", "богачи": "top", "артель": "art", "свое дело": "dm", "мое дело": "dm", "бизнес": "dm", "мой бизнес": "dm", "имущество": "dm", "казначей": "dm", "базар": "dm", "пожитки": "dm",
+};
+export const deloWord = (k: string): boolean => Object.hasOwn(WORDS, k);
+const norm = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/[.!?]+$/, "").replace(/\s+/g, " ").trim();
+const HOUR = 3_600_000;
+const back = [btn.cb("◀ Своё дело", { a: "bz" })];
+const per = (n: number) => `${fmt(n)} в час`;
+const stars = (s: number) => "★".repeat(s) + "☆".repeat(D.stages - s);
+const thing = (k: string) => `${d.THINGS[k].e} ${d.THINGS[k].n}`;
+
+export class Delo {
+  constructor(private c: {
+    store: Store; now: () => number; rng: Rng; names(ids: number[]): Promise<Map<number, string>>; link(u: number, c?: "nom" | "dat"): Promise<string>;
+    toDm(text: string): Promise<View>; on(peer: number): Promise<boolean>;
+  }) {}
+  private b(l: string, x: string, color?: "primary" | "positive" | "negative", e: Record<string, string | number> = {}): Button { return btn.cb(l, { a: "bzx", x, ...e }, color); }
+  private async get(u: number): Promise<d.Purse> {
+    const r = await this.c.store.bzGet(u);
+    return r ? { cash: Number(r.cash), data: r.data } : { cash: D.start, data: {} };
+  }
+  /** Перечитать, изменить, записать; если кто-то опередил, повторить. */
+  private async edit<R>(u: number, fn: (p: d.Purse) => R, lot?: (p: d.Purse) => { item: string; price: number; until: string }): Promise<{ p: d.Purse; r: R }> {
+    for (let i = 0; i < 5; i++) {
+      const x = await this.c.store.bzGet(u), p: d.Purse = x ? { cash: Number(x.cash), data: x.data } : { cash: D.start, data: {} }, r = fn(p);
+      if (await this.c.store.bzSave(u, p.cash, d.worth(p), p.data, x?.version ?? -1, lot?.(p))) return { p, r };
+    }
+    throw new GameError("Слишком быстро. Нажмите ещё раз.");
+  }
+
+  // ---------------- кошелёк и главный экран ----------------
+
+  async wallet(u: number, h: Player | null): Promise<View> {
+    const p = await this.get(u), m = p.data;
+    return {
+      text: [
+        "👛 Ваш кошелёк", "", `💰 Кроны: ${fmt(p.cash)}`, ...(m.bk ? [`🏦 У казначея: ${fmt(m.bk.n + d.interest(m, this.c.now()))}`] : []), ...(d.hourly(m) ? [`📈 Доход: ${per(d.hourly(m))}`] : []),
+        ...(h ? ["", "Герой:", `🪙 Золото: ${fmt(h.gold)}`, `💎 Кристаллы: ${fmt(h.gems)}`, `🌿 Травы: ${fmt(h.data.mats.herb)}`, `⛏ Руда: ${fmt(h.data.mats.ore)}`] : ["", "Кроны есть у каждого, герой не нужен. Зарабатывают их в «Своём деле»."]),
+      ].join("\n"),
+      kb: inline([[btn.cb("💼 Своё дело", { a: "bz" }, "positive")], ...(h ? [[btn.cb("🏪 Лавка", { a: "shop" }, "primary")]] : [])]),
+    };
+  }
+
+  private ready(p: d.Purse) {
+    const now = this.c.now(), m = p.data, trips = d.PROPS.filter((x) => { const t = m.pr?.[x.k]?.t; return t !== undefined && t <= now; }).length;
+    return { sh: d.shiftWait(m, now), fish: d.catchWait(m, now), got: d.farmDue(m, now) + d.bizDue(m, now), ra: d.rationReady(m, now), trips };
+  }
+  async menu(u: number, pre: string[] = []): Promise<View> {
+    const now = this.c.now();
+    let p = await this.get(u);
+    if (await this.c.store.bzBack(u, 0, now)) p = await this.get(u);
+    const news: string[] = [];
+    if (p.data.sold?.length) {
+      const l = p.data.sold;
+      p = (await this.edit(u, (x) => { delete x.data.sold; })).p;
+      news.push(...l.slice(-5).map((x) => `🤝 На базаре купили «${d.THINGS[x.k]?.n ?? "вещь"}»: +${fmt(x.n)} 💰`), "");
+    }
+    const r = this.ready(p), [, e, t] = d.titleOf(d.worth(p)), n = d.newsOf(now), fresh = !p.data.n;
+    return {
+      text: [
+        ...pre, ...news, "💼 Своё дело", "", `${e} ${t}`, `💰 Кроны: ${fmt(p.cash)}`, ...(d.hourly(p.data) ? [`📈 Доход: ${per(d.hourly(p.data))}`] : []), "", `${n.e} ${n.t}`, "",
+        ...(fresh ? ["Начните со смены: плата сразу в кошелёк. На первые кроны купите грядку, она приносит доход сама."] : [
+          r.sh ? `💪 Смена через ${d.span(r.sh)}` : "💪 Смена ждёт", r.fish ? `🎣 Улов через ${d.span(r.fish)}` : "🎣 Рыба клюёт", ...(r.got ? [`📥 Накопилось: ${fmt(r.got)} 💰`] : []), ...(r.trips ? ["🛒 Вернулись из поездки, встречайте"] : []),
+        ]),
+      ].join("\n"),
+      kb: inline([
+        [this.b("💪 Смена", "sh", r.sh ? "primary" : "positive"), this.b("🎣 Улов", "fish", r.fish ? "primary" : "positive")],
+        [this.b("🌾 Ферма", "farm", "primary"), this.b("🏭 Бизнес", "biz", "primary")],
+        [this.b("🏡 Имущество", "prop", r.trips ? "positive" : "primary"), this.b("🧺 Пожитки", "bag", "primary")],
+        [this.b("🏦 Казначей", "bank", "primary"), this.b("💰 Богачи", "top", "primary")],
+        [this.b(r.ra ? "📥 Собрать доход и паёк" : "📥 Собрать доход", "all", r.got || r.ra ? "positive" : "primary")],
+      ]),
+    };
+  }
+
+  async open(u: number, h: Player | null, x: string, q: Record<string, unknown>): Promise<View> {
+    const k = String(q.k ?? ""), n = Number(q.n ?? 0), now = this.c.now();
+    switch (x) {
+      case "wal": return this.wallet(u, h);
+      case "sh": return this.shift(u);
+      case "job": return this.jobs(u);
+      case "jobS": {
+        const j = d.JOBS.find((i) => i.k === k);
+        if (!j) throw new GameError("Кнопка устарела.");
+        await this.edit(u, (p) => { if ((p.data.n ?? 0) < j.need) throw new GameError(`${j.n}: нужно смен ${j.need}, у вас ${p.data.n ?? 0}.`); p.data.job = k; });
+        return this.jobs(u, [`${j.e} Теперь вы ${j.n.toLowerCase()}.`, ""]);
+      }
+      case "fish": return this.fish(u);
+      case "ra": { const { r } = await this.edit(u, (p) => d.ration(p, now)); return this.menu(u, [`🎁 Паёк: +${fmt(r.pay)} 💰`, `Дней подряд: ${r.n}`, ""]); }
+      case "all": return this.all(u);
+      case "case": return this.caseView(u);
+      case "caseA": return this.caseDo(u, n === 1);
+      case "farm": return this.farm(u);
+      case "farmG": { const { r } = await this.edit(u, (p) => d.reapFarm(p, now)); return this.farm(u, [r ? `📥 Собрано: +${fmt(r)} 💰` : "Пока собирать нечего.", ""]); }
+      case "farmB": { const { r } = await this.edit(u, (p) => d.buyFarm(p, k, now)); return this.farm(u, [`${r.e} ${r.n}: готово, доход пошёл.`, ""]); }
+      case "biz": return this.biz(u);
+      case "bizV": return this.bizOne(u, k);
+      case "bizG": { const { r } = await this.edit(u, (p) => d.reapBiz(p, now)); return this.biz(u, [r ? `📥 В кассе было: +${fmt(r)} 💰` : "Касса пока пуста.", ""]); }
+      case "bizB": { const { r } = await this.edit(u, (p) => d.buyBiz(p, k, now)); return this.bizOne(u, k, [r.s === 1 ? `🎉 Открыто: ${r.x.n}!` : `⬆ Новая ступень: ${r.x.st[r.s - 1]}.`, ""]); }
+      case "bizM": await this.edit(u, (p) => d.hire(p, k, now)); return this.bizOne(u, k, ["🤵 Управляющий приступил.", ""]);
+      case "prop": return this.props(u);
+      case "propV": return this.propOne(u, k);
+      case "propB": { const { r } = await this.edit(u, (p) => d.buyProp(p, k, now)); return this.propOne(u, k, [`🎉 ${r.e} ${r.n}: теперь ваше!`, ""]); }
+      case "propR": { const { r } = await this.edit(u, (p) => d.repair(p, k, now)); return this.propOne(u, k, [`🔨 Починили за ${fmt(r)} 💰. Как новое!`, ""]); }
+      case "propT": await this.edit(u, (p) => d.trip(p, k, now)); return this.propOne(u, k, ["Счастливого пути!", ""]);
+      case "propM": { const { r } = await this.edit(u, (p) => d.meet(p, k, now, this.c.rng)); return this.propOne(u, k, [`🎉 Вернулись с выручкой: +${fmt(r.pay)} 💰`, ...(r.item ? [`🎁 В грузе нашлось: ${thing(r.item)}`] : []), ""]); }
+      case "bag": return this.bag(u, n);
+      case "it": return this.item(u, k);
+      case "itS": { const { r } = await this.edit(u, (p) => d.sellThing(p, k)); return this.bag(u, 0, [`🤝 Скупщик дал ${fmt(r)} 💰`, ""]); }
+      case "itL": return this.lotPut(u, k, n);
+      case "shop": return this.shop(u);
+      case "shopB": { const { r } = await this.edit(u, (p) => d.buyThing(p, u, k, now)); return this.shop(u, [`✅ Куплено: ${r.e} ${r.n}`, ""]); }
+      case "mkt": return this.market(u, n);
+      case "my": return this.mine(u);
+      case "lot": return this.buy(u, n);
+      case "lotX": { const r = await this.c.store.bzBack(u, n, now); return this.mine(u, [r ? "Вещь снова у вас." : "Этого лота уже нет.", ""]); }
+      case "bank": return this.bank(u);
+      case "bankG": return this.bankDo(u, n);
+      case "pat": return this.patron(u);
+      case "patG": { const { p, r } = await this.edit(u, (p) => d.patron(p)); return this.patron(u, [`🏛 Город благодарит вас: ${fmt(r)} 💰 пошли на доброе дело.`, `Даров всего: ${p.data.pat}`, ""]); }
+      case "top": return this.top(0, u);
+      default: throw new GameError("Кнопка устарела.");
+    }
+  }
+
+  // ---------------- смена, улов, случай ----------------
+
+  private shiftText(r: ReturnType<typeof d.shift>, p: d.Purse): string[] {
+    return [
+      `${r.job.e} ${r.job.n}: +${fmt(r.pay)} 💰`, r.say, ...(r.item ? [`🎁 Находка: ${thing(r.item)}`] : []), ...(r.up ? [`⬆ Вы теперь ${r.up}: плата выше.`] : []),
+      ...(r.open ? [`🆕 Открылась работа: ${r.open.e} ${r.open.n}. Сменить: «работа» в личке.`] : []), "", `💰 Кроны: ${fmt(p.cash)}`,
+    ];
+  }
+  private async shift(u: number): Promise<View> {
+    const { p, r } = await this.edit(u, (p) => d.shift(p, this.c.now(), this.c.rng));
+    return { text: [...this.shiftText(r, p), r.left ? `Смен на сегодня: ${r.left}, следующая через час` : "На сегодня смены кончились"].join("\n"), kb: inline([[this.b("🧰 Сменить работу", "job", r.open ? "positive" : "primary")], back]) };
+  }
+  private async jobs(u: number, pre: string[] = []): Promise<View> {
+    const p = await this.get(u), n = p.data.n ?? 0, now = d.jobOf(p.data), open = d.JOBS.filter((x) => n >= x.need), next = d.JOBS.find((x) => n < x.need), w = d.shiftWait(p.data, this.c.now());
+    const own = p.data.sk?.[now.k] ?? 0, rows: Button[][] = [];
+    const pick = open.filter((x) => x !== now).slice(-6).map((x) => this.b(`${x.e} ${x.n}`, "jobS", "primary", { k: x.k }));
+    for (let i = 0; i < pick.length; i += 2) rows.push(pick.slice(i, i + 2));
+    return {
+      text: [
+        ...pre, "🧰 Работа", "", `Сейчас вы: ${now.e} ${now.n.toLowerCase()}, ${d.RANKS[d.rankOf(own)]}`, ...(d.rankNext(own) ? [`До нового звания смен: ${d.rankNext(own) - own}`] : []), `Всего смен: ${n}`, "",
+        ...open.flatMap((x) => [`${x.e} ${x.n}: около ${x.pay} 💰`, `      ${x.t}`]), ...(next ? ["", `🔒 ${next.n} откроется после ${next.need} смен`] : []),
+      ].join("\n"),
+      kb: inline([[this.b("💪 На смену", "sh", w ? "primary" : "positive")], ...rows, back]),
+    };
+  }
+  private async fish(u: number): Promise<View> {
+    const { p, r } = await this.edit(u, (p) => d.fish(p, this.c.now(), this.c.rng));
+    return { text: [...this.fishText(r, p), "Снова клюнет через 3 часа"].join("\n"), kb: inline([back]) };
+  }
+  private fishText(r: ReturnType<typeof d.fish>, p: d.Purse): string[] {
+    return [`🎣 ${r.e} ${r.t}: +${fmt(r.pay)} 💰`, ...(r.item ? [`🎁 На крючке ещё и ${thing(r.item)}`] : []), ...(r.days > 1 ? [`🔥 Дней подряд: ${r.days}, улов растёт`] : []), "", `💰 Кроны: ${fmt(p.cash)}`];
+  }
+  private async take(u: number) {
+    const now = this.c.now();
+    return await this.edit(u, (p) => ({ ra: d.rationReady(p.data, now) ? d.ration(p, now) : null, f: d.reapFarm(p, now), b: d.reapBiz(p, now) }));
+  }
+  private async all(u: number): Promise<View> {
+    const { p, r } = await this.take(u), day = p.data.cz !== d.dayNum(this.c.now()), any = r.ra || r.f || r.b;
+    return {
+      text: [
+        ...(any ? ["📥 Собрано", "", ...(r.ra ? [`🎁 Паёк: +${fmt(r.ra.pay)}`, `      дней подряд: ${r.ra.n}`] : []), ...(r.f ? [`🌾 Ферма: +${fmt(r.f)}`] : []), ...(r.b ? [`🏭 Бизнес и жильцы: +${fmt(r.b)}`] : [])] : ["📥 Пока собирать нечего", "", d.hourly(p.data) ? "Доход копится до 8 часов, с управляющим до суток." : "Купите грядку: она приносит доход сама."]),
+        "", `💰 Кроны: ${fmt(p.cash)}`, ...(day ? ["", "🎭 Сегодня вас ждёт случай."] : []),
+      ].join("\n"),
+      kb: inline([...(day ? [[this.b("🎭 Случай дня", "case", "positive")]] : []), back]),
+    };
+  }
+  private async caseView(u: number): Promise<View> {
+    const p = await this.get(u), now = this.c.now(), c = d.CASES[d.caseOf(u, now)];
+    if (p.data.cz === d.dayNum(now)) return { text: "🎭 Сегодня вы уже решили.\n\nЗавтра будет новый случай.", kb: inline([back]) };
+    return {
+      text: ["🎭 Случай дня", "", c.t, "", `${c.a}: верные ${fmt(Math.round(d.caseHour(p.data) * 1.5))} 💰`, `${c.b}: вдвое больше или вещь, но в половине случаев ничего`].join("\n"),
+      kb: inline([[this.b(c.a, "caseA", "positive", { n: 0 })], [this.b(c.b, "caseA", "primary", { n: 1 })], back]),
+    };
+  }
+  private async caseDo(u: number, risk: boolean): Promise<View> {
+    const { p, r } = await this.edit(u, (p) => d.decide(p, u, risk, this.c.now(), this.c.rng));
+    return { text: ["🎭 Случай дня", "", r.say, ...(r.pay ? [`+${fmt(r.pay)} 💰`] : []), ...(r.item ? [`🎁 ${thing(r.item)}`] : []), "", `💰 Кроны: ${fmt(p.cash)}`].join("\n"), kb: inline([back]) };
+  }
+
+  // ---------------- ферма, бизнес, имущество ----------------
+
+  private async farm(u: number, pre: string[] = []): Promise<View> {
+    const p = await this.get(u), m = p.data, due = d.farmDue(m, this.c.now()), can = d.FARM.filter((x) => (m.f?.[x.k] ?? 0) < D.units), rows: Button[][] = [];
+    const l = can.map((x) => { const c = d.farmCost(x, m.f?.[x.k] ?? 0); return this.b(`${x.e} ${fmt(c)}`, "farmB", p.cash >= c ? "positive" : undefined, { k: x.k }); });
+    for (let i = 0; i < l.length; i += 3) rows.push(l.slice(i, i + 3));
+    return {
+      text: [
+        ...pre, "🌾 Ферма", "", ...d.FARM.flatMap((x) => { const n = m.f?.[x.k] ?? 0; return [`${x.e} ${x.n}: ${n} из ${D.units}`, `      ${n ? `даёт ${per(n * x.h)}` : `одно место даёт ${per(x.h)}`}${n < D.units ? `, цена ${fmt(d.farmCost(x, n))}` : ""}`]; }),
+        "", ...(due ? [`📥 Накопилось: ${fmt(due)} 💰`] : []), `💰 Кроны: ${fmt(p.cash)}`, "Урожай копится до 8 часов. Нажмите цену, чтобы купить.",
+      ].join("\n"),
+      kb: inline([[this.b("📥 Собрать урожай", "farmG", due ? "positive" : "primary")], ...rows, back]),
+    };
+  }
+  private async biz(u: number, pre: string[] = []): Promise<View> {
+    const p = await this.get(u), m = p.data, due = d.bizDue(m, this.c.now()), rows: Button[][] = [], l = d.BIZ.map((x) => this.b(`${x.e} ${x.n}`, "bizV", m.b?.[x.k] ? "positive" : "primary", { k: x.k }));
+    for (let i = 0; i < l.length; i += 2) rows.push(l.slice(i, i + 2));
+    return {
+      text: [
+        ...pre, "🏭 Бизнес", "", ...d.BIZ.flatMap((x) => { const b = m.b?.[x.k]; return [`${x.e} ${x.n}`, `      ${b ? `${stars(b.s)} ${per(d.bizHour(x, b.s))}${b.m ? ", 🤵" : ""}` : `${fmt(x.cost)} 💰, даёт ${per(x.h)}`}`]; }),
+        "", ...(due ? [`📥 В кассе: ${fmt(due)} 💰`] : []), `💰 Кроны: ${fmt(p.cash)}`,
+      ].join("\n"),
+      kb: inline([...rows, [this.b("📥 Забрать из кассы", "bizG", due ? "positive" : "primary")], back]),
+    };
+  }
+  private async bizOne(u: number, k: string, pre: string[] = []): Promise<View> {
+    const x = d.BIZ.find((i) => i.k === k), p = await this.get(u), b = p.data.b?.[k];
+    if (!x) throw new GameError("Кнопка устарела.");
+    const up = b && b.s < D.stages ? d.stageCost(x, b.s) : 0;
+    return {
+      text: [
+        ...pre, `${x.e} ${x.n}`, "",
+        ...(b ? [stars(b.s), x.st[b.s - 1][0].toUpperCase() + x.st[b.s - 1].slice(1), `📈 Доход: ${per(d.bizHour(x, b.s))}`, b.m ? "🤵 Управляющий: касса копит сутки, его доля 15%" : "⏳ Касса копит 8 часов", ...(up ? ["", `Следующая ступень: ${x.st[b.s]}`, `      ${per(d.bizHour(x, b.s + 1))} за ${fmt(up)} 💰`] : ["", "🏆 Высшая ступень!"]), ...(b.m ? [] : ["", `🤵 Нанять управляющего: ${fmt(d.manCost(x))} 💰`, "      касса станет копить сутки, но 15% он берёт себе"])]
+          : [`Начало: ${x.st[0]}`, `📈 Доход: ${per(x.h)}`, `Цена: ${fmt(x.cost)} 💰`]),
+        "", `💰 Кроны: ${fmt(p.cash)}`,
+      ].join("\n"),
+      kb: inline([...(!b ? [[this.b("🎉 Открыть", "bizB", p.cash >= x.cost ? "positive" : undefined, { k })]] : [...(up ? [[this.b(`⬆ Улучшить: ${fmt(up)}`, "bizB", p.cash >= up ? "positive" : undefined, { k })]] : []), ...(b.m ? [] : [[this.b(`🤵 Нанять: ${fmt(d.manCost(x))}`, "bizM", p.cash >= d.manCost(x) ? "positive" : undefined, { k })]])]), [this.b("🏭 Бизнес", "biz", "primary")], back]),
+    };
+  }
+  private async props(u: number, pre: string[] = []): Promise<View> {
+    const p = await this.get(u), now = this.c.now(), rows: Button[][] = [];
+    const st = (x: d.Prop) => { const y = p.data.pr?.[x.k]; return !y ? `${fmt(x.cost)} 💰, ${x.t}` : y.t === undefined ? x.go ? `на месте, состояние ${y.w}%` : `ваше, ${x.t}` : y.t > now ? `в пути, вернётся через ${d.span(y.t - now)}` : "✅ вернулись, встречайте"; };
+    const l = d.PROPS.map((x) => { const y = p.data.pr?.[x.k]; return this.b(`${x.e} ${x.k === "house" ? "Дом жильцов" : x.n}`.slice(0, 13), "propV", y ? "positive" : "primary", { k: x.k }); });
+    for (let i = 0; i < l.length; i += 2) rows.push(l.slice(i, i + 2));
+    return { text: [...pre, "🏡 Имущество", "", ...d.PROPS.flatMap((x) => [`${x.e} ${x.n}`, `      ${st(x)}`]), "", `💰 Кроны: ${fmt(p.cash)}`].join("\n"), kb: inline([...rows, back]) };
+  }
+  private async propOne(u: number, k: string, pre: string[] = []): Promise<View> {
+    const x = d.PROPS.find((i) => i.k === k), p = await this.get(u), y = p.data.pr?.[k], now = this.c.now();
+    if (!x) throw new GameError("Кнопка устарела.");
+    const fix = y && y.w < 100 && y.t === undefined ? d.repairCost(p.data, x, now) : 0;
+    const what = x.go ? `Поездка: ${x.go.h} ч, около ${fmt(x.go.pay)} 💰` : x.rent ? `Жильцы платят ${per(x.rent)}, деньги приходят в кассу бизнеса` : `Доход фермы, бизнеса и жильцов больше на ${Math.round(x.all! * 100)}%`;
+    return {
+      text: [
+        ...pre, `${x.e} ${x.n}`, "", what, ...(y ? x.go ? [`🔧 Состояние: ${y.w}%`, ...(y.t === undefined ? y.w <= D.wornOut ? ["Пора чинить, иначе не доедет."] : [] : [y.t > now ? `⏳ Вернётся через ${d.span(y.t - now)}` : "✅ Вернулись, встречайте!"])] : ["✅ Это ваше"] : [`Цена: ${fmt(x.cost)} 💰`, ...(x.go ? [`Каждая поездка изнашивает на ${D.wear}%, потом нужен ремонт.`] : [])]),
+        "", `💰 Кроны: ${fmt(p.cash)}`,
+      ].join("\n"),
+      kb: inline([
+        ...(!y ? [[this.b("🎉 Купить", "propB", p.cash >= x.cost ? "positive" : undefined, { k })]] : x.go ? [...(y.t === undefined ? y.w > D.wornOut ? [[this.b(`${x.e} ${x.go.t}`, "propT", "positive", { k })]] : [] : y.t <= now ? [[this.b("🎉 Встретить", "propM", "positive", { k })]] : []), ...(fix ? [[this.b(`🔨 Починить: ${fmt(fix)}`, "propR", p.cash >= fix ? "primary" : undefined, { k })]] : [])] : []),
+        [this.b("🏡 Имущество", "prop", "primary")], back,
+      ]),
+    };
+  }
+
+  // ---------------- вещи, лавка, базар ----------------
+
+  private async bag(u: number, n: number, pre: string[] = []): Promise<View> {
+    const p = await this.get(u), m = p.data, l = Object.keys(m.it ?? {}).filter((k) => d.THINGS[k]), size = 4, last = Math.max(0, Math.ceil(l.length / size) - 1), at = Math.min(Math.max(0, n), last), page = l.slice(at * size, at * size + size), rows: Button[][] = [];
+    const b = page.map((k) => this.b(`${d.THINGS[k].e} ${d.THINGS[k].n.split(" ").at(-1)}`.slice(0, 13), "it", "primary", { k }));
+    for (let i = 0; i < b.length; i += 2) rows.push(b.slice(i, i + 2));
+    const on = Object.entries(m.use ?? {}).filter(([k, x]) => x > 0 && d.THINGS[k]);
+    return {
+      text: [
+        ...pre, "🧺 Пожитки", "", ...(page.length ? page.map((k) => `${thing(k)}: ${d.have(m, k)}`) : ["Пока пусто. Вещи находят на сменах, в улове и поездках."]), ...(last ? [`Страница ${at + 1} из ${last + 1}`] : []),
+        ...(on.length ? ["", "В деле:", ...on.map(([k, x]) => `${thing(k)}, хватит ещё на ${x}`)] : []), "", "Собрания:", ...d.SETS.map((x, i) => { const s = d.RARE.filter((r) => r.set === i), h = s.filter((r) => d.have(m, r.k)).length; return `${h === s.length ? "✅" : "▫"} ${x}: ${h} из ${s.length}`; }), "Полное собрание прибавляет к доходу 3%.",
+      ].join("\n"),
+      kb: inline([...rows, ...(last ? [[this.b("▶ Дальше", "bag", "primary", { n: at >= last ? 0 : at + 1 })]] : []), [this.b("🏷 Лавочка", "shop", "primary"), this.b("🏪 Базар", "mkt", "primary")], back]),
+    };
+  }
+  private async item(u: number, k: string): Promise<View> {
+    const x = d.THINGS[k], n = d.have((await this.get(u)).data, k);
+    if (!x || !n) return this.bag(u, 0);
+    const at = (z: number) => Math.round(x.v * z / 100);
+    return {
+      text: [`${x.e} ${x.n}`, "", x.t ? `Работает сам: ${x.t}, хватит на ${x.use}` : `Собрание «${d.SETS[x.set!]}»`, `У вас: ${n}`, `Цена: ${fmt(x.v)} 💰`, "", `Скупщик берёт сразу за ${fmt(Math.floor(x.v * D.buyer))}. На базаре можно выручить больше, но ждать покупателя. Базар берёт десятую часть.`].join("\n"),
+      kb: inline([[this.b(`🤝 Скупщику: ${fmt(Math.floor(x.v * D.buyer))}`, "itS", "primary", { k })], [80, 100, 150].map((z) => this.b(`🏪 ${fmt(at(z))}`, "itL", "positive", { k, n: z })), [this.b("🧺 Пожитки", "bag", "primary")], back]),
+    };
+  }
+  private async lotPut(u: number, k: string, z: number): Promise<View> {
+    if (![80, 100, 150].includes(z) || !d.THINGS[k]) throw new GameError("Кнопка устарела.");
+    if ((await this.c.store.bzLots(-u, this.c.now(), D.lots, 0)).length >= D.lots) throw new GameError(`На базаре уже ${D.lots} ваших вещей. Больше не поместится.`);
+    const price = Math.round(d.THINGS[k].v * z / 100);
+    await this.edit(u, (p) => { if (!d.have(p.data, k)) throw new GameError("Такой вещи у вас нет."); d.give(p.data, k, -1); }, () => ({ item: k, price, until: new Date(this.c.now() + D.lotMs).toISOString() }));
+    return this.mine(u, [`🏪 ${d.THINGS[k].n} на базаре за ${fmt(price)} 💰`, "Не купят за три дня, вещь вернётся к вам.", ""]);
+  }
+  private async shop(u: number, pre: string[] = []): Promise<View> {
+    const p = await this.get(u), now = this.c.now(), day = d.shopOf(u, now), sold = p.data.sp?.d === d.dayNum(now) ? p.data.sp.k : [], rows: Button[][] = [];
+    const cell = (k: string) => { const c = d.shopPrice(k, now); return this.b(`${d.THINGS[k].e} ${fmt(c)}`, "shopB", p.cash >= c ? "positive" : undefined, { k }); };
+    const left = day.filter((k) => !sold.includes(k));
+    rows.push(d.TOOLS.slice(0, 2).map((x) => cell(x.k)), d.TOOLS.slice(2).map((x) => cell(x.k)));
+    if (left.length) rows.push(left.map(cell));
+    return {
+      text: [...pre, "🏷 Лавочка", "", ...d.TOOLS.flatMap((x) => [`${x.e} ${x.n}: ${fmt(d.shopPrice(x.k, now))} 💰`, `      ${x.t}, хватит на ${x.use}`]), "", "Редкости дня, по одной:", ...day.map((k) => `${thing(k)}: ${sold.includes(k) ? "куплено" : `${fmt(d.shopPrice(k, now))} 💰`}`), "", `💰 Кроны: ${fmt(p.cash)}`].join("\n"),
+      kb: inline([...rows, [this.b("🧺 Пожитки", "bag", "primary")], back]),
+    };
+  }
+  private async market(u: number, n: number, pre: string[] = []): Promise<View> {
+    const size = 4, at = Math.max(0, Math.floor(n)), l = await this.c.store.bzLots(u, this.c.now(), size + 1, at * size), p = await this.get(u), page = l.slice(0, size), rows: Button[][] = [];
+    const b = page.map((x) => this.b(`${d.THINGS[x.item]?.e ?? "▫"} ${fmt(x.price)}`, "lot", p.cash >= x.price ? "positive" : undefined, { n: x.id }));
+    for (let i = 0; i < b.length; i += 2) rows.push(b.slice(i, i + 2));
+    return {
+      text: [...pre, "🏪 Базар", "Здесь люди продают вещи друг другу.", "", ...(page.length ? page.map((x) => `${thing(x.item)}: ${fmt(x.price)} 💰`) : ["Прилавки пусты. Выставьте своё: «Пожитки», потом вещь."]), "", `💰 Кроны: ${fmt(p.cash)}`].join("\n"),
+      kb: inline([...rows, ...(l.length > size || at ? [[this.b("▶ Дальше", "mkt", "primary", { n: l.length > size ? at + 1 : 0 })]] : []), [this.b("📦 Мои лоты", "my", "primary"), this.b("🧺 Пожитки", "bag", "primary")], back]),
+    };
+  }
+  private async mine(u: number, pre: string[] = []): Promise<View> {
+    const l = await this.c.store.bzLots(-u, this.c.now(), D.lots, 0), rows: Button[][] = [], b = l.map((x) => this.b(`✖ ${d.THINGS[x.item].e} ${fmt(x.price)}`, "lotX", undefined, { n: x.id }));
+    for (let i = 0; i < b.length; i += 2) rows.push(b.slice(i, i + 2));
+    return { text: [...pre, "📦 Мои лоты", "", ...(l.length ? [...l.map((x) => `${thing(x.item)}: ${fmt(x.price)} 💰`), "", "Нажмите, чтобы снять с продажи."] : ["Вы ничего не продаёте."])].join("\n"), kb: inline([...rows, [this.b("🏪 Базар", "mkt", "primary")], back]) };
+  }
+  private async buy(u: number, id: number): Promise<View> {
+    const r = await this.c.store.bzBuy(u, id, D.lotFee, this.c.now());
+    if (!r.ok) {
+      if (r.why === "cash") throw new GameError(`Не хватает крон: нужно ${fmt(Number(r.price))} 💰, у вас ${fmt(Number(r.cash))}.`);
+      return this.market(u, 0, ["Эту вещь уже забрали.", ""]);
+    }
+    return this.market(u, 0, [`🎉 Ваше: ${thing(r.item!)} за ${fmt(Number(r.price))} 💰`, ""]);
+  }
+
+  // ---------------- казначей, меценат, богачи ----------------
+
+  private async bank(u: number, pre: string[] = []): Promise<View> {
+    const p = await this.get(u), add = d.interest(p.data, this.c.now()), n = (p.data.bk?.n ?? 0) + add;
+    return {
+      text: [...pre, "🏦 Казначей", "", `В сундуке: ${fmt(n)} 💰`, ...(add ? [`      из них наросло ${fmt(add)}`] : []), `💰 С собой: ${fmt(p.cash)}`, "", `Каждый день прибавляю 0,8%, с суммы до ${fmt(D.bankCap)}. Заглядывайте хотя бы раз в 10 дней, дальше не считаю.`, "Своя сумма: «казначей положить 500» или «казначей взять 500»."].join("\n"),
+      kb: inline([...(p.cash > 1 ? [[this.b("📥 Половину", "bankG", "primary", { n: 1 }), this.b("📥 Всё", "bankG", "positive", { n: 2 })]] : []), ...(n > 0 ? [[this.b("📤 Забрать всё", "bankG", "primary", { n: 3 })]] : []), [this.b("🏛 Меценат", "pat", "primary")], back]),
+    };
+  }
+  private async bankDo(u: number, how: number): Promise<View> {
+    const now = this.c.now();
+    const { r } = await this.edit(u, (p) => {
+      const n = how === 1 ? Math.floor(p.cash / 2) : how === 2 ? p.cash : -((p.data.bk?.n ?? 0) + d.interest(p.data, now));
+      if (!n) throw new GameError(how === 3 ? "Сундук пуст." : "Положить пока нечего.");
+      d.bank(p, n, now);
+      return n;
+    });
+    return this.bank(u, [r > 0 ? `✅ Положили ${fmt(r)} 💰` : `✅ Забрали ${fmt(-r)} 💰`, ""]);
+  }
+  private async patron(u: number, pre: string[] = []): Promise<View> {
+    const p = await this.get(u), n = p.data.pat ?? 0, c = d.patronCost(n);
+    return {
+      text: [...pre, "🏛 Меценат", "", "Город строит фонтаны, школы и мосты. Кто помогает, того помнят.", "", `Ваших даров: ${n}`, `Следующий: ${fmt(c)} 💰`, "", "Доход это не прибавит, зато дары видны в списке богачей и поднимают в нём выше тех, кто просто копит.", "", `💰 Кроны: ${fmt(p.cash)}`].join("\n"),
+      kb: inline([[this.b(`🏛 Подарить: ${fmt(c)}`, "patG", p.cash >= c ? "positive" : undefined)], [this.b("🏦 Казначей", "bank", "primary")], back]),
+    };
+  }
+  private async top(peer: number, u: number): Promise<View> {
+    const l = await this.c.store.bzTop(peer, 10), n = await this.c.names(l.map((x) => x.u)), in10 = l.some((x) => x.u === u);
+    const nm = (id: number) => (n.get(id) ?? "Кто-то").replace(/[\[\]|]/g, "");
+    return {
+      text: [peer ? "💰 Богачи беседы" : "💰 Богачи Эльтара", "", ...(l.length ? l.flatMap((x, i) => { const [, e, t] = d.titleOf(x.w); return [`${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${nm(x.u)}${x.u === u ? " (вы)" : ""}`, `      ${e} ${t}, ${fmt(x.w)} 💰`]; }) : ["Пока никого. Первое место свободно!"]), ...(!peer && l.length && !in10 ? ["", `Ваше место: ${fmt(await this.c.store.bzPlace(u))}`] : []), "", "Считаю кроны и всё, что на них куплено."].join("\n"),
+      ...(peer ? { priv: true } : { kb: inline([back]) }),
+    };
+  }
+
+  // ---------------- слова ----------------
+
+  /** Личка: слово раздела или команда с числом. null - не наше. */
+  async word(u: number, h: Player | null, raw: string): Promise<(View & { at: Record<string, string> }) | null> {
+    const t = norm(raw), at = (x: string): Record<string, string> => (x ? { a: "bzx", x } : { a: "bz" });
+    const k = WORDS[t] ?? (h ? undefined : FREE_ONLY[t]);
+    if (k !== undefined) return { ...(k ? await this.open(u, h, k, {}) : await this.menu(u)), at: at(k) };
+    const m = t.match(/^казначей (положить|взять|снять) (\d{1,12})$/);
+    if (!m) return null;
+    const n = Number(m[2]) * (m[1] === "положить" ? 1 : -1);
+    if (!n) throw new GameError("Сколько крон?");
+    await this.edit(u, (p) => d.bank(p, n, this.c.now()));
+    return { ...(await this.bank(u, [n > 0 ? `✅ Положили ${fmt(n)} 💰` : `✅ Забрали ${fmt(-n)} 💰`, ""])), at: at("bank") };
+  }
+
+  /** Беседа: коротко, без кнопок. Выключается админом: «Своё дело» в настройках. */
+  async command(m: { peer_id: number; from_id: number }, text: string, to: number | null): Promise<View | null> {
+    const t = norm(text.replace(/\[(?:id|club|public)\d+\|[^\]]*\]/g, " ")), peer = m.peer_id, u = m.from_id;
+    const k = CHAT[t], give = t.match(/^артель (?:вложить|положить|дать) (\d{1,9})(?: крон[аыу]?)?$/), pay = t.match(/^(?:передать|дать|перевести) (\d{1,9}) крон[аыу]?$/);
+    if (!k && !give && !pay) return null;
+    if (!(await this.c.on(peer))) return { text: "🔕 «Своё дело» в этой беседе выключили админы. В личке оно работает.", priv: true };
+    const now = this.c.now(), mine = (l: string[]): View => ({ text: l.join("\n"), priv: true });
+    if (pay) return this.pay(u, to, Number(pay[1]));
+    if (give) return this.artelGive(peer, u, Number(give[1]));
+    switch (k) {
+      case "sh": {
+        const lvl = d.artelLevel(Number((await this.c.store.artel(peer, u, weekId(now))).sum)), goal = d.orderGoal(lvl), pays = d.orderPay(lvl);
+        const { p, r } = await this.edit(u, (p) => d.shift(p, now, this.c.rng, lvl * D.artelBonus)), a = await this.c.store.artelShift(peer, u, weekId(now), goal, pays, D.orderMin);
+        const v = mine([...this.shiftText(r, p), r.left ? `Осталось смен: ${r.left}, следующая через час` : "На сегодня смены кончились", ...(a.n < goal ? [`⚒ Заказ беседы: ${a.n} из ${goal}`] : [])]);
+        return a.fresh ? { text: `🎉 Беседа выполнила заказ недели!\n\nСмен отработано: ${goal}\nКаждому, кто вышел хотя бы ${D.orderMin} раза: +${pays} 💰\nТаких: ${a.who}\n\nРешающая смена: ${await this.c.link(u)}, +${fmt(r.pay)} 💰` } : v;
+      }
+      case "fish": { const { p, r } = await this.edit(u, (p) => d.fish(p, now, this.c.rng)); return mine([...this.fishText(r, p), "Снова клюнет через 3 часа"]); }
+      case "ra": { const { p, r } = await this.edit(u, (p) => d.ration(p, now)); return mine([`🎁 Паёк: +${fmt(r.pay)} 💰`, `Дней подряд: ${r.n}`, "", `💰 Кроны: ${fmt(p.cash)}`]); }
+      case "farm": case "all": {
+        const p0 = await this.get(u);
+        if (!d.hourly(p0.data)) return this.c.toDm(`🌾 Фермы у вас пока нет.\n\nПервая грядка стоит ${d.FARM[0].cost} 💰, у вас ${fmt(p0.cash)}. Купить можно в личке: напишите мне «ферма».`);
+        const { p, r } = await this.edit(u, (p) => ({ f: d.reapFarm(p, now), b: d.reapBiz(p, now) }));
+        return mine([r.f + r.b ? `📥 Собрано: +${fmt(r.f + r.b)} 💰` : "🌾 Пока собирать нечего, зайдите позже.", `📈 Доход: ${per(d.hourly(p.data))}`, "", `💰 Кроны: ${fmt(p.cash)}`]);
+      }
+      case "wal": {
+        const [p, h, s] = [await this.get(u), await this.c.store.getPlayer(u), await this.c.store.sparkGet(peer, u, mskDay(now))];
+        return mine(["👛 Кошелёк", "", `💰 Кроны: ${fmt(p.cash)}`, ...(h ? [`🪙 Золото: ${fmt(h.gold)}`] : []), `🎇 Искры: ${fmt(s.n)}`, "", "Ещё крон: «улов», «на смену»"]);
+      }
+      case "top": return this.top(peer, u);
+      case "art": return this.artel(peer, u);
+      default: return this.c.toDm("💼 Ферма, бизнес, имущество и базар живут в личке: напишите мне «своё дело».\n\nА здесь есть «улов», «на смену», «кошелёк», «артель» и «топ богачей».");
+    }
+  }
+  private async pay(u: number, to: number | null, n: number): Promise<View> {
+    if (!to || to < 0 || to === u) throw new GameError("Кому? Ответьте на сообщение человека: «передать 100 крон».");
+    const fee = Math.ceil(n * D.payFee), r = await this.c.store.bzPay(u, to, n, fee, mskDay(this.c.now()), D.payOut, D.payIn, D.payShifts, D.start);
+    if (!r.ok) {
+      throw new GameError(r.why === "new" ? `Передавать кроны можно после ${D.payShifts} смен: так мы не пускаем накрутку.` : r.why === "out" ? `За день можно передать ${fmt(D.payOut)} 💰. Сегодня осталось ${fmt(Number(r.left))}.`
+        : r.why === "in" ? "Этому человеку на сегодня хватит подарков: дневной предел." : r.why === "cash" ? `Не хватает крон: нужно ${fmt(n + fee)} 💰 вместе со сбором, у вас ${fmt(Number(r.cash))}.` : "Столько передать нельзя.");
+    }
+    return { text: `🤝 ${await this.c.link(u)} передаёт ${await this.c.link(to, "dat")} ${fmt(n)} 💰\nСбор: ${fmt(fee)}` };
+  }
+  private async artel(peer: number, u: number): Promise<View> {
+    const a = await this.c.store.artel(peer, u, weekId(this.c.now())), l = d.artelLevel(Number(a.sum)), next = D.artel[l], goal = d.orderGoal(l), n = await this.c.names(a.top.map((x) => x.u));
+    return {
+      text: [
+        "⚒ Артель беседы", "", `Уровень: ${l} из ${D.artel.length}`, `Смены здесь дороже на ${Math.round(l * D.artelBonus * 100)}%`, next ? `Общий вклад: ${fmt(Number(a.sum))} из ${fmt(next)} 💰` : `Общий вклад: ${fmt(Number(a.sum))} 💰`, "",
+        a.done ? "✅ Заказ недели выполнен, новый в понедельник" : `📋 Заказ недели: ${Math.min(a.n, goal)} из ${goal} смен`, ...(a.done ? [] : [`      каждому от ${D.orderMin} смен: +${d.orderPay(l)} 💰`]), `Ваших смен: ${a.my}`,
+        ...(a.top.length ? ["", "Больше всех вложили:", ...a.top.map((x, i) => `${["🥇", "🥈", "🥉"][i]} ${(n.get(x.u) ?? "Кто-то").replace(/[\[\]|]/g, "")}: ${fmt(Number(x.n))}`)] : []), "", "Помочь: «на смену» или «артель вложить 100»",
+      ].join("\n"), priv: true,
+    };
+  }
+  private async artelGive(peer: number, u: number, n: number): Promise<View> {
+    if (n < 10) throw new GameError("Вклад от 10 крон.");
+    if (!(await this.c.store.bzGet(u))) await this.edit(u, () => {});
+    const r = await this.c.store.artelGive(peer, u, n);
+    if (!r.ok) throw new GameError(`Не хватает крон: нужно ${fmt(n)} 💰, у вас ${fmt(Number(r.cash))}.`);
+    const sum = Number(r.sum), l = d.artelLevel(sum);
+    if (l > d.artelLevel(sum - n)) return { text: `🎉 Артель беседы теперь ${l} уровня!\n\nПоследний вклад: ${await this.c.link(u)}, ${fmt(n)} 💰\nСмены здесь дороже на ${Math.round(l * D.artelBonus * 100)}%` };
+    return { text: `⚒ Вклад принят: ${fmt(n)} 💰\n${D.artel[l] ? `До нового уровня: ${fmt(D.artel[l] - sum)}` : `Всего в артели: ${fmt(sum)}`}`, priv: true };
+  }
+}

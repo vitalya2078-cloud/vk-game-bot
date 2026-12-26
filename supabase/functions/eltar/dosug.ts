@@ -133,7 +133,7 @@ export class Dosug {
       ].join("\n"),
       kb: inline([
         [this.b("🔤 Слово дня", "wd", wordOn ? "positive" : "primary"), this.b("🕵 Дело", "bc", caseOn ? "positive" : "primary")], [this.b("👥 С другом", "gm", "primary"), this.b("🔢 Пятнашки", "pz", "primary")],
-        [this.b("🏘 Деревушка", "vl", "primary"), this.b("🐣 Малыш", "bb", "primary")], [this.b("✨ Для себя", "se", "primary"), ...(y ? [this.b("🎆 Итоги", "yr", "positive")] : [])], [this.b("🏮 Сага", "sg", "positive")],
+        [this.b("🏘 Деревушка", "vl", "primary"), this.b("🐣 Малыш", "bb", "primary")], [this.b("✨ Для себя", "se", "primary"), ...(y ? [this.b("🎆 Итоги", "yr", "positive")] : [])], [this.b("🏮 Сага", "sg", "positive"), btn.cb("💼 Своё дело", { a: "bz" }, "positive")],
         ...(p ? [] : [[btn.cb("🎮 Начать игру", { a: "start" }, "positive")]]),
       ]),
     };
