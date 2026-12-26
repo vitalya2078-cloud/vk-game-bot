@@ -857,7 +857,7 @@ export class Bot {
     if (cmd.startsWith("!нейро")) {
       if (cmd === "!нейро" && (await this.ai.load(), true)) return `ключ: ${this.ai.ready ? "есть" : "нет"}; модели: ${this.ai.ready ? (await this.ai.models()).filter((x) => /claude/.test(x)).join(", ") : "-"}`;
       const t0 = Date.now(), o = await this.ownerIdFn(), me = await this.store.getPlayer(o), as = cmd.startsWith("!нейроигрок ");
-      const v = as ? me && await this.aihelp.reply(o, me, cmd.slice(12)) : await this.owner.smart(o, cmd.slice(7));
+      const v = as ? me && await this.aihelp.reply(o, me, cmd.slice(12)) : await this.owner.smart(o, cmd.slice(7).replace(/https:\S+\.(?:png|jpg)\s*/, ""), cmd.match(/https:\S+\.(?:png|jpg)/) ?? []);
       return `${v?.text.replace(/\s+/g, " ") ?? "нет ответа"} ${as ? (JSON.stringify(v?.kb ?? "").match(/"label":"[^"]+"/g) ?? []).join(" ") : ""} [${this.ai.why}, ${Date.now() - t0} мс]`;
     }
     const u = await this.ownerIdFn();
