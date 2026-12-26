@@ -41,6 +41,10 @@ Deno.test("беседа: «Эль, …» без команды и ответ н�
   assertMatch(await say(A, "2+2", { from_id: -G, text: "🧠 Точу перья. А вы?" }), /Точу/);
   assertMatch(sent.at(-1)!, /2\+2/);
   assertEquals(await say(A, "2+2"), "");
+  // слова, похожие на команды, ответом на реплику нейросети - разговор
+  for (const w of ["Нап ши стих", "напиши стих", "погода", "анкета", "кто ты", "мут не нужен", "сказка"]) assertMatch(await say(A, w, { from_id: -G, text: "🧠 Чем порадуете?" }), /Точу/, w);
+  for (const w of ["+", "рп обнять", "крокодил стоп"]) assertNotMatch(await say(A, w, { from_id: -G, text: "🧠 Чем порадуете?" }), /Точу/, w);
+  for (const w of ["Эль, напиши стих", "Эль, нап ши стих", "Эль, придумай тост", "Эль, расскажи о море", "Эль, как варить борщ"]) assertMatch(await say(A, w), /Точу/, w);
   const n = sent.length;
   assertEquals(await say(A, "Эль сегодня какой-то грустный"), "");
   assertEquals(await say(A, "всем привет, как дела?"), "");

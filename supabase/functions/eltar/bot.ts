@@ -61,7 +61,7 @@ import { chatAvatar, chatPhoto } from "./media.ts";
 import { OPTS } from "./options.ts";
 import { helpOn, Missed } from "./missed.ts";
 import { almost, restOk, said as spoken, sureName, tidy } from "./speech.ts";
-import { needName, TALK_MS, withName, OWN } from "./call.ts";
+import { chatty, needName, TALK_MS, withName, OWN } from "./call.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
 import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
 import { habit, shortList } from "./habit.ts";
@@ -1090,6 +1090,9 @@ export class Bot {
     }
     const addressed = read.addressed;
     let text = read.text;
+
+    // ответ на реплику нейросети - это разговор, даже если слова похожи на команду: «напиши стих» не «напомни»
+    if (inChat && !payload && !addressed && /^🧠/u.test(m.reply_message?.text ?? "") && chatty(raw) && await this.toEl(m, raw) && await this.chatTalk(m, raw)) return;
 
     if (inChat && !payload && !addressed) {
       const g = await this.chatlife.company.onText(m.from_id, m.peer_id, raw).catch((e) => (console.error("guess", e), null));

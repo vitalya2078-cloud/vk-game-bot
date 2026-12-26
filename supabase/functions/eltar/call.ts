@@ -52,3 +52,9 @@ export const TALK_MS = 3 * 60_000;
 /** В подсказках для беседы «погода Казань» показываем так, как это сработает: «Эль, погода Казань». */
 export const withName = (s: string): string =>
   s.replace(/«([а-яёa-z][^«»\n]{0,60})»/gu, (all, x: string, at: number) => (/ответ(?:ом|ьте)[^«»\n]{0,40}$/i.test(s.slice(0, at)) ? needName(x, true) : needName(x, false)) ? `«Эль, ${x}»` : all);
+
+/** Ответ на реплику нейросети: разговор всё, кроме РП, репутации, стопа идущей игры и команд с чертой. */
+export function chatty(raw: string): boolean {
+  const s = norm(raw);
+  return /[\p{L}\d?]/u.test(s) && !/^(?:[+\-\/!]|рп(?: |$)|(?:спасибо|благодарю|респект|дизлайк)$)/u.test(s) && ![...FREE].some((w) => s === w || s.startsWith(`${w} `));
+}

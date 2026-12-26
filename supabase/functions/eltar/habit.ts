@@ -95,6 +95,7 @@ export function habit(text: string): string {
   // «.мут», как писали старым ботам; многоточие и числа не трогаем
   t = t.replace(/^\.(?=[+-]?\p{L})/u, "");
   if (t.length > 2200) return t;
+  if (/^нап\s/i.test(t) && !/\d|через|завтра|час/i.test(t)) return t; // «нап ши стих» - опечатка в «напиши», а не «напомни»
   for (const [re, to] of RULES) t = t.replace(re, to);
   return t;
 }
