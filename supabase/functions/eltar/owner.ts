@@ -446,10 +446,10 @@ export class Owner {
     ].join("\n");
   }
   private async brain(low: string, raw: string): Promise<View> {
-    const md = raw.match(/(модель|игрокам)\s+([A-Za-z0-9._:\/-]{3,80})\s*$/i);
+    const md = raw.match(/модель\s+([A-Za-z0-9._:\/-]{3,80})\s*$/i);
     if (/ (?:вкл|включи|включить)$/.test(low)) return this.keys.press({ a: "owS", k: "aiO", v: 1 });
     if (/ (?:выкл|выключи|выключить)$/.test(low)) return this.keys.press({ a: "owS", k: "aiO", v: 0 });
-    return md ? this.keys.press({ a: "owS", k: "aiM", w: /игрокам/i.test(md[1]) ? "p" : "o", m: md[2] }) : this.keys.status();
+    return md ? this.keys.press({ a: "owS", k: "aiM", m: md[1] }) : this.keys.status();
   }
 
   private async say2(m: IncomingMessage, low: string, raw: string, forced: boolean, inChat: boolean): Promise<View | null> {

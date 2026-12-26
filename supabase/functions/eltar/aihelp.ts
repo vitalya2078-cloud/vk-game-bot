@@ -66,7 +66,7 @@ export class AiHelp {
     const d = Math.floor((this.d.now() + 3 * 3600_000) / 86_400_000), was = me.data.ai, n = was?.d === d ? was.n ?? 0 : 0;
     if (n >= AIH.perDay) return null;
     await this.d.mutate(u, (p) => { p.data.ai = { ...p.data.ai, on: 1, d, n: (p.data.ai?.d === d ? p.data.ai.n ?? 0 : 0) + 1 }; });
-    const q = clean(text), past = live(was?.h, this.d.now(), 3 * 3600_000), x = jsonOf(await this.d.ai.ask(lore() + brief(me), q, 1000, AIH.keep, past, "p")), say = typeof x?.say === "string" ? tidy(x.say) : "";
+    const q = clean(text), past = live(was?.h, this.d.now(), 3 * 3600_000), x = jsonOf(await this.d.ai.ask(lore() + brief(me), q, 1000, AIH.keep, past)), say = typeof x?.say === "string" ? tidy(x.say) : "";
     if (!say) return null;
     await this.d.mutate(u, (p) => { p.data.ai = { ...p.data.ai, h: { t: this.d.now(), l: grow(past, q, JSON.stringify({ say })) } }; });
     const go = [...new Set((Array.isArray(x!.go) ? x!.go : [x!.go]).map(Number))].filter((i) => Number.isInteger(i) && FIND[i] && FIND[i].a.a !== "home").slice(0, 3).map((i) => FIND[i]);

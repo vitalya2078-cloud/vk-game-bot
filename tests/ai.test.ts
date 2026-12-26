@@ -168,9 +168,10 @@ Deno.test("ключ из лички: сервис узнан, модели по�
   await t.press(P, kb().find((y) => y.k === "aiM")!);
   assertMatch(await say(O, "нейросеть"), /gpt-api\.ru/);
   await say(O, `вот новый ключ ${K}`);
-  await t.press(O, kb().find((y) => y.k === "aiM" && y.m === "claude-opus-5-5") ?? { a: "owS", k: "aiM", w: "o", m: "claude-opus-5-5" });
-  await t.press(O, { a: "owS", k: "aiM", w: "p", m: "openai/gpt-mini" });
-  assertMatch(await say(O, "нейросеть"), /OpenRouter[^]*Для вас: claude-opus-5-5\nДля игроков: openai\/gpt-mini/);
+  await t.press(O, kb().find((y) => y.k === "aiM" && y.m === "claude-opus-5-5") ?? { a: "owS", k: "aiM", m: "claude-opus-5-5" });
+  assertMatch(await say(O, "нейросеть"), /OpenRouter[^]*Модель: claude-opus-5-5/);
+  await t.press(O, { a: "owS", k: "aiM", m: "openai/gpt-mini" });
+  assertMatch(await say(O, "нейросеть"), /OpenRouter[^]*Модель: openai\/gpt-mini/);
   await say(O, "расскажи мне что-нибудь доброе");
   assertEquals(sent.at(-1)!.key, `Bearer ${K}`);
   await say(P, "нейросеть вкл"); await say(P, "расскажи мне что-нибудь доброе");
@@ -201,5 +202,5 @@ Deno.test("узнаём ключи и адреса, обычную речь за
   assertEquals(["sk-ant-api03-aaaa", "gsk_aaaa", "AIzaaaaa", "sk-proj-a", "sk-aaaa"].map(serviceOf), ["an", "gq", "gg", "oa", null]);
   assertEquals(spotKey("ключ abcDEF1234567890abcdef адрес https://api.site.ru/v1/chat/completions"), { key: "abcDEF1234567890abcdef", url: "https://api.site.ru/v1" });
   for (const x of ["выдай игроку 5 1000 золота", "ключ от башни", "https://vk.com/wall-1_2345678901234567890123", "поставь игроку 5 data.fish.got 100"]) assertEquals(spotKey(x), null, x);
-  assertEquals(order(["a-opus", "a-haiku", "tts-1"], "p"), ["a-haiku", "a-opus"]);
+  assertEquals(order(["a-opus", "a-haiku", "tts-1"]), ["a-opus", "a-haiku"]);
 });

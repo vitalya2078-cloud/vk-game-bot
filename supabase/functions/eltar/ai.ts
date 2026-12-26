@@ -1,13 +1,13 @@
-// Общая прослойка к нейросети: один вход для всего бота. Адрес, модели и ключ (зашифрован) - в eltar.kv «ai_cfg»;
+// Общая прослойка к нейросети: один вход для всего бота. Адрес, модель и ключ (зашифрован) - в eltar.kv «ai_cfg»;
 // ключа там нет - берём секрет ELTAR_AI_KEY. Меняет их владелец из лички (aikeys.ts).
 // Нет ключа, сервис молчит или кончился дневной запас - ask вернёт null, и бот отвечает как раньше.
 // Сюда нельзя отдавать переписку игроков, их id и что-либо из базы: сервис чужой.
 import type { Store } from "./store.ts";
 
-/** model - хозяину, pmodel - игрокам; key - зашифрованный ключ, нет - берём из секрета. */
-export interface AiCfg { name: string; url: string; model: string; pmodel: string; day: number; on: boolean; key?: string }
+/** Модель одна на всех: хозяин отличается возможностями, а не умом. key - зашифрованный ключ, нет - берём из секрета. */
+export interface AiCfg { name: string; url: string; model: string; day: number; on: boolean; key?: string }
 export interface Creds { url: string; key: string }
-export const AI_CFG: AiCfg = { name: "gpt-api.ru", url: "https://gpt-api.ru/v1", model: "claude-opus-5-5", pmodel: "claude-haiku-4-5", day: 300, on: true };
+export const AI_CFG: AiCfg = { name: "gpt-api.ru", url: "https://gpt-api.ru/v1", model: "claude-haiku-4-5", day: 300, on: true };
 /** Недавний разговор: t - когда, l - реплики по очереди (человек, Эль). Вопрос ждёт ответа десять минут. */
 export interface Talk { t: number; l: string[] }
 export const TALK_MS = 10 * 60_000;
@@ -90,7 +90,7 @@ export class Ai {
     return ((await r.json()).data ?? []).map((x: { id: string }) => String(x.id));
   }
   /** Один вопрос - один ответ. null: нейросети сейчас нет, обойдёмся своими силами. keep - сколько из дневного запаса не трогать. */
-  async ask(system: string, text: string, max = 500, keep = 0, past: string[] = [], who: "o" | "p" = "o"): Promise<string | null> {
+  async ask(system: string, text: string, max = 500, keep = 0, past: string[] = []): Promise<string | null> {
     await this.load();
     if (!this.ready) { this.why = "нет ключа"; return null; }
     const c = await this.cfg();
@@ -99,7 +99,7 @@ export class Ai {
     if (n >= c.day - keep) { this.why = "дневной запас кончился"; return null; }
     await this.d.store.kvSet(DAY, `${this.today()}|${n + 1}`); // считаем до вопроса: сбой тоже может стоить денег
     try {
-      const r = await this.post({ url: c.url, key: this.key }, who === "p" ? c.pmodel : c.model, max, [{ role: "system", content: system }, ...past.map((x, i) => ({ role: i % 2 ? "assistant" : "user", content: x })), { role: "user", content: text.slice(0, 4000) }]);
+      const r = await this.post({ url: c.url, key: this.key }, c.model, max, [{ role: "system", content: system }, ...past.map((x, i) => ({ role: i % 2 ? "assistant" : "user", content: x })), { role: "user", content: text.slice(0, 4000) }]);
       if (!r.ok) { await r.body?.cancel(); this.why = `сервис ответил ${r.status}`; return null; }
       const s = (await r.json())?.choices?.[0]?.message?.content;
       if (typeof s !== "string" || !s.trim()) { this.why = "пустой ответ"; return null; }
