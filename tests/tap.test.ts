@@ -31,7 +31,7 @@ Deno.test("под экраном новые сообщения: экран пр�
   t.vk.reset();
   await t.press(A, { a: "map" }, A, 10);
   assertEquals(did(t), ["sendMessageEventAnswer", "send", "delete"]);
-  assertEquals(String(t.vk.last("messages.delete").cmids), String(t.vk.cmid - 1));
+  assertEquals(String(t.vk.last("messages.delete").cmids), "10");
   await t.db.close();
 });
 

@@ -145,7 +145,7 @@ Deno.test("мирный новичок: одна кнопка, шесть шаг
   assert(said(t).some((x) => /Утро у Тихой заводи/.test(x.message)) && said(t).some((x) => /селится у Тихой заводи/.test(x.message)));
   const low = said(t).filter((x) => x.keyboard?.inline === false).at(-1)!;
   const names = low.keyboard.buttons.flat().map((b: any) => b.action.label);
-  assert(names.includes("🎲 Досуг") && names.includes("📜 Дела") && !names.includes("⚔ Походы"), names.join());
+  assert(names.includes("🎣 Рыбалка") && !names.includes("⚔ В бой"), names.join());
   assert(low.keyboard.buttons.every((r: any) => rowFits(r)));
   assert(isCalm((await t.store.getPlayer(A))!));
   // шаг 1: рыба

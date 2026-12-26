@@ -1632,7 +1632,8 @@ export class Bot {
     const link = (b: Button) => {
       const { o: _, ...x } = read(b), key = JSON.stringify(x);
       if (x.a === undefined) return false;
-      if (below.includes(key) && x.a !== "eqB") return true;
+      // «Сегодня: 0 из 5» - это уже счёт, а не повтор кнопки внизу
+      if (below.includes(key) && !/\d/.test(String((b.action as { label?: string }).label))) return true;
       if (a === "home" || !place) return false;
       if (top || a === "find") return key === back || (top && x.a === "home");
       return key === back || x.a === "nx" || x.a === "home" || (x.a === "cat" && a !== "wk") || key === '{"a":"hero"}' || (key === '{"a":"map"}' && !Bot.TO_MAP.has(a));

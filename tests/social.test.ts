@@ -168,7 +168,7 @@ Deno.test("главное меню: пять рядов по две, разде�
   const rows = menu.buttons.map((r: any[]) => r.length);
   assertEquals(rows, [2, 2, 2, 2, 2]);
   assert(menu.buttons.every((r: any) => rowFits(r)), "подписи не обрезаются");
-  assertEquals(JSON.parse(menu.buttons[4][1].action.payload), { a: "find" }, "последняя кнопка - «Всё»");
+  assertEquals(JSON.parse(String(menu.buttons[4][1].action.payload)), { a: "find" }, "последняя кнопка - «Всё»");
   // кнопка нижнего меню - новое сообщение с категорией
   await t.msg(A, "👥 Друзья", { payload: JSON.stringify({ a: "cat", c: "soc" }) });
   const soc = lastTo(t, A);
