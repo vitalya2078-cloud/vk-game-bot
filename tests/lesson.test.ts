@@ -18,7 +18,7 @@ Deno.test("показательная настройка: команда и от
     const c = await t.store.chat(CHAT);
     assertEquals([c.antimat, c.rules, c.ext?.qq], [true, "Не ругаемся", 200]);
     assert(/^✍ Эль, антимат вкл/.test(t.vk.sent()[0]));
-    assertEquals(await t.bot.lesson(OWNER, "антимат выкл"), "не беседа или нет владельца");
+    assertEquals(await t.bot.lesson(OWNER, "антимат выкл"), "не беседа и не распоряжение пульта");
   }
   await t.db.close();
   const n = await makeBot({ seed: 3 });
