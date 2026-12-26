@@ -41,6 +41,29 @@ Deno.test("беседа: «Эль, …» без команды и ответ н�
   assertMatch(await say(A, "2+2", { from_id: -G, text: "🧠 Точу перья. А вы?" }), /Точу/);
   assertMatch(sent.at(-1)!, /2\+2/);
   assertEquals(await say(A, "2+2"), "");
+  // продолжает без имени сразу после ответа: вопрос - Элю, обычные слова и чужие - нет
+  await say(A, "Эль, привет");
+  t.advance(-190_000);
+  assertMatch(await say(A, "Который час в вене"), /🕰 Вена: \d/, "время знаем сами");
+  t.advance(-190_000);
+  await say(A, "Эль, привет");
+  t.advance(-190_000);
+  assertMatch(await say(A, "Который час в Рейкьявике"), /Точу/);
+  assertMatch(sent.at(-1)!, /Сейчас в Москве [^"]*UTC\+3/);
+  t.advance(-190_000);
+  assertEquals(await say(A, "ладно, пойду я спать"), "");
+  t.advance(-190_000);
+  await say(A, "Эль, привет");
+  t.advance(-190_000);
+  assertNotMatch(await say(A, "кто я"), /Точу/, "команда остаётся командой");
+  t.advance(-190_000);
+  assertNotMatch(await say(B, "как мне быть дальше"), /Точу/);
+  t.advance(-190_000);
+  await say(A, "Эль, привет");
+  t.advance(-190_000);
+  assertMatch(await say(A, "почему небо синее"), /Точу/);
+  await say(A, "Эль, привет");
+  assertEquals(await say(A, "кто пойдёт гулять?"), "", "прошло больше трёх минут");
   // слова, похожие на команды, ответом на реплику нейросети - разговор
   for (const w of ["Нап ши стих", "напиши стих", "погода", "анкета", "кто ты", "мут не нужен", "сказка"]) assertMatch(await say(A, w, { from_id: -G, text: "🧠 Чем порадуете?" }), /Точу/, w);
   for (const w of ["+", "рп обнять", "крокодил стоп"]) assertNotMatch(await say(A, w, { from_id: -G, text: "🧠 Чем порадуете?" }), /Точу/, w);

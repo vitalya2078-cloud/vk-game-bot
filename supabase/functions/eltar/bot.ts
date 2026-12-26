@@ -61,7 +61,7 @@ import { chatAvatar, chatPhoto } from "./media.ts";
 import { OPTS } from "./options.ts";
 import { helpOn, Missed } from "./missed.ts";
 import { almost, restOk, said as spoken, sureName, tidy } from "./speech.ts";
-import { chatty, needName, TALK_MS, withName, OWN } from "./call.ts";
+import { asks, chatty, needName, TALK_MS, withName, OWN } from "./call.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
 import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
 import { habit, shortList } from "./habit.ts";
@@ -1145,7 +1145,7 @@ export class Bot {
           pr.text = tidy(pr.text, addressed);
           if (!addressed) {
             const cmd = await this.meant(m, pr.text, text);
-            if (cmd === null && await this.toEl(m, pr.text)) return void await this.chatTalk(m, raw);
+            if (cmd === null && (await this.toEl(m, pr.text) || await this.goesOn(m, raw))) return void await this.chatTalk(m, raw);
             if (cmd === null) return this.nearly(m, pr.text); // обычная речь: «бан бы тебе», «капча достала»
             pr.text = cmd;
           }
@@ -1179,7 +1179,7 @@ export class Bot {
         else if (game) view = { ...(await this.playGame(m.from_id, m.peer_id, game)), fresh: true };
         else view = (inChat ? await this.chatNet(m, text, addressed) : (await this.helpers.command(m.from_id, text.toLowerCase().replace(/ё/g, "е").trim())) ?? (await this.plainWord(m, text)) ?? (await this.dosugText(m.from_id, text))) ?? (await this.chat.command(m, text)) ?? (unknown = true, await this.command(m, text, addressed, inChat && read.named && !read.comma));
         // звали прямо, а команды такой нет: молчать невежливо, но и повторяться часто незачем
-        if (inChat && unknown && !view.text && !view.snack && (addressed ? read.comma || /\?\s*$/.test(raw) || SUM.test(text) : await this.toEl(m, text)) && await this.chatTalk(m, text)) return;
+        if (inChat && unknown && !view.text && !view.snack && (addressed ? read.comma || /\?\s*$/.test(raw) || SUM.test(text) : await this.toEl(m, text) || await this.goesOn(m, raw)) && await this.chatTalk(m, text)) return;
         if (inChat && read.comma && unknown && !view.text && !view.snack) {
           await this.missed.note(m.peer_id, m.from_id, text).catch((e) => console.error("missed", e));
           if (await this.first(m.peer_id)) view = this.puzzled();
@@ -1205,11 +1205,22 @@ export class Bot {
       await this.newKeyboard(m.from_id, view).catch((e) => console.error("keyboard", e));
       await this.grown(m.from_id).catch((e) => console.error("grown", e));
     }
-    else if (!view.photo && !view.tpl && (view.priv || view.note || (payload?.a ? personalPress(payload) : personalText(said)))) {
+    else if (!view.photo && !view.tpl && (void (view.text.startsWith("🧠") && await this.spoke(m)), view.priv || view.note || (payload?.a ? personalPress(payload) : personalText(said)))) {
       await this.personal(m.from_id, m.peer_id, view);
     } else await this.publish(m.peer_id, { ...view, fresh: true }, undefined, m.from_id);
   }
 
+  /** Запоминаем, кому Эль сейчас ответил и на какое по счёту сообщение беседы. */
+  private async spoke(m: IncomingMessage): Promise<void> {
+    this.talking(m.peer_id, m.from_id); // и команды ещё три минуты понимаю без имени
+    if (m.conversation_message_id) await this.store.kvSet(`ai_next:${m.peer_id}`, `${m.from_id}|${m.conversation_message_id}|${this.now()}`).catch((e) => console.error("ai next", e));
+  }
+  /** Это сообщение идёт сразу за ответом Эля тому же человеку: между ними никто не вклинился (одно чужое сообщение прощаем). */
+  private async goesOn(m: IncomingMessage, raw: string): Promise<boolean> {
+    if (!m.conversation_message_id || m.reply_message || !asks(raw) || !chatty(raw)) return false;
+    const [u, id, at] = ((await this.store.kvGet(`ai_next:${m.peer_id}`).catch(() => null)) ?? "").split("|").map(Number);
+    return u === m.from_id && m.conversation_message_id > id && m.conversation_message_id - id <= 3 && this.now() - at < 3 * 60_000;
+  }
   /** Ответили на слова самого Эля: на реплику нейросети - любым текстом, на остальное - только вопросом. */
   private async toEl(m: IncomingMessage, text: string): Promise<boolean> {
     const r = m.reply_message;
@@ -1223,12 +1234,14 @@ export class Bot {
     if (!ext.ait) {
       await this.chat.extra.setExt(peer, { ait: true });
       await this.send(peer, { text: "🧠 Теперь со мной можно просто поговорить: «Эль, как дела?» или ответьте на моё сообщение.\n\nОтвечает нейросеть, она может ошибаться. Вопрос и сообщение, на которое вы отвечаете, уйдут внешнему сервису без имён и ссылок, поэтому личного не пишите.\n\nАдмин может выключить это: «Эль, настройки», раздел «Живое».\n\nА теперь повторите вопрос, отвечу." });
+      await this.spoke(m);
       return true;
     }
     const r = m.reply_message, v = await this.aihelp.chat(peer, m.from_id, text, (r?.text ?? "").replace(/^🧠\s*/u, "").slice(0, 300));
     if (!v) return false;
     if (v.note) await this.personal(m.from_id, peer, v);
     else {
+      await this.spoke(m);
       // ответом на вопрос, чтобы в шумной беседе было видно, кому
       const msg = { peer_id: peer, random_id: Math.floor(Math.random() * 2_000_000_000), message: v.text, disable_mentions: 1, dont_parse_links: 1 }, id = m.conversation_message_id;
       try {

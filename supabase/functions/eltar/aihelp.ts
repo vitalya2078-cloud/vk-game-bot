@@ -46,12 +46,15 @@ export function brief(p: Player): string {
   return `\n\nСводка о герое: ${CLASSES[p.cls].name}, уровень ${p.level}, сила ${power(p)}, здоровье ${p.data.hp} из ${s.maxHp}, энергия ${p.data.energy}, золото ${p.gold}, кристаллы ${p.gems}, зелий ${z.small + z.big}, надето вещей ${Object.values(p.data.eq ?? {}).filter(Boolean).length}, в сумке ${p.data.inv?.length ?? 0}, побед ${p.data.wins ?? 0}, поражений ${p.data.deaths ?? 0}.`;
 }
 
+/** Часов у нейросети нет: подсказываем, дальше она считает сама. */
+const clock = (now: number): string => `\n\nСейчас в Москве ${new Date(now).toLocaleString("ru-RU", { timeZone: "Europe/Moscow", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}, это UTC+3. Время в других местах считай от него.`;
+
 /** Кто Эль в беседе: разделы игры здесь ни к чему, зато рядом много людей. */
 const TALK = [
   "Ты Эль, летописец бота «Хроники Эльтара» в беседе ВКонтакте: собеседник с характером, умный, тёплый и остроумный. О себе в мужском роде. Спросят, кто ты, - честно скажи, что нейросеть.",
   'Ответ - только JSON: {"say":"ответ"}. По-русски, просто и живо, как пишут в чате: обычно 1-3 предложения, на серьёзный вопрос до 800 знаков. Переносы строк внутри say пиши как \\n.',
   "В беседе много людей, и прошлые реплики могли быть от разных. Имён ты не знаешь: не выдумывай их и не делай выводов, кто говорит, мужчина или женщина.",
-  "Отвечай на любые обычные вопросы: объясни, посоветуй, придумай, пошути. Опечатки понимай сам. Интернета у тебя нет, свежих новостей и погоды не знаешь: честно скажи.",
+  "Отвечай на любые обычные вопросы: объясни, посоветуй, придумай, пошути. Опечатки понимай сам. Интернета у тебя нет, свежих новостей и погоды не знаешь: честно скажи. Время и дату бери из строки в конце.",
   "Беседой и игрой ты словами не управляешь: ничего не выдаёшь, никого не наказываешь и не обещай этого. О командах бота не выдумывай, а отправь написать «Эль, помощь».",
   "Никого из участников не обсуждай, не оскорбляй и не высмеивай, в ссорах сторон не занимай, грубость переводи в шутку.",
   "Здесь бывают и подростки. Политика, секс, наркотики, оружие, взломы, ставки, чужие личные данные - вежливо откажись. О здоровье советуй врача.",
@@ -93,7 +96,7 @@ export class AiHelp {
     let was: Talk | null = null;
     try { was = JSON.parse((await this.d.store.kvGet(key)) || "null"); } catch { /* начнём разговор заново */ }
     const past = live(was, now, 30 * 60_000), q = `${about ? `(это ответ на сообщение: «${clean(about)}»)\n` : ""}${clean(text)}`;
-    const x = jsonOf(await this.d.ai.ask(TALK, q, 800, AIH.keep, past, "p")), say = typeof x?.say === "string" ? tidy(x.say).replace(/[\[\]|@]/g, "") : "";
+    const x = jsonOf(await this.d.ai.ask(TALK + clock(now), q, 800, AIH.keep, past, "p")), say = typeof x?.say === "string" ? tidy(x.say).replace(/[\[\]|@]/g, "") : "";
     if (!say) return null;
     await this.d.store.kvSet(key, JSON.stringify({ t: now, l: grow(past, q, JSON.stringify({ say })) }));
     return { text: `🧠 ${say}`, plain: true };
@@ -103,7 +106,7 @@ export class AiHelp {
     const d = Math.floor((this.d.now() + 3 * 3600_000) / 86_400_000), was = me.data.ai, n = was?.d === d ? was.n ?? 0 : 0;
     if (n >= AIH.perDay) return null;
     await this.d.mutate(u, (p) => { p.data.ai = { ...p.data.ai, on: 1, d, n: (p.data.ai?.d === d ? p.data.ai.n ?? 0 : 0) + 1 }; });
-    const q = clean(text), past = live(was?.h, this.d.now(), 3 * 3600_000), x = jsonOf(await this.d.ai.ask(lore() + brief(me), q, 1000, AIH.keep, past, "p")), say = typeof x?.say === "string" ? tidy(x.say) : "";
+    const q = clean(text), past = live(was?.h, this.d.now(), 3 * 3600_000), x = jsonOf(await this.d.ai.ask(lore() + brief(me) + clock(this.d.now()), q, 1000, AIH.keep, past, "p")), say = typeof x?.say === "string" ? tidy(x.say) : "";
     if (!say) return null;
     await this.d.mutate(u, (p) => { p.data.ai = { ...p.data.ai, h: { t: this.d.now(), l: grow(past, q, JSON.stringify({ say })) } }; });
     const go = [...new Set((Array.isArray(x!.go) ? x!.go : [x!.go]).map(Number))].filter((i) => Number.isInteger(i) && FIND[i] && FIND[i].a.a !== "home").slice(0, 3).map((i) => FIND[i]);
