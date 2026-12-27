@@ -953,6 +953,21 @@ export class Bot {
       return `убрано ${gone}, осталось ${left}, последний номер ${last}${why ? `, ВК: ${why}` : ""}`;
     }
     if (cmd === "!ссылка") return (await this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 })).link;
+    if (cmd.startsWith("!годы")) { // самые ранние снимки соседей по номеру показывают, когда выдавали эти номера (временно)
+      const ids = cmd.split(" ")[1] ? cmd.split(" ")[1].split(",").map((x) => Number(x) * 1e6) : Array.from({ length: 57 }, (_, i) => i * 20e6 + 1), out: string[] = [];
+      for (let k = 0; k < ids.length; k += 5) {
+        const part = ids.slice(k, k + 5), code = `return [${part.map((from) => `[${Array.from({ length: 5 }, (_, j) => `API.users.get({"user_ids":"${Array.from({ length: 100 }, (_, i) => from + j * 100 + i).join(",")}","fields":"crop_photo"})@.crop_photo@.photo@.date`).join(",")}]`).join(",")}];`;
+        const r = await this.vk.call<any>("execute", { code }).catch((e) => ({ response: [], e: (e as Error).message })), l = r.response ?? r;
+        if (r.e) out.push(r.e);
+        part.forEach((from, j) => { const d = (l[j] ?? []).flat().filter((x: any) => Number(x) > 0).sort((a: number, b: number) => a - b); out.push(`${from / 1e6}: ${d.length} ${d.slice(0, 5).map((x: number) => new Date(x * 1000).toISOString().slice(0, 10)).join(" ")}`); });
+      }
+      return out.join("\n");
+    }
+    if (cmd.startsWith("!вложение ")) {
+      const to = await this.ownerIdFn(), r = await this.vk.call<any>("messages.send", { peer_ids: String(to), random_id: Math.floor(Math.random() * 2e9), message: "проба 5", attachment: cmd.slice(10) });
+      const g = await this.vk.call<any>("messages.getByConversationMessageId", { peer_id: to, conversation_message_ids: String(r?.[0]?.conversation_message_id) });
+      return `вложения ${g.items?.[0]?.attachments?.map((z: any) => `${z.type} ${z[z.type]?.title}`)}`;
+    }
     if (cmd.startsWith("!проба ")) { // проба песен: что присылает ВК и что доходит вложением и пересылкой; даты страниц для оценки по номеру
       const last = Number(cmd.split(" ")[1]), depth = Number(cmd.split(" ")[2] ?? 100), to = await this.ownerIdFn(), out: string[] = [], types: Record<string, number> = {}, dates: string[] = [];
       const items: any[] = [];
