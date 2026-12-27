@@ -297,6 +297,33 @@ export class ChatModule {
     return p.rank >= 5 || (!p.deny.includes(key) && (p.rank >= this.floor(p, key) || p.allow.includes(key)));
   }
 
+  /** Что человек может с этим рангом сверх обычного участника. */
+  private powers(p: Perms, rank: number): string[] {
+    const can = (r: number, k: string) => this.can({ ...p, rank: r }, k);
+    return Object.keys(ACCESS).filter((k) => can(rank, k) && !can(0, k)).map((k) => k === "ranks" && rank > 1 ? `ranks:${rank - 1}` : k);
+  }
+  /** Права коротко, по темам: пятнадцать строк подряд в беседе никто не прочтёт. */
+  private powerLines(l: string[]): string[] {
+    const G: [string, string][] = [["⚖ Порядок", "mute warn kick ban clean log amnesty masskick"], ["⚙ Беседа", "settings text notes trig pin call invite rename poll"], ["🎖 Люди", "award ranks"], ["🌐 Союз и соседи", "union announce event relay bank air"]];
+    const W: Record<string, string> = {
+      mute: "мут", warn: "варны", kick: "кик", ban: "бан", clean: "удаление сообщений", log: "журнал наказаний", amnesty: "амнистия", masskick: "массовый кик",
+      settings: "настройки", text: "правила и приветствие", notes: "заметки", trig: "триггеры", pin: "закреп", call: "созыв", invite: "ссылка", rename: "название", poll: "опросы",
+      award: "награды", union: "управление союзом", announce: "объявления", event: "ивенты", relay: "пересылка", bank: "казна", air: "письма",
+    };
+    return G.map(([h, ks]) => {
+      const x = l.filter((k) => ks.split(" ").includes(k.split(":")[0])).map((k) => k.startsWith("ranks") ? `ранги${k[6] ? ` до ${k[6]}` : ""}` : W[k] ?? ACCESS[k].what);
+      return x.length ? `${h}: ${x.join(", ")}` : "";
+    }).filter(Boolean);
+  }
+  /** Ответ на смену ранга: кому, с какого на какой и что изменилось. */
+  rankNews(who: string, them: Perms, to: number): string {
+    const from = them.rank, name = (r: number) => `${rankName(r, them.rnames)} (ранг ${r})`, a = this.powers(them, from), b = this.powers(them, to);
+    const list = (head: string, l: string[]) => l.length ? `\n\n${head}\n${this.powerLines(l).join("\n")}` : "";
+    if (to === from) return to ? `${RANK_EMOJI[to]} ${who} уже ${name(to)}.${list("Доступно:", b)}\n\nПоменять: «ранг ${to === 2 ? 3 : 2}», убрать: «снять ранг».` : `🛡 ${who} и так без ранга.`;
+    if (to > from) return `⬆ Ранг повышен\n\n${RANK_EMOJI[to]} ${who} теперь ${name(to)}\nРаньше: ${name(from)}${list(from ? "Добавилось:" : "Теперь доступно:", b.filter((x) => !a.includes(x)))}${from ? "\n\nВсё, что можно: «мдк»" : ""}`;
+    return `⬇ Ранг понижен\n\n${to ? `${RANK_EMOJI[to]} ${who} теперь ${name(to)}` : `🛡 ${who} больше не в составе модерации`}\nРаньше: ${name(from)}${list("Больше недоступно:", a.filter((x) => !b.includes(x) && !(to > 1 && x.startsWith("ranks") && b.some((y) => y.startsWith("ranks")))))}`;
+  }
+
   /** Проверка доступа к команде по рангу (см. «доступ»). */
   async need(peer: number, user: number, key: string): Promise<Perms> {
     this.asked.set(`${peer}:${user}`, key);
@@ -775,11 +802,7 @@ export class ChatModule {
       }
       const vk = them.vkAdmin ? "\n\nЭто ранг в боте. Права админа в самом ВК остаются, их меняет создатель в настройках беседы." : "";
       this.log(peer, u, target, n > 0 ? "moder" : "unmoder", `${n} - ${rankName(n, me.rnames)}`);
-      return {
-        text: n > 0
-          ? `${RANK_EMOJI[n]} ${who} теперь ${rankName(n, me.rnames)} (ранг ${n}). Что доступно: «доступ».${vk}`
-          : `🛡 ${who} больше не в составе модерации.${vk}`,
-      };
+      return { text: `${this.rankNews(who, them, n)}${vk}` };
     }
     if (w0 === "мут") {
       const d = this.durArgs(text);

@@ -70,7 +70,7 @@ import { almost, restOk, said as spoken, sureName, tidy } from "./speech.ts";
 import { asks, chatty, needName, TALK_MS, withName, OWN } from "./call.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
 import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
-import { habit, shortList } from "./habit.ts";
+import { habit, sharp, shortList } from "./habit.ts";
 import { Moving } from "./moving.ts";
 import { ChatSetup } from "./setup.ts";
 import { Hello } from "./hello.ts";
@@ -1232,7 +1232,7 @@ export class Bot {
           if (wait) return this.personal(m.from_id, m.peer_id, { text: wait, note: true });
           if (addressed) this.talking(m.peer_id, m.from_id);
           // своё слово беседы (алиас) имени не требует
-          else if (this.strict && habit(text) === pr.text && await this.unasked(m, pr.text)) return;
+          else if (this.strict && habit(text) === pr.text && !sharp(text) && await this.unasked(m, pr.text)) return;
           text = said = await this.chat.shield.byName(m, pr.text);
         }
         // «кто ты» ответом на сообщение спрашивают о человеке, а не о боте
@@ -1389,7 +1389,7 @@ export class Bot {
     const own = (await this.chat.extra.ext(m.peer_id)).aliases ?? {}, whole = raw.toLowerCase().replace(/ё/g, "е").trim();
     if (Object.keys(own).some((a) => a.toLowerCase().replace(/ё/g, "е") === whole)) return text; // своё слово беседы
     const k = spoken(text, raw);
-    if (k !== "name") return k === "ok" ? text : null;
+    if (k !== "name") return k === "ok" || (sharp(raw) && habit(raw.trim()) !== raw.trim()) ? text : null;
     const v = await this.chat.shield.byName(m, text);
     return (v !== text ? restOk(v) : sureName(text) && !this.chat.target(m, text)) ? v : null;
   }

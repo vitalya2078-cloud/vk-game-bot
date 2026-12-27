@@ -140,7 +140,8 @@ export class Shield {
       // с числом - сразу до этого ранга
       const up = w0 === "повысить", to = words[1] ? Number(words[1]) : null, n = to === null ? them.rank + (up ? 1 : -1) : to;
       if (n < 0) throw new GameError("Ранга и так нет.");
-      if (to !== null && (up ? n <= them.rank : n >= them.rank)) throw new GameError(`Сейчас ранг ${them.rank}. Поставить другой: «ранг 2», убрать совсем: «снять ранг».`);
+      if (n === them.rank) return { text: this.c.rankNews(await this.c.link(target), them, n) };
+      if (to !== null && (up ? n < them.rank : n > them.rank)) throw new GameError(`Сейчас ранг ${them.rank}. Поставить другой: «ранг 2», убрать совсем: «снять ранг».`);
       if (n > 5) throw new GameError("Выше пятого ранга не бывает.");
       if (n === 5 ? !me.chief : n >= me.rank) throw new GameError(n === 5 ? "Пятый ранг даёт только создатель беседы." : `Выше ${me.rank - 1} ранга вы назначить не можете.`);
       return this.c.command(m, n ? `ранг ${n} [id${target}|x]` : `снять ранг [id${target}|x]`);

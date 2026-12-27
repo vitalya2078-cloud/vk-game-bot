@@ -71,3 +71,26 @@ Deno.test("создателя в беседе нет: админы ВК глав
   assertEquals([await rank(x, ADM), await rank(x, BOSS)], [5, 0]);
   await x.db.close();
 });
+
+Deno.test("смена ранга: в ответе кто, с какого на какой и что стало доступно; «мдк» и «+ник» без имени", async () => {
+  const t = await makeBot({ named: true }), P = 2_000_000_077;
+  t.vk.chatAdmins = [1, 2];
+  t.vk.chatOwner = 1;
+  const say = async (u: number, w: string, to?: number) => {
+    t.vk.reset(); t.advance(3600_000);
+    await t.msg(u, w, { peer_id: P, ...(to ? { reply_message: { from_id: to, text: "х" } } : {}) });
+    return t.vk.calls.filter((c) => c.method === "messages.send").map((c) => String(c.params.message)).join("\n");
+  };
+  for (const u of [1, 2, 3]) await say(u, "привет");
+  assertMatch(await say(1, "Повысить 4", 2), /\[id2\|[^\]]+\] уже администратор бота \(ранг 4\)\.\n\nДоступно:\n⚖ Порядок: мут, варны[\s\S]*ранги до 3/);
+  assertMatch(await say(1, "повысить 2", 3), /⬆ Ранг повышен\n\n🛡 \[id3\|[^\]]+\] теперь модератор \(ранг 2\)\nРаньше: участник \(ранг 0\)\n\nТеперь доступно:\n⚖ Порядок/);
+  const up = await say(1, "повысить", 3);
+  assertMatch(up, /Раньше: модератор \(ранг 2\)\n\nДобавилось:\n⚙ Беседа: название\n🎖 Люди: награды\n🌐/);
+  assertMatch(await say(1, "понизить", 3), /⬇ Ранг понижен[\s\S]*Больше недоступно:\n⚙ Беседа: название/);
+  assertMatch(await say(1, "снять ранг", 3), /больше не в составе модерации[\s\S]*Больше недоступно/);
+  assertMatch(await say(2, "Мдк"), /Что вам доступно/);
+  assertMatch(await say(3, "+ник Лис"), /Лис/);
+  assertMatch(await say(1, "+название Дом"), /Новое название/);
+  assertEquals(await say(3, "ники"), "🗣 Чтобы не встревать в разговор, на простые слова я теперь отвечаю по имени: «Эль, прозвища».\n\nМодерация, репутация и РП работают как раньше. Админ может вернуть всё в настройках: «Общение», «Отклик».");
+  await t.db.close();
+});
