@@ -954,7 +954,7 @@ export class Bot {
     }
     if (cmd === "!ссылка") return (await this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 })).link;
     if (cmd.startsWith("!проба ")) { // проба песен: где лежит, что присылает ВК и что доходит вложением и пересылкой
-      const [, from, last] = cmd.split(" ").map(Number), ids = Array.from({ length: 100 }, (_, i) => last - i).filter((i) => i > 0);
+      const last = Number(cmd.split(" ")[1]), from = peer, to = await this.ownerIdFn(), ids = Array.from({ length: 100 }, (_, i) => last - i).filter((i) => i > 0);
       const r = await this.vk.call<any>("messages.getByConversationMessageId", { peer_id: from, conversation_message_ids: ids.join(",") });
       const l = (r.items ?? []).filter((m: any) => m.attachments?.some((x: any) => x.type === "audio")), out = [`всего ${r.items?.length}, с песнями ${l.length}: ${l.map((m: any) => `${m.conversation_message_id}/${m.from_id < 0 ? "бот" : "человек"}`)}`];
       const m = l.find((m: any) => m.from_id > 0);
@@ -962,8 +962,8 @@ export class Bot {
         const x = { ...m.attachments.find((x: any) => x.type === "audio").audio };
         out.push(JSON.stringify({ ...x, url: x.url ? "есть" : x.url }).slice(0, 700));
         for (const p of [{ attachment: `audio${x.owner_id}_${x.id}`, message: "проба 1" }, { attachment: `audio${x.owner_id}_${x.id}${x.access_key ? `_${x.access_key}` : ""}`, message: "проба 2" }, { attachment: `audio${x.owner_id}_${x.id}` }, { message: "проба 4", forward: JSON.stringify({ peer_id: from, conversation_message_ids: [m.conversation_message_id] }) }]) {
-          out.push(await this.vk.call<any>("messages.send", { peer_ids: String(peer), random_id: Math.floor(Math.random() * 2e9), ...p }).then(async (r) => {
-            const id = r?.[0]?.conversation_message_id, g = await this.vk.call<any>("messages.getByConversationMessageId", { peer_id: peer, conversation_message_ids: String(id) }), y = g.items?.[0];
+          out.push(await this.vk.call<any>("messages.send", { peer_ids: String(to), random_id: Math.floor(Math.random() * 2e9), ...p }).then(async (r) => {
+            const id = r?.[0]?.conversation_message_id, g = await this.vk.call<any>("messages.getByConversationMessageId", { peer_id: to, conversation_message_ids: String(id) }), y = g.items?.[0];
             return `${p.message}: вложения ${y?.attachments?.map((z: any) => z.type)}, пересланное ${y?.fwd_messages?.map((z: any) => z.attachments?.map((w: any) => w.type))}`;
           }, (e) => `${p.message}: ${(e as Error).message}`));
         }
