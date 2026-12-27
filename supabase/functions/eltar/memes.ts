@@ -33,22 +33,24 @@ export const PICS = { u: 15, chat: 150 };
 const HOSTS = /(?:^|\.)(?:userapi\.com|vk\.com|vk\.ru|vkuser\.net|vkuserphoto\.ru|vk-cdn\.net|mycdn\.me|okcdn\.ru)$/;
 const MAX_SIDE = 1000, MAX_BYTES = 4_000_000;
 
-/** Адрес фото: из самого сообщения, из ответа или пересланного. Берём размер поменьше: рисовать быстрее. */
-export function photoUrl(m: IncomingMessage): string | null {
+/** Адрес фото: из самого сообщения, из ответа или пересланного. Берём размер поменьше: рисовать быстрее. big - самый большой. */
+export function photoUrl(m: IncomingMessage, big = false): string | null {
   for (const x of [m, m.reply_message, ...(m.fwd_messages ?? [])]) {
     for (const a of ((x as any)?.attachments ?? []) as Record<string, any>[]) {
       const s = a?.type === "photo" ? ((a.photo?.sizes ?? []) as { url: string; width: number; height: number }[]).filter((y) => y?.url && y.width) : [];
       if (!s.length) continue;
+      if (big) return s.sort((p, q) => q.width * q.height - p.width * p.height)[0].url;
       const fit = s.filter((y) => Math.max(y.width, y.height) <= MAX_SIDE).sort((p, q) => q.width * q.height - p.width * p.height)[0];
       return (fit ?? s.sort((p, q) => p.width * p.height - q.width * q.height)[0]).url;
     }
   }
   return null;
 }
+/** Адрес на серверах ВК, а не где попало. */
+export const vkPhoto = (url: string): boolean => URL.canParse(url) && new URL(url).protocol === "https:" && HOSTS.test(new URL(url).hostname);
 /** Скачать фото, только с серверов ВК. */
 export async function fetchPhoto(url: string): Promise<Uint8Array> {
-  const u = URL.canParse(url) ? new URL(url) : null;
-  if (!u || u.protocol !== "https:" || !HOSTS.test(u.hostname)) throw new GameError("Эту картинку открыть не могу. Пришлите обычное фото.");
+  if (!vkPhoto(url)) throw new GameError("Эту картинку открыть не могу. Пришлите обычное фото.");
   const r = await fetch(url, { signal: AbortSignal.timeout(10_000), redirect: "error" }).catch(() => null);
   const b = r?.ok ? new Uint8Array(await r.arrayBuffer()) : null;
   if (!b?.length || b.length > MAX_BYTES) throw new GameError("ВК не отдал картинку. Попробуйте ещё раз или пришлите другую.");

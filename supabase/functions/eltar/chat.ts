@@ -462,6 +462,11 @@ export class ChatModule {
   }
 
   /** mention - упоминания с уведомлением (созыв, напоминания). */
+  /** Короткая ссылка vk.cc. ВК не дал - остаётся длинная. */
+  async shortLink(url: string): Promise<string> {
+    const r = await this.vk.call<{ short_url?: string }>("utils.getShortLink", { url, private: 0 }).catch((e) => (console.error("vk.cc", e), null));
+    return r?.short_url || url;
+  }
   async inviteLink(peer: number): Promise<string> {
     const r = await this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 }).catch(() => null);
     if (!r?.link) throw new GameError("ВК не выдал ссылку: сделайте бота администратором беседы.");

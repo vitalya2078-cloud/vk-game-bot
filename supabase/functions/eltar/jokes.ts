@@ -4,7 +4,7 @@ import { Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 import type { View } from "./bot.ts";
 import type { ChatModule } from "./chat.ts";
 import { GameError } from "./engine.ts";
-import { fetchPhoto, type Memes, openPhoto, photoUrl } from "./memes.ts";
+import { fetchPhoto, type Memes, openPhoto, photoUrl, vkPhoto } from "./memes.ts";
 import { ACCESS } from "./chat2.ts";
 import type { Ask, Pack } from "./packs.ts";
 import { mskDay } from "./progress.ts";
@@ -158,11 +158,18 @@ export class Jokes implements Pack {
     const qr = raw.match(/^(?:qr|куар|кьюар)(?:[- ]?код)?(?:\s+([\s\S]+))?$/i);
     if (qr) {
       const url = photoUrl(x.m), chat = /^(?:(?:на |для )?(?:эт\S+ )?(?:бесед[аыу]|чат[ау]?)|приглашение)$/i.test((qr[1] ?? "").trim());
-      let s = chat ? "" : (qr[1] ?? x.m.reply_message?.text ?? "").trim(), text = "";
+      let s = chat ? "" : (qr[1] ?? (url ? "" : x.m.reply_message?.text) ?? "").trim(), text = "";
+      if (url && !s && !chat) {
+        // фото без слов: код открывает саму картинку
+        const big = photoUrl(x.m, true)!;
+        if (!vkPhoto(big)) throw new GameError("Эту картинку в код не спрятать. Пришлите обычное фото.");
+        return this.memes.drawn(peer, u, async () => qrPic(await this.c.shortLink(big)),
+          "🖼 Картинка спрятана в код: наведите камеру, и она откроется. Увидит любой, у кого есть код.\n\nНужен код поверх фото? С ним же: «qr беседы» или «qr ваши слова».");
+      }
       if (!s) {
         // слов нет: код самой беседы. Ссылку-приглашение раздают те же, кому можно «ссылка»
         const me = await this.c.perms(peer, u);
-        if ((me.access.invite ?? ACCESS.invite.d) > me.rank) throw new GameError("Что спрятать в код? «qr Приходите в пять, будет пирог». Фото приложите, и код ляжет на него. Код самой беседы делают админы.");
+        if ((me.access.invite ?? ACCESS.invite.d) > me.rank) throw new GameError("Что спрятать в код? «qr Приходите в пять, будет пирог». Приложите фото, и код откроет его. Код самой беседы делают админы.");
         s = (await this.c.inviteLink(peer));
         text = "🔗 Код этой беседы: наведите камеру, и откроется приглашение.";
       } else {

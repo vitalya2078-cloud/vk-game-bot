@@ -287,6 +287,20 @@ Deno.test("гороскоп, статья дня, рифмы и QR", async () =>
     assertMatch(last(t), /Код этой беседы/);
     await say(t, ADMIN, "qr беседы");
     assertMatch(last(t), /Код этой беседы/);
+    // фото без слов: код открывает картинку, и берём самый большой размер
+    {
+      const calls = () => t.vk.calls.filter((c) => c.method === "utils.getShortLink").map((c) => c.params.url), at = calls().length, H = "https://sun9-1.userapi.com/";
+      const photo = [{ type: "photo", photo: { sizes: [{ url: H + "s.jpg", width: 100, height: 80 }, { url: H + "w.jpg?as=1", width: 2000, height: 1600 }, { url: H + "m.jpg", width: 900, height: 700 }] } }];
+      t.advance(60_000);
+      await t.msg(A, "Эль куаркод", { peer_id: CHAT, attachments: photo });
+      assertMatch(last(t), /Картинка спрятана в код/);
+      t.advance(60_000);
+      await t.msg(A, "Эль, qr", { peer_id: CHAT, reply_message: { from_id: ADMIN, text: "наша ёлка", attachments: photo } });
+      assertMatch(last(t), /Картинка спрятана в код/);
+      assertEquals(calls().slice(at), [H + "w.jpg?as=1", H + "w.jpg?as=1"]);
+      const long = H + "s/v1/ig2/" + "a".repeat(340), i = await decode(await qrPic(long)) as Image;
+      assertEquals((jsQR as any)(new Uint8ClampedArray(i.bitmap), i.width, i.height)?.data, long);
+    }
     // поверх фото: светлого, тёмного и пёстрого
     for (const c of [0xffffffff, 0x000000ff, 0xc02020ff, 0x2060ffff]) {
       const p = new Image(300, 420).fill((x, y) => (x * 7 + y * 13) % 90 < 45 ? c : 0x808080ff);
