@@ -27,7 +27,7 @@ export function slotOf(p: P | undefined): string | null {
     case "pj": case "pq": case "ps": return `party:${p.i}`;
     case "tA": case "tM": case "tQ": return `ttt:${p.i}`;
     case "su": return "su";
-    case "pk": return p.m === "sc" && p.c ? `scene:${p.c}` : p.m === "ny" && p.c ? `ny:${p.c}` : p.m === "vq" && p.c ? `quiz:${p.c}` : null;
+    case "pk": return p.m === "sc" && p.c ? `scene:${p.c}` : p.m === "ny" && p.c ? `ny:${p.c}` : p.m === "vq" && p.c ? `quiz:${p.c}` : p.m === "gun" && p.i ? `gun:${p.i}` : null;
     default: return null;
   }
 }

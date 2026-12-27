@@ -663,6 +663,7 @@ export class Bot {
     vq.send = (peer, v) => v.note ? this.send(peer, v) : this.publish(peer, v);
     const gun = this.chat.gun = new Barrier(this.chat, this.store, this.rng, this.now);
     gun.send = (peer, v) => this.publish(peer, v);
+    gun.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
     vq.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
     this.chat.newpage = new NewPage(this.chat, this.store, this.vk, this.now);
     this.chat.scene = new Scene(this.chat, this.store, this.rng, this.now);

@@ -126,7 +126,7 @@ export class Circle {
 
   // ---------- дуэль на мут или кик ----------
 
-  private async fit(peer: number, u: number, m: number): Promise<void> {
+  async fit(peer: number, u: number, m: number): Promise<void> {
     const p = await this.c.perms(peer, u);
     if (p.vkAdmin) throw new GameError(`${await this.c.link(u)} администратор беседы: ВК не даст ни заглушить, ни исключить. Такая дуэль нечестная.`);
     if (!p.botAdmin) throw new GameError(`${m ? "Заглушить" : "Исключить"} проигравшего я смогу, когда стану администратором беседы.`);
