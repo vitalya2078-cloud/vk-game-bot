@@ -665,7 +665,10 @@ export class Bot {
     vq.send = (peer, v) => v.note ? this.send(peer, v) : this.publish(peer, v);
     this.watch = new Watch(this.store, this.now, (m, p) => this.vk.call(m, p), () => this.groupIdFn(), () => this.ownerIdFn(), (u, v) => this.send(u, v));
     const gun = this.chat.gun = new Barrier(this.chat, this.store, this.rng, this.now);
-    gun.send = (peer, v) => this.publish(peer, v);
+    gun.put = async (peer, slot, v, end) => {
+      if (end) return (await this.cards.close(peer, slot, v)) || this.publish(peer, v);
+      return (await this.cards.live(peer, slot)) ? this.cards.sync(peer, slot, v) : this.publish(peer, v);
+    };
     gun.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
     vq.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
     this.chat.newpage = new NewPage(this.chat, this.store, this.vk, this.now);

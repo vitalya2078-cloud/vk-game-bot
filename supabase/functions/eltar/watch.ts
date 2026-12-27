@@ -28,7 +28,7 @@ export function plain(s: string, names: Set<string> = new Set()): string {
 /** Команда без обращения и чисел: по ней складываем одинаковые. */
 export function keyOf(text: string, names?: Set<string>): string {
   const s = plain(text.split("\n")[0], names).toLowerCase().replace(/ё/g, "е").replace(/@имя|\(ссылка\)|№/g, " ")
-    .replace(/^\s*(?:(?:ирис|iris|кай|kai|бот|леся|сглыпа|эль|летописец)(?:[\s,!.:]+|$)|[\/!.]+(?=\p{L}))/u, "").replace(/\d+/g, "N").replace(/[^\p{L}N+\-?!18 ]+/gu, " ").replace(/\s+/g, " ").trim();
+    .replace(/^\s*(?:(?:ирис|iris|кай|kai|бот|леся|сглыпа|эль|летописец)(?:[\s,!.:]+|$)|[\/!.]+(?=\p{L}))/u, "").replace(/\d+/g, "N").replace(/[^\p{L}N+\-? ]+/gu, " ").replace(/\s+/g, " ").trim();
   return s.split(" ").slice(0, 5).join(" ").slice(0, 60);
 }
 /** Ответы чужих ботов из куска переписки и то, на что они ответили. */

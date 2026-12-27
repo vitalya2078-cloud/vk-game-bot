@@ -53,8 +53,8 @@ export function share(l: { u: number; on: 0 | 1; n: number }[], win: 0 | 1): { u
 
 export class Barrier implements Pack {
   readonly id = "gun";
-  /** подключает бот: показать сообщение, убрать карточку, ждать, не дать серверу уснуть, пока ждём */
-  send: (peer: number, v: View) => Promise<unknown> = () => Promise.resolve();
+  /** подключает бот: поправить сообщение дуэли на месте (end - это итог), убрать карточку, ждать, не дать серверу уснуть, пока ждём */
+  put: (peer: number, slot: string, v: View, end: boolean) => Promise<unknown> = () => Promise.resolve();
   drop: (peer: number, slot: string) => Promise<unknown> = () => Promise.resolve();
   wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
   bg: (job: Promise<unknown>) => void = (job) => {
@@ -81,7 +81,9 @@ export class Barrier implements Pack {
     if (!w) return null;
     const r = await this.st.tblGet<GunState>(x.peer, "gun");
     if (!r || !r.state.p.includes(x.u)) return k ? { text: "Вас сейчас никто не вызывал.", note: true } : null;
-    return this.act(x.peer, x.u, r.id, w);
+    const v = await this.act(x.peer, x.u, r.id, w);
+    if (v.text && !v.card) await this.drop(x.peer, `gun:${r.id}`).catch((e) => console.error("duel card", e)); // итог словами идёт новым сообщением
+    return v;
   }
   press(u: number, peer: number, p: Payload): Promise<View> {
     if (p.k === "r") {
@@ -139,7 +141,7 @@ export class Barrier implements Pack {
 
   private async view(r: Row): Promise<View> {
     const s = r.state, [A, B] = await this.names(s), b = (l: string, k: string, c?: "primary" | "positive" | "negative") => btn.cb(l, { a: "pk", m: this.id, k, i: r.id }, c);
-    const base = { card: `gun:${r.id}`, until: Date.parse(r.until), fresh: true };
+    const base = { card: `gun:${r.id}`, until: Date.parse(r.until) + 30 * 60_000 }; // с запасом: когда срок вышел, правим это же сообщение
     if (!s.ok) {
       return {
         ...base,
@@ -164,7 +166,7 @@ export class Barrier implements Pack {
       ...base,
       text: [
         ...(s.l.length ? s.l : ["🧤 Перчатка поднята. Секунданты отсчитали десять шагов."]), "", "Прицел:", line(0), line(1), "",
-        `Ход: ${s.t ? B : A}`, `Попадёт с шансом ${chance(s, s.t)} из 100.`, `🎁 Приз: ${prize(s.z)}`,
+        `Ход: ${s.t ? B : A}`, `🎁 Приз: ${prize(s.z)}`,
       ].join("\n"),
       kb: inline([[b("💥 Выстрел", "s", "negative")], [b("👁 Целиться", "a", "primary"), b("🍃 Сбить прицел", "d", "primary")], [b("🏳 Сдаться", "g")]]),
     };
@@ -185,9 +187,9 @@ export class Barrier implements Pack {
       return { text: "", snack: "Время вышло" };
     }
     const save = (done = false) => this.st.tblSave(r.id, r.version, s, done, this.now() + GUN.turn * 60_000);
-    const busy = { text: "", snack: "Ход уже сделан" }, card = { card: `gun:${r.id}`, fresh: true }, nm = await this.names(s);
+    const busy = { text: "", snack: "Ход уже сделан" }, nm = await this.names(s);
     if (!s.ok) {
-      if (k === "n") return (await save(true)) ? { ...card, text: me ? `🍵 ${nm[1]} выбирает чай вместо дуэли.` : `🍵 ${nm[0]} забирает перчатку обратно. Дуэли не будет.` } : busy;
+      if (k === "n") return (await save(true)) ? { text: me ? `🍵 ${nm[1]} выбирает чай вместо дуэли.` : `🍵 ${nm[0]} забирает перчатку обратно. Дуэли не будет.` } : busy;
       if (k !== "y") return { text: "", snack: "Вызов ещё не принят" };
       if (me !== 1) throw new GameError("Поднять перчатку должен тот, кого вызвали.");
       const z = s.z ?? { k: "h" }, back = () => z.k === "s" ? this.st.sparkMany(peer, s.p.map((x) => ({ u: x, n: z.n! }))) : Promise.resolve();
@@ -244,7 +246,7 @@ export class Barrier implements Pack {
       delete s.ph;
       s.t = this.rng() < 0.5 ? 0 : 1;
       s.l = ["🧤 Секунданты отсчитали десять шагов.", `🪙 Монета решила: первый ход за ${(await this.names(s))[s.t]}.`];
-      if (await this.st.tblSave(r.id, r.version, s, false, until)) return void (await this.send(peer, await this.view({ ...r, until: new Date(until).toISOString() })));
+      if (await this.st.tblSave(r.id, r.version, s, false, until)) return void (await this.put(peer, `gun:${id}`, await this.view({ ...r, until: new Date(until).toISOString() }), false));
     }
   }
   private async stake(peer: number, u: number, id: number, on: 0 | 1, n: number): Promise<View> {
@@ -259,7 +261,7 @@ export class Barrier implements Pack {
       if (all > FANS.cap) throw new GameError(`Больше ${FANS.cap} 🎇 на одну дуэль не ставят.`);
       if ((await this.st.sparkAdd(peer, u, -n)) === null) throw new GameError(`Не хватает искр: нужно ${n} 🎇.`);
       s.b![u] = [on, all];
-      if (await this.st.tblSave(r.id, r.version, s, false, Date.parse(r.until)).catch(async (e) => { await this.st.sparkAdd(peer, u, n); throw e; })) return { ...(await this.view(r)), fresh: false, snack: `Ставка принята: ${all} 🎇` };
+      if (await this.st.tblSave(r.id, r.version, s, false, Date.parse(r.until)).catch(async (e) => { await this.st.sparkAdd(peer, u, n); throw e; })) return { ...(await this.view(r)), snack: `Ставка принята: ${all} 🎇` };
       await this.st.sparkAdd(peer, u, n);
     }
     throw new GameError("Слишком много ставок разом. Нажмите ещё раз.");
@@ -293,7 +295,6 @@ export class Barrier implements Pack {
     };
     const d = await Promise.all([count(w, "w"), count(o, "l")]).then((q) => q[0]).catch((e) => (console.error("duel count", e), null));
     return {
-      card: `gun:${r.id}`, fresh: true,
       text: [...l, "", `🏆 Победа: ${nm[win]}`, ...got.filter(Boolean), ...bets, ...(d ? ["", `Все дуэли победителя: ${d.w} ${plural(d.w, "победа", "победы", "побед")}, ${d.l} ${plural(d.l, "поражение", "поражения", "поражений")}`] : [])].join("\n"),
       kb: inline([[btn.cb("🧤 Реванш", { a: "pk", m: this.id, k: "r", x: s.p[0], y: s.p[1], z: z.k, ...(z.n ? { n: z.n } : {}) }, "primary")]]),
     };
@@ -306,8 +307,8 @@ export class Barrier implements Pack {
     if (!(await this.st.tblSave(r.id, r.version, s, true, Date.parse(r.until)))) return;
     const nm = await this.names(s);
     const v = s.ok ? await this.over(r.peer_id, r, (1 - s.t) as 0 | 1, [`⌛ ${nm[s.t]} не делает ход слишком долго. Секунданты расходятся.`], false)
-      : { text: `⌛ ${nm[1]} не отвечает на вызов. Перчатка так и лежит.`, card: `gun:${r.id}`, fresh: true };
-    await this.send(r.peer_id, v);
+      : { text: `⌛ ${nm[1]} не отвечает на вызов. Перчатка так и лежит.` };
+    await this.put(r.peer_id, `gun:${r.id}`, v, true);
   }
   async sweep(): Promise<void> {
     for (const t of await this.st.tblLate("gun", this.now())) await this.end(t).catch((e) => console.error("duel late", t.peer_id, e));
