@@ -80,6 +80,27 @@ Deno.test("имя вместо @: одно находим, на двух пер�
   await t.db.close();
 });
 
+Deno.test("«повысить 5» ответом и без имени бота: сразу до ранга, старше четвёртого не бывает", async () => {
+  const t = await start();
+  await t.bot.chat.extra.setExt(CHAT, { loose: null } as any);
+  await say(t, A, "Повысить 5", C);
+  assertEquals((await mem(t, C)).role, 4);
+  await say(t, A, "понизить 2", C);
+  assertEquals((await mem(t, C)).role, 2);
+  await say(t, A, "повысить 1", C);
+  assertMatch(out(t).message, /Сейчас ранг 2/);
+  assertEquals((await mem(t, C)).role, 2);
+  await say(t, A, "повысить", C);
+  assertEquals((await mem(t, C)).role, 3);
+  await say(t, A, "понизить 0", C);
+  assertEquals((await mem(t, C)).role, 0);
+  await say(t, D, "повысить 3", C);
+  assertEquals((await mem(t, C)).role, 0);
+  await say(t, A, "повысить 3");
+  assertMatch(out(t).message, /Кого\? Ответьте/);
+  await t.db.close();
+});
+
 Deno.test("чистка одного человека: только его сообщения, старшего по рангу не трогаем", async () => {
   const t = await start();
   for (let i = 1; i <= 250; i++) t.vk.wrote.set(i, i % 5 ? C : B);

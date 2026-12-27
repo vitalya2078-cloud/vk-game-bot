@@ -133,11 +133,15 @@ export class Shield {
       this.c.log(peer, u, target, "unwarn", `${k}`);
       return { text: `✅ С ${await this.c.link(target, "gen")} снято варнов: ${k}. Осталось: ${r.warns}/${r.limit}.` };
     }
-    if ((w0 === "повысить" || w0 === "понизить") && words.length === 1 && target) {
+    if ((w0 === "повысить" || w0 === "понизить") && words.length <= 2 && (words.length === 1 || /^\d$/.test(words[1]))) {
+      if (!target) throw new GameError(`Кого? Ответьте на сообщение человека: «${w0}» или сразу с рангом, «${w0} 3».`);
       const me = await this.c.need(peer, u, "ranks"), them = await this.c.perms(peer, target);
       if (them.vkAdmin) throw new GameError("Это администратор беседы, его ранг задаёт ВК.");
-      const n = them.rank + (w0 === "повысить" ? 1 : -1);
+      // с числом - сразу до этого ранга. Пятый даёт только сам ВК, поэтому ставим четвёртый, старший из наших
+      const up = w0 === "повысить", to = words[1] ? Number(words[1]) : null, n = to === null ? them.rank + (up ? 1 : -1) : up && to === 5 ? 4 : to;
       if (n < 0) throw new GameError("Ранга и так нет.");
+      if (to !== null && (up ? n <= them.rank : n >= them.rank)) throw new GameError(`Сейчас ранг ${them.rank}. Поставить другой: «ранг 2», убрать совсем: «снять ранг».`);
+      if (n > 5) throw new GameError("Ранги бывают от 1 до 4.");
       if (n > 4 || n >= me.rank) throw new GameError(`Выше ${Math.min(4, me.rank - 1)} ранга вы назначить не можете.`);
       return this.c.command(m, n ? `ранг ${n} [id${target}|x]` : `снять ранг [id${target}|x]`);
     }
