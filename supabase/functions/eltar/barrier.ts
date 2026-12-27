@@ -14,8 +14,8 @@ import { mskDay } from "./progress.ts";
 import type { Store } from "./store.ts";
 import { btn, fmt, inline, type Payload } from "./vk.ts";
 
-/** call, turn - минут на ответ и на ход; hit - попадание с прицелом 0..3 в процентах; jam - осечка; push - удалось сбить прицел; late - с этого хода стрелять легче на soft */
-export const GUN = { call: 5, turn: 3, wait: 1, hit: [25, 45, 65, 85], jam: 5, push: 75, late: 12, soft: 20, bets: 20, sums: [10, 25, 50, 100], min: 5, max: 500, mute: 10 };
+/** call, turn - минут на ответ и на ход; hit - попадание с прицелом 0..3 в процентах; jam - осечка; push - удалось сбить прицел; late - с этого хода светает: каждые два хода попасть легче на soft */
+export const GUN = { call: 5, turn: 3, wait: 1, hit: [7, 20, 40, 65], jam: 5, push: 75, late: 12, soft: 8, bets: 20, sums: [10, 25, 50, 100], min: 5, max: 500, mute: 10 };
 /** Ставки зрителей: суммы на кнопках и предел одного человека */
 export const FANS = { sums: [10, 25, 50], cap: 100 };
 /** h - честь, w - желание, s - искры (n с каждого), q - молчание, t - свой приз словами */
@@ -23,7 +23,7 @@ export interface Prize { k: "h" | "w" | "s" | "q" | "t"; n?: number; t?: string 
 /** z - приз; ph - b: идут ставки; b - кто на кого (0 или 1) и сколько поставил; p - вызвал и вызван; ok - принято; a - прицел обоих; t - чей ход; n - ход по счёту; l - что было */
 export interface GunState { z?: Prize; ph?: "b"; b?: Record<string, [0 | 1, number]>; p: [number, number]; ok?: boolean; a: [number, number]; t: 0 | 1; n: number; l: string[] }
 type Row = TableRow<GunState>;
-export const chance = (s: GunState, i: 0 | 1): number => Math.min(95, GUN.hit[s.a[i]] + (s.n >= GUN.late ? GUN.soft : 0));
+export const chance = (s: GunState, i: 0 | 1): number => Math.min(95, GUN.hit[s.a[i]] + (s.n >= GUN.late ? (Math.floor((s.n - GUN.late) / 2) + 1) * GUN.soft : 0));
 
 const HIT = [
   "💥 {a} стреляет. Шляпа улетает в сугроб, следом туда садится {b}.", "💥 {a} стреляет почти не глядя. Попадание!", "💥 Хлопок, дым, тишина. {b} медленно садится на землю.",
@@ -231,7 +231,7 @@ export class Barrier implements Pack {
     } else throw new GameError("Кнопка устарела.");
     s.t = foe;
     s.n++;
-    if (s.n === GUN.late) s.l.push("🌅 Светает, целиться теперь легче обоим.");
+    if (s.n === GUN.late) s.l.push("🌅 Светает. Теперь с каждым кругом попасть всё легче.");
     return (await save()) ? this.view({ ...r, until: new Date(this.now() + GUN.turn * 60_000).toISOString() }) : busy;
   }
 
@@ -321,7 +321,7 @@ export class Barrier implements Pack {
       text: [
         ...pre, "🧤 Дуэль", "", "Ответьте человеку словом «дуэль». Выберите приз, и пусть он поднимет перчатку.", `Дальше ${GUN.bets} секунд беседа ставит на вас искры, и дуэль начинается.`, "",
         `💥 Выстрел: без прицела попадает ${GUN.hit[0]} раз из 100`, `👁 Целиться: следующий выстрел точнее, до ${GUN.hit[3]} из 100`, "🍃 Сбить прицел: соперник целится заново", "",
-        "После выстрела прицел пропадает. Первое попадание решает всё.", "", "Приз сразу словами: «дуэль на 50 искр», «дуэль на желание», «дуэль на шоколадку».", "", "Есть и другие:", "• дуэль 100: бой героев на золото", "• дуэль на мут 10м: проигравший молчит",
+        "После выстрела прицел пропадает. Если долго никто не попал, светает, и попасть всё легче.", "Первое попадание решает всё.", "", "Приз сразу словами: «дуэль на 50 искр», «дуэль на желание», «дуэль на шоколадку».", "", "Есть и другие:", "• дуэль 100: бой героев на золото", "• дуэль на мут 10м: проигравший молчит",
       ].join("\n"),
       priv: true,
     };

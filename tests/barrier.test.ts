@@ -118,6 +118,6 @@ Deno.test("дуэль: отказ, сдача возвращает ставки,
   assertMatch(await say(A, "дуэль 100", B), /ответьте человеку просто «дуэль»/);
   assertMatch(await say(A, "дуэль помощь"), /Первое попадание решает/);
   const g = (a: number, n: number) => chance({ p: [1, 2], a: [a, 0], t: 0, n, l: [] }, 0);
-  assertEquals([g(0, 1), g(3, 1), g(0, GUN.late), g(3, GUN.late)], [25, 85, 45, 95]);
+  assertEquals([g(0, 1), g(3, 1), g(0, GUN.late), g(0, GUN.late + 1), g(0, GUN.late + 2), g(3, 60)], [7, 65, 15, 15, 23, 95]);
   await t.db.close();
 });
