@@ -274,6 +274,7 @@ Deno.test("рп без приписки: ответом и пересылкой,
 
 Deno.test("рп: гадости отвечают шуткой, а слова из разговора без «рп» молчат", async () => {
   const t = await makeBot({ admins: [A] });
+  t.vk.chatAdmins = [A];
   for (const w of ["обосрать", "обоссать", "унизить", "опозорить", "плюнуть в чай", "смыть в унитаз"]) {
     const n = sent(t);
     await say(t, B, w, reply(C));
@@ -282,6 +283,20 @@ Deno.test("рп: гадости отвечают шуткой, а слова и�
   for (const w of ["обосраться", "помои", "зассал", "какашка", "унизить меня хочешь?"]) { const n = sent(t); await say(t, B, w, reply(C)); assertEquals(sent(t), n, w); }
   await say(t, B, "рп какашка", reply(C));
   assertMatch(last(t), /Игрок603/);
+  for (let i = 0; i < 6; i++) { await say(t, B, "рп случайно", reply(C)); assert(!RP_LIST.some((a) => a.group === "rude" && a.emoji === "💩" && last(t).startsWith("💩")), last(t)); }
+  await say(t, C, "рп 18 без меня");
+  await say(t, B, "опозорить", reply(C));
+  assertMatch(last(t), /не участвует в грубых шутках/);
+  await say(t, C, "рп 18 со мной");
+  await say(t, A, "рп 18 выкл");
+  const off = sent(t);
+  await say(t, B, "опозорить", reply(C));
+  assertEquals(sent(t), off, last(t));
+  await say(t, B, "рп опозорить", reply(C));
+  assertMatch(last(t), /Раздел 18\+ в этой беседе выключен/);
+  assertNotMatch(JSON.stringify(rpView("", false).kb), /Гадости/);
+  assertNotMatch(rpView("rude", false).text, /опозорить/);
+  await say(t, A, "рп 18 вкл");
   await say(t, C, "не трогать меня унизить");
   const n = sent(t);
   await say(t, B, "унизить", reply(C));
