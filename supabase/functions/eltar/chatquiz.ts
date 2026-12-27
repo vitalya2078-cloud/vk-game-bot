@@ -140,8 +140,8 @@ export class ChatQuiz implements Pack {
 
   /** Итог приходит новым сообщением внизу, прежний вопрос исчезает. */
   private async finish(peer: number, id: number, v: View): Promise<void> {
-    await this.drop(peer, `quiz:${id}`);
     await this.send(peer, { ...v, fresh: true });
+    await this.drop(peer, `quiz:${id}`);
   }
   private goes = (t: TableRow<QuizState>) => t.state.h < VQ.hints && hidden(t.state).length > 1 && this.now() - Date.parse(t.until) < 5 * 60_000;
   /** Срок вышел: открываем ещё букву новым сообщением, а когда подсказки кончились - ответ. Сервер долго стоял - сразу ответ. */
@@ -196,11 +196,11 @@ export class ChatQuiz implements Pack {
     }
     if (!won) return true; // опередили на мгновение
     await this.c.extra.setExt(peer, { vq: null });
-    await this.drop(peer, `quiz:${t.id}`);
     const q = quizOf(t.state.i), secs = Math.max(1, Math.round((this.now() - t.state.t) / 1000)), got = await this.prize(peer, u);
     await this.send(peer, {
       text: ["🎉 Верно!", "", q.q, `✅ Ответ: «${own(q.a[0])}»`, "", `🏆 Первый ответ за ${secs} с: ${await this.c.link(u)}`, `      ${got}`].join("\n"), kb: this.again(), fresh: true,
     });
+    await this.drop(peer, `quiz:${t.id}`);
     return true;
   }
   private async prize(peer: number, u: number): Promise<string> {

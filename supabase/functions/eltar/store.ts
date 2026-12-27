@@ -1482,7 +1482,7 @@ export class Store {
     return this.rpc("c_set_admins", { p_peer: peer, p_admins: admins, p_bot_admin: botAdmin });
   }
   /** Голос за сообщение msg. ok - засчитан, turn - передумал, same - уже был, cap - хватит на сегодня, new - мало своих сообщений. */
-  rep(peer: number, giver: number, target: number, msg: number, delta: 1 | -1, cap: number, min: number): Promise<{ st: "ok" | "turn" | "same" | "cap" | "new"; rep: number; n: number }> {
+  rep(peer: number, giver: number, target: number, msg: number, delta: number, cap: number, min: number): Promise<{ st: "ok" | "turn" | "same" | "cap" | "new"; rep: number; n: number; d?: number }> {
     return this.rpc("c_rep_vote", { p_peer: peer, p_giver: giver, p_target: target, p_msg: msg, p_delta: delta, p_cap: cap, p_min: min });
   }
   async chatTop(peer: number, by: "rep" | "msgs", limit = 10): Promise<{ user_id: number; rep: number; msgs: number }[]> {

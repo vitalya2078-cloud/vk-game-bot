@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
-import { humanMinutes, parseDuration } from "../supabase/functions/eltar/chat.ts";
+import { humanMinutes, parseDuration, repOf } from "../supabase/functions/eltar/chat.ts";
 
 const CHAT = 2_000_000_010;
 const ADMIN = 501, A = 601, B = 602, C = 603;
@@ -41,6 +41,24 @@ Deno.test("репутация: ответом «+», не себе, один г�
   t.vk.reset();
   await say(t, A, "спасибо");
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, 0);
+  await t.db.close();
+});
+
+Deno.test("репутация: «+++» - три голоса, не больше пяти за раз, предел дня в голосах; без «Эль»", async () => {
+  assertEquals(["+", "+++", "+ + +", "++++++++", "---", "−−", "спасибо", "привет", "+-", "+5"].map(repOf), [1, 3, 3, 5, -3, -2, 1, 0, 0, 0]);
+  const t = await makeBot({ named: true });
+  await say(t, A, "всем привет"); await say(t, B, "привет");
+  await t.db.exec("update eltar.chat_members set msgs = 50");
+  let id = 100;
+  const under = () => ({ peer_id: CHAT, reply_message: { from_id: B, conversation_message_id: ++id, text: "шутка" } });
+  await t.msg(A, "+++", under());
+  assertMatch(lastText(t), /повышает репутацию .* на 3\. Теперь: \+3/);
+  await t.msg(A, "--", under());
+  assertMatch(lastText(t), /понижает репутацию .* на 2\. Теперь: \+1/);
+  for (let i = 0; i < 3; i++) await t.msg(A, "+++++", under()); // 5 + 15 = 20, предел дня
+  assertMatch(lastText(t), /Теперь: \+16/);
+  await t.msg(A, "+", under());
+  assertMatch(lastText(t), /На сегодня хватит/);
   await t.db.close();
 });
 

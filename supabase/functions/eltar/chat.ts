@@ -85,6 +85,11 @@ export type NameCase = "nom" | "gen" | "dat" | "acc" | "ins" | "abl";
 
 const REP_PLUS = new Set(["+", "++", "+реп", "+rep", "спасибо", "спс", "благодарю", "👍", "респект", "+1"]);
 const REP_MINUS = new Set(["-", "--", "-реп", "-rep", "👎", "-1"]);
+/** Сколько голосов в сообщении: «+» один, «+++» три, но не больше пяти. 0 - это не голос. */
+export function repOf(s: string): number {
+  const row = s.replace(/\s/g, "").match(/^(?:\++|[-−]+)$/), n = Math.min(5, row?.[0].length ?? 1);
+  return row ? (s.trim()[0] === "+" ? n : -n) : REP_PLUS.has(s) ? 1 : REP_MINUS.has(s) ? -1 : 0;
+}
 
 export function parseDuration(s: string | undefined): number | null {
   if (!s) return null;
@@ -628,7 +633,7 @@ export class ChatModule {
     }
     const rp = await this.rp.command(m, text, inChat);
     if (rp) return rp;
-    const isChatCmd = REP_PLUS.has(lower) || REP_MINUS.has(lower) || CHAT_WORDS.has(w0) || CHAT_WORDS.has(w01);
+    const vote = repOf(lower), isChatCmd = vote !== 0 || CHAT_WORDS.has(w0) || CHAT_WORDS.has(w01);
     if (!isChatCmd || (!inChat && lower === "настройки")) return null; // в личке это настройки игры
     if (inChat && lower === "все настройки") return { text: await this.panel.all(m.peer_id), priv: true };
     if (!inChat) {
@@ -637,9 +642,9 @@ export class ChatModule {
     const peer = m.peer_id, u = m.from_id;
 
     // --- репутация ---
-    if (REP_PLUS.has(lower) || REP_MINUS.has(lower)) {
-      if (!target) return REP_PLUS.has(lower) && lower.length > 2 ? { text: "" } : null; // «спасибо» без ответа - просто слово
-      const delta = REP_PLUS.has(lower) ? 1 : -1, mode = (await this.extra.ext(peer)).rep;
+    if (vote) {
+      if (!target) return vote > 0 && /[^+\s]/.test(lower) ? { text: "" } : null; // «спасибо» без ответа - просто слово
+      const delta = vote, mode = (await this.extra.ext(peer)).rep;
       if (mode === 0) return { text: "" }; // выключена админом: просто слово
       if (target < 0) { // репутация только у людей; Эль отвечает сам
         if (-target !== (await this.groupId().catch(() => 0))) return { text: `Репутация бывает только у людей, а ${await this.club(target)} сообщество.`, note: true };
@@ -649,16 +654,16 @@ export class ChatModule {
       try {
         // голос стоит под сообщением; у пересланного без номера - один на день
         const msg = Number(m.reply_message?.conversation_message_id ?? (m.fwd_messages?.[0] as { conversation_message_id?: number } | undefined)?.conversation_message_id) || -Math.floor(this.clock() / 86_400_000);
-        const { st, rep, n } = await this.store.rep(peer, u, target, msg, delta, mode === 2 ? 0 : REP.cap, mode === 2 ? 0 : REP.min);
+        const { st, rep, n, d = delta } = await this.store.rep(peer, u, target, msg, delta, mode === 2 ? 0 : REP.cap, mode === 2 ? 0 : REP.min);
         if (/^[а-я]{3}/.test(lower) && (st === "same" || st === "new")) return { text: "" }; // «спасибо» - вежливость, а не голосование
         if (st === "same") return { text: `${delta > 0 ? "👍" : "👎"} Это сообщение вы уже оценили. Плюсуйте другие!`, note: true };
         if (st === "cap") return { text: `✋ На сегодня хватит: от вас ${await this.link(target, "dat")} уже ${REP.cap} голосов.`, note: true };
         if (st === "new") return { text: `🌱 Голос начнёт считаться после ${REP.min} ваших сообщений в беседе.`, note: true };
-        if (delta > 0 && n === 1 && st === "ok") { // искры и близость - за первый плюс дня
+        if (delta > 0 && n === Math.abs(d) && st === "ok") { // искры и близость - за первый плюс дня
           await winSparks(this.store, peer, target, WIN.thanks, this.clock());
           await closer(this.store, peer, u, target, NEAR.thanks, this.clock());
         }
-        return { text: `${delta > 0 ? "👍" : "👎"} ${await this.link(u)} ${delta > 0 ? "повышает" : "понижает"} репутацию ${await this.link(target, "dat")}. Теперь: ${rep > 0 ? "+" : ""}${rep}`, card: "rep" }; // новый итог заменяет прошлый: в споре беседу не засоряем
+        return { text: `${delta > 0 ? "👍" : "👎"} ${await this.link(u)} ${delta > 0 ? "повышает" : "понижает"} репутацию ${await this.link(target, "dat")}${Math.abs(d) > 1 && st === "ok" ? ` на ${Math.abs(d)}` : ""}. Теперь: ${rep > 0 ? "+" : ""}${rep}`, card: "rep" }; // новый итог заменяет прошлый: в споре беседу не засоряем
       } catch (e) {
         const code = (e as Error).message;
         if (/SELF/.test(code)) return { text: "Себе репутацию не меняют 😉" };

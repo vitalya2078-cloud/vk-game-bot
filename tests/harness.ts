@@ -188,6 +188,7 @@ export async function makeBot(opts: { seed?: number; admins?: number[]; userVk?:
   });
   // герою в тестах ставят уровень прямо в базе: вести о новых разделах и замки нужны только тем, кто их проверяет
   if (!opts.named) bot.strict = false; // отклик на команды без «Эль»: новое правило проверяет call.test.ts
+  bot.chatlife.pause = 0; // прежние сообщения игр в тестах исчезают сразу
   bot.sticks.chance = 0; // стикеры к месту случайны: включает их только свой тест
   if (!opts.grow) Object.assign(bot, { grown: () => Promise.resolve(), shut: () => null });
   return {

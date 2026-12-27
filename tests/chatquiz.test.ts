@@ -147,3 +147,17 @@ Deno.test("викторина: на неверный ответ бот откл�
   assertMatch(t.vk.last().message, /Верно/);
   await t.db.close();
 });
+
+Deno.test("викторина: итог приходит раньше, чем исчезает вопрос, иначе ВК не прокручивает беседу вниз", async () => {
+  const t = await makeBot({ named: true }), C = 2_000_000_095;
+  await t.msg(1, "Эль, викторина", { peer_id: C });
+  const [{ state }] = (await t.db.query<{ state: { i: number } }>("select state from eltar.chat_tables where peer_id = " + C)).rows;
+  t.vk.reset();
+  t.bot.chatlife.pause = 40;
+  await t.msg(2, quizOf(state.i).a[0], { peer_id: C });
+  const seen = () => t.vk.calls.map((c) => c.method).filter((m) => /^messages\.(send|delete)$/.test(m));
+  assertEquals(seen(), ["messages.send"]);
+  await new Promise((r) => setTimeout(r, 150));
+  assertEquals(seen(), ["messages.send", "messages.delete"]);
+  await t.db.close();
+});

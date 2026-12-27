@@ -473,9 +473,16 @@ export class ChatLife {
     return { text: lines.join("\n"), kb: inline([[this.b("words", "positive")]]), fresh: true };
   }
 
+  /** Через сколько мс после закрытия игры исчезает её прежнее сообщение. */
+  pause = 2000;
   async dropCard(peer: number, slot: string): Promise<void> {
     const old = await this.d.store.cardDrop(peer, slot);
-    if (old) await this.d.cards.remove(peer, [old]);
+    if (!old) return;
+    if (!this.pause) return this.d.cards.remove(peer, [old]);
+    // прежнее сообщение исчезает чуть позже итога: если убрать его прямо перед новым, ВК не прокручивает беседу вниз
+    const job = new Promise((ok) => setTimeout(ok, this.pause)).then(() => this.d.cards.remove(peer, [old])).catch((e) => console.error("card drop", peer, e));
+    // deno-lint-ignore no-explicit-any
+    (globalThis as any).EdgeRuntime?.waitUntil?.(job);
   }
 
   // ---------------- одна игра за раз ----------------
