@@ -348,24 +348,24 @@ export class ChatModule {
     if (st.antimat && !staff && SWEAR_RE.test(text)) {
       const p = await this.perms(m.peer_id, m.from_id);
       if (!p.vkAdmin && p.botAdmin) {
-        await this.deleteMsg(m.peer_id, m.conversation_message_id);
-        await this.warden.hit(m, st.cext, "m");
+        const gone = await this.deleteMsg(m.peer_id, m.conversation_message_id);
+        await this.warden.hit(m, st.cext, "m", gone).catch((e) => console.error("hit", e));
         return true;
       }
     }
     if (st.antilink && LINK_RE.test(text) && st.role < 1) {
       const p = await this.perms(m.peer_id, m.from_id);
       if (!p.vkAdmin && p.botAdmin) {
-        await this.deleteMsg(m.peer_id, m.conversation_message_id);
-        await this.warden.hit(m, st.cext, "l");
+        const gone = await this.deleteMsg(m.peer_id, m.conversation_message_id);
+        await this.warden.hit(m, st.cext, "l", gone).catch((e) => console.error("hit", e));
         return true;
       }
     }
     if (st.cext?.lb && !staff && linkHit(text, st.cext.lb, await this.groupId().catch(() => 0) ?? 0)) {
       const p = await this.perms(m.peer_id, m.from_id);
       if (!p.vkAdmin && p.botAdmin) {
-        await this.deleteMsg(m.peer_id, m.conversation_message_id);
-        await this.warden.hit(m, st.cext, "l");
+        const gone = await this.deleteMsg(m.peer_id, m.conversation_message_id);
+        await this.warden.hit(m, st.cext, "l", gone).catch((e) => console.error("hit", e));
         return true;
       }
     }
@@ -373,9 +373,9 @@ export class ChatModule {
     if (words.length && !staff && !(st.immune ?? 0) && wordHit(text, words)) {
       const p = await this.perms(m.peer_id, m.from_id);
       if (!p.vkAdmin && p.botAdmin && !p.allow.includes("settings")) {
-        await this.deleteMsg(m.peer_id, m.conversation_message_id);
+        const gone = await this.deleteMsg(m.peer_id, m.conversation_message_id);
         this.log(m.peer_id, 0, m.from_id, "word", wordHit(text, words) ?? "");
-        await this.warden.hit(m, st.cext, "w");
+        await this.warden.hit(m, st.cext, "w", gone).catch((e) => console.error("hit", e));
         return true;
       }
     }
@@ -435,9 +435,10 @@ export class ChatModule {
     return false;
   }
 
-  private async deleteMsg(peer: number, cmid?: number) {
-    if (!cmid) return;
-    await this.vk.call("messages.delete", { peer_id: peer, cmids: cmid, delete_for_all: 1 }).catch((e) => console.error("delete", e));
+  /** true - сообщение удалено. ВК может отказать и внутри удачного ответа. */
+  private async deleteMsg(peer: number, cmid?: number): Promise<boolean> {
+    if (!cmid) return false;
+    return await this.vk.call("messages.delete", { peer_id: peer, cmids: cmid, delete_for_all: 1 }).then((r) => !JSON.stringify(r ?? "").includes('"error"')).catch((e) => (console.error("delete", e), false));
   }
 
   async kick(peer: number, user: number) {
@@ -1215,7 +1216,7 @@ export const CHAT_WORDS = new Set([
   "кто", "шанс", "вероятность", "выбери", "ролл", "roll",
   "викторина", "пара дня", "герой дня", "рулетка",
   "анкета", "скрыть город", "скрыть пол и город", "показать пол и город", "знакомство", "роль", "роли", "снять роль", "создать роль", "новая роль", "все настройки", "мои команды", "закладка", "закладки", "+закладка", "мои закладки", "мои награды", "прощание", "автокик новичков", "карточка новичка", "правила", "приветствие", "антиссылки", "антимат", "антифлуд", "лимит варнов", "модеры", "команды беседы",
-  "настройки", "анкета новичка", "возраст", "возраст голосом", "возраст текстом", "возраст спрашивать", "возраст выкл", "автокик молчунов", "жалобы вкл", "жалобы выкл", "лестница", "журнал", "капча", "график", "график активности", "команды модерации",
+  "настройки", "анкета новичка", "причина удаления", "возраст", "возраст голосом", "возраст текстом", "возраст спрашивать", "возраст выкл", "автокик молчунов", "жалобы вкл", "жалобы выкл", "лестница", "журнал", "капча", "график", "график активности", "команды модерации",
   "ранг", "снять ранг",
 
   "модер", "снять модер", "размодер", "мут", "размут", "варн", "пред", "снять варн", "разварн", "варны", "кик", "бан", "разбан",

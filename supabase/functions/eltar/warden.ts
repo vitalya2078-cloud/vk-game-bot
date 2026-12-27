@@ -12,7 +12,7 @@ import type { IncomingMessage, View } from "./bot.ts";
 
 const H = 3_600_000, DAY = 24 * H;
 /** Мут за нарушение, минут; сколько ждём голосовое после напоминания; сколько ждём молчунов; срок на объяснение. */
-export const WARD = { mute: 30, ageMore: 12 * H, wait: DAY, explain: H };
+export const WARD = { mute: 30, ageMore: 12 * H, wait: DAY, explain: H, told: 10 * 60_000 };
 /** Анкета новичка: первое напоминание, следующие, срок после последнего. */
 export const INTRO = { first: 3 * H, next: 10 * H, last: 12 * H };
 export const AGE_AWARD = "18+";
@@ -66,14 +66,27 @@ export class Warden {
   }
 
   /** Нарушение поймал бот: сообщение уже удалено, теперь варн или мут, если админ так настроил. l - ссылка, m - мат, w - запретное слово. */
-  async hit(m: IncomingMessage, ext: ChatExt | undefined, k: "l" | "m" | "w"): Promise<void> {
+  async hit(m: IncomingMessage, ext: ChatExt | undefined, k: "l" | "m" | "w", gone = true): Promise<void> {
     const a = ext?.act?.[k], why = { l: "ссылка", m: "мат", w: "запретное слово" }[k];
+    if (!a && gone && ext?.dw !== false) await this.told(m.peer_id, m.from_id, `${{ l: "🔗", m: "🤬", w: "🚫" }[k]} ${await this.c.link(m.from_id)}, сообщение удалено! Причина: ${why}`);
     if (a === "w") await this.send(m.peer_id, await this.warn(m.peer_id, 0, m.from_id, why));
     if (a === "m") {
       await this.st.mute(m.peer_id, m.from_id, WARD.mute);
       this.c.log(m.peer_id, 0, m.from_id, "mute", `${humanMinutes(WARD.mute)} ${why}`);
       await this.send(m.peer_id, await this.appealable(m.peer_id, 0, m.from_id, "mute", why, `🔇 ${await this.c.link(m.from_id)} в муте на ${humanMinutes(WARD.mute)}.\n📝 Причина: ${why}`));
     }
+  }
+
+  private lately = new Map<string, number>();
+  /** Почему удалил: одному человеку не чаще раза в 10 минут, остальное удаляем молча. */
+  private async told(peer: number, user: number, text: string): Promise<void> {
+    const k = `${peer}:${user}`, now = this.now(), fresh = (t?: number) => !!t && now - t < WARD.told;
+    if (fresh(this.lately.get(k))) return;
+    if (this.lately.size > 5000) this.lately.clear();
+    this.lately.set(k, now);
+    if (fresh((await this.st.chatMember(peer, user)).ext?.dt)) return;
+    await this.st.memberExt(peer, user, { dt: now });
+    await this.c.say(peer, text);
   }
 
   // ---------------- обжалование ----------------
@@ -387,6 +400,12 @@ export class Warden {
     if (r) {
       await this.c.need(peer, u, "settings");
       return { text: await this.setSilent(peer, r[1] === "выкл" ? 0 : Number(r[1])) };
+    }
+    r = s.match(/^причина удаления (вкл|выкл)$/);
+    if (r) {
+      await this.c.need(peer, u, "settings");
+      await this.c.extra.setExt(peer, { dw: r[1] === "выкл" ? false : null });
+      return { text: r[1] === "вкл" ? "💬 Удалю мат, ссылку или запретное слово и напишу почему. Одному человеку не чаще раза в 10 минут." : "💬 Буду удалять молча." };
     }
     r = s.match(/^жалобы (вкл|выкл)$/);
     if (r) {

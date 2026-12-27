@@ -116,6 +116,7 @@ export const OPTS: Record<string, Opt> = {
     now: (c) => Array.from({ length: c.warn_limit }, (_, i) => stepName(stepOf(c.ext?.ld, i + 1, c.warn_limit))).join(", "),
     set: (x, v) => x.chat.warden.setLadder(x.peer, LADDERS[v] ?? null),
   },
+  dw: { s: "pun", e: "💬", b: "Причина", n: "Говорить, почему удалил", why: "Мат, ссылка, запретное слово: одна строка, одному человеку не чаще раза в 10 минут.", def: "1", v: yes("молча", "говорю"), ...flag("dw", false) },
   apl: { s: "pun", e: "⚖", b: "Возражения", n: "Кнопка «Не согласен»", why: "Наказанный пишет одно объяснение, вы решаете кнопкой в личке.", def: "1", v: yes("нет", "есть под наказанием"), ...flag("apl", false) },
   silent: {
     s: "pun", e: "⏳", b: "Молчуны", n: "Чистка молчунов", why: "Предупрежу молчунов, а через сутки пришлю вам список с кнопкой. Сам никого не исключу.", def: "7", own: "silent",

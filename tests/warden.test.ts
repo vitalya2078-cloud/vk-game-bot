@@ -192,6 +192,31 @@ Deno.test("возраст текстом: число в словах, админ
   await t.db.close();
 });
 
+Deno.test("мат удалён: пишем причину, не чаще раза в 10 минут, можно выключить", async () => {
+  const t = await make(), n = () => to(t, CHAT).filter((x: any) => /сообщение удалено! Причина:/.test(x.message)).length;
+  const bad = (u: number, s = "ну и хуйня") => say(t, u, s, undefined, { conversation_message_id: 77 });
+  await ck(t, "o:mat");
+  await bad(A);
+  assertMatch(txt(t, CHAT), /^🤬 .*, сообщение удалено! Причина: мат$/);
+  await bad(A);
+  assertEquals(n(), 1, "второй раз молча");
+  await bad(B);
+  assertEquals(n(), 2, "другому человеку отдельно");
+  t.advance(11 * 60_000);
+  await bad(A);
+  assertEquals(n(), 3);
+  t.advance(11 * 60_000);
+  await say(t, ADMIN, "Эль, причина удаления выкл");
+  await bad(A);
+  assertEquals(n(), 3);
+  assertEquals(t.vk.calls.filter((c: any) => c.method === "messages.delete").length, 5);
+  await say(t, ADMIN, "Эль, причина удаления вкл");
+  await ck(t, "v:actm:m");
+  await bad(B);
+  assertEquals(n(), 3, "при муте причина уже в наказании");
+  await t.db.close();
+});
+
 Deno.test("чистка молчунов: предупреждение, через сутки список админу, исключает только кнопка", async () => {
   const t = await make();
   const w = t.bot.chat.warden, mem = (id: number) => ({ id });
