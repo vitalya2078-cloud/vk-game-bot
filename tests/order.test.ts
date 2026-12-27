@@ -119,9 +119,10 @@ Deno.test("перенос настроек: код, права в обеих б�
   await t.store.note(CHAT2, "set", "устав", "Свой", A);
   n = t.vk.calls.length;
   await say(t, A, `вставить настройки ${code}`, undefined, CHAT2);
-  assertMatch(all(t, n), /Настройки перенесены/);
+  assertMatch(all(t, n), /Лимиты команд: 0 → 1/);
+  await t.press(A, { a: "tpl", k: "a", s: "k", g: "dpftr", c: CHAT2 }, A);
   const c = await t.store.chat(CHAT2);
-  assertEquals(c.rules, "Будьте добры");
+  assertEquals(c.rules ?? null, null, "правила не переносим");
   assertEquals(c.ext?.lim, { викторина: { n: 5 } });
   assertEquals((await t.store.note(CHAT2, "get", "устав")).body, "Свой");
   await t.db.close();

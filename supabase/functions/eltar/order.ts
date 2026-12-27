@@ -13,7 +13,7 @@ import { type ChatExt, DbError, type Store } from "./store.ts";
 import { fmt } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 
-export const ORDER = { jobs: 10, limits: 20, jobMin: 60, fewMax: 1000, copyMs: 3_600_000 };
+export const ORDER = { jobs: 10, limits: 20, jobMin: 60, fewMax: 1000 };
 export interface Limit { n?: number; g?: number }
 export interface Job { id: number; peer: number; u: number; cmd: string }
 
@@ -164,8 +164,12 @@ export class Order {
     if (w0 === "таймер") return this.timer(peer, u, rest(1));
 
     // --- перенос настроек ---
-    if (w01 === "скопировать настройки" && words.length === 2) return this.copyFrom(peer, u);
-    if (w01 === "вставить настройки") return this.copyTo(peer, u, words[2] ?? "");
+    if (w01 === "скопировать настройки" && words.length === 2) return this.c.tpl.copyFrom(peer, u);
+    if (w01 === "вставить настройки") return this.c.tpl.copyTo(peer, u, words[2] ?? "");
+    if (w0 === "шаблон") return this.c.tpl.open(peer, u, rest(1));
+    if ((w0 === "шаблоны" || w01 === "мои шаблоны") && words.length === (w0 === "шаблоны" ? 1 : 2)) return this.c.tpl.list(peer, u);
+    if (w01 === "сохранить шаблон") return this.c.tpl.save(peer, u, rest(2));
+    if (w01 === "удалить шаблон") return this.c.tpl.drop(peer, u, rest(2));
 
     // --- вышедшие и тихони ---
     if (w01 === "кик вышедших") return this.c.tools.massKickAsk(peer, u, "left", 0);
@@ -330,27 +334,6 @@ export class Order {
       throw e instanceof DbError && e.code === "NOT_FOUND" ? new GameError("Такого номера в расписании нет.") : e;
     });
     return { text: `🗓 Дело ${id} убрано из расписания.` };
-  }
-
-  // ---------- перенос настроек ----------
-
-  private async copyFrom(peer: number, u: number): Promise<View> {
-    await this.c.need(peer, u, "settings");
-    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 900_000 + 100_000);
-    await this.store.kvSet(`cpy:${u}`, JSON.stringify({ c: code, p: peer, at: this.c.clock() }));
-    return { text: `📋 Настройки готовы к переносу.\n\nВ другой беседе, где вы тоже администратор, напишите в течение часа:\n«Эль, вставить настройки ${code}»\n\nПерейдут правила, приветствие, запреты, лимиты, доступы, заметки и автоответы. Участники, варны и баны не переносятся.` };
-  }
-  private async copyTo(peer: number, u: number, code: string): Promise<View> {
-    await this.c.need(peer, u, "settings");
-    const s = JSON.parse((await this.store.kvGet(`cpy:${u}`)) || "null") as { c: string; p: number; at: number } | null;
-    if (!s || !code || s.c !== code || this.c.clock() - s.at > ORDER.copyMs) throw new GameError("Код не подошёл или устарел. В исходной беседе напишите «скопировать настройки» и возьмите новый.");
-    if (s.p === peer) throw new GameError("Это та же самая беседа. Вставлять нужно в другой.");
-    await this.c.need(s.p, u, "settings"); // права в исходной беседе могли забрать
-    const r = await this.store.chatCopy(s.p, peer);
-    await this.store.kvSet(`cpy:${u}`, "");
-    await this.c.extra.setExt(peer, {});
-    this.c.log(peer, u, 0, "copy", `из беседы ${s.p - CHAT_PEER}`);
-    return { text: `📋 Настройки перенесены.\n\n📝 Заметок добавлено: ${r.notes}\n💬 Автоответов: ${r.trig}\n\nСвои заметки и автоответы этой беседы остались. Посмотреть всё: «настройки».` };
   }
 
   // ---------- статистика ----------

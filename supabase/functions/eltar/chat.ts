@@ -6,6 +6,7 @@
 // Мут в ВК для ботов не существует как отдельная функция - бот удаляет сообщения нарушителя, пока идёт мут.
 
 import { RoleKit } from "./rolekit.ts";
+import { Templates } from "./template.ts";
 import { CallNames, type Case, decline, place } from "./callname.ts";
 import { messy } from "./tidyrules.ts";
 import { CHAT_PEER, isChat } from "./peers.ts";
@@ -125,6 +126,7 @@ export class ChatModule {
   readonly rp: RolePlay;
   readonly person: Person;
   readonly kit: RoleKit;
+  readonly tpl: Templates;
   readonly warden: Warden;
   /** остальные команды по модулям; подключает бот */
   packs: Pack[] = [];
@@ -160,6 +162,7 @@ export class ChatModule {
     this.rp = new RolePlay(this, rng, groupId);
     this.person = new Person(this, store);
     this.kit = new RoleKit(this, store);
+    this.tpl = new Templates(this, store);
     this.warden = new Warden(this, store);
   }
 
@@ -246,7 +249,7 @@ export class ChatModule {
   forAdmin(peer: number, user: number, text: string, v: View): boolean {
     const key = this.asked.get(`${peer}:${user}`);
     return key === "log" || (key === "masskick" && /"a\\?":\\?"mk/.test(JSON.stringify(v.kb ?? ""))) ||
-      /^(доступ|команды модерации|запретить слово|разрешить слово|запреты|запретные слова|алиас|алиасы|удалить алиас|отключ[её]нные команды|привязать|отвязать|скопировать настройки|расписание|таймер|лимиты?|снять лимит|запреты ссылок)(\s|$)/i.test(text);
+      /^(доступ|команды модерации|запретить слово|разрешить слово|запреты|запретные слова|алиас|алиасы|удалить алиас|отключ[её]нные команды|привязать|отвязать|скопировать настройки|вставить настройки|шаблоны?|мои шаблоны|(?:[+\-\u2212] ?|сохранить |удалить )шаблон|расписание|таймер|лимиты?|снять лимит|запреты ссылок)(\s|$)/i.test(text);
   }
 
   /** Права у бота появились или пропали; was - кто был админом. Подключает bot.ts. */

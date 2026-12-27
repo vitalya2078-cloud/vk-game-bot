@@ -219,8 +219,8 @@ export class ChatPanel {
 
   private presets(): View {
     return {
-      text: ["⚡ Готовые наборы", "", "Одно нажатие, и беседа настроена. Потом любую мелочь поменяете в разделах.", "", ...Object.values(PRESETS).flatMap((p) => [p.b, ...p.what.map((w) => `      ${w}`), ""]), "Тексты, баны, ранги и запретные слова не меняются."].join("\n"),
-      kb: persistent([...[["ord", "fun"], ["talk", "all"]].map((r) => r.map((k) => this.k(PRESETS[k].b, `p:${k}`))), this.back()]),
+      text: ["⚡ Готовые наборы", "", "Одно нажатие, и беседа настроена. Потом любую мелочь поменяете в разделах.", "", ...Object.values(PRESETS).flatMap((p) => [p.b, ...p.what.map((w) => `      ${w}`), ""]), "Тексты, баны, ранги и запретные слова не меняются.", "", "📋 Мои шаблоны: сохранить настройки этой беседы и поставить их в другой."].join("\n"),
+      kb: persistent([...[["ord", "fun"], ["talk", "all"]].map((r) => r.map((k) => this.k(PRESETS[k].b, `p:${k}`))), [btn.cb("📋 Мои шаблоны", { a: "tpl", k: "l" }, "primary")], this.back()]),
     };
   }
 

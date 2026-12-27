@@ -2442,6 +2442,10 @@ export class Bot {
       return inChat && v.text ? this.toAdmin(u, peer, v) : v; // мастер прежних версий жил в беседе
     }
     if (a === "lq" && !inChat) return this.chat.extra.hush(u, Number(p.c), String(p.k), !p.v);
+    if (a === "tpl") {
+      const v = await this.chat.tpl.press(u, Number(p.c) || peer, p);
+      return inChat && v.text ? this.toAdmin(u, peer, v) : v;
+    }
     if (a === "mv") {
       const v = await this.moving.press(u, Number(p.c) || peer, String(p.k ?? ""));
       return inChat && v.text ? this.toAdmin(u, peer, v) : v;
