@@ -953,18 +953,27 @@ export class Bot {
       return `убрано ${gone}, осталось ${left}, последний номер ${last}${why ? `, ВК: ${why}` : ""}`;
     }
     if (cmd === "!ссылка") return (await this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 })).link;
-    if (cmd.startsWith("!проба ")) { // проба песен: где лежит, что присылает ВК и что доходит вложением и пересылкой
-      const last = Number(cmd.split(" ")[1]), from = peer, to = await this.ownerIdFn(), ids = Array.from({ length: 100 }, (_, i) => last - i).filter((i) => i > 0);
-      const r = await this.vk.call<any>("messages.getByConversationMessageId", { peer_id: from, conversation_message_ids: ids.join(",") });
-      const l = (r.items ?? []).filter((m: any) => m.attachments?.some((x: any) => x.type === "audio")), out = [`всего ${r.items?.length}, с песнями ${l.length}: ${l.map((m: any) => `${m.conversation_message_id}/${m.from_id < 0 ? "бот" : "человек"}`)}`];
-      const m = l.find((m: any) => m.from_id > 0);
+    if (cmd.startsWith("!проба ")) { // проба песен: что присылает ВК и что доходит вложением и пересылкой; даты страниц для оценки по номеру
+      const last = Number(cmd.split(" ")[1]), depth = Number(cmd.split(" ")[2] ?? 100), to = await this.ownerIdFn(), out: string[] = [], types: Record<string, number> = {}, dates: string[] = [];
+      const items: any[] = [];
+      for (let a = last; a > Math.max(0, last - depth); a -= 100) {
+        const r = await this.vk.call<any>("messages.getByConversationMessageId", { peer_id: peer, conversation_message_ids: Array.from({ length: 100 }, (_, i) => a - i).filter((i) => i > 0).join(",") });
+        items.push(...(r.items ?? []));
+      }
+      for (const m of items) {
+        for (const x of m.attachments ?? []) types[`${m.from_id < 0 ? m.from_id : "человек"} ${x.type}`] = (types[`${m.from_id < 0 ? m.from_id : "человек"} ${x.type}`] ?? 0) + 1;
+        const d = /Регистрация[^:]*:\s*(\d\d\.\d\d\.\d{4})/.exec(m.text ?? ""), n = /@?id(\d+)/.exec(m.text ?? "");
+        if (d && n) dates.push(`${Math.round(Number(n[1]) / 1e5) / 10}=${d[1]}`);
+      }
+      out.push(`${items.length} от ${items.at(-1)?.conversation_message_id} до ${items[0]?.conversation_message_id}`, JSON.stringify(types), [...new Set(dates)].join(" "));
+      const m = items.find((m) => m.from_id > 0 && m.attachments?.some((x: any) => x.type === "audio"));
       if (m) {
         const x = { ...m.attachments.find((x: any) => x.type === "audio").audio };
         out.push(JSON.stringify({ ...x, url: x.url ? "есть" : x.url }).slice(0, 700));
-        for (const p of [{ attachment: `audio${x.owner_id}_${x.id}`, message: "проба 1" }, { attachment: `audio${x.owner_id}_${x.id}${x.access_key ? `_${x.access_key}` : ""}`, message: "проба 2" }, { attachment: `audio${x.owner_id}_${x.id}` }, { message: "проба 4", forward: JSON.stringify({ peer_id: from, conversation_message_ids: [m.conversation_message_id] }) }]) {
+        for (const p of [{ attachment: `audio${x.owner_id}_${x.id}`, message: "проба 1" }, { attachment: `audio${x.owner_id}_${x.id}` }, { message: "проба 3", forward: JSON.stringify({ peer_id: peer, conversation_message_ids: [m.conversation_message_id] }) }]) {
           out.push(await this.vk.call<any>("messages.send", { peer_ids: String(to), random_id: Math.floor(Math.random() * 2e9), ...p }).then(async (r) => {
-            const id = r?.[0]?.conversation_message_id, g = await this.vk.call<any>("messages.getByConversationMessageId", { peer_id: to, conversation_message_ids: String(id) }), y = g.items?.[0];
-            return `${p.message}: вложения ${y?.attachments?.map((z: any) => z.type)}, пересланное ${y?.fwd_messages?.map((z: any) => z.attachments?.map((w: any) => w.type))}`;
+            const g = await this.vk.call<any>("messages.getByConversationMessageId", { peer_id: to, conversation_message_ids: String(r?.[0]?.conversation_message_id) }), y = g.items?.[0];
+            return `${p.message}: ${JSON.stringify(r?.[0]?.error ?? "ушло")}, вложения ${y?.attachments?.map((z: any) => z.type)}, пересланное ${y?.fwd_messages?.map((z: any) => z.attachments?.map((w: any) => w.type))}`;
           }, (e) => `${p.message}: ${(e as Error).message}`));
         }
       }
