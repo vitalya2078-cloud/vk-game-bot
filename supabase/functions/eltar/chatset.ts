@@ -1,6 +1,7 @@
 // Настройки любой беседы словами владельца: «выключи автокик в беседе amore», «поставь настройку Флуд: строго в беседе Тартар».
 import type { ChatRow } from "./store.ts";
 import { type Opt, optNow, OPTS } from "./options.ts";
+import { ACTION_NAME } from "./chat.ts";
 import { tidyText } from "./ownwords.ts";
 
 /** Как настройку зовут в разговоре и в журнале, если не так, как в пульте беседы. */
@@ -35,6 +36,14 @@ export function setPhrase(raw: string): SetPhrase | null {
   if (!st) return null;
   const id = optBy(st[1]);
   return { chat: st[3], name: st[1], id, v: id ? valBy(OPTS[id], st[2]) : null, off: false };
+}
+/** «Не присылай уведомления об автокике в беседе amore»: само событие не трогаем, молчит только личка. */
+export function hushPhrase(raw: string): { chat: string; name: string; id: string | null; off: boolean } | null {
+  const m = raw.trim().replace(/[.!]+$/, "").match(/^(включи|выключи|отключи|убери|верни|не присылай|присылай)\s+(?:мне\s+)?(?:уведомлени[яе]|сообщени[яе]|оповещени[яе])\s+(?:о|об|про)\s+(.+?)\s+(?:в|из|для)\s+бесед[еыу]\s+(.+)$/i);
+  if (!m) return null;
+  const t = bare(m[2]), l = Object.entries(ACTION_NAME).map(([k, n]) => [k, bare(n.replace(/^\S+ /, ""))]);
+  const id = /автокик|вышедш|выход/.test(t) ? "leave" : (l.find(([, n]) => n === t) ?? l.find(([, n]) => t.slice(0, 3) === n.slice(0, 3) && (t.startsWith(n) || n.startsWith(t.slice(0, -1)))))?.[0] ?? null;
+  return { chat: m[3], name: m[2], id, off: !/^(?:вкл|верни|присылай)/i.test(m[1]) };
 }
 export const choices = (id: string) => OPTS[id].v.map(([, n]) => `• ${n}`).join("\n");
 /** Для нейросети: что стоит и что можно поставить. */

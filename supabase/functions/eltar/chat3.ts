@@ -9,7 +9,7 @@ import { GameError, Rng } from "./engine.ts";
 import { ChatExt, DbError, Store, Ttt } from "./store.ts";
 import { btn, fmt, inline, VkApi } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
-import { CHAT_PEER, ChatModule, humanMinutes, parseDuration } from "./chat.ts";
+import { ACTION_NAME, CHAT_PEER, ChatModule, humanMinutes, parseDuration } from "./chat.ts";
 import { ACCESS, ACCESS_ALIAS, msk, norm, plain, rankName } from "./chat2.ts";
 
 const EXT_TTL_MS = 60_000;
@@ -186,9 +186,9 @@ export class ChatExtra {
   }
 
   /** Отправить события модерации тем, кто «привязал» беседу. */
-  async relay(peer: number, what: string, actor: number, target: number, detail: string): Promise<void> {
+  async relay(peer: number, action: string, what: string, actor: number, target: number, detail: string): Promise<void> {
     const ext = await this.ext(peer);
-    const to = (ext.linked ?? []).filter((x) => x !== actor);
+    const to = (ext.linked ?? []).filter((x) => x !== actor && !ext.lq?.[x]?.includes(action));
     if (!to.length) return;
     const chat = await this.store.chat(peer);
     const n = await this.c.names([actor, target]);
@@ -200,9 +200,25 @@ export class ChatExtra {
       ...(detail ? [`📝 ${detail}`] : []),
     ].join("\n");
     for (const id of to) {
-      await this.vk.call("messages.send", { peer_id: id, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: 1 })
+      await this.vk.call("messages.send", { peer_id: id, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: 1, keyboard: JSON.stringify(inline([[btn.cb("🔕 Не присылать такое", { a: "lq", c: peer, k: action })]])) })
         .catch((e) => console.error("relay", e));
     }
+  }
+
+  /** Не слать человеку этот вид событий или слать снова. Само событие в беседе работает как прежде. */
+  async hush(u: number, peer: number, action: string, off: boolean): Promise<View> {
+    const ext = await this.ext(peer), title = ChatModule.safeTitle((await this.store.chat(peer)).title);
+    if (!ext.linked?.includes(u)) return { text: `🔕 События беседы «${title}» и так не приходят вам в личку.` };
+    const name = ACTION_NAME[action], was = (ext.lq?.[u] ?? []).filter((x) => x !== action);
+    if (!name) throw new GameError("Кнопка устарела.");
+    const mine = off ? [...was, action] : was, all = { ...ext.lq };
+    if (mine.length) all[u] = mine;
+    else delete all[u];
+    await this.setExt(peer, { lq: Object.keys(all).length ? all : null });
+    return {
+      text: [off ? `🔕 Больше не присылаю в личку: ${name}` : `🔔 Снова присылаю в личку: ${name}`, `Беседа «${title}»`, "", "В самой беседе всё работает как раньше.", ...(mine.length ? ["", "Сейчас отключены:", ...mine.map((x) => ACTION_NAME[x] ?? x)] : [])].join("\n"),
+      kb: inline([[btn.cb(off ? "🔔 Присылать снова" : "🔕 Не присылать такое", { a: "lq", c: peer, k: action, ...(off ? { v: 1 } : {}) })]]),
+    };
   }
 
   // ---------- команды ----------

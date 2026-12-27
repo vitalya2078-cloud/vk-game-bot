@@ -709,6 +709,7 @@ export class Bot {
         return (await this.plainWord(m, cmd)) ?? (await this.command(m, cmd, true));
       },
       store: this.store, now: this.now, rng: () => this.rng(), isOwner: (u) => this.treasury.isOwner(u),
+      hush: (u, peer, k, off) => this.chat.extra.hush(u, peer, k, off),
       opt: (u, peer, id, v) => this.chat.panel.setOpt(u, peer, id, v),
       mutate: (u, fn) => this.mutate(u, fn, true), resolve: (m, arg) => this.resolveTarget(m, arg), send: (peer, v) => this.send(peer, v),
       admin: (u, cmd) => this.admin({ from_id: u, peer_id: u, text: cmd } as IncomingMessage, cmd.toLowerCase()), profile: (id, v) => this.publicProfile(id, undefined, null),
@@ -2407,6 +2408,7 @@ export class Bot {
       const v = await this.setup.press(u, Number(p.c) || peer, String(p.k ?? "start"));
       return inChat && v.text ? this.toAdmin(u, peer, v) : v; // мастер прежних версий жил в беседе
     }
+    if (a === "lq" && !inChat) return this.chat.extra.hush(u, Number(p.c), String(p.k), !p.v);
     if (a === "mv") {
       const v = await this.moving.press(u, Number(p.c) || peer, String(p.k ?? ""));
       return inChat && v.text ? this.toAdmin(u, peer, v) : v;

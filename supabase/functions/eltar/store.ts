@@ -182,6 +182,8 @@ export interface UnionGuard {
 export type NpAct = "t" | "m" | "k";
 export interface ChatExt {
   aliases?: Record<string, string>; off?: string[]; words?: { w: string; x?: boolean }[];
+  /** какие события модерации человек не хочет получать в личку */
+  lq?: Record<string, string[]>;
   rnames?: Record<string, string>; linked?: number[]; letters?: boolean; lblock?: number[]; lts?: number;
   /** пульт ждёт текст от участника u (приветствие, правила, слово…) */
   inp?: { u: number; k: string; at: number };

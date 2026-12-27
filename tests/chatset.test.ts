@@ -1,7 +1,7 @@
 // Владелец меняет настройки любой беседы словами, а нейросеть видит сообщение, о котором он говорит.
 import { assert, assertEquals, assertMatch, assertNotMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
-import { optBy, setPhrase } from "../supabase/functions/eltar/chatset.ts";
+import { hushPhrase, optBy, setPhrase } from "../supabase/functions/eltar/chatset.ts";
 import { OPTS } from "../supabase/functions/eltar/options.ts";
 import { KB_VER } from "../supabase/functions/eltar/nav.ts";
 import { newPlayerData } from "../supabase/functions/eltar/engine.ts";
@@ -33,6 +33,27 @@ Deno.test("владелец выключает автокик словами и 
   assertMatch(await say(O, "поставь настройку Флуд: строго в беседе amore"), /строго/);
   assertMatch(await say(O, "покажи настройки беседы amore"), /Защита[^]*Вход/);
   assertMatch(await say(O, "выключи хвост в беседе amore"), /Не нашёл настройку/);
+  await t.db.close();
+});
+
+Deno.test("уведомления о событии молчат в личке, а само событие работает", async () => {
+  for (const [s, id, off] of [["выключи уведомления об автокике в беседе amore", "leave", true], ["не присылай мне сообщения о мутах в беседе Тартар", "mute", true], ["верни уведомления о варнах из беседы amore", "warn", false]] as const) {
+    const x = hushPhrase(s)!;
+    assertEquals([x.id, x.off], [id, off], s);
+  }
+  const t = await makeBot({ owner: O, seed: 5 });
+  await t.store.createPlayer(O, "Хозяин", "mage", 100, { ...newPlayerData(t.now()), kbv: KB_VER } as any);
+  await t.store.chat(C);
+  await t.db.query("update eltar.chats set title = 'amore🤍', leave_kick = true where peer_id = $1", [C]);
+  await t.store.chatExt(C, { linked: [O] });
+  const log = async (k: string) => { t.vk.reset(); await t.bot.chat.log(C, 0, P, k); await new Promise((r) => setTimeout(r, 60)); return t.vk.calls.filter((c) => c.method === "messages.send" && c.params.peer_id === O).length; };
+  assertEquals(await log("leave"), 1);
+  await t.press(O, kbPayloads(t.vk.last()!).find((x) => x.a === "lq")!);
+  assertEquals([await log("leave"), await log("mute")], [0, 1]);
+  assertEquals((await t.store.chat(C)).leave_kick, true);
+  t.advance(3000);
+  await t.msg(O, "включи уведомления об автокике в беседе amore");
+  assertEquals(await log("leave"), 1);
   await t.db.close();
 });
 

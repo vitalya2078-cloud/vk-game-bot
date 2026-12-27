@@ -58,7 +58,7 @@ const LINK_RE = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(ru|com|net|org|io|me|su|рф|
 /** Капча для новичков: минут на нажатие кнопки. */
 export const CAPTCHA_MIN = 3;
 
-const ACTION_NAME: Record<string, string> = {
+export const ACTION_NAME: Record<string, string> = {
   mute: "🔇 мут", unmute: "🔊 размут", warn: "⚠ варн", unwarn: "✅ снят варн", kick: "👢 кик", ban: "⛔ бан", unban: "✅ разбан",
   newpage: "🆕 новая страница", moder: "🛡 ранг", unmoder: "🛡 снят ранг", flood: "🌊 флуд", captcha: "🤖 капча", quiet: "⏳ молчал с входа", warnkick: "⛔ лимит варнов",
   leave: "🚪 автокик вышедшего", antibot: "🤖 антиботы", amnesty: "🕊 амнистия", clean: "🧹 чистка", access: "🔐 доступ",
@@ -164,7 +164,7 @@ export class ChatModule {
 
   log(peer: number, actor: number, target: number, action: string, detail = ""): void {
     this.store.modLog(peer, actor, target, action, detail.slice(0, 200)).catch((e) => console.error("modlog", e));
-    this.extra.relay(peer, ACTION_NAME[action] ?? action, actor, target, detail.slice(0, 200)).catch((e) => console.error("relay", e));
+    this.extra.relay(peer, action, ACTION_NAME[action] ?? action, actor, target, detail.slice(0, 200)).catch((e) => console.error("relay", e));
   }
 
   // ---------- имена ----------
