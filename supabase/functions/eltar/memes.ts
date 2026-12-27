@@ -54,7 +54,7 @@ export async function fetchPhoto(url: string): Promise<Uint8Array> {
   if (!b?.length || b.length > MAX_BYTES) throw new GameError("ВК не отдал картинку. Попробуйте ещё раз или пришлите другую.");
   return b;
 }
-async function open(b: Uint8Array): Promise<Image> {
+export async function openPhoto(b: Uint8Array): Promise<Image> {
   let i: unknown;
   try { i = await decode(b); } catch { /* ниже */ }
   if (!(i instanceof Image)) throw new GameError("Не смог открыть картинку. Подойдёт обычное фото.");
@@ -74,7 +74,7 @@ function put(img: Image, f: Uint8Array, size: number, s: string, color: number, 
 }
 
 export async function meme(b: Uint8Array, top: string, bottom: string): Promise<Uint8Array> {
-  const img = await open(b), f = await font("Philosopher-Bold.ttf");
+  const img = await openPhoto(b), f = await font("Philosopher-Bold.ttf");
   if (img.width < 500) img.resize(500, Math.round(img.height * 500 / img.width));
   const size = Math.round(img.width / 13), step = Math.round(size * 1.15), lines = (s: string) => wrapText(plain(s, 120).toUpperCase(), 20, 3).filter((x) => x);
   const up = lines(top), low = lines(bottom), max = img.width - 30;
@@ -83,7 +83,7 @@ export async function meme(b: Uint8Array, top: string, bottom: string): Promise<
   return await img.encodeJPEG(86);
 }
 export async function demotivator(b: Uint8Array, title: string, sub: string): Promise<Uint8Array> {
-  const pic = await open(b), [bold, regular] = await Promise.all([font("Philosopher-Bold.ttf"), font("Philosopher-Regular.ttf")]);
+  const pic = await openPhoto(b), [bold, regular] = await Promise.all([font("Philosopher-Bold.ttf"), font("Philosopher-Regular.ttf")]);
   const k = Math.min(640 / pic.width, 640 / pic.height);
   pic.resize(Math.round(pic.width * k), Math.round(pic.height * k));
   const W = Math.max(620, pic.width + 120), a = wrapText(plain(title, 70), 24, 2).filter((x) => x), s = wrapText(plain(sub, 160), 46, 3).filter((x) => x);
@@ -96,13 +96,13 @@ export async function demotivator(b: Uint8Array, title: string, sub: string): Pr
   return await img.encodeJPEG(86);
 }
 export async function mirror(b: Uint8Array): Promise<Uint8Array> {
-  const img = await open(b), w = img.width, px = new Uint32Array(img.bitmap.buffer, img.bitmap.byteOffset, w * img.height);
+  const img = await openPhoto(b), w = img.width, px = new Uint32Array(img.bitmap.buffer, img.bitmap.byteOffset, w * img.height);
   for (let y = 0; y < img.height; y++) px.subarray(y * w, (y + 1) * w).reverse();
   return await img.encodeJPEG(86);
 }
 /** Как после ста пересылок: мелко, грязно, крупно. */
 export async function spoil(b: Uint8Array): Promise<Uint8Array> {
-  const img = await open(b), w = img.width, h = img.height;
+  const img = await openPhoto(b), w = img.width, h = img.height;
   img.resize(Math.max(40, Math.round(w * 0.3)), Math.max(40, Math.round(h * 0.3)));
   const bad = await decode(await img.encodeJPEG(6)) as Image;
   bad.resize(w, h);
@@ -118,7 +118,7 @@ function each(img: Image, fn: (r: number, g: number, b: number, x: number, y: nu
 }
 export type Fx = "bw" | "neg" | "pix" | "film";
 export async function effect(b: Uint8Array, fx: Fx, rng: () => number = Math.random): Promise<Uint8Array> {
-  const img = await open(b), w = img.width, h = img.height, gray = (r: number, g: number, c: number) => r * 0.3 + g * 0.59 + c * 0.11;
+  const img = await openPhoto(b), w = img.width, h = img.height, gray = (r: number, g: number, c: number) => r * 0.3 + g * 0.59 + c * 0.11;
   if (fx === "bw") each(img, (r, g, c) => { const v = (gray(r, g, c) - 128) * 1.12 + 128; return [v, v, v]; });
   if (fx === "neg") each(img, (r, g, c) => [255 - r, 255 - g, 255 - c]);
   if (fx === "pix") {
@@ -276,9 +276,10 @@ export class Memes implements Pack {
     return this.out(peer, await (dem ? demotivator(pic, a, b) : meme(pic, b ? a : "", b || a)));
   }
   /** QR-код и другое готовое. */
-  async drawn(peer: number, u: number, draw: () => Promise<Uint8Array>): Promise<View> {
+  async drawn(peer: number, u: number, draw: () => Promise<Uint8Array>, text = ""): Promise<View> {
     await this.spend(peer, u);
-    return this.out(peer, await draw());
+    const v = await this.out(peer, await draw());
+    return text ? { ...v, text } : v;
   }
   private async out(peer: number, jpg: Uint8Array): Promise<View> {
     return { text: "🖼 Готово", photo: await this.c.upload(peer, jpg), fresh: true };

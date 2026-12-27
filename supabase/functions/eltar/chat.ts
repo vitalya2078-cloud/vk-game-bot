@@ -462,6 +462,11 @@ export class ChatModule {
   }
 
   /** mention - упоминания с уведомлением (созыв, напоминания). */
+  async inviteLink(peer: number): Promise<string> {
+    const r = await this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 }).catch(() => null);
+    if (!r?.link) throw new GameError("ВК не выдал ссылку: сделайте бота администратором беседы.");
+    return r.link;
+  }
   async say(peer: number, text: string, mention = false, keyboard?: Keyboard): Promise<boolean> {
     return await this.vk.call("messages.send", {
       peer_id: peer, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: mention ? 0 : 1, ...(keyboard ? { keyboard } : {}),

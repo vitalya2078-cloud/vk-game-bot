@@ -210,12 +210,7 @@ export class ChatTools {
     }
     if ((w0 === "ссылка" && words.length === 1) || w01 === "ссылка беседы") {
       await this.c.need(peer, u, "invite");
-      try {
-        const r = await this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 });
-        return { text: `🔗 Приглашение в беседу:\n${r.link}` };
-      } catch {
-        throw new GameError("ВК не выдал ссылку: сделайте бота администратором беседы.");
-      }
+      return { text: `🔗 Приглашение в беседу:\n${await this.c.inviteLink(peer)}` };
     }
     if (w0 === "название" && words.length > 1) {
       await this.c.need(peer, u, "rename");

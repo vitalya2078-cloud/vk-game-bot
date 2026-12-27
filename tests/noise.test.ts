@@ -4,7 +4,7 @@ import { decode, Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 import jsQR from "npm:jsqr@1.4.0";
 import { kbPayloads, localAssets, makeBot } from "./harness.ts";
 import { babble, cleanPhrase } from "../supabase/functions/eltar/phrases.ts";
-import { article, horoscope, qrPic, rhymes, signOf, ZODIAC } from "../supabase/functions/eltar/jokes.ts";
+import { article, horoscope, qrOnPhoto, qrPic, rhymes, signOf, ZODIAC } from "../supabase/functions/eltar/jokes.ts";
 import { effect, gramCard, GRAMS } from "../supabase/functions/eltar/memes.ts";
 import { THINGS } from "../supabase/functions/eltar/halls.ts";
 import { seedRng } from "../supabase/functions/eltar/riddles.ts";
@@ -277,7 +277,22 @@ Deno.test("гороскоп, статья дня, рифмы и QR", async () =>
       const i = await decode(await qrPic(s)) as Image;
       assertEquals((jsQR as any)(new Uint8ClampedArray(i.bitmap), i.width, i.height)?.data, s);
     }
+    // без слов: код самой беседы, но только у тех, кому можно «ссылка»
+    await say(t, A, "куаркод");
+    assertMatch(last(t), /Что спрятать в код/);
     await t.store.chatSet(CHAT, "antilink", "on");
+    await say(t, ADMIN, "qr https://example.com");
+    assertMatch(last(t), /ссылки запрещены/);
+    await say(t, ADMIN, "куаркод");
+    assertMatch(last(t), /Код этой беседы/);
+    await say(t, ADMIN, "qr беседы");
+    assertMatch(last(t), /Код этой беседы/);
+    // поверх фото: светлого, тёмного и пёстрого
+    for (const c of [0xffffffff, 0x000000ff, 0xc02020ff, 0x2060ffff]) {
+      const p = new Image(300, 420).fill((x, y) => (x * 7 + y * 13) % 90 < 45 ? c : 0x808080ff);
+      const i = await decode(await qrOnPhoto(await p.encode(), "https://vk.me/join/TESTLINK_TESTLINK_TESTLINK_TEST=")) as Image;
+      assertEquals((jsQR as any)(new Uint8ClampedArray(i.bitmap), i.width, i.height)?.data, "https://vk.me/join/TESTLINK_TESTLINK_TESTLINK_TEST=");
+    }
     await say(t, ADMIN, "qr https://example.com");
     assertMatch(last(t), /ссылки запрещены/);
     tidy(t);

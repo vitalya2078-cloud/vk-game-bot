@@ -4,7 +4,8 @@ import { Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 import type { View } from "./bot.ts";
 import type { ChatModule } from "./chat.ts";
 import { GameError } from "./engine.ts";
-import type { Memes } from "./memes.ts";
+import { fetchPhoto, type Memes, openPhoto, photoUrl } from "./memes.ts";
+import { ACCESS } from "./chat2.ts";
 import type { Ask, Pack } from "./packs.ts";
 import { mskDay } from "./progress.ts";
 import { dayNo, seedRng } from "./riddles.ts";
@@ -86,16 +87,44 @@ export function rhymes(word: string, n = 8): string[] {
 
 // ---------------- QR ----------------
 
-export async function qrPic(text: string): Promise<Uint8Array> {
+function qrOf(text: string, level: "M" | "Q"): { n: number; dark: (x: number, y: number) => boolean } {
   // deno-lint-ignore no-explicit-any
   const lib = qrcode as any;
   lib.stringToBytes = (s: string) => [...new TextEncoder().encode(s)];
-  const q = lib(0, "M");
+  const q = lib(0, level);
   q.addData(text, "Byte");
   q.make();
-  const n = q.getModuleCount() as number, k = Math.max(6, Math.floor(600 / (n + 8))), size = (n + 8) * k, img = new Image(size, size).fill(0xffffffff);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) img.drawBox((x + 4) * k + 1, (y + 4) * k + 1, k, k, 0x14102aff);
+  const n = q.getModuleCount() as number;
+  return { n, dark: (x, y) => x >= 0 && y >= 0 && x < n && y < n && q.isDark(y, x) };
+}
+export async function qrPic(text: string): Promise<Uint8Array> {
+  const { n, dark } = qrOf(text, "M"), k = Math.max(6, Math.floor(600 / (n + 8))), size = (n + 8) * k, img = new Image(size, size).fill(0xffffffff);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (dark(x, y)) img.drawBox((x + 4) * k + 1, (y + 4) * k + 1, k, k, 0x14102aff);
   return await img.encode();
+}
+/** Код поверх фото: фото видно сквозь клетки, а разница светлого и тёмного остаётся такой, чтобы камера прочла. */
+export async function qrOnPhoto(photo: Uint8Array, text: string): Promise<Uint8Array> {
+  const img = await openPhoto(photo), up = 800 / Math.min(img.width, img.height);
+  img.resize(Math.round(img.width * up), Math.round(img.height * up));
+  if (img.width > 1200) img.crop((img.width - 1200) >> 1, 0, 1200, img.height);
+  if (img.height > 1200) img.crop(0, (img.height - 1200) >> 1, img.width, 1200);
+  const { n, dark } = qrOf(text, text.length > 120 ? "M" : "Q"), side = n + 4, k = Math.floor(740 / side), size = side * k, W = img.width;
+  const x0 = (W - size) >> 1, y0 = (img.height - size) >> 1, px = img.bitmap, R = k * 2.5, eye = (x: number, y: number) => (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
+  for (let y = 0; y < size; y++) {
+    const my = Math.floor(y / k) - 2;
+    for (let x = 0; x < size; x++) {
+      const cx = Math.max(R - x, x - (size - 1 - R), 0), cy = Math.max(R - y, y - (size - 1 - R), 0);
+      if (cx * cx + cy * cy > R * R) continue; // скруглённые углы поля
+      const mx = Math.floor(x / k) - 2, i = ((y + y0) * W + x + x0) * 4, on = dark(mx, my), hard = eye(mx, my);
+      const l = (px[i] * 3 + px[i + 1] * 6 + px[i + 2]) / 10;
+      for (let c = 0; c < 3; c++) {
+        const v = px[i + c];
+        if (on) px[i + c] = hard ? [24, 16, 52][c] : Math.min(v, v * 62 / Math.max(62, l)) * 0.8;
+        else px[i + c] = 255 - (255 - v) * 40 / Math.max(40, 255 - l);
+      }
+    }
+  }
+  return await img.encodeJPEG(90);
 }
 
 export class Jokes implements Pack {
@@ -128,13 +157,21 @@ export class Jokes implements Pack {
     }
     const qr = raw.match(/^(?:qr|куар|кьюар)(?:[- ]?код)?(?:\s+([\s\S]+))?$/i);
     if (qr) {
-      const s = (qr[1] ?? x.m.reply_message?.text ?? "").trim();
-      if (!s) throw new GameError("Что спрятать в код? «qr Приходите в пять, будет пирог».");
-      if (s.length > 300) throw new GameError("Для кода длинновато: до 300 знаков.");
-      // код не должен проносить ссылки туда, где они запрещены
-      const c = await this.st.chat(peer);
-      if ((c.antilink || Object.keys(c.ext?.lb ?? {}).length) && /https?:|www\.|\p{L}\.\p{L}{2,}/iu.test(s)) throw new GameError("В этой беседе ссылки запрещены, и в коде тоже.");
-      return this.memes.drawn(peer, u, () => qrPic(s));
+      const url = photoUrl(x.m), chat = /^(?:(?:на |для )?(?:эт\S+ )?(?:бесед[аыу]|чат[ау]?)|приглашение)$/i.test((qr[1] ?? "").trim());
+      let s = chat ? "" : (qr[1] ?? x.m.reply_message?.text ?? "").trim(), text = "";
+      if (!s) {
+        // слов нет: код самой беседы. Ссылку-приглашение раздают те же, кому можно «ссылка»
+        const me = await this.c.perms(peer, u);
+        if ((me.access.invite ?? ACCESS.invite.d) > me.rank) throw new GameError("Что спрятать в код? «qr Приходите в пять, будет пирог». Фото приложите, и код ляжет на него. Код самой беседы делают админы.");
+        s = (await this.c.inviteLink(peer));
+        text = "🔗 Код этой беседы: наведите камеру, и откроется приглашение.";
+      } else {
+        if (s.length > 300) throw new GameError("Для кода длинновато: до 300 знаков.");
+        // код не должен проносить ссылки туда, где они запрещены
+        const c = await this.st.chat(peer);
+        if ((c.antilink || Object.keys(c.ext?.lb ?? {}).length) && /https?:|www\.|\p{L}\.\p{L}{2,}/iu.test(s)) throw new GameError("В этой беседе ссылки запрещены, и в коде тоже.");
+      }
+      return this.memes.drawn(peer, u, async () => url ? qrOnPhoto(await fetchPhoto(url), s) : qrPic(s), text);
     }
     if (/^(?:обидеться|обижаюсь|я обиделся|я обиделась|обида)$/.test(t)) return this.mad(peer, u, to, true);
     if (/^(?:помириться|мириться|мир|прощаю|простить)$/.test(t)) return this.mad(peer, u, to, false);
