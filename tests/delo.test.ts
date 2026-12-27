@@ -241,6 +241,7 @@ Deno.test("беседа: короткие ответы без кнопок, бо
   t.bot.strict = true;
   await t.bot.chat.extra.setExt(CHAT, { told: true });
   assertMatch(await k.say(A, "улов", at), /🎣/);
+  assertMatch(await k.say(A, "фарма", at), /клюёт/);
   assertEquals(said(t).at(-1)!.keyboard, undefined);
   for (const w of ["ферма", "деньги", "работа", "бонус", "баланс"]) assertEquals(await k.say(B, w, at), "", w);
   assertMatch(await k.say(A, "Эль, баланс", at), /Кроны[\s\S]*Искры/);
