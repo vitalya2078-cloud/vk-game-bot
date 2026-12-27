@@ -48,7 +48,9 @@ Deno.test("обращения к базе: удар и поход 3, сумка 
   { const n = await t.cost(() => t.msg(A, "топ")); assert(n <= 5, `топ словом: ${n} ${t.log}`); }
   await t.msg(A, "меню"); // нижние кнопки вернулись, дальше главная ничего не сохраняет
   assert(await t.cost(() => t.msg(A, "меню")) <= 6, "главная словом");
-  assert(await t.cost(() => t.msg(A, "Эль, стата", { peer_id: C, conversation_message_id: 5 })) <= 4, "стата в беседе");
+  // раз в минуту беседа перечитывает прозвища: это одно лишнее чтение
+  assert(await t.cost(() => t.msg(A, "Эль, стата", { peer_id: C, conversation_message_id: 5 })) <= 5, "стата в беседе");
+  assert(await t.cost(() => t.msg(A, "Эль, стата", { peer_id: C, conversation_message_id: 7 })) <= 4, "стата в беседе ещё раз");
   assert(await t.cost(() => t.msg(A, "ну и денёк", { peer_id: C, conversation_message_id: 6 })) <= 2, "болтовня");
 });
 
