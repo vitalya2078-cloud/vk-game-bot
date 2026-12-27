@@ -10,6 +10,7 @@ import type { View } from "./bot.ts";
 import type { ChatRow, Store } from "./store.ts";
 import { btn, Button, fmt, inline } from "./vk.ts";
 import { looksIntro, PLUS } from "./intro.ts";
+import { ruled } from "./rich.ts";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 /** Сколько ждём текст анкеты после кнопки; варианты срока на пульте (0 - выключено). */
@@ -23,6 +24,8 @@ export const QUIET_STEPS = [0, 3, 7, 14, 30];
 export const warnLead = (d: number) => (d > 1 ? DAY : DAY / 2);
 const days = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "день" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "дня" : "дней"}`;
 
+/** Рассказ без пустых строк: раздел держится одним куском. */
+export const solid = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
 const mark = (s: string) => [...s].reduce((a, c) => (a * 31 + c.codePointAt(0)!) % 1_000_003, 7);
 
 export class Newcomers {
@@ -112,7 +115,7 @@ export class Newcomers {
   }
 
   /** Открытое в профиле ВК: имя целиком, пол, город. Скрытое человеком не спрашиваем и не показываем. */
-  private async page(id: number): Promise<{ name: string; lines: string[] }> {
+  async page(id: number): Promise<{ name: string; lines: string[] }> {
     const [hid, u] = await Promise.all([
       this.store.kvGet(`nv:${id}`).catch(() => "1"),
       this.c.vk.call<{ first_name: string; last_name?: string; sex?: number; city?: { title?: string } }[]>("users.get", { user_ids: id, fields: "sex,city" }).then((r) => r?.[0]).catch(() => undefined),
@@ -120,7 +123,7 @@ export class Newcomers {
     const safe = (s: string) => s.replace(/[\[\]|@*\n]/g, "").trim(), city = safe(u?.city?.title ?? "");
     return {
       name: safe(`${u?.first_name ?? "Участник"} ${u?.last_name ?? ""}`),
-      lines: hid === "1" ? [] : [...(u?.sex === 1 || u?.sex === 2 ? [`👤 Пол: ${u.sex === 1 ? "женский" : "мужской"}`] : []), ...(city && !hid ? [`🏙 Город: ${city}`] : [])],
+      lines: hid === "1" ? [] : [...(u?.sex === 1 || u?.sex === 2 ? [u.sex === 1 ? "🚺 Пол: женский" : "🚹 Пол: мужской"] : []), ...(city && !hid ? [`🏙 Город: ${city}`] : [])],
     };
   }
 
@@ -173,33 +176,20 @@ export class Newcomers {
     return drop ? "📝 Анкета убрана." : `📝 ${await this.c.link(user)}, записал. Посмотреть: «Эль, анкета».`;
   }
 
-  /** Анкета: свою можно менять, чужую читать. */
+  /** Анкета: только то, что человек рассказал о себе. Активность, награды и герой - в профиле. Свою можно менять, чужую читать. */
   async profile(peer: number, id: number, u: number): Promise<View> {
-    const me = id === u, [pg, x, n, sum, p] = await this.store.together(() => Promise.all([
-      this.page(id), this.store.cardOf(peer, id), this.store.userCounts(peer, id), this.store.newcomer(id), this.store.getPlayer(id),
-    ])), e = x.ext ?? {}, g = x.shared, h = p && !p.banned ? p : null;
-    const mate = x.partner ? (await this.c.names([x.partner], "ins")).get(x.partner) : null;
-    const date = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric" }).replace(/ г\.$/, "");
-    const aw = [...alive(x.awards, this.now())].sort((a, b) => (b.d ?? 1) - (a.d ?? 1));
+    const me = id === u, [pg, x] = await this.store.together(() => Promise.all([this.page(id), this.store.cardOf(peer, id)])), e = x.ext ?? {}, g = x.shared;
     const live = !!g && !e.ng, same = live && (["about", "nick"] as const).every((k) => (x[k] ?? "") === (g[k] ?? "")) && (e.motto ?? "") === (g.motto ?? "") && (e.bd ?? "") === (g.bd ?? "") && (e.by ?? 0) === (g.by ?? 0);
     const any = !!(x.about || x.nick || e.motto || e.bd);
     const all = !me ? [] : [...(!same && any ? [btn.cb("🌍 Показать везде", { a: "anG", on: 1 }, "positive")] : []), ...(g ? [btn.cb("🔒 Только здесь", { a: "anG", on: 0 })] : [])];
+    const facts = [...(x.nick ? [`🏷 Прозвище: ${x.nick}`] : []), ...pg.lines, ...(e.bd ? [`🎂 День рождения: ${bdLine(e.bd, e.by, this.now())}`] : [])];
     return {
-      text: [
-        // ссылка на человека - в самом низу: жирный после ссылки ВК ставит не туда
-        `📜 ${pg.name}`, ...(e.motto ? [`🪶 «${e.motto}»`] : []), "",
-        ...pg.lines, ...(x.nick ? [`🏷 Прозвище: ${x.nick}`] : []), ...(e.bd ? [`🎂 День рождения: ${bdLine(e.bd, e.by, this.now())}`] : []),
-        ...(x.first_seen ? [`📅 ${x.invited_by ? "В беседе" : "Знакомы"} с ${date(x.first_seen)}`] : []), "",
-        "💬 Активность", `Сегодня: ${fmt(n.d)}`, `Неделя: ${fmt(n.w)}`, `Месяц: ${fmt(n.m)}`, `Всего: ${fmt(x.msgs)}`,
-        ...(sum.all > x.msgs ? [`Во всех беседах: ${fmt(sum.all)}`] : []), ...(n.v ? [`🎙 Голосовых за месяц: ${fmt(n.v)}`] : []), "",
-        ...(x.rep ? [`⭐ Репутация: ${x.rep > 0 ? "+" : ""}${x.rep}`] : []),
-        ...(aw.length ? [`🏅 Награды: ${aw.slice(0, 3).map((a) => a.n).join(", ")}${aw.length > 3 ? ` и ещё ${aw.length - 3}` : ""}`] : []),
-        ...(mate ? [`💍 В браке с ${mate}`] : []),
-        ...(h ? [`⚔ Герой: ${h.name}, ${CLASSES[h.cls].name.toLowerCase()}, ${h.level} ур.`] : []), "",
-        ...(x.about ? ["📝 О себе", x.about, ""] : me ? ["📝 О себе", "Пока пусто. Нажмите «О себе» или напишите «+о себе» и дальше ваш рассказ.", ""] : []),
-        `🔗 Страница: ${await this.c.link(id)}`,
-        ...(all.length ? ["", same ? "🌍 Эту анкету видно во всех беседах со мной." : g ? "🌍 Во всех беседах видна ваша общая анкета, а здесь своя." : "🌍 Можно показывать её во всех беседах со мной: заполнять заново не придётся."] : []),
-      ].join("\n").replace(/\n{3,}/g, "\n\n"),
+      text: ruled([
+        [`📜 ${pg.name}`, ...(e.motto ? [`🪶 «${e.motto}»`] : [])],
+        facts,
+        x.about ? ["📝 О себе", ...solid(x.about)] : ["📝 О себе", me ? "Пока пусто. Нажмите «О себе» или напишите «+о себе» и дальше ваш рассказ." : "Пока ничего не рассказано."],
+        all.length ? [same ? "🌍 Эту анкету видно во всех беседах со мной." : g ? "🌍 Во всех беседах видна ваша общая анкета, а здесь своя." : "🌍 Можно показывать её во всех беседах со мной: заполнять заново не придётся."] : [],
+      ]),
       kb: inline([[...(me ? [btn.cb(x.about ? "✏ Изменить" : "📝 О себе", { a: "anq" }, "primary"), ...(any ? [btn.cb("🖼 Открыткой", { a: "pk", m: "pal", k: "mk" })] : [])] : []), ...(me && any ? [] : [this.c.person.back(id)])], ...(all.length ? [all] : []), ...(me && any ? [[this.c.person.back(id)]] : [])]), priv: true,
     };
   }

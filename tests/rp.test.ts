@@ -243,8 +243,8 @@ Deno.test("рп без приписки: ответом и пересылкой,
   const cmd = new Set([...words().chat.flat(), ...words().game.flat()].map((w) => w.toLowerCase().replace(/ё/g, "е")));
   const clash = [...RP_LIST, ...RP_HOT_LIST].flatMap((a) => a.words).filter((w) => rpBare(w, true) && (cmd.has(w.toLowerCase().replace(/ё/g, "е")) || habit(w) !== w));
   assertEquals(clash, []);
-  for (const s of ["привет", "не знаю", "обнять бы тебя", "обнять?", "торт вкусный был", "спокойной ночи", "турнир", "ударить надо было раньше"]) assert(!rpBare(s, true), s);
-  for (const s of ["Обнять", "обнять с праздником!", "торт", "кусь", "щелбан", "дать пять"]) assert(rpBare(s, true), s);
+  for (const s of ["привет", "не знаю", "обнять бы тебя", "обнять?", "торт вкусный был", "спокойной ночи?", "доброе утро уже было вчера и позавчера", "турнир", "ударить надо было раньше"]) assert(!rpBare(s, true), s);
+  for (const s of ["Спокойной ночи", "спокойной ночи)", "Споки ноки 😴", "сладких снов, солнышко", "Доброе утро!", "приятного аппетита", "добрый вечер", "удачи", "с днём рождения!", "Обнять", "обнять с праздником!", "торт", "кусь", "щелбан", "дать пять"]) assert(rpBare(s, true), s);
   const t = await makeBot(), n = () => t.vk.out().length;
   t.vk.chatAdmins = [A];
   t.vk.members = [{ id: B }, { id: C }];

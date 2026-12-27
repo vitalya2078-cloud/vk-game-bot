@@ -3,6 +3,10 @@
 
 export interface Mark { type: "bold" | "italic"; offset: number; length: number }
 export const RICH_MAX = 20;
+/** Черта между разделами экрана. Строка под ней - заголовок раздела, как после пустой. */
+export const RULE = "━━━━━━ ✦ ━━━━━━";
+/** Разделы через черту, пустые пропускаем. */
+export const ruled = (parts: string[][]): string => parts.filter((p) => p.length).map((p) => p.join("\n")).join(`\n${RULE}\n`);
 
 const ICON = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|⚑)/u;
 const LIST = /^(?:\s|[•▫▪◦✅☑⬜◻✔✖]|\d+[.)])/u;
@@ -16,16 +20,16 @@ export function marks(text: string): Mark[] {
   let at = 0;
   lines.forEach((s, i) => {
     const add = (type: Mark["type"], from = 0, to = s.trimEnd().length) => to > from && out.push({ type, offset: at + from, length: to - from });
-    const next = lines[i + 1]?.trim(), alone = i === 0 || !lines[i - 1].trim();
+    const next = lines[i + 1]?.trim(), alone = i === 0 || !lines[i - 1].trim() || lines[i - 1] === RULE;
     if (/^(?:💡|ℹ)/u.test(s)) add("italic");
     else if (/^\s*«/.test(s) && s.length > 25) add("italic", s.length - s.trimStart().length);
     // название экрана: первая строка, под ней что-то есть
     else if (i === top) lines.length > 1 && title(s, 60) && add("bold");
-    else if (i < top || !next || !title(s, 40) || /^🔒|: .|[!?]$/u.test(s)) { /* обычная строка */ }
+    else if (i < top || !next || next === RULE || !title(s, 40) || /^🔒|: .|[!?]$/u.test(s)) { /* обычная строка */ }
     // пункт с пояснением под ним
     else if (/^ {6}\S/.test(lines[i + 1])) add("bold");
     // заголовок части: отбит пустой строкой, а под ним не такая же строка списка
-    else if (alone && (s.endsWith(":") || !ICON.test(next) || /: | - |^❤/.test(next))) add("bold");
+    else if (alone && (lines[i - 1] === RULE || s.endsWith(":") || !ICON.test(next) || /: | - |^❤/.test(next))) add("bold");
     at += s.length + 1;
   });
   // после ссылки на человека ВК считает знаки иначе, и жирный уезжает на чужие слова: выделяем только до неё

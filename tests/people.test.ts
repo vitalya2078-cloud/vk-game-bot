@@ -18,7 +18,7 @@ Deno.test("общая анкета: показать везде, своя в б�
   await say(A, "Эль, анкета", C1);
   await t.press(A, kbPayloads(t.vk.out().at(-1)!).find((p) => p.a === "anG" && p.on)!, C1);
   assertMatch(await say(B, "Эль, анкета", C2, A), /Гроза[\s\S]*20\.10, 26 лет[\s\S]*Аня, Тверь/);
-  assertMatch(await say(B, "Эль, кто ты", C2, A), /Гроза[\s\S]*Аня, Тверь[\s\S]*26 лет/);
+  assertMatch(await say(B, "Эль, кто ты", C2, A), /Гроза[\s\S]*26 лет[\s\S]*Аня, Тверь/);
   await say(A, "Эль, анкета Здесь другая", C2);
   assertMatch(await say(B, "Эль, анкета", C2, A), /Здесь другая/);
   assertMatch(await say(B, "Эль, анкета", C1, A), /Аня, Тверь/);

@@ -93,7 +93,8 @@ export class Sparks {
   async command(m: IncomingMessage, text: string, addressed: boolean): Promise<View | null> {
     const low = text.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim(), peer = m.peer_id, u = m.from_id;
     const w0 = low.split(" ")[0], t = this.c.target(m, text);
-    if (low === "моя карточка" || (addressed && (low === "я" || low === "карточка"))) return this.c.hub.card(peer, t ?? u, u);
+    // «профиль 12» и «герой» - про героя игры, а просто «профиль» в беседе - про человека
+    if (low === "моя карточка" || low === "мой профиль" || low === "профиль" || low === "проф" || (w0 === "профиль" && t && !/^профиль \d/.test(low)) || (addressed && (low === "я" || low === "карточка"))) return this.c.hub.card(peer, t ?? u, u);
     if (low === "дом беседы" || (addressed && (low === "дом" || low === "хозяйство"))) return this.c.hub.house(peer);
     if (/^(?:искры|мои искры|уровень|мой уровень)$/.test(low) || (["искры", "уровень"].includes(w0) && t)) {
       const v = await this.c.hub.card(peer, t ?? u, u);

@@ -1,5 +1,7 @@
 // Одно целое: карточка участника, дом беседы, общие вкладки недели, искры за игры и привязанность за дела.
 
+import { solid } from "./newcomer.ts";
+import { ruled } from "./rich.ts";
 import { titleOf, worth } from "./delo.ts";
 import { own as asIs } from "./call.ts";
 import { ChatModule } from "./chat.ts";
@@ -27,8 +29,8 @@ export class Hub {
   /** Карточка участника: всё о нём в этой беседе на одном экране. */
   async card(peer: number, who: number, me: number, rep = false): Promise<View> {
     const day = mskDay(this.now());
-    const [m, c, hero, s, near, cir, n, sum, bz] = await this.st.together(() => Promise.all([
-      this.st.cardOf(peer, who), this.st.chat(peer), this.st.getPlayer(who), this.st.sparkGet(peer, who, day), this.st.bondList(peer, who, 1), this.st.circleOf(peer, who), this.st.userCounts(peer, who), this.st.newcomer(who), this.st.bzGet(who),
+    const [m, c, hero, s, near, cir, n, sum, bz, pg] = await this.st.together(() => Promise.all([
+      this.st.cardOf(peer, who), this.st.chat(peer), this.st.getPlayer(who), this.st.sparkGet(peer, who, day), this.st.bondList(peer, who, 1), this.st.circleOf(peer, who), this.st.userCounts(peer, who), this.st.newcomer(who), this.st.bzGet(who), this.c.news.page(who),
     ]));
     const rank = rankOf(c, who, m.role, m.ext?.ar), lvl = levelOf(s.xp), next = LEVELS[lvl + 1], e = m.ext ?? {}, own = who === me;
     const date = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" }), cap = (x: string) => x[0].toUpperCase() + x.slice(1);
@@ -42,37 +44,35 @@ export class Hub {
     }
     const mute = m.muted_until && Date.parse(m.muted_until) > Date.now()
       ? new Date(m.muted_until).toLocaleString("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "";
-    const aw = alive(m.awards, this.now()), top = [...aw].sort((x, y) => (y.d ?? 1) - (x.d ?? 1)), rows = (m.about ?? "").split("\n").map((x) => x.trim()).filter(Boolean), about = rows.slice(0, 4).map((x) => x.length > 90 ? `${x.slice(0, 90).trim()}…` : x);
-    const long = m.first_seen ? Math.floor((this.now() - Date.parse(m.first_seen)) / 86_400_000) : 0;
+    const aw = alive(m.awards, this.now()), top = [...aw].sort((x, y) => (y.d ?? 1) - (x.d ?? 1));
+    const long = m.first_seen ? Math.max(0, Math.floor((this.now() - Date.parse(m.first_seen)) / 86_400_000)) : 0;
     const w = { w: who };
     return {
-      text: [
-        // ссылка - внизу: жирный после ссылки ВК ставит не туда
-        `📇 ${(await this.c.names([who], "nom", true)).get(who)}${e.badge ? ` ${e.badge}` : ""}`,
-        `${RANK_EMOJI[rank]} ${cap(rankName(rank, c.ext?.rnames))}`, ...(roles.length ? [roles.join(", ")] : []),
-        ...(e.ttl ? [`🎖 ${e.ttl}`] : []), ...(e.motto ? [`🪶 «${asIs(e.motto)}»`] : []), ...(m.nick ? [`🏷 Прозвище: ${m.nick}`] : []),
-        ...(about.length ? ["", "📝 О себе", ...about, ...(rows.length > 4 ? ["Дальше: кнопка «Анкета»"] : [])] : []),
-        "",
-        "💬 Активность", `Сегодня: ${fmt(n.d)}`, `Неделя: ${fmt(n.w)}`, `Месяц: ${fmt(n.m)}`, `Всего: ${fmt(m.msgs)}`,
-        ...(sum.all > m.msgs ? [`Во всех беседах: ${fmt(sum.all)}`] : []),
-        "",
-        `${levelLine(s.xp)}, ${s.place}-е место`,
-        `🎇 Искры: ${fmt(s.n)}`,
-        ...(m.rep || rep ? [`⭐ Репутация: ${m.rep > 0 ? "+" : ""}${m.rep}`] : []),
-        ...(m.warns ? [`⚠ Варны: ${m.warns}/${c.warn_limit}`] : []), ...(mute ? [`🔇 Мут до ${mute}`] : []), ...(e.immune ? [`🛡 Иммунитет до ранга ${e.immune}`] : []),
-        ...(pair.length ? ["", ...pair] : []),
-        "",
-        ...(top.length ? [`🏅 Награды (${top.length})`, ...top.slice(0, 3).map((a) => `      ${awardIcon(a)} ${a.n}`)] : []),
-        ...(cir ? [`⛺ Кружок: ${cir.name}`] : []),
-        ...(hero ? [`⚔ Герой: ${CLASSES[hero.cls]?.emoji ?? ""} ${hero.name}, ${hero.level} ур.`] : []),
-        ...(bz && c.ext?.dl !== false ? [`💼 ${titleOf(worth({ cash: Number(bz.cash), data: bz.data }))[2]}, ${fmt(Number(bz.cash))} 💰`] : []),
-        ...(e.bd ? [`🎂 День рождения: ${bdLine(e.bd, e.by, this.now())}`] : []),
-        ...(m.first_seen ? [`📅 В беседе с ${date(m.first_seen)}, ${long ? `${fmt(long)} ${plural(long, "день", "дня", "дней")}` : "первый день"}`] : []),
-        ...(m.invited_by ? [`🤝 По приглашению: ${await this.c.link(m.invited_by)}`] : []),
-        ...(!own && m.last_msg_at ? [`🕒 Последнее сообщение: ${this.ago(m.last_msg_at)}`] : []),
-        ...(own && next ? [`📈 До «${next[2]}» сообщений: ${fmt(next[0] - s.xp)}`] : []),
-        "", `🔗 Страница: ${await this.c.link(who)}`,
-      ].join("\n").replace(/\n{3,}/g, "\n\n"),
+      // ссылки на людей - в самом низу: жирный после ссылки ВК ставит не туда
+      text: ruled([
+        [
+          `📇 ${(await this.c.names([who], "nom", true)).get(who)}${e.badge ? ` ${e.badge}` : ""}`,
+          `${RANK_EMOJI[rank]} ${cap(rankName(rank, c.ext?.rnames))}`, ...(roles.length ? [roles.join(", ")] : []),
+          ...(e.ttl ? [`🎖 ${e.ttl}`] : []), ...(e.motto ? [`🪶 «${asIs(e.motto)}»`] : []),
+        ],
+        [...(m.nick ? [`🏷 Прозвище: ${m.nick}`] : []), ...pg.lines, ...(e.bd ? [`🎂 День рождения: ${bdLine(e.bd, e.by, this.now())}`] : [])],
+        m.about ? ["📝 О себе", ...solid(m.about)] : [],
+        ["💬 Активность", `Сегодня: ${fmt(n.d)}`, `Неделя: ${fmt(n.w)}`, `Месяц: ${fmt(n.m)}`, `Всего: ${fmt(m.msgs)}`, ...(sum.all > m.msgs ? [`Во всех беседах: ${fmt(sum.all)}`] : [])],
+        [
+          "🏡 В беседе", `${levelLine(s.xp)}, ${s.place}-е место`, ...(own && next ? [`📈 До «${next[2]}» сообщений: ${fmt(next[0] - s.xp)}`] : []), `🎇 Искры: ${fmt(s.n)}`,
+          ...(m.rep || rep ? [`⭐ Репутация: ${m.rep > 0 ? "+" : ""}${m.rep}`] : []), ...(cir ? [`⛺ Кружок: ${cir.name}`] : []),
+          ...(m.warns ? [`⚠ Варны: ${m.warns}/${c.warn_limit}`] : []), ...(mute ? [`🔇 Мут до ${mute}`] : []), ...(e.immune ? [`🛡 Иммунитет до ранга ${e.immune}`] : []),
+          ...(m.first_seen ? [`📅 С ${date(m.first_seen)}, ${long ? `${fmt(long)} ${plural(long, "день", "дня", "дней")}` : "первый день"}`] : []),
+          ...(!own && m.last_msg_at ? [`🕒 Последнее сообщение: ${this.ago(m.last_msg_at)}`] : []),
+        ],
+        top.length ? [`🏅 Награды (${top.length})`, ...top.slice(0, 5).map((a) => `${awardIcon(a)} ${a.n}`), ...(top.length > 5 ? ["Остальные: кнопка «Награды»"] : [])] : [],
+        [
+          ...(hero ? [`⚔ Герой: ${CLASSES[hero.cls]?.emoji ?? ""} ${hero.name}, ${hero.level} ур.`] : []),
+          ...(bz && c.ext?.dl !== false ? [`💼 ${titleOf(worth({ cash: Number(bz.cash), data: bz.data }))[2]}, ${fmt(Number(bz.cash))} 💰`] : []),
+        ],
+        pair,
+        [...(m.invited_by ? [`🤝 По приглашению: ${await this.c.link(m.invited_by)}`] : []), `🔗 Страница: ${await this.c.link(who)}`],
+      ]),
       // w - хозяин карточки: его данные и откроются, кто бы ни нажал
       kb: inline([
         [btn.cb("📝 Анкета", { a: "anV", ...w }), btn.cb("🏅 Награды", { a: "awV", ...w })],

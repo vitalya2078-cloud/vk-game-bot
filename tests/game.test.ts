@@ -602,8 +602,10 @@ Deno.test("игровые ID и публичные профили", async () => 
   assert(!/🪙/.test(v), "в чужом профиле нет золота");
   // ответом на сообщение в беседе
   const CHAT = 2_000_000_009;
-  await t.msg(U, "профиль", { peer_id: CHAT, reply_message: { from_id: V } });
+  await t.msg(U, "Эль, герой", { peer_id: CHAT, reply_message: { from_id: V } });
   assertMatch(t.vk.last().message, /Воин/);
+  await t.msg(U, "профиль", { peer_id: CHAT, reply_message: { from_id: V } });
+  assertMatch(t.vk.last().message, /📇[\s\S]*⚔ Герой/);
   // нет героя / не найден
   await t.msg(U, "профиль 99");
   assertMatch(t.vk.last().message, /не найден/);

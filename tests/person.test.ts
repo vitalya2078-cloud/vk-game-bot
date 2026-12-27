@@ -21,7 +21,7 @@ Deno.test("карточка: кнопки жмёт только вызвавши
   await say(t, B, "Эль, о себе Чужой текст");
   await say(t, A, "Эль, кто я");
   const card = last(t), kb = kbPayloads(t.vk.last());
-  assertMatch(card, /📇 Игрок601\n[\s\S]*Участник[\s\S]*О себе\nПервая строка\nВторая строка[\s\S]*Сегодня: 2\nНеделя: 2\nМесяц: 2\nВсего: 2[\s\S]*В беседе с /);
+  assertMatch(card, /📇 Игрок601\n[\s\S]*Участник[\s\S]*О себе\nПервая строка\nВторая строка[\s\S]*Сегодня: 2\nНеделя: 2\nМесяц: 2\nВсего: 2[\s\S]*📅 С /);
   assert(!/Репутация|Последнее сообщение/.test(card));
   assertEquals(kb.map((x) => x.a), ["anV", "awV", "crm", "bkV", "gfR", "gfS"]);
   assert(kb.every((x) => Number(x.w) === A));
@@ -32,7 +32,7 @@ Deno.test("карточка: кнопки жмёт только вызвавши
   const kb2 = kbPayloads(t.vk.last());
   assert(kb2.every((x) => Number(x.w) === A && x.o === B));
   await t.press(B, kb2[0], CHAT);
-  assertMatch(out(t), /О себе\nПервая строка\nВторая строка[\s\S]*Страница: \[id601/);
+  assertMatch(out(t), /О себе\nПервая строка\nВторая строка/);
   assert(!kbPayloads(t.vk.last()).some((x) => x.a === "anq"), "чужую анкету не меняем");
   const back = kbPayloads(t.vk.last()).find((x) => x.a === "isM")!;
   await t.press(B, back, CHAT);
@@ -43,10 +43,10 @@ Deno.test("карточка: кнопки жмёт только вызвавши
   }
   await t.press(A, kb[0], CHAT);
   assert(kbPayloads(t.vk.last()).some((x) => x.a === "anq"));
-  // длинная анкета: коротко в карточке, целиком по кнопке; снять может модерация
+  // длинная анкета видна в профиле целиком; снять может модерация
   await say(t, A, `Эль, о себе ${"слово ".repeat(150)}`);
   await say(t, A, "Эль, кто я");
-  assertMatch(last(t), /слово…/);
+  assertMatch(last(t), /слово[\s\S]*💬 Активность/);
   await say(t, B, "Эль, удалить описание", re(A));
   assertMatch(last(t), /ранг|админ|доступ/i);
   await say(t, ADMIN, "Эль, удалить описание", re(A));

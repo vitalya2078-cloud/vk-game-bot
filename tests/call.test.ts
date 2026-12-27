@@ -92,7 +92,7 @@ Deno.test("«анкета» ответом человеку работает б�
   await t.bot.chat.extra.setExt(C, { loose: false });
   const say = async (w: string, r?: unknown) => { t.vk.reset(); t.advance(600_000); await t.msg(7001, w, { peer_id: C, ...(r ? { reply_message: r } : {}) }); return t.vk.calls.filter((c) => c.method === "messages.send").map((c) => String(c.params.message)).join("\n"); };
   const voice = { from_id: 7002, conversation_message_id: 5, text: "", attachments: [{ type: "audio_message" }] };
-  assertEquals(/Страница: \[id7002\|/.test(await say("Анкета", voice)), true);
+  assertEquals(/^📜 Игрок7002/.test(await say("Анкета", voice)), true);
   await say("анкета"); // первый раз бот подсказывает, как звать
   assertEquals(await say("анкета"), "");
   assertEquals(await say("анкета твоя понравилась", voice), "");
