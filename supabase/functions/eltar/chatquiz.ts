@@ -107,7 +107,7 @@ export class ChatQuiz implements Pack {
       card: `quiz:${t.id}`, until: Date.parse(t.until),
       text: [
         ...pre, "❓ Викторина Летописца", "", quizOf(s.i).q, "", ...(s.h ? [`💡 ${mask(s)}`, ""] : []),
-        "Пишите ответ прямо в беседу.", `Первому верному: +1 к репутации, искры и ${QUIZ_GOLD} 🪙 герою.`, more ? `Новая буква через ${QUIZ_SECONDS / 60} минуты.` : `Через ${QUIZ_SECONDS / 60} минуты ответ откроется сам.`,
+        `Первому верному: +1 к репутации, искры и ${QUIZ_GOLD} 🪙 герою.`, more ? `Новая буква через ${QUIZ_SECONDS / 60} минуты.` : `Через ${QUIZ_SECONDS / 60} минуты ответ откроется сам.`,
       ].join("\n"),
       kb: inline([[...(more ? [this.b("💡 Подсказка", "hint", t.id, "primary")] : []), this.b("🏳 Сдаёмся", "give", t.id)]]),
     };
