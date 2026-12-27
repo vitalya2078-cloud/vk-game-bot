@@ -83,6 +83,7 @@ import { Stickers } from "./stickers.ts";
 import { Babble } from "./babble.ts";
 import { Guests } from "./guests.ts";
 import { Halls } from "./halls.ts";
+import { figures, Handy, solve } from "./handy.ts";
 import { Jokes } from "./jokes.ts";
 import { hail } from "./hail.ts";
 import { Scene } from "./scene.ts";
@@ -673,7 +674,7 @@ export class Bot {
     this.chat.nyBoss.post = (peer, v) => this.publish(peer, v);
     this.chat.nyBoss.pic = (k) => this.attachment(k);
     this.chat.pals = new Pals(this.chat, this.store, this.vk, this.now);
-    this.chat.packs = [this.chat.snow, this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, vq, this.chat.music, this.chat.offers, this.chat.babble, memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
+    this.chat.packs = [new Handy(this.chat, this.store, this.now, memes, (m, s, to) => this.translate(m, s, to)), this.chat.snow, this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, vq, this.chat.music, this.chat.offers, this.chat.babble, memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
     this.gifts = new Gifts(this.chat, this.store, this.now);
     this.sparks = new Sparks(this.chat, this.store, this.now);
     this.delo = new Delo({ store: this.store, now: this.now, rng: this.rng, names: (l) => this.chat.names(l), link: (id, c) => this.chat.link(id, c), on: async (peer) => (await this.chat.extra.ext(peer)).dl !== false });
@@ -1225,7 +1226,7 @@ export class Bot {
           }
           pr.text = tidy(pr.text, addressed);
           if (!addressed) {
-            const cmd = await this.meant(m, pr.text, text);
+            const cmd = this.strict && figures(pr.text) ? null : await this.meant(m, pr.text, text);
             if (cmd === null && (await this.toEl(m, pr.text) || await this.goesOn(m, raw))) return void await this.chatTalk(m, raw);
             if (cmd === null) return this.nearly(m, pr.text); // обычная речь: «бан бы тебе», «капча достала»
             pr.text = cmd;
@@ -1333,7 +1334,24 @@ export class Bot {
     if (ok) await this.sticks.after(m.peer_id, text).catch((e) => console.error("sticker", e));
     return ok;
   }
+  /** «переведи …»: те же предупреждение и выключатель, что у разговора с нейросетью. */
+  private async translate(m: IncomingMessage, text: string, to: string): Promise<View> {
+    const peer = m.peer_id, ext = await this.chat.extra.ext(peer);
+    await this.ai.load();
+    if (!this.ai.ready || ext.ai === false || await this.chat.order.blocked(peer, m.from_id, "нейросеть")) return { text: "🌐 Переводит нейросеть, а в этой беседе она выключена.", note: true };
+    if (!ext.ait) {
+      await this.chat.extra.setExt(peer, { ait: true });
+      return { text: "🌐 Переводит нейросеть: текст, который вы просите перевести, уйдёт внешнему сервису. Имена, ссылки и телефоны я убираю.\n\nСогласны - повторите просьбу. Выключить для всей беседы: «Эль, нейросеть выкл», для админов." };
+    }
+    const v = await this.aihelp.translate(peer, m.from_id, text, to);
+    if (!v) return { text: "🌐 Перевод сейчас не вышел. Попробуйте чуть позже.", note: true };
+    if (v.note) return v;
+    if ((await this.store.chat(peer)).antimat && SWEAR_RE.test(v.text)) return { text: "🌐 В переводе вышел мат, а в этой беседе договорились без него.", note: true };
+    return { text: `🌐 ${to[0].toUpperCase()}${to.slice(1)}:\n\n${v.text}` };
+  }
   private async talkNet(m: IncomingMessage, text: string): Promise<boolean> {
+    const sum = solve(text);
+    if (sum) return await this.send(m.peer_id, { text: sum }), true;
     const peer = m.peer_id, ext = await this.chat.extra.ext(peer);
     await this.ai.load();
     if (!this.ai.ready || ext.ai === false || await this.chat.order.blocked(peer, m.from_id, "нейросеть")) return false;

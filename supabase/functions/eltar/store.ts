@@ -161,7 +161,7 @@ export interface MemberExt {
   /** новая страница проверена админом */
   npk?: boolean;
   immune?: number; badge?: string; quiet?: boolean; ignore_until?: string; allow?: string[]; deny?: string[];
-  bd?: string; left_at?: string;
+  bd?: string; left_at?: string; /** дата призыва и имя: «2026-11-01|Илья» (handy.ts) */ dmb?: string;
   /** год рождения, если назвали; ng - общую анкету в этой беседе не показывать */
   by?: number; ng?: boolean;
   /** новичок: когда вошёл и ещё молчит, когда предупредили; до какого времени ждём анкету */

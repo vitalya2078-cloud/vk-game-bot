@@ -65,7 +65,7 @@ export async function openPhoto(b: Uint8Array): Promise<Image> {
   return i;
 }
 /** Строка по центру, не шире max. */
-function put(img: Image, f: Uint8Array, size: number, s: string, color: number, y: number, max: number, edge = false): number {
+export function put(img: Image, f: Uint8Array, size: number, s: string, color: number, y: number, max: number, edge = false): number {
   if (!s.trim()) return 0;
   const t = Image.renderText(f, size, s, color), d = edge ? Image.renderText(f, size, s, BLACK) : null, k = Math.min(1, max / t.width);
   if (k < 1) for (const x of [t, d]) x?.resize(Math.max(1, Math.round(x.width * k)), Math.max(1, Math.round(x.height * k)));

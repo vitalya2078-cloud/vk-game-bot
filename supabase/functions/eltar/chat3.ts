@@ -740,16 +740,31 @@ export class ChatExtra {
     return await r.json();
   }
 
-  private async weather(city: string): Promise<View> {
-    const q = plain(city, 60);
-    if (!q) throw new GameError("Напишите город: «погода Казань».");
+  private async weather(said: string): Promise<View> {
+    // «Казань завтра», «Казань на 3 дня», «завтра Казань»: срок отдельно, город отдельно
+    const WHEN = /(?:^|\s)(?:на )?(послезавтра|завтра|сегодня|недел[юя]|(\d{1,2}) (?:дня|дней|день|сут[а-я]+))(?=\s|$)/i, w = said.match(WHEN);
+    const q = plain(said.replace(WHEN, " ").replace(/^\s*(?:в|во) /i, ""), 60), k = (w?.[1] ?? "").toLowerCase();
+    const from = /^завтра/.test(k) ? 1 : /^после/.test(k) ? 2 : 0, n = from ? 1 : /^нед/.test(k) ? 7 : w?.[2] ? Math.max(1, Math.min(7, Number(w[2]))) : 0;
+    if (!q) throw new GameError("Напишите город: «погода Казань», «погода Казань завтра» или «погода Казань на 3 дня».");
     try {
       const g = await this.getJson(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=ru&name=${encodeURIComponent(q)}`);
       const p = g?.results?.[0];
       if (!p) return { text: `🌍 Не нашёл город «${q}».` };
-      const f = await this.getJson(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=2&timezone=auto&wind_speed_unit=ms`);
+      const f = await this.getJson(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,wind_speed_10m_max&forecast_days=${Math.max(2, from + n)}&timezone=auto&wind_speed_unit=ms`);
       const c = f?.current ?? {};
       const t = (x: number) => `${x > 0 ? "+" : ""}${Math.round(x)}°`;
+      if (n) {
+        const d = f?.daily ?? {}, days = (d.time ?? []).slice(from, from + n) as string[];
+        if (!days.length) throw new Error("нет прогноза");
+        const name = (s: string, i: number) => `${["Сегодня", "Завтра", "Послезавтра"][i] ?? ["вс", "пн", "вт", "ср", "чт", "пт", "сб"][new Date(s).getUTCDay()]}, ${s.slice(8, 10)}.${s.slice(5, 7)}`;
+        return {
+          text: [`🌍 Прогноз: ${p.name}${p.country ? `, ${p.country}` : ""}`, ...days.flatMap((s, j) => {
+            const i = from + j, rain = d.precipitation_probability_max?.[i], wind = d.wind_speed_10m_max?.[i];
+            return ["", `📅 ${name(s, i)}`, `${WMO[Number(d.weather_code?.[i])] ?? "🌡"}, от ${t(d.temperature_2m_min[i])} до ${t(d.temperature_2m_max[i])}`,
+              ...(n <= 3 ? [[rain != null ? `☔ осадки ${Math.round(rain)}%` : "", wind != null ? `💨 ветер до ${Math.round(wind)} м/с` : ""].filter(Boolean).join(", ")].filter(Boolean) : [])];
+          })].join("\n"),
+        };
+      }
       return {
         text: [
           `🌍 Погода: ${p.name}${p.country ? `, ${p.country}` : ""}`,
@@ -783,6 +798,20 @@ export class ChatExtra {
     } catch (e) {
       console.error("crypto", e);
       return { text: "🪙 Курсы криптовалют сейчас не загрузились. Попробуйте чуть позже." };
+    }
+  }
+  private val: { ts: number; date: string; v: Record<string, number> } | null = null;
+  /** Рублей за единицу каждой валюты по ЦБ. null - не загрузилось. */
+  async valutes(): Promise<{ ts: number; date: string; v: Record<string, number> } | null> {
+    if (this.val && Date.now() - this.val.ts < 30 * 60_000) return this.val;
+    try {
+      const d = await this.getJson("https://www.cbr-xml-daily.ru/daily_json.js"), v: Record<string, number> = {};
+      for (const [k, x] of Object.entries((d?.Valute ?? {}) as Record<string, { Nominal: number; Value: number }>)) v[k] = Number(x.Value) / (Number(x.Nominal) || 1);
+      if (!Object.keys(v).length) throw new Error("пусто");
+      return this.val = { ts: Date.now(), v, date: d?.Date ? new Date(d.Date).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" }) : "" };
+    } catch (e) {
+      console.error("valutes", e);
+      return null;
     }
   }
   private async rate(): Promise<View> {
