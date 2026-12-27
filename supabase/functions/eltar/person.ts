@@ -6,6 +6,7 @@ import type { ChatModule, Perms } from "./chat.ts";
 import { ACCESS, RANK_EMOJI, rankName } from "./chat2.ts";
 import { GameError } from "./engine.ts";
 import { plural } from "./foes.ts";
+import { PLUS } from "./intro.ts";
 import { SWEAR_RE } from "./meta.ts";
 import { type Award, type ChatExt, DbError, type Store } from "./store.ts";
 import { btn, Button, inline, type Payload } from "./vk.ts";
@@ -88,7 +89,7 @@ export class Person {
     const peer = m.peer_id, u = m.from_id, raw = this.c.cleanReason(text), low = raw.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim(), t = this.c.target(m, text);
     if (low === "кто ты" && t) return this.c.hub.card(peer, t, u);
     // «+о себе …»: всё, что дальше, в анкету. С плюсом это точно не разговор, поэтому имя не нужно
-    const plus = raw.trim().match(/^\+\s*(?:о себе|обо мне|анкета|описание)(?![\p{L}\p{N}])[\s:.,-]*/iu);
+    const plus = raw.trim().match(PLUS);
     if (plus) {
       const v = raw.trim().slice(plus[0].length).trim();
       return v ? { text: await this.c.news.save(peer, u, v) } : this.c.news.ask(u, peer);

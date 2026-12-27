@@ -9,7 +9,7 @@ import { GameError } from "./engine.ts";
 import type { View } from "./bot.ts";
 import type { ChatRow, Store } from "./store.ts";
 import { btn, Button, fmt, inline } from "./vk.ts";
-import { looksIntro } from "./intro.ts";
+import { looksIntro, PLUS } from "./intro.ts";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 /** Сколько ждём текст анкеты после кнопки; варианты срока на пульте (0 - выключено). */
@@ -136,6 +136,9 @@ export class Newcomers {
     if (Date.parse(until) < this.now() - AUTO / 2) return this.auto(peer, user, Date.parse(until) + AUTO, text);
     await this.store.memberExt(peer, user, { aw: null });
     if (Date.parse(until) < this.now()) return null;
+    // вместо рассказа написали команду: слово «анкета» само в анкету не идёт, а «+о себе …» идёт без самой команды
+    if (/^\+?\s*(?:о себе|обо мне|анкета|описание)[\s:.!]*$/iu.test(text)) return this.ask(user, peer);
+    text = text.replace(PLUS, "");
     if (/^(отмена|отменить|стоп)$/i.test(text)) return { text: "✖ Хорошо, в другой раз." };
     return { text: await this.save(peer, user, text) };
   }

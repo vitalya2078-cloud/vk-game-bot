@@ -94,5 +94,13 @@ Deno.test("«+о себе» без имени: всё, что дальше, в �
   assertMatch(last(t), /расскажите о себе следующим сообщением/);
   await t.msg(B, "котики и чай", { peer_id: CHAT });
   assertEquals(await about(B), "котики и чай");
+  for (const w of ["+анкета", "Анкета", "О себе"]) { // нажал кнопку, а потом написал команду: старый рассказ цел
+    await t.press(B, { a: "anq" }, CHAT);
+    await t.msg(B, w, { peer_id: CHAT });
+    assertEquals(await about(B), "котики и чай");
+    assertMatch(last(t), /расскажите о себе следующим сообщением/);
+  }
+  await t.msg(B, "+о себе\nПаша", { peer_id: CHAT });
+  assertEquals(await about(B), "Паша");
   await t.db.close();
 });
