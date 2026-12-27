@@ -26,7 +26,7 @@ Deno.test("+правила: первый раз по кнопке, потом с
   const t = await makeBot({ named: true, seed: 4, admins: [], aiKey: "k", aiFetch: ((_: string, i: RequestInit) => { sent.push(String(i.body)); return Promise.resolve(new Response(JSON.stringify({ choices: [{ message: { content: box.r } }] }))); }) as typeof fetch });
   t.vk.chatAdmins = [A];
   const say = async (u: number, w: string, r?: unknown) => { t.vk.reset(); t.advance(200_000); await t.msg(u, w, { peer_id: C, ...(r ? { reply_message: r } : {}) }); return t.vk.calls.filter((c) => c.method === "messages.send").map((c) => String(c.params.message)).join("\n"); };
-  const rules = async () => (await t.store.chat(C)).rules;
+  const rules = async () => (await t.store.chat(C)).rules ?? "";
   const key = (w: string) => { for (const c of t.vk.calls.toReversed()) { const kb: any = c.params.keyboard ?? {}, b = (typeof kb === "string" ? JSON.parse(kb || "{}") : kb).buttons?.flat().find((x: any) => x.action.label.includes(w)); if (b) return typeof b.action.payload === "string" ? JSON.parse(b.action.payload) : b.action.payload; } throw new Error("нет кнопки " + w); };
   await say(A, "привет"); await say(B, "привет");
   assertMatch(await say(A, "+правила"), /Напишите одним сообщением/);
