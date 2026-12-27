@@ -53,6 +53,8 @@ const yes = (off: string, on: string): [string, string][] => [["0", off], ["1", 
 export const FLOOD = { n: 6, m: 10 };
 const same = (a: string[] | undefined, b: string[]) => !!a && a.join() === b.join();
 
+/** Беседа узнаёт, что Эль начал запоминать слова. */
+export const LISTEN = "👂 Эль прислушивается к беседе и скоро начнёт вставлять своё. Запоминаю только слова, без имён, ссылок и авторов.\n\nНе хотите, чтобы запоминал вас: «не запоминай меня».\nСтереть всё, для админов: «забудь всё».";
 export const SECTIONS: Record<string, { b: string; t: string; about: string }> = {
   def: { b: "🛡 Защита", t: "🛡 Защита", about: "Что убирать самому и что делать с нарушителем. Админов и модераторов не трогаю." },
   pun: { b: "⚖ Наказания", t: "⚖ Наказания", about: "Варны, сроки и право возразить." },
@@ -216,7 +218,7 @@ export const OPTS: Record<string, Opt> = {
     set: async (x, v) => {
       await ext(x, { say: Number(v) || null });
       if (!Number(v)) await x.store.phrasesDrop(x.peer);
-      else if (!x.c.ext?.say) await x.say(x.peer, { text: "👂 Эль прислушивается к беседе и скоро начнёт вставлять своё. Запоминаю только слова, без имён, ссылок и авторов.\n\nНе хотите, чтобы запоминал вас: «не запоминай меня».\nСтереть всё, для админов: «забудь всё»." });
+      else if (!x.c.ext?.say) await x.say(x.peer, { text: LISTEN });
     },
   },
   mara: { s: "live", e: "🏃", b: "Марафон", n: "Кто запускает марафон", why: "«марафон» задаёт вопросы один за другим. Остановить может тот, кто начал, или админ.", def: "1", v: yes("только админы", "все участники"), ...flag("mra", true) },
