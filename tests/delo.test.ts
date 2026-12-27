@@ -243,7 +243,8 @@ Deno.test("беседа: короткие ответы без кнопок, бо
   assertMatch(await k.say(A, "улов", at), /🎣/);
   assertMatch(await k.say(A, "фарма", at), /клюёт/);
   assertEquals(said(t).at(-1)!.keyboard, undefined);
-  for (const w of ["ферма", "деньги", "работа", "бонус", "баланс"]) assertEquals(await k.say(B, w, at), "", w);
+  for (const w of ["деньги", "работа", "бонус", "ферма у бабушки"]) assertEquals(await k.say(B, w, at), "", w);
+  assertMatch(await k.say(B, "ферма", at), /Ферма/);
   assertMatch(await k.say(A, "Эль, баланс", at), /Кроны[\s\S]*Искры/);
   assertMatch(await k.say(A, "кошелёк", at), /Кроны/);
   assertMatch(await k.say(A, "Эль, бонус", at), /Паёк/);

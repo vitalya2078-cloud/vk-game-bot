@@ -40,7 +40,7 @@ Deno.test("помощь и команды в беседе: без обращен
   for (const w of ["команды", "Эль, команды"]) {
     t.vk.reset();
     await t.msg(N, w, { peer_id: CHAT });
-    assertMatch(t.vk.last().message, /^❓ Помощь[\s\S]*Эль, набег/, w);
+    assertMatch(t.vk.last().message, /^❓ Помощь[\s\S]*«набег»/, w);
   }
   t.vk.reset();
   await t.msg(N, "команды беседы", { peer_id: CHAT });

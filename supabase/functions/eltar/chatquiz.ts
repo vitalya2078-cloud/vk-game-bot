@@ -1,6 +1,7 @@
 // Викторина беседы: один вопрос на две минуты. Живёт одной карточкой: подсказки и ответ появляются в ней же.
 // Не успели - по расписанию карточка сама показывает ответ. Вопросы общие с марафоном, эльтарские только тем, у кого есть герой.
 
+import { habit } from "./habit.ts";
 import { rpBare } from "./rp.ts";
 import { modWord } from "./speech.ts";
 import type { View } from "./bot.ts";
@@ -43,7 +44,7 @@ const CHAT = /^(?:да|нет|не|ага|угу|ок|окей|хз|не зна�
 const OTHER = /^(?:меню|игры|досуг|помощь|справка|команды|настройки|правила|репорт|реп|админы|викторина|проверка|переезд|коротко|сокращения|начать|старт)(?: |$)/;
 export function guess(text: string): boolean {
   const s = normAnswer(text);
-  return !!s && s.length <= 30 && s.split(" ").length <= 2 && !/[?\n]/.test(text) && !CHAT.test(s) && !needName(text, false) && !FREE.has(s) && !modWord(s) && !OTHER.test(s) && !rpBare(text, true);
+  return !!s && s.length <= 30 && s.split(" ").length <= 2 && !/[?\n]/.test(text) && !CHAT.test(s) && habit(s) === s && !needName(text, false) && !FREE.has(s) && !modWord(s) && !OTHER.test(s) && !rpBare(text, true);
 }
 const SIGN = /[\p{L}\p{N}]/u;
 const word = (i: number) => quizOf(i).a[0].toUpperCase();
