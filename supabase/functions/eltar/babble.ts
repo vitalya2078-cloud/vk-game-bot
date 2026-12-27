@@ -1,6 +1,6 @@
 // Болтливый Эль: запоминает фразы беседы (без авторов, ссылок, имён и мата) и складывает из них свою чушь. Изначально выключен.
 import type { View } from "./bot.ts";
-import type { ChatModule } from "./chat.ts";
+import { ChatModule } from "./chat.ts";
 import { wordHit } from "./chat3.ts";
 import { GameError, type Rng } from "./engine.ts";
 import { quoteCard } from "./memes.ts";
@@ -24,7 +24,8 @@ export class Babble implements Pack {
     }
     if (/^(?:мем беседы|мем из беседы|мудрость беседы)$/.test(t)) {
       const s = await this.line(peer);
-      return this.memes.fromWords(x, s, (day) => quoteCard(s, "Эль, со слов беседы", day, null));
+      const title = ChatModule.safeTitle((await this.st.chat(peer)).title);
+      return this.memes.fromWords(x, s, (day) => quoteCard({ text: s, who: "Эль, со слов беседы", day, chat: title, face: null }));
     }
     if (/^(?:забудь все|забудь фразы|забудь беседу)$/.test(t)) {
       await this.c.need(peer, u, "settings");

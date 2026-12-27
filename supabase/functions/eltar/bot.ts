@@ -97,6 +97,7 @@ import { Yarns } from "./yarns.ts";
 import { Weddings } from "./wed.ts";
 import { Kin } from "./kin.ts";
 import { Memes, photoUrl } from "./memes.ts";
+import { Quotes } from "./quotes.ts";
 import { Music } from "./music.ts";
 import { Offers } from "./offers.ts";
 import { QuickPack } from "./quick.ts";
@@ -674,7 +675,7 @@ export class Bot {
     this.chat.nyBoss.post = (peer, v) => this.publish(peer, v);
     this.chat.nyBoss.pic = (k) => this.attachment(k);
     this.chat.pals = new Pals(this.chat, this.store, this.vk, this.now);
-    this.chat.packs = [new Handy(this.chat, this.store, this.now, memes, (m, s, to) => this.translate(m, s, to)), this.chat.snow, this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, vq, this.chat.music, this.chat.offers, this.chat.babble, memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
+    this.chat.packs = [new Handy(this.chat, this.store, this.now, memes, (m, s, to) => this.translate(m, s, to)), this.chat.snow, this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, vq, this.chat.music, this.chat.offers, this.chat.babble, new Quotes(this.chat, this.store, this.vk, this.now), memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
     this.gifts = new Gifts(this.chat, this.store, this.now);
     this.sparks = new Sparks(this.chat, this.store, this.now);
     this.delo = new Delo({ store: this.store, now: this.now, rng: this.rng, names: (l) => this.chat.names(l), link: (id, c) => this.chat.link(id, c), on: async (peer) => (await this.chat.extra.ext(peer)).dl !== false });

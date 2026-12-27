@@ -336,7 +336,7 @@ Deno.test("рисование: мем, демотиватор, зеркало, �
     const m = await decode(await mirror(b)) as Image, [r] = Image.colorToRGBA(m.getPixelAt(20, 100));
     assert(r < 60); // слева теперь синее
     assertEquals(await size(await spoil(b)), [300, 200]);
-    assertEquals((await size(await quoteCard("Утро добрым не бывает, но бывает кофе.", "Анна Речная", "24.12.2026", null)))[0], 1000);
+    assertEquals(await size(await quoteCard({ text: "Утро добрым не бывает, но бывает кофе.", who: "Анна Речная", day: "24.12.2026", chat: "Кино и чай", face: null })), [1200, 720]);
     assertEquals(await size(await wedCard("Анна", "Олег", "14.02.2026", "313 дней вместе", "Кино и чай")), [1000, 700]);
   } finally { back(); }
 });

@@ -20,7 +20,7 @@ import type { Draft } from "./whisper.ts";
 import { WORDS } from "./words.ts";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
-export const PT = { minutes: 60, phrases: 20, questions: 7, teamDaily: 3, prize: 0.2, quotes: 300, doubt: 2, santaMin: 3 };
+export const PT = { minutes: 60, phrases: 20, questions: 7, teamDaily: 3, prize: 0.2, doubt: 2, santaMin: 3 };
 export type PartyKind = "nv" | "bt" | "fm" | "st" | "as" | "tq";
 export const PT_TITLE: Record<PartyKind | "td" | "sa", string> = {
   td: "🎭 Правда или действие", nv: "🙊 Я никогда не", fm: "🎬 Угадай фильм", bt: "⚔ Батл мнений", st: "📖 Сказка", as: "🔗 Ассоциации", tq: "🧠 Квиз команд", sa: "🎅 Санта",
@@ -122,7 +122,7 @@ export class Party {
         "🧰 Для беседы", "", "🏅 Звания", "      кто отличился за неделю", "🔥 Серия", "      сколько дней подряд беседа не молчит", "💬 Вопрос дня", "      повод поговорить", "🗣 Цитаты", "      ответьте на сообщение словом «цитата»", "",
         "Пишите словами:", "• сбор 19:30 идём в кино", "• розыгрыш 2ч Набор конфет", "• вопрос дня вкл", "• поздравления выкл",
       ].join("\n"),
-      kb: inline([[this.b("🏅 Звания", "ti", "primary"), this.b("🔥 Серия", "sr", "primary")], [this.b("💬 Вопрос дня", "qd", "primary"), this.b("🗣 Цитата", "qt", "primary")], [this.b("🎉 Ещё игры", "menu")]]), priv: true,
+      kb: inline([[this.b("🏅 Звания", "ti", "primary"), this.b("🔥 Серия", "sr", "primary")], [this.b("💬 Вопрос дня", "qd", "primary"), btn.cb("🗣 Цитата", { a: "pk", m: "qt", k: "r" }, "primary")], [this.b("🎉 Ещё игры", "menu")]]), priv: true,
     };
   }
 
@@ -130,12 +130,11 @@ export class Party {
 
   async command(m: IncomingMessage, text: string, addressed: boolean, begin: (g: PartyKind) => Promise<View>): Promise<View | null> {
     const t = text.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim(), peer = m.peer_id, u = m.from_id, rest = (n: number) => text.trim().split(/\s+/).slice(n).join(" ");
-    if (t === "цитата" && m.reply_message) return this.quote(peer, u, m.reply_message);
     if (!addressed && !t.includes(" ")) return null;
     const g: Record<string, string> = {
       "еще игры": "menu", "правда или действие": "g_td", "я никогда не": "g_nv", "никогда": "g_nv", "фильм": "g_fm", "угадай фильм": "g_fm", "фильмы": "g_fm", "батл": "g_bt", "батл мнений": "g_bt",
       "сказка": "g_st", "сказка по кругу": "g_st", "ассоциации": "g_as", "квиз": "g_tq", "квиз команд": "g_tq", "санта": "g_sa", "тайный санта": "g_sa", "тайный дед мороз": "g_sa", "звания": "ti", "звания недели": "ti",
-      "серия": "sr", "серия беседы": "sr", "вопрос дня": "qd", "цитаты": "qt", "цитата": "qt", "для беседы": "use",
+      "серия": "sr", "серия беседы": "sr", "вопрос дня": "qd", "для беседы": "use",
     };
     if (Object.hasOwn(g, t) && /^g_(?:nv|bt|fm|st|as|tq)$/.test(g[t])) return begin(g[t].slice(2) as PartyKind);
     if (Object.hasOwn(g, t)) return { ...(await this.press(u, peer, g[t], 0, 0)), fresh: true };
@@ -161,8 +160,7 @@ export class Party {
     if (x === "ti") return this.titles(peer);
     if (x === "sr") return this.streak(peer);
     if (x === "qd") return this.dayQuestion();
-    if (x === "qt") return this.quoteShow(peer);
-    if (x === "qx") return this.quoteDel(peer, u, i);
+    if (x === "qt") return { text: "🗣 Цитаты теперь картинками. Напишите «цитаты» или «мои цитаты».", fresh: true }; // старые кнопки
     if (x === "tdT" || x === "tdD") return this.truth(u, x === "tdT");
     if (x === "g_td") return this.truthMenu();
     if (x === "g_sa") return this.santaOpen(u, peer);
@@ -620,29 +618,6 @@ export class Party {
     const r = await this.d.turn<unknown, null>(t.peer_id, t.kind, (_s, q) => ({ r: null, done: q.id === t.id, save: q.id === t.id }));
     if (!r?.done) return null;
     return this.rafEnd(r.t as TableRow<RafState>);
-  }
-
-  // ---------------- цитаты ----------------
-
-  private async quote(peer: number, u: number, r: { from_id: number; text?: string }): Promise<View> {
-    const body = (r.text ?? "").replace(/\s+/g, " ").trim();
-    if (r.from_id <= 0) throw new GameError("Цитируем только людей.");
-    if (r.from_id === u) throw new GameError("Себя не цитируют. Пусть это сделает кто-нибудь другой.");
-    if (body.length < 3 || body.length > 400) throw new GameError("Цитата: от 3 до 400 знаков текста.");
-    if (await this.d.chat.extra.barred(peer, u, r.from_id, "цитаты")) throw new GameError("Этот человек просит себя не цитировать.");
-    const id = await this.d.store.quoteAdd(peer, r.from_id, u, body, PT.quotes);
-    if (!id) return { text: "🗣 Эта цитата уже записана." };
-    return { text: `🗣 Записано!\n\n«${own(body)}»\n${await this.link(r.from_id)}\n\nАвтор слов может убрать цитату.`, kb: inline([[this.b("🗑 Убрать", "qx", undefined, id), this.b("🗣 Ещё цитата", "qt", "primary")]]) };
-  }
-  private async quoteShow(peer: number): Promise<View> {
-    const q = await this.d.store.quoteGet(peer);
-    if (!q) return { text: "🗣 Цитатник пуст.\n\nСмешная фраза? Ответьте на неё словом «цитата».", fresh: true };
-    return { text: ["🗣 Цитата беседы", "", `«${own(q.body)}»`, `${(await this.d.names([q.who])).get(q.who)}, ${q.at.slice(8, 10)}.${q.at.slice(5, 7)}.${q.at.slice(0, 4)}`, "", `Всего записано: ${q.n}`].join("\n"), kb: inline([[this.b("🗣 Ещё цитата", "qt", "primary"), this.b("🗑 Убрать", "qx", undefined, q.id)]]), fresh: true };
-  }
-  private async quoteDel(peer: number, u: number, id: number): Promise<View> {
-    const adm = await this.d.chat.need(peer, u, "settings").then(() => true).catch(() => false);
-    if (!(await this.d.store.quoteDel(peer, id, u, adm))) return { text: "", snack: "Убрать может автор слов, тот, кто записал, или админ" };
-    return { text: "🗑 Цитата убрана.", kb: inline([[this.b("🗣 Ещё цитата", "qt", "primary")]]) };
   }
 
   // ---------------- звания, серия, вопрос дня ----------------

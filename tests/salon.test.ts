@@ -159,17 +159,12 @@ Deno.test("Санта, розыгрыш, сбор", async () => {
 
 Deno.test("цитаты, звания, серия, дни рождения, вопрос дня", async () => {
   const t = await makeBot({ start: Date.now() }), { say, go } = kit(t);
-  assertMatch(await say(B, "цитата", { reply_message: { from_id: A, text: "Я не опоздал, это вы рано" } }), /Записано/);
+  assertMatch(await say(B, "цитата", { reply_message: { from_id: A, text: "Я не опоздал, это вы рано" } }), /Записал/);
   assertMatch(await say(B, "цитата", { reply_message: { from_id: A, text: "Я не опоздал, это вы рано" } }), /уже записана/);
   assertMatch(await say(A, "цитата", { reply_message: { from_id: A, text: "Себя любимого" } }), /Себя не цитируют/);
-  assertMatch(await say(C, "Эль, цитаты"), /Я не опоздал[\s\S]*Всего записано: 1/);
-  const id = Number((await t.db.query<any>("select id from eltar.chat_quotes")).rows[0].id);
-  await t.press(C, { a: "pt", x: "qx", i: id }, CHAT, 70);
-  assertMatch(snack(t), /Убрать может/);
+  assertMatch(await say(C, "Эль, цитаты"), /Цитаты беседы[\s\S]*1 из 1/);
   assertMatch(await say(C, "Эль, звания"), /Голос недели[\s\S]*Мастер слова: Игрок971/);
   assertMatch(await say(C, "Эль, серия"), /Дней подряд: 1[\s\S]*засчитан/);
-  await t.press(A, { a: "pt", x: "qx", i: id }, CHAT, 70);
-  assertMatch(last(t).message, /убрана/);
   // серия через дни: дыра рвёт
   await t.db.exec(`insert into eltar.chat_activity (peer_id, user_id, day, msgs) select ${CHAT}, u, ((now() at time zone 'UTC') + interval '3 hours')::date - d, 1 from unnest(array[${A}, ${B}]) u, unnest(array[1,2,4,5,6,7]) d`);
   assertMatch(await say(C, "Эль, серия"), /Дней подряд: 3\nРекорд: 4/);

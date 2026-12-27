@@ -310,6 +310,8 @@ const KNOWN = /\b([A-Z_]{3,})\b/;
  * Функции базы, которые точно не меняют ни героев, ни гильдии: после них запомненный герой верен.
  * После любой другой память событий стирается целиком. Список сверяет с базой tests/memory.test.ts.
  */
+/** pic - готовая картинка; n и i - сколько в списке и какая по счёту. */
+export interface QuoteRow { id: number; peer: number; who: number; body: string; at: string; pic: string | null; title: string | null; n?: number; i?: number }
 export const KEEPS: ReadonlySet<string> = new Set([
   "g_player_get", "g_kv_get", "g_kv_set", "g_me_get", "g_bz_get", "g_rank", "g_top", "g_wb_state", "g_wb_pending", "g_build_state", "g_media_list", "g_visit", "g_war_add", "g_log_error",
   "c_on_message", "c_chat", "c_member", "c_person", "c_callnames", "c_tpl", "c_tpl_state", "c_spark_get", "c_bond_list", "c_circle_of", "c_user_counts", "c_newcomer",
@@ -1944,6 +1946,19 @@ export class Store {
   async quoteGet(peer: number, who: number | null = null): Promise<{ id: number; who: number; body: string; at: string; n: number } | null> {
     const r = await this.rpc("c_qt_get", { p_peer: peer, p_who: who });
     return r ? { id: Number(r.id), who: Number(r.who), body: r.body, at: String(r.at), n: Number(r.n) } : null;
+  }
+  private quoteRow = (r: any): QuoteRow => ({ id: Number(r.id), peer: Number(r.peer_id), who: Number(r.who), body: r.body, at: String(r.at), pic: r.pic ?? null, title: r.title ?? null, ...(r.n === undefined ? {} : { n: Number(r.n), i: Number(r.i) }) });
+  async quoteOne(id: number): Promise<QuoteRow | null> {
+    const r = await this.rpc("c_qt_one", { p_id: id });
+    return r ? this.quoteRow(r) : null;
+  }
+  /** Цитата номер skip из списка, по кругу. Нужна беседа, автор или оба. */
+  async quotePage(peer: number | null, who: number | null, skip: number): Promise<QuoteRow | null> {
+    const r = await this.rpc("c_qt_page", { p_peer: peer, p_who: who, p_skip: skip });
+    return r ? this.quoteRow(r) : null;
+  }
+  quotePic(id: number, pic: string): Promise<unknown> {
+    return this.rpc("c_qt_pic", { p_id: id, p_pic: pic });
   }
   async quoteDel(peer: number, id: number, user: number, admin: boolean): Promise<boolean> {
     return !!(await this.rpc("c_qt_del", { p_peer: peer, p_id: id, p_user: user, p_admin: admin }));

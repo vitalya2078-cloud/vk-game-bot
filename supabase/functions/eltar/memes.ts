@@ -1,4 +1,4 @@
-// Картинки из фото и слов: мем, демотиватор, зеркало, «испортить», цитата и свидетельство о браке.
+// Картинки из фото и слов: мем, демотиватор, зеркало, «испортить», карточка цитаты и свидетельство о браке.
 import { decode, Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import { ChatModule } from "./chat.ts";
@@ -161,25 +161,54 @@ export async function gramCard(title: string, who: string, why: string, day: str
   if (plain(chat)) put(img, regular, 22, `Беседа «${plain(chat, 36)}»`, 0x7a6650ff, y + 100, W - 130);
   return await img.encodeJPEG(88);
 }
-export async function quoteCard(text: string, who: string, day: string, face: Uint8Array | null): Promise<Uint8Array> {
+/** Рамка цитаты: три линии с разрывами. Каждый отрезок: линия, x1, y1, x2, y2. */
+const QLINES: [number, number, number, number, number][] = [
+  [0, 51, 59, 51, 305], [0, 51, 59, 616, 59], [0, 676, 59, 904, 59], [0, 51, 636, 51, 659], [0, 51, 659, 1118, 659], [0, 1118, 302, 1118, 659],
+  [1, 67, 75, 67, 295], [1, 67, 75, 595, 75], [1, 697, 75, 898, 75], [1, 67, 639, 67, 675], [1, 67, 675, 480, 675], [1, 838, 675, 1134, 675], [1, 1134, 295, 1134, 675],
+  [2, 82, 44, 82, 288], [2, 82, 44, 913, 44], [2, 82, 638, 82, 644], [2, 82, 644, 1149, 644], [2, 1149, 287, 1149, 644],
+];
+const QGOLD = [0xe9c478ff, 0x8a6f3fff, 0xb8955aff];
+const gem = (img: Image, x: number, y: number, r: number) => {
+  for (let d = -r; d <= r; d++) { const w = r - Math.abs(d); img.composite(new Image(w * 2 + 1, 1).fill(d < 0 ? 0xf6dfa4ff : 0xb8955aff), x - w, y + d); }
+};
+export interface Quote { text: string; who: string; day: string; chat: string; face: Uint8Array | null }
+/** Цитата на тёмной карточке: лицо, слова, имя, беседа и дата. */
+export async function quoteCard(q: Quote): Promise<Uint8Array> {
   const [bold, regular] = await Promise.all([font("Philosopher-Bold.ttf"), font("Philosopher-Regular.ttf")]);
-  const s = plain(text, 400), big = s.length < 90, size = big ? 42 : 32, step = Math.round(size * 1.25), lines = wrapText(s, big ? 27 : 36, 13);
-  const W = 1000, H = Math.max(420, 150 + lines.length * step + 90), img = new Image(W, H).fill(NIGHT);
-  img.composite(frameOnly(W - 24, H - 24, GOLD, 3), 12, 12);
-  const R = 210, cy = Math.round((H - R) / 2);
-  let ava: Image | null = null;
-  try { if (face) ava = await decode(face) as Image; } catch { /* без фото */ }
-  if (ava) { ava.resize(R, R).cropCircle(); img.composite(ava, 50, cy); } else {
-    img.composite(new Image(R, R).fill(0x3a2f66ff).cropCircle(), 50, cy);
-    const l = Image.renderText(bold, 110, plain(who, 20).slice(0, 1).toUpperCase() || "?", GOLD);
-    img.composite(l, 50 + Math.round((R - l.width) / 2), cy + Math.round((R - l.height) / 2));
+  const W = 1200, H = 720, R = 230, cx = 210, cy = 372, X = 372, TW = 700;
+  const img = new Image(W, H);
+  for (let y = 0; y < H; y += 4) { // сверху чуть светлее, книзу ночь
+    const k = 1 - y / H, c = (a: number, b: number) => Math.round(a + (b - a) * k);
+    img.composite(new Image(W, 4).fill(Image.rgbToColor(c(12, 32), c(9, 24), c(26, 62))), 0, y);
   }
-  img.composite(Image.renderText(regular, 26, "Цитата беседы", DIM), 310, 48);
-  const y0 = Math.round((H - lines.length * step - 50) / 2) + 10;
-  lines.forEach((l, i) => l && img.composite(Image.renderText(regular, size, l, CREAM), 310, y0 + i * step));
-  const name = plain(`${who}, ${day}`, 40);
-  img.composite(Image.renderText(bold, 30, name, GOLD), 310, y0 + lines.length * step + 14);
-  return await img.encodeJPEG(88);
+  for (const [n, x1, y1, x2, y2] of QLINES) img.composite(new Image(x2 - x1 + 3, y2 - y1 + 3).fill(QGOLD[n]), x1, y1);
+  gem(img, 646, 60, 9); gem(img, 622, 60, 4); gem(img, 670, 60, 4);
+  const foot = Image.renderText(regular, 25, "Хроники Эльтара", GOLD);
+  img.composite(foot, Math.round(659 - foot.width / 2), 688 - Math.round(foot.height / 2) - 6);
+  for (const [d, c] of [[R + 20, 0x8a6f3fff], [R + 16, 0x14102aff], [R + 8, GOLD]] as const) img.composite(new Image(d, d).fill(c).cropCircle(), cx - Math.round(d / 2), cy - Math.round(d / 2));
+  let ava: Image | null = null;
+  try { if (q.face) ava = await decode(q.face) as Image; } catch { /* без фото */ }
+  if (ava) { ava.cover(R, R).cropCircle(); img.composite(ava, cx - R / 2, cy - R / 2); } else {
+    img.composite(new Image(R, R).fill(0x3a2f66ff).cropCircle(), cx - R / 2, cy - R / 2);
+    const l = Image.renderText(bold, 110, plain(q.who, 20).slice(0, 1).toUpperCase() || "?", GOLD);
+    img.composite(l, cx - Math.round(l.width / 2), cy - Math.round(l.height / 2));
+  }
+  const line = (f: Uint8Array, size: number, s: string, color: number, y: number) => {
+    if (!s) return;
+    const t = Image.renderText(f, size, s, color), k = TW / t.width;
+    if (k < 1) t.resize(TW, Math.max(1, Math.round(t.height * k)));
+    img.composite(t, X, y);
+  };
+  const s = plain(q.text, 400), n = s.length, [size, wide] = n <= 60 ? [54, 24] : n <= 140 ? [43, 32] : n <= 260 ? [35, 40] : [29, 49];
+  const step = Math.round(size * 1.26), l = wrapText(s, wide, 10), top = Math.max(150, Math.round(340 - (l.length * step) / 2));
+  const mark = Image.renderText(bold, 150, "«", 0x8a6f3fff);
+  img.composite(mark, X - 6, top - 100 - Math.round(mark.height / 4));
+  l.forEach((x, i) => line(regular, size, x, CREAM, top + i * step));
+  const y = Math.min(540, top + l.length * step + 26);
+  img.composite(new Image(90, 3).fill(GOLD), X, y);
+  line(bold, 38, plain(q.who, 34), GOLD, y + 14);
+  line(regular, 26, [plain(q.chat, 34), q.day].filter(Boolean).join("  ·  "), DIM, y + 62);
+  return await img.encodeJPEG(90);
 }
 export async function wedCard(a: string, b: string, since: string, days: string, chat: string): Promise<Uint8Array> {
   const [bold, regular] = await Promise.all([font("Philosopher-Bold.ttf"), font("Philosopher-Regular.ttf")]);
@@ -207,16 +236,6 @@ export class Memes implements Pack {
   async command(x: Ask): Promise<View | null> {
     if (!x.inChat) return null;
     const { t, peer, u, raw, m } = x, to = x.to && x.to > 0 ? x.to : null;
-    if (/^(?:цитата картинкой|цитату картинкой|цитата картинка)$/.test(t)) {
-      const r = m.reply_message ?? m.fwd_messages?.[0], body = (r?.text ?? "").replace(/\s+/g, " ").trim();
-      if (!r || r.from_id <= 0 || body.length < 3) throw new GameError("Ответьте на сообщение с текстом: «цитата картинкой».");
-      if (body.length > 400) throw new GameError("Для картинки длинновато: до 400 знаков.");
-      if (await this.c.extra.barred(peer, u, r.from_id, "цитаты")) return { text: `🙅 ${await this.c.link(r.from_id)} просит себя не цитировать.`, note: true };
-      await this.spend(peer, u);
-      const p = (await this.vk.call<{ first_name: string; last_name?: string; photo_200?: string }[]>("users.get", { user_ids: r.from_id, fields: "photo_200" }).catch(() => []))?.[0];
-      const face = p?.photo_200 ? await fetchPhoto(p.photo_200).catch(() => null) : null;
-      return this.out(peer, await quoteCard(body, [p?.first_name, p?.last_name].filter(Boolean).join(" ") || `id${r.from_id}`, date(mskDay(this.now())), face));
-    }
     if (/^свидетельство(?: о браке)?$/.test(t)) {
       const who = to ?? u, me = await this.st.chatMember(peer, who);
       if (!me.partner || !me.since) throw new GameError(who === u ? "Сначала свадьба: ответьте на сообщение словом «брак»." : "Этот человек в браке не состоит.");
