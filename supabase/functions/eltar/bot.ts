@@ -92,6 +92,7 @@ import { Helpers, HELPER_OPS } from "./helper.ts";
 import { Pals } from "./pals.ts";
 import { NewYearBoss, Snow } from "./winter.ts";
 import { NewPage } from "./newpage.ts";
+import { Barrier } from "./barrier.ts";
 import { ChatQuiz } from "./chatquiz.ts";
 import { Marathon } from "./mara.ts";
 import { Yarns } from "./yarns.ts";
@@ -660,6 +661,8 @@ export class Bot {
     this.chat.mara.send = (peer, v) => this.publish(peer, v);
     const vq = this.chat.vq = new ChatQuiz(this.chat, this.store, this.rng, this.now);
     vq.send = (peer, v) => v.note ? this.send(peer, v) : this.publish(peer, v);
+    const gun = this.chat.gun = new Barrier(this.chat, this.store, this.rng, this.now);
+    gun.send = (peer, v) => this.publish(peer, v);
     vq.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
     this.chat.newpage = new NewPage(this.chat, this.store, this.vk, this.now);
     this.chat.scene = new Scene(this.chat, this.store, this.rng, this.now);
@@ -674,7 +677,7 @@ export class Bot {
     this.chat.nyBoss.post = (peer, v) => this.publish(peer, v);
     this.chat.nyBoss.pic = (k) => this.attachment(k);
     this.chat.pals = new Pals(this.chat, this.store, this.vk, this.now);
-    this.chat.packs = [new Handy(this.chat, this.store, this.now, memes, (m, s, to) => this.translate(m, s, to)), this.chat.snow, this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, vq, this.chat.music, this.chat.offers, this.chat.babble, new Quotes(this.chat, this.store, this.vk, this.now), new Exchange(this.store, this.now, (u, x) => this.tell(u, x), async (peer) => (await this.chat.extra.ext(peer)).dl !== false), memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
+    this.chat.packs = [new Handy(this.chat, this.store, this.now, memes, (m, s, to) => this.translate(m, s, to)), this.chat.snow, this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, vq, gun, this.chat.music, this.chat.offers, this.chat.babble, new Quotes(this.chat, this.store, this.vk, this.now), new Exchange(this.store, this.now, (u, x) => this.tell(u, x), async (peer) => (await this.chat.extra.ext(peer)).dl !== false), memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
     this.gifts = new Gifts(this.chat, this.store, this.now);
     this.sparks = new Sparks(this.chat, this.store, this.now);
     this.delo = new Delo({ store: this.store, now: this.now, rng: this.rng, names: (l) => this.chat.names(l), link: (id, c) => this.chat.link(id, c), on: async (peer) => (await this.chat.extra.ext(peer)).dl !== false });
@@ -855,6 +858,7 @@ export class Bot {
     const n = await this.chat.tools.remindSweep();
     await this.setup.sweep().catch((e) => console.error("setup sweep", e));
     await this.chat.vq!.sweep().catch((e) => console.error("quiz sweep", e));
+    await this.chat.gun!.sweep().catch((e) => console.error("duel sweep", e));
     await this.games.raidSweep().catch((e) => console.error("raid sweep", e));
     return n + (await this.jobSweep().catch((e) => (console.error("jobs", e), 0)));
   }
@@ -5008,9 +5012,8 @@ export class Bot {
     }
     if (target === u) throw new GameError("Сразиться с собой - это к философам.");
     const [me, foe] = await Promise.all([this.store.getPlayer(u), this.store.getPlayer(target)]);
-    if (!me) return this.welcome(u, isChat(m.peer_id) ? u : undefined);
+    if (!me || !foe) throw new GameError("В этой дуэли бьются герои игры. Без героя: ответьте человеку просто «дуэль».");
     if (stake < 0 || (stake > BALANCE.duelMaxStake && !free(me))) throw new GameError(`Ставка - до ${fmt(BALANCE.duelMaxStake)} 🪙.`);
-    if (!foe) throw new GameError("У этого игрока ещё нет героя.");
     if (me.gold < stake) throw new GameError("У вас нет столько золота для ставки.");
     await this.duelLimit([me, foe], stake);
     const d = await this.store.duelCreate(m.peer_id, u, target, stake);

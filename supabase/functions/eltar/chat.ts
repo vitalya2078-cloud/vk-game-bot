@@ -26,6 +26,7 @@ import type { Halls } from "./halls.ts";
 import type { Scene } from "./scene.ts";
 import type { NewPage } from "./newpage.ts";
 import type { Marathon } from "./mara.ts";
+import type { Barrier } from "./barrier.ts";
 import type { ChatQuiz } from "./chatquiz.ts";
 import type { Weddings } from "./wed.ts";
 import type { Offers } from "./offers.ts";
@@ -131,6 +132,7 @@ export class ChatModule {
   readonly warden: Warden;
   /** остальные команды по модулям; подключает бот */
   packs: Pack[] = [];
+  gun?: Barrier;
   snow?: Snow;
   nyBoss?: NewYearBoss;
   pals?: Pals;
@@ -1190,7 +1192,7 @@ export class ChatModule {
         "• охота: крупнейшая добыча дня берёт приз",
         "• клад: карта с подсказками, найти может любой",
         "• забег: скачите сами или ставьте на друзей",
-        "• «/дуэль 100» ответом: бой один на один"];
+        "• «дуэль» ответом: выстрелы по очереди"];
       case "game2": return ["🎮 Ещё игры", "",
         "• подземелье: группой 2-4 героя",
         "• рейд: до 10 героев на врага недели",

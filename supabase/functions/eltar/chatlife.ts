@@ -835,6 +835,7 @@ export class ChatLife {
       if (v) await this.d.union.post(t.peer_id, v.text, { keyboard: v.kb });
       return;
     }
+    if (t.kind === "gun") return this.d.chat.gun!.end(t);
     if (t.kind === "quiz") return void (await this.d.chat.vq!.end(t));
     if (t.kind === "croc") {
       const v = await this.croc.end(t as TableRow<CrocState>);
