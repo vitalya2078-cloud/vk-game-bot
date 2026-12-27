@@ -794,7 +794,7 @@ export class ChatModule {
     if (w01 === "лимит варнов") {
       const n = parseInt(words[2] ?? "", 10);
       if (!(n >= 1 && n <= 10)) throw new GameError("Лимит варнов - от 1 до 10.");
-      await this.store.chatSet(peer, "warn_limit", String(n));
+      await this.warden.setLimit(peer, n);
       return { text: `⚠ Теперь после ${n} варнов - исключение.` };
     }
 
@@ -1061,7 +1061,7 @@ export class ChatModule {
     const c = await this.store.chat(peer);
     if (k === "w+" || k === "w-") {
       const n = Math.max(1, Math.min(10, c.warn_limit + (k === "w+" ? 1 : -1)));
-      await this.store.chatSet(peer, "warn_limit", String(n));
+      await this.warden.setLimit(peer, n);
       return { ...(await this.settingsView(peer, u)), snack: `Лимит варнов: ${n}` };
     }
     if (k === "rating") {

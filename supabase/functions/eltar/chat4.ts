@@ -173,11 +173,11 @@ export class ChatPanel {
   /** Настройка с несколькими вариантами: что это и из чего выбрать. */
   private optPage(id: string, c: ChatRow, note = ""): View {
     const o = OPTS[id], rows: Button[][] = [];
-    const b = o.v.map(([v, l], i) => this.k(`${o.is(c, v) ? "✅ " : ""}${i + 1}`, `v:${id}:${v}`, o.is(c, v) ? "positive" : "secondary"));
+    const b = o.v.map(([v, l], i) => this.k(`${o.is(c, v) ? "✅ " : ""}${o.plain ? l : i + 1}`, `v:${id}:${v}`, o.is(c, v) ? "positive" : "secondary"));
     for (let i = 0; i < b.length; i += 3) rows.push(b.slice(i, i + 3));
     const known = o.v.some(([v]) => o.is(c, v));
     return {
-      text: [...(note ? [note, ""] : []), `${o.e} ${o.n}`, "", o.why, "", ...o.v.map(([v, l], i) => `${o.is(c, v) ? "✅" : "▫"} ${i + 1}. ${l}`), ...(known ? [] : ["", `Сейчас: ${optNow(o, c)}`])].join("\n"),
+      text: [...(note ? [note, ""] : []), `${o.e} ${o.n}`, "", o.why, "", ...(o.more?.(c) ?? []), ...(o.plain ? [] : o.v.map(([v, l], i) => `${i + 1}\ufe0f\u20e3 ${l}${o.is(c, v) ? " ✅" : ""}`)), ...(known || o.more ? [] : ["", `Сейчас: ${optNow(o, c)}`])].join("\n"),
       kb: persistent([...rows, ...(o.own ? [[this.k("✏ Свой вариант", `in:${o.own}`)]] : []), [this.k("⬅ Назад", `s:${o.s}`), this.k("✅ Готово", "main", "primary")]]),
     };
   }

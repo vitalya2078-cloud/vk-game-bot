@@ -22,6 +22,10 @@ export interface Opt {
   always?: boolean;
   /** можно выбрать несколько */
   many?: boolean;
+  /** варианты - голые числа: они прямо на кнопках, списка с номерами нет */
+  plain?: boolean;
+  /** строки под пояснением: как это работает в этой беседе сейчас */
+  more?: (c: ChatRow) => string[];
   /** свой вариант текстом: ключ ввода */
   own?: string;
   is: (c: ChatRow, v: string) => boolean;
@@ -100,10 +104,11 @@ export const OPTS: Record<string, Opt> = {
 
   // ---------- наказания ----------
   warns: {
-    s: "pun", e: "⚠", b: "Варны", n: "Варнов до исключения", why: "На последнем варне человек вылетает. С лестницей решает её ступень.", always: true,
+    s: "pun", e: "⚠", b: "Варны", n: "Варнов до исключения", why: "Варн это предупреждение. Сколько их можно набрать, прежде чем человек вылетит из беседы? Выберите число кнопкой внизу.", always: true, plain: true,
+    more: (c) => ["Сейчас так:", ...Array.from({ length: c.warn_limit }, (_, i) => `${i + 1}-й варн: ${stepName(stepOf(c.ext?.ld, i + 1, c.warn_limit)).replace("без мута", "только предупреждение")}`), "", "Поменять сами наказания: кнопка «📶 За варны»."],
     v: ["2", "3", "4", "5", "7", "10"].map((n) => [n, n] as [string, string]),
     is: (c, v) => c.warn_limit === Number(v), now: (c) => String(c.warn_limit),
-    set: (x, v) => x.store.chatSet(x.peer, "warn_limit", v),
+    set: (x, v) => x.chat.warden.setLimit(x.peer, Number(v)),
   },
   wdays: {
     s: "pun", e: "⏳", b: "Сгорают", n: "Варны сгорают", why: "Через сколько варн спишется сам.", def: "43200",
@@ -112,7 +117,7 @@ export const OPTS: Record<string, Opt> = {
     set: (x, v) => ext(x, { wmin: Number(v) || null }),
   },
   ladder: {
-    s: "pun", e: "📶", b: "Лестница", n: "Лестница", why: "За каждый следующий варн наказание строже. Сколько ступеней, столько и варнов.", def: "mid", own: "ladder",
+    s: "pun", e: "📶", b: "За варны", n: "Наказание за каждый варн", why: "Первый варн, второй, третий: наказания идут по порядку. Сколько наказаний, столько и варнов до исключения.", def: "mid", own: "ladder",
     v: [["0", "только считаю варны, на последнем исключаю"], ...Object.entries(LADDERS).map(([k, l]) => [k, l.map(stepName).join(", ")] as [string, string])],
     is: (c, v) => v === "0" ? !c.ext?.ld : same(c.ext?.ld, LADDERS[v] ?? []),
     now: (c) => Array.from({ length: c.warn_limit }, (_, i) => stepName(stepOf(c.ext?.ld, i + 1, c.warn_limit))).join(", "),

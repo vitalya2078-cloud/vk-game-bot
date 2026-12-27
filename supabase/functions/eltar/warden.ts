@@ -22,6 +22,11 @@ export const stepName = (s: string) => (s === "0" ? "без мута" : s === "k
 export const LADDERS: Record<string, string[]> = { soft: ["0", "60", "kick"], mid: ["60", "1440", "ban"], hard: ["1440", "10080", "ban"] };
 /** Что сделать на варне №n. Последний варн без лестницы - исключение, как было всегда. */
 export const stepOf = (ld: string[] | undefined, n: number, limit: number) => ld?.[n - 1] ?? (n >= limit ? (ld ? ld.at(-1)! : "kick") : "0");
+/** Другое число варнов: последнее наказание остаётся последним, середину укорачиваем или повторяем. */
+export function fitLadder(ld: string[], n: number): string[] {
+  const mid = ld.slice(0, -1);
+  return [...Array.from({ length: n - 1 }, (_, i) => mid[i] ?? mid.at(-1) ?? "0"), ld.at(-1)!];
+}
 const PUNISH: Record<string, string> = { mute: "мут", warn: "варн", kick: "исключение", ban: "бан" };
 const WHY: Record<string, string> = { many: "много сообщений", hard: "непонятно, как пользоваться", other: "нужен был другой бот", test: "просто пробовали" };
 /** Возраст словами: «23», «мне 23», «23 года», «Маша, 23, Москва». Числа про другое («в 18 часов») не в счёт. */
@@ -436,6 +441,12 @@ export class Warden {
   async setLadder(peer: number, ld: string[] | null): Promise<void> {
     if (ld) await this.st.chatSet(peer, "warn_limit", String(Math.max(1, Math.min(10, ld.length))));
     await this.c.extra.setExt(peer, { ld });
+  }
+  /** Число варнов до исключения: если наказания расписаны, подгоняем и их. */
+  async setLimit(peer: number, n: number): Promise<void> {
+    const ld = (await this.st.chat(peer)).ext?.ld;
+    if (ld?.length) await this.setLadder(peer, fitLadder(ld, n));
+    else await this.st.chatSet(peer, "warn_limit", String(n));
   }
   async setAge(peer: number, h: number, only?: number): Promise<string> {
     if (!h) {

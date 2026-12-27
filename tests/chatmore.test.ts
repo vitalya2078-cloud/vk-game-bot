@@ -378,6 +378,16 @@ Deno.test("пульт настроек на нижних кнопках: пер�
   assert(keys().some((x: any) => x.label === "✅ Мат"), "состояние видно на кнопке");
   await press(ADMIN, "v:warns:4");
   assertMatch(lastText(t), /Варнов до исключения: 4/);
+  await press(ADMIN, "v:ladder:mid");
+  await press(ADMIN, "v:warns:5"); // наказания подстраиваются: последнее остаётся последним
+  assertEquals((await t.store.chat(CHAT)).ext?.ld, ["60", "1440", "1440", "1440", "ban"]);
+  await press(ADMIN, "v:warns:2");
+  assertEquals((await t.store.chat(CHAT)).ext?.ld, ["60", "ban"]);
+  await press(ADMIN, "o:warns");
+  assertMatch(lastText(t), /1-й варн: мут 1 ч\n2-й варн: бан/);
+  assert(keys().some((x: any) => x.label === "✅ 2") && keys().some((x: any) => x.label === "10"), "числа прямо на кнопках");
+  await press(ADMIN, "v:ladder:0");
+  await press(ADMIN, "v:warns:4");
   t.vk.reset();
   await press(B, "t:antimat");
   assertMatch(snack(t), /для администраторов/);
