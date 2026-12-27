@@ -14,7 +14,7 @@ import type { RpRow } from "./store.ts";
 import { btn, inline, type Payload } from "./vk.ts";
 import { RP_GROUPS, RP_HOT } from "./rptext.ts";
 import { RP_MORE, RP_MORE_HOT } from "./rptext2.ts";
-import { RP_ALSO, RP_SAME, RP_THIRD, RP_THIRD_HOT } from "./rptext3.ts";
+import { RP_ALSO, RP_CALM, RP_HARSH, RP_SAME, RP_THIRD, RP_THIRD_HOT } from "./rptext3.ts";
 import { RP_SHORT } from "./rpkor.ts";
 
 export interface RpAct { words: string[]; emoji: string; to: string[]; solo: string[]; group: string }
@@ -177,12 +177,25 @@ export function rpParse(s: string): { word: string; emoji: string; body: string 
   return { word, emoji, body };
 }
 
-/** Как увернуться: @ - кто уворачивается, #g - от кого. */
+/** Как увернуться от удара или шалости: @ - кто уворачивается, #g - от кого. */
 const DODGE = [
   "@ ловко уворачивается от #g", "@ делает шаг в сторону. Мимо!", "@ прячется за Летописца", "@ исчезает в облаке дыма",
   "@ прикрывается подушкой от #g", "@ притворяется деревом. Помогает", "@ говорит #d: «Не сегодня»", "@ убегает, теряя тапки",
   "@ ставит щит. Дзынь!", "@ показывает #d язык и отскакивает",
 ];
+/** Отказ от доброго: угощения, подарка, объятий, приглашения. */
+const REFUSE = [
+  "@ вежливо отказывается", "@ говорит #d: «Спасибо, но нет»", "@ качает головой: «Не сегодня»", "@ говорит #d: «Приятно, но не надо»",
+  "@ разводит руками: «Давайте в другой раз»", "@ прикладывает руку к сердцу и отказывается", "@ отвечает #d: «Нет». Коротко и ясно",
+  "@ делает вид, что не слышит. Это отказ", "@ пишет #d официальный отказ. С печатью",
+];
+/** Чем ответить кроме «В ответ»: от удара увернуться, от доброго отказаться, на вздох или «привет» второй кнопки нет. */
+export function escapeOf(a: RpAct): "dodge" | "no" | null {
+  const w = key(a.words[0]);
+  if (a.group === "hot" || a.group === "own") return "no";
+  if (RP_CALM.has(w)) return null;
+  return a.group === "fight" || a.group === "rude" || a.group === "funny" || RP_HARSH.has(w) ? "dodge" : "no";
+}
 interface Shot { line: string; act: string; emoji: string; v: number }
 
 export class RolePlay {
@@ -288,10 +301,11 @@ export class RolePlay {
     const said2 = extra ? `\n💬 «${own(extra)}»` : "", mark = one && (n === 10 || n === 25 || n === 50 || (n > 0 && n % 100 === 0)) ? `\n🔁 Уже ${n}-й раз!` : "";
     const buttons = one && act.to.length && extra.length <= 60 && !(await this.c.extra.ext(m.peer_id)).rpnk;
     const p = { a: "rpb", w: shot.act, v: shot.v, u: m.from_id, t: one, ...(extra ? { s: extra } : {}) };
+    const esc = escapeOf(act);
     const photo = act.group === "hot" || (await this.c.extra.ext(m.peer_id)).rpic === false ? undefined : await this.pool?.pic(word);
     return {
       text: `${shot.line}${said2}${mark}`, plain: true, ...(photo ? { photo } : {}),
-      ...(buttons ? { kb: inline([[btn.cb(`${act.emoji} В ответ`, { ...p, k: 1 }, "positive"), btn.cb("💨 Увернуться", { ...p, k: 0 })]]) } : {}),
+      ...(buttons ? { kb: inline([[btn.cb(`${act.emoji} В ответ`, { ...p, k: 1 }, "positive"), ...(esc ? [btn.cb(esc === "dodge" ? "💨 Увернуться" : "🙅 Отказаться", { ...p, k: 0 })] : [])]]) } : {}),
     };
   }
 
@@ -326,7 +340,7 @@ export class RolePlay {
     return t.replace(/@|#([gdip]?)(?![a-z])/g, (x, c) => x === "@" ? me : who[c ?? ""] ?? "");
   }
 
-  /** Кнопки под действием: ответить тем же или увернуться. Только тот, кому оно адресовано. */
+  /** Кнопки под действием: ответить тем же, увернуться или отказаться. Только тот, кому оно адресовано. */
   async back(u: number, peer: number, p: Payload): Promise<View> {
     const from = Number(p.u), to = Number(p.t), w = String(p.w ?? "");
     if (u !== to) throw new GameError(u === from ? "Теперь ход за другой стороной 🙂" : "Эти кнопки не для вас 🙂");
@@ -341,7 +355,10 @@ export class RolePlay {
       if (adultAct(act) && (await this.c.extra.no18(peer, from))) throw new GameError("Этот человек не участвует в шутках 18+.");
       line = `↩ ${(await this.shoot(act, to, [from])).line}`;
       await this.hit(peer, to, [from], was.act);
-    } else line = `💨 ${await this.fill(DODGE[Math.floor(this.rng() * DODGE.length)], to, [from])}`;
+    } else {
+      const dodge = escapeOf(act) === "dodge", l = dodge ? DODGE : REFUSE;
+      line = `${dodge ? "💨" : "🙅"} ${await this.fill(l[Math.floor(this.rng() * l.length)], to, [from])}`;
+    }
     return { text: `${was.line}${p.s ? `\n💬 «${own(String(p.s))}»` : ""}\n${line}`, plain: true };
   }
 
@@ -401,7 +418,7 @@ export class RolePlay {
       await this.c.need(peer, u, "settings");
       const on = !rest.startsWith("вык");
       await this.c.extra.setExt(peer, { rpnk: on ? null : true });
-      return { text: on ? "🎭 Под РП-действиями снова есть кнопки «В ответ» и «Увернуться»." : "🎭 Кнопок под РП-действиями больше не будет. Вернуть: «рп кнопки вкл»." };
+      return { text: on ? "🎭 Под РП-действиями снова есть кнопки: ответить тем же, увернуться или отказаться." : "🎭 Кнопок под РП-действиями больше не будет. Вернуть: «рп кнопки вкл»." };
     }
     if (cmd === "создавать" && /^(?:всем|админам)$/.test(rest)) {
       await this.c.need(peer, u, "settings");
