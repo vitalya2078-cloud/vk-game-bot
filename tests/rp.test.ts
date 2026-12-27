@@ -90,7 +90,7 @@ Deno.test("рп: без цели, опечатка, обычный разгов�
   await say(t, A, "рп");
   assertMatch(last(t), /РП-действия: \d+/);
   await t.press(A, { a: "rpl", t: "snow" }, CHAT, t.vk.cmid);
-  assertMatch(String((t.vk.last("messages.edit") ?? t.vk.last()).message), /Праздники/);
+  assertMatch(last(t), /Магия и зима/);
   assert(kbPayloads(t.vk.last("messages.edit") ?? t.vk.last()).some((p) => p.a === "rpl"));
   t.vk.chatAdmins = [A];
   await say(t, A, "отключить команду рп раздеть");
@@ -272,6 +272,22 @@ Deno.test("рп без приписки: ответом и пересылкой,
   await t.db.close();
 });
 
+Deno.test("рп: гадости отвечают шуткой, а слова из разговора без «рп» молчат", async () => {
+  const t = await makeBot({ admins: [A] });
+  for (const w of ["обосрать", "обоссать", "унизить", "опозорить", "плюнуть в чай", "смыть в унитаз"]) {
+    const n = sent(t);
+    await say(t, B, w, reply(C));
+    assert(sent(t) > n && /Игрок60[23]/.test(last(t)), w);
+  }
+  for (const w of ["обосраться", "помои", "зассал", "какашка", "унизить меня хочешь?"]) { const n = sent(t); await say(t, B, w, reply(C)); assertEquals(sent(t), n, w); }
+  await say(t, B, "рп какашка", reply(C));
+  assertMatch(last(t), /Игрок603/);
+  await say(t, C, "не трогать меня унизить");
+  const n = sent(t);
+  await say(t, B, "унизить", reply(C));
+  assert(sent(t) === n || !/^🤏/.test(last(t)), last(t));
+  await t.db.close();
+});
 Deno.test("рп: привычные слова из других ботов; грубое узнаём, но отвечаем своим текстом", async () => {
   for (const w of ["потрогать", "поцелуй в шею", "спрятаться", "поднять на руки", "отругать", "напоить", "покраснеть", "сводить в ресторан", "показать попку", "сделать массаж"]) assertEquals(rpFind(w)?.rest, "", w);
   for (const [w, list] of Object.entries(RP_ALSO)) for (const a of [w, ...list.split("|")]) assertEquals(rpFind(a, true)?.rest, "", a);
