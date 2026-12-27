@@ -42,6 +42,7 @@ import { SWEAR_RE } from "./meta.ts";
 import { Owner } from "./owner.ts";
 import { tuneLoad } from "./tune.ts";
 import { growNews, lessonsView, lessonView, shutView } from "./grow.ts";
+import { blacks, blackText } from "./blacklist.ts";
 import { needSnack, signed } from "./snack.ts";
 import { rich } from "./rich.ts";
 import { tap } from "./tap.ts";
@@ -709,6 +710,7 @@ export class Bot {
         return (await this.plainWord(m, cmd)) ?? (await this.command(m, cmd, true));
       },
       store: this.store, now: this.now, rng: () => this.rng(), isOwner: (u) => this.treasury.isOwner(u),
+      black: (u, raw, ref) => blackText(this.store, this.vk, u, raw, ref),
       hush: (u, peer, k, off) => this.chat.extra.hush(u, peer, k, off),
       opt: (u, peer, id, v) => this.chat.panel.setOpt(u, peer, id, v),
       mutate: (u, fn) => this.mutate(u, fn, true), resolve: (m, arg) => this.resolveTarget(m, arg), send: (peer, v) => this.send(peer, v),
@@ -1047,12 +1049,28 @@ export class Bot {
     return m ? `photo${m.p}${m.k ? `_${m.k}` : ""}` : undefined;
   }
 
+  /** Бота добавил человек из чёрного списка: объясняем и выходим. Не выпустили - молчим, пока не позовёт кто-то другой. */
+  private async unwelcome(m: IncomingMessage): Promise<boolean> {
+    const a = m.action!, gid = await this.chat.groupId();
+    if (a.type !== "chat_create" && !(a.type === "chat_invite_user" && gid && Number(a.member_id) === -gid)) return !!(await this.chat.extra.ext(m.peer_id)).shut;
+    if (!(await blacks(this.store)).some((x) => x.id === m.from_id)) {
+      if ((await this.chat.extra.ext(m.peer_id)).shut) await this.chat.extra.setExt(m.peer_id, { shut: null });
+      return false;
+    }
+    await this.chat.extra.setExt(m.peer_id, { shut: 1 });
+    await this.send(m.peer_id, { text: "⛔ Человек, который меня добавил, не может звать меня в беседы. Я выхожу.\n\nЕсли я здесь нужен, пусть меня добавит другой участник." }).catch((e) => console.error("unwelcome", e));
+    await this.vk.call("messages.removeChatUser", { chat_id: m.peer_id - CHAT_PEER, member_id: -gid }).catch((e) => console.error("unwelcome leave", e));
+    return true;
+  }
+
   private async handleMessage(m: IncomingMessage): Promise<void> {
     await this.tuned();
     if (!m.from_id) return;
     await this.loadMedia();
     const inChat = m.peer_id >= CHAT_PEER;
     const raw = (m.text ?? "").trim();
+    if (inChat && m.action && await this.unwelcome(m)) return;
+    if (inChat && !m.action && (await this.chat.extra.ext(m.peer_id)).shut) return;
     if (inChat && m.action) {
       const v = await this.chat.onAction(m).catch((e) => ({ text: this.errorText(e) }));
       if (v?.text) await this.send(m.peer_id, v);

@@ -182,6 +182,8 @@ export interface UnionGuard {
 export type NpAct = "t" | "m" | "k";
 export interface ChatExt {
   aliases?: Record<string, string>; off?: string[]; words?: { w: string; x?: boolean }[];
+  /** бота сюда добавил человек из чёрного списка, а выйти не дали: молчим */
+  shut?: 1 | null;
   /** какие события модерации человек не хочет получать в личку */
   lq?: Record<string, string[]>;
   rnames?: Record<string, string>; linked?: number[]; letters?: boolean; lblock?: number[]; lts?: number;
