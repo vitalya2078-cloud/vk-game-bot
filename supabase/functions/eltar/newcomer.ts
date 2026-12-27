@@ -211,7 +211,7 @@ export class Newcomers {
     if (!m.about && (await this.store.person(u))?.about) await this.store.memberExt(peer, u, { ng: null }); // общая и так видна, копия не нужна
     else if (!m.about && v) {
       await this.store.memberSet(peer, u, "about", v.about!);
-      if (v.nick && !m.nick) await this.store.memberSet(peer, u, "nick", v.nick);
+      if (v.nick && !m.nick) { await this.store.memberSet(peer, u, "nick", v.nick); this.c.calls.forget(peer); }
       const e = m.ext ?? {};
       await this.store.memberExt(peer, u, { ng: null, ...(v.motto && !e.motto ? { motto: v.motto } : {}), ...(v.bd && !e.bd ? { bd: v.bd, by: v.by ?? null } : {}) });
     }
@@ -230,7 +230,7 @@ export class Newcomers {
       // здесь всё остаётся как было
       if (!e.ng) {
         if (x.about) await this.store.memberSet(peer, u, "about", x.about);
-        if (x.nick) await this.store.memberSet(peer, u, "nick", x.nick);
+        if (x.nick) { await this.store.memberSet(peer, u, "nick", x.nick); this.c.calls.forget(peer); }
         await this.store.memberExt(peer, u, { motto: e.motto ?? null, bd: e.bd ?? null, by: e.by ?? null });
       }
       await this.store.personSet(u, null);

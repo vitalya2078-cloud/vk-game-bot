@@ -2,6 +2,7 @@
 // Нажатия callback-кнопок (message_event) правят то же сообщение на месте - бой, сумка, лавка
 // не засоряют чат. Payload кнопок проверяется: пользователь может подменить его вручную.
 
+import { within } from "./callname.ts";
 import { accept, hide, TIDY } from "./tidyrules.ts";
 import { isChat } from "./peers.ts";
 import { jobOk } from "./order.ts";
@@ -1489,7 +1490,7 @@ export class Bot {
 
   /** Сообщение участника; в беседе заодно держим живые карточки внизу чата. */
   onMessage(m: IncomingMessage): Promise<void> {
-    return this.store.event(() => this.message1(m));
+    return within(m.peer_id, () => this.store.event(() => this.message1(m)));
   }
   private async message1(m: IncomingMessage): Promise<void> {
     try {
@@ -1575,7 +1576,7 @@ export class Bot {
   }
 
   onEvent(ev: IncomingEvent): Promise<void> {
-    return this.store.event(() => this.event1(ev));
+    return within(ev.peer_id, () => this.store.event(() => this.event1(ev)));
   }
   private async event1(ev: IncomingEvent): Promise<void> {
     try {

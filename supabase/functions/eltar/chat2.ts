@@ -242,7 +242,7 @@ export class ChatTools {
       const him = target && target > 0 && target !== u ? target : 0, v = (him ? rest(1).replace(/\[id\d+\|[^\]]*\]|@\S+/gi, " ") : rest(1)).trim();
       if (him && !v) {
         const nick = (await this.store.chatMember(peer, him)).nick;
-        return { text: nick ? `🏷 Прозвище ${await this.c.link(him, "gen")}: ${nick}.` : `🏷 У ${await this.c.link(him, "gen")} прозвища нет. Дать: ответом «прозвище Гроза таверн».` };
+        return { text: nick ? `🏷 Прозвище ${await this.c.link(him, "gen", true)}: ${nick}.` : `🏷 У ${await this.c.link(him, "gen", true)} прозвища нет. Дать: ответом «прозвище Гроза таверн».` };
       }
       if (him) {
         await this.c.need(peer, u, "award").catch((e) => {
@@ -250,8 +250,9 @@ export class ChatTools {
         });
         const nick = /^(удалить|сброс|-)$/i.test(v) ? "" : plain(v, 30);
         await this.store.memberSet(peer, him, "nick", nick);
+        this.c.calls.forget(peer);
         this.c.log(peer, u, him, "nick", nick || "убрано");
-        return { text: nick ? `🏷 ${await this.c.link(him)} теперь зовётся «${nick}».` : `🏷 Прозвище ${await this.c.link(him, "gen")} убрано.` };
+        return { text: nick ? `🏷 ${await this.c.link(him, "nom", true)} теперь зовётся «${nick}».` : `🏷 Прозвище ${await this.c.link(him, "gen", true)} убрано.` };
       }
       if (!v) {
         const mem = await this.store.chatMember(peer, u);
@@ -259,7 +260,8 @@ export class ChatTools {
       }
       const nick = /^(удалить|сброс|-)$/i.test(v) ? "" : plain(v, 30);
       await this.store.memberSet(peer, u, "nick", nick);
-      return { text: nick ? `🏷 ${await this.c.link(u)} теперь зовётся «${nick}».` : "🏷 Прозвище убрано." };
+        this.c.calls.forget(peer);
+      return { text: nick ? `🏷 ${await this.c.link(u, "nom", true)} теперь зовётся «${nick}».` : "🏷 Прозвище убрано." };
     }
     // --- триггеры ---
     if (w0 === "+триггер" || w01 === "добавить триггер") {
@@ -443,7 +445,7 @@ export class ChatTools {
       };
       return { text: empty[kind] };
     }
-    const n = await this.c.names(rows.flatMap((r) => [r.user_id, r.ban_by ?? 0]));
+    const n = await this.c.names(rows.flatMap((r) => [r.user_id, r.ban_by ?? 0]), "nom", true);
     const line = (r: ChatListRow, i: number) => {
       const who = `${i + 1}. [id${r.user_id}|${n.get(r.user_id)}]`;
       if (kind === "banned") {

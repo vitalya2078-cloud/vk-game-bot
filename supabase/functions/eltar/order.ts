@@ -199,7 +199,7 @@ export class Order {
 
     // --- прозвища, девиз, звание ---
     if (/^(?:прозвища|список прозвищ|все прозвища)$/.test(low)) {
-      const l = await this.store.nicks(peer), n = await this.c.names(l.slice(0, 50).map((x) => x.id));
+      const l = await this.store.nicks(peer), n = await this.c.names(l.slice(0, 50).map((x) => x.id), "nom", true);
       return { text: l.length ? ["🏷 Прозвища беседы", "", ...l.slice(0, 50).map((x) => `• ${x.nick}: [id${x.id}|${n.get(x.id) ?? "Участник"}]`), ...(l.length > 50 ? [`и ещё ${l.length - 50}`] : [])].join("\n") : "🏷 Прозвищ пока нет. Взять себе: «прозвище Гроза таверн»." };
     }
     if (w0 === "девиз") {

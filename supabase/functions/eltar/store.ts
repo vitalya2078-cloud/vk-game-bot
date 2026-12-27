@@ -312,7 +312,7 @@ const KNOWN = /\b([A-Z_]{3,})\b/;
  */
 export const KEEPS: ReadonlySet<string> = new Set([
   "g_player_get", "g_kv_get", "g_kv_set", "g_me_get", "g_bz_get", "g_rank", "g_top", "g_wb_state", "g_wb_pending", "g_build_state", "g_media_list", "g_visit", "g_war_add", "g_log_error",
-  "c_on_message", "c_chat", "c_member", "c_person", "c_spark_get", "c_bond_list", "c_circle_of", "c_user_counts", "c_newcomer",
+  "c_on_message", "c_chat", "c_member", "c_person", "c_callnames", "c_spark_get", "c_bond_list", "c_circle_of", "c_user_counts", "c_newcomer",
   "c_card_set", "c_card_get", "c_card_body", "c_card_drop", "c_card_due", "c_card_move",
 ]);
 /** Сколько верим запомненному герою, мс: ответ ВК иногда идёт секунды, а за это время в другой копии бота многое меняется. */
@@ -1542,6 +1542,10 @@ export class Store {
   async circleOf(peer: number, user: number): Promise<{ id: number; name: string; owner: number; who: number[] } | null> {
     const r = await this.rpc("c_circle_of", { p_peer: peer, p_user: user });
     return r ? { id: Number(r.id), name: String(r.name), owner: Number(r.owner), who: r.who.map(Number) } : null;
+  }
+  /** Все, у кого есть прозвище: здесь или в общей анкете. */
+  callNames(peer: number): Promise<{ id: number; nick: string }[]> {
+    return this.rpc("c_callnames", { p_peer: peer });
   }
   nicks(peer: number): Promise<{ id: number; nick: string }[]> {
     return this.rpc("c_nicks", { p_peer: peer });

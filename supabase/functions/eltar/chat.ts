@@ -6,6 +6,7 @@
 // Мут в ВК для ботов не существует как отдельная функция - бот удаляет сообщения нарушителя, пока идёт мут.
 
 import { RoleKit } from "./rolekit.ts";
+import { CallNames, type Case, decline, place } from "./callname.ts";
 import { messy } from "./tidyrules.ts";
 import { CHAT_PEER, isChat } from "./peers.ts";
 import type { Durak } from "./durak.ts";
@@ -182,10 +183,19 @@ export class ChatModule {
   greeting: (again: boolean, rights?: boolean) => View = () => ({ text: "👋 Всем привет! Я Эль, летописец этой беседы." });
   clock: () => number = () => Date.now();
 
-  async names(ids: number[], nameCase: NameCase = "nom"): Promise<Map<number, string>> {
-    const out = new Map<number, string>();
-    const uniq = [...new Set(ids.filter((i) => i > 0))];
+  /** Прозвища бесед. */
+  readonly calls = new CallNames((peer) => this.store.callNames(peer));
+  /** Имена для ответа: в беседе - прозвища, у кого они есть. real - только имена из ВК: списки, где важно, кто это на самом деле. */
+  async names(ids: number[], nameCase: NameCase = "nom", real = false): Promise<Map<number, string>> {
+    const out = new Map<number, string>(), peer = place();
+    let uniq = [...new Set(ids.filter((i) => i > 0))];
     if (!uniq.length) return out;
+    if (!real && peer && isChat(peer)) {
+      const nick = await this.calls.of(peer);
+      for (const id of uniq) if (nick.has(id)) out.set(id, decline(nick.get(id)!, nameCase as Case));
+      uniq = uniq.filter((id) => !out.has(id));
+      if (!uniq.length) return out;
+    }
     try {
       const r = await this.vk.call<{ id: number; first_name: string; last_name?: string }[]>("users.get", {
         user_ids: uniq.join(","), name_case: nameCase,
@@ -212,9 +222,9 @@ export class ChatModule {
     return `[club${g}|${this.clubs.get(g)}]`;
   }
 
-  async link(id: number, nameCase: NameCase = "nom"): Promise<string> {
+  async link(id: number, nameCase: NameCase = "nom", real = false): Promise<string> {
     if (id < 0) return this.club(id, nameCase);
-    const n = (await this.names([id], nameCase)).get(id) ?? `id${id}`;
+    const n = (await this.names([id], nameCase, real)).get(id) ?? `id${id}`;
     return `[id${id}|${n.replace(/[\[\]|]/g, "")}]`;
   }
 
@@ -1051,7 +1061,7 @@ export class ChatModule {
   private async modLogView(peer: number): Promise<View> {
     const rows = await this.store.modLogList(peer, 15);
     if (!rows.length) return { text: "📒 Журнал модерации пуст." };
-    const n = await this.names(rows.flatMap((r) => [r.actor, r.target]));
+    const n = await this.names(rows.flatMap((r) => [r.actor, r.target]), "nom", true);
     const lines = rows.map((r) => {
       const t = new Date(r.at).toLocaleString("ru-RU", { timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
       const who = r.actor ? n.get(r.actor) ?? `id${r.actor}` : "бот";

@@ -254,7 +254,7 @@ export class ChatExtra {
     if ((w0 === "айди" || w0 === "id" || w0 === "ид") && words.length <= 2) {
       const who = this.c.target(m, text) ?? u;
       const hero = who > 0 ? await this.store.getPlayer(who) : null;
-      return { text: `🆔 ${who > 0 ? `[id${who}|${(await this.c.names([who])).get(who)}]` : "Сообщество"}: ${who > 0 ? `id${who}` : `club${-who}`}${hero ? `\n⚔ Номер героя: ${hero.num}` : ""}` };
+      return { text: `🆔 ${who > 0 ? `[id${who}|${(await this.c.names([who], "nom", true)).get(who)}]` : "Сообщество"}: ${who > 0 ? `id${who}` : `club${-who}`}${hero ? `\n⚔ Номер героя: ${hero.num}` : ""}` };
     }
     if (!inChat) return null;
 
@@ -454,6 +454,7 @@ export class ChatExtra {
       const me = await this.c.need(peer, u, "amnesty");
       const k = CLEAR_KIND[words[1]];
       const n = await this.store.chatClear(peer, k.k, me.rank);
+      this.c.calls.forget(peer);
       this.c.log(peer, u, 0, "clear", `${k.what}: ${n}`);
       return { text: `🧽 Очищено (${k.what}): ${n}.${k.k === "nicks" || k.k === "ranks" ? " Ранги не ниже вашего не тронуты." : ""}` };
     }

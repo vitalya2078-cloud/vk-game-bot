@@ -48,7 +48,7 @@ export class Hub {
     return {
       text: [
         // ссылка - внизу: жирный после ссылки ВК ставит не туда
-        `📇 ${(await this.c.names([who])).get(who)}${e.badge ? ` ${e.badge}` : ""}`,
+        `📇 ${(await this.c.names([who], "nom", true)).get(who)}${e.badge ? ` ${e.badge}` : ""}`,
         `${RANK_EMOJI[rank]} ${cap(rankName(rank, c.ext?.rnames))}`, ...(roles.length ? [roles.join(", ")] : []),
         ...(e.ttl ? [`🎖 ${e.ttl}`] : []), ...(e.motto ? [`🪶 «${asIs(e.motto)}»`] : []), ...(m.nick ? [`🏷 Прозвище: ${m.nick}`] : []),
         ...(about.length ? ["", "📝 О себе", ...about, ...(rows.length > 4 ? ["Дальше: кнопка «Анкета»"] : [])] : []),
