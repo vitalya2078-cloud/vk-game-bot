@@ -1070,7 +1070,6 @@ export class Bot {
     const inChat = m.peer_id >= CHAT_PEER;
     const raw = (m.text ?? "").trim();
     if (inChat && m.action && await this.unwelcome(m)) return;
-    if (inChat && !m.action && (await this.chat.extra.ext(m.peer_id)).shut) return;
     if (inChat && m.action) {
       const v = await this.chat.onAction(m).catch((e) => ({ text: this.errorText(e) }));
       if (v?.text) await this.send(m.peer_id, v);

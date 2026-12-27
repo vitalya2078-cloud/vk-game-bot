@@ -318,6 +318,7 @@ export class ChatModule {
   async guard(m: IncomingMessage & { conversation_message_id?: number }, text: string): Promise<boolean> {
     const st = await this.store.chatOnMessage(m.peer_id, m.from_id, messageMarks(m, text, this.clock()));
     this.extra.remember(m.peer_id, st.cext);
+    if (st.cext?.shut) return true; // добавил человек из чёрного списка (blacklist.ts)
     if (st.banned) {
       await this.kick(m.peer_id, m.from_id).catch(() => {});
       return true;
