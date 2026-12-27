@@ -1,6 +1,6 @@
 // Порядок в беседе. ВК не умеет показывать сообщение одному участнику, поэтому:
 // у каждого участника одно личное сообщение (стата, меню, герой, списки): новый ответ заменяет прежний;
-// у каждой общей игры (набег, клад, лобби, крестики) одна карточка. Живые сообщения бот держит внизу чата.
+// у каждой общей игры (набег, клад, лобби, крестики) одна карточка, её бот держит внизу чата. Личные ответы сам не переприсылает.
 
 import { callText } from "./call.ts";
 import { rich } from "./rich.ts";
@@ -57,7 +57,7 @@ export function pagesOnly(v: View): boolean {
   return l.length > 0 && l.every((p) => p.a === "npG" || (p.a === "cgm" && /^(?:saga|ttl|wk)/.test(String(p.k))) || (p.a === "pt" && ["menu", "use", "sr", "ti"].includes(String(p.x))));
 }
 
-/** Личное сообщение держится внизу столько минут после последнего обращения. */
+/** Личное сообщение живое (кнопки правят его на месте) столько минут после последнего обращения. */
 export const OWN_MIN = 3;
 
 /** Кнопка с личным ответом? */
@@ -118,7 +118,7 @@ export class Cards {
   }
 
   private stick(slot: string, v: View): boolean {
-    return !v.note && /^(raid|uev|dig|party|ttt|word|shadow|race|quiz|u):/.test(slot);
+    return !v.note && /^(raid|uev|dig|party|ttt|word|shadow|race|quiz):/.test(slot);
   }
 
   /** Новая карточка внизу чата, прежняя исчезает. */
@@ -161,9 +161,8 @@ export class Cards {
   /** Поднять карточки, которые увело вверх перепиской. */
   async bump(peer: number, cmid: number): Promise<void> {
     const due = (await this.store.cardDue(peer, cmid, STICK.gap, STICK.secs, this.now())).sort((a, b) => b.cmid - a.cmid);
-    // поднимаем последнюю игру и последний личный ответ: иначе карточки толкают друг друга и засоряют чат
-    const one = [due.find((c) => !c.slot.startsWith("u:")), due.find((c) => c.slot.startsWith("u:"))].flatMap((c) => (c ? [c] : []));
-    for (const c of one) {
+    // поднимаем только последнюю игру: иначе карточки толкают друг друга и засоряют чат. Личные ответы не трогаем
+    for (const c of due.filter((x) => !x.slot.startsWith("u:")).slice(0, 1)) {
       const fresh = await this.post(peer, c.body);
       if (!fresh) continue;
       const cur = await this.store.cardMove(peer, c.slot, c.cmid, fresh);

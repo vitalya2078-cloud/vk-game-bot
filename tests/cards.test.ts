@@ -42,19 +42,19 @@ Deno.test("личное: одно сообщение на человека в б
   await t.db.close();
 });
 
-Deno.test("личное сообщение держится внизу, пока им пользуются, потом остаётся на месте", async () => {
+Deno.test("личный ответ остаётся на месте: перепиской его не поднимает, повтора нет", async () => {
   const t = await makeBot();
-  await say(t, A, "Эль, меню", 1);
-  const c = t.vk.cmid;
+  for (const cmd of ["Эль, меню", "Эль, анкета", "Эль, кто я"]) {
+    await say(t, A, cmd, t.vk.cmid + 1);
+    const c = t.vk.cmid;
+    t.vk.reset();
+    t.advance(STICK.secs * 1000);
+    await say(t, B, "ку", c + STICK.gap);
+    t.advance(OWN_MIN * 60_000);
+    await say(t, B, "ку", c + 5 * STICK.gap);
+    assertEquals([toChat(t).length, deleted(t).length], [0, 0], cmd);
+  }
   t.vk.reset();
-  t.advance(STICK.secs * 1000);
-  await say(t, B, "ку", c + STICK.gap);
-  assertEquals(toChat(t).length, 1);
-  assertEquals(deleted(t), [String(c)]);
-  t.vk.reset();
-  t.advance(OWN_MIN * 60_000);
-  await say(t, B, "ку", 9000);
-  assertEquals(toChat(t).length, 0);
   // меню из лички прошлой версии
   await t.press(A, { a: "cm", t: "fun", cp: CHAT });
   assertMatch(snack(t), /в самой беседе/);
