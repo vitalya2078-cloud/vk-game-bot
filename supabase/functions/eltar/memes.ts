@@ -175,7 +175,7 @@ export interface Quote { text: string; who: string; day: string; chat: string; f
 /** Цитата на тёмной карточке: лицо, слова, имя, беседа и дата. */
 export async function quoteCard(q: Quote): Promise<Uint8Array> {
   const [bold, regular] = await Promise.all([font("Philosopher-Bold.ttf"), font("Philosopher-Regular.ttf")]);
-  const W = 1200, H = 720, R = 230, cx = 210, cy = 372, X = 372, TW = 700;
+  const W = 1200, H = 720, R = 230, cx = 226, cy = 372, X = 388, TW = 690;
   const img = new Image(W, H);
   for (let y = 0; y < H; y += 4) { // сверху чуть светлее, книзу ночь
     const k = 1 - y / H, c = (a: number, b: number) => Math.round(a + (b - a) * k);
@@ -185,11 +185,11 @@ export async function quoteCard(q: Quote): Promise<Uint8Array> {
   gem(img, 646, 60, 9); gem(img, 622, 60, 4); gem(img, 670, 60, 4);
   const foot = Image.renderText(regular, 25, "Хроники Эльтара", GOLD);
   img.composite(foot, Math.round(659 - foot.width / 2), 688 - Math.round(foot.height / 2) - 6);
-  for (const [d, c] of [[R + 20, 0x8a6f3fff], [R + 16, 0x14102aff], [R + 8, GOLD]] as const) img.composite(new Image(d, d).fill(c).cropCircle(), cx - Math.round(d / 2), cy - Math.round(d / 2));
+  for (const [d, c] of [[R + 20, 0x8a6f3fff], [R + 16, 0x14102aff], [R + 8, GOLD]] as const) img.composite(new Image(d, d).fill(c).roundCorners(34 + Math.round((d - R) / 2)), cx - Math.round(d / 2), cy - Math.round(d / 2));
   let ava: Image | null = null;
   try { if (q.face) ava = await decode(q.face) as Image; } catch { /* без фото */ }
-  if (ava) { ava.cover(R, R).cropCircle(); img.composite(ava, cx - R / 2, cy - R / 2); } else {
-    img.composite(new Image(R, R).fill(0x3a2f66ff).cropCircle(), cx - R / 2, cy - R / 2);
+  if (ava) { ava.cover(R, R).roundCorners(34); img.composite(ava, cx - R / 2, cy - R / 2); } else {
+    img.composite(new Image(R, R).fill(0x3a2f66ff).roundCorners(34), cx - R / 2, cy - R / 2);
     const l = Image.renderText(bold, 110, plain(q.who, 20).slice(0, 1).toUpperCase() || "?", GOLD);
     img.composite(l, cx - Math.round(l.width / 2), cy - Math.round(l.height / 2));
   }
@@ -199,7 +199,7 @@ export async function quoteCard(q: Quote): Promise<Uint8Array> {
     if (k < 1) t.resize(TW, Math.max(1, Math.round(t.height * k)));
     img.composite(t, X, y);
   };
-  const s = plain(q.text, 400), n = s.length, [size, wide] = n <= 60 ? [54, 24] : n <= 140 ? [43, 32] : n <= 260 ? [35, 40] : [29, 49];
+  const s = plain(q.text, 400), n = s.length, [size, wide] = n <= 60 ? [54, 25] : n <= 140 ? [43, 32] : n <= 260 ? [35, 40] : [29, 49];
   const step = Math.round(size * 1.26), l = wrapText(s, wide, 10), top = Math.max(150, Math.round(340 - (l.length * step) / 2));
   const mark = Image.renderText(bold, 150, "«", 0x8a6f3fff);
   img.composite(mark, X - 6, top - 100 - Math.round(mark.height / 4));
