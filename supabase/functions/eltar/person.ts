@@ -87,6 +87,12 @@ export class Person {
   async command(m: IncomingMessage, text: string): Promise<View | null> {
     const peer = m.peer_id, u = m.from_id, raw = this.c.cleanReason(text), low = raw.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim(), t = this.c.target(m, text);
     if (low === "кто ты" && t) return this.c.hub.card(peer, t, u);
+    // «+о себе …»: всё, что дальше, в анкету. С плюсом это точно не разговор, поэтому имя не нужно
+    const plus = raw.trim().match(/^\+\s*(?:о себе|обо мне|анкета|описание)(?![\p{L}\p{N}])[\s:.,-]*/iu);
+    if (plus) {
+      const v = raw.trim().slice(plus[0].length).trim();
+      return v ? { text: await this.c.news.save(peer, u, v) } : this.c.news.ask(u, peer);
+    }
     if (/^о себе(?: |$)/.test(low)) {
       const v = tail(raw, 2);
       return v ? { text: await this.c.news.save(peer, u, v) } : this.c.news.profile(peer, t && t > 0 ? t : u, u);

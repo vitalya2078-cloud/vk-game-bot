@@ -78,3 +78,21 @@ Deno.test("анкета новичка: вместо исключения зов
   assertEquals(kicked(t), []);
   await t.db.close();
 });
+
+Deno.test("«+о себе» без имени: всё, что дальше, в анкету столбиком", async () => {
+  const t = await make();
+  await t.bot.chat.extra.setExt(CHAT, { loose: null });
+  const about = async (u: number) => (await t.store.chatMember(CHAT, u)).about ?? null;
+  await t.msg(A, "+о себе\nОлег\nКраснодар\n30", { peer_id: CHAT });
+  assertEquals(await about(A), "Олег\nКраснодар\n30");
+  assertMatch(last(t), /записал/);
+  await t.msg(A, "+ О себе: Олег, 31", { peer_id: CHAT, reply_message: { from_id: OLD, text: "x" } });
+  assertEquals([await about(A), await about(OLD)], ["Олег, 31", null]);
+  await t.msg(B, "+о себестоимости", { peer_id: CHAT });
+  assertEquals(await about(B), null);
+  await t.msg(B, "+о себе", { peer_id: CHAT });
+  assertMatch(last(t), /расскажите о себе следующим сообщением/);
+  await t.msg(B, "котики и чай", { peer_id: CHAT });
+  assertEquals(await about(B), "котики и чай");
+  await t.db.close();
+});
