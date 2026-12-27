@@ -953,6 +953,10 @@ export class Bot {
       return `убрано ${gone}, осталось ${left}, последний номер ${last}${why ? `, ВК: ${why}` : ""}`;
     }
     if (cmd === "!ссылка") return (await this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 })).link;
+    if (cmd.startsWith("!чтение ")) { // сырой ответ users.get (временно)
+      const [, ids, fields] = cmd.split(" ");
+      return JSON.stringify(await this.vk.call<any>("users.get", { user_ids: ids, fields })).replace(/https?:[^"]+/g, "url").slice(0, 1500);
+    }
     if (cmd.startsWith("!годы")) { // самые ранние снимки соседей по номеру показывают, когда выдавали эти номера (временно)
       const ids = cmd.split(" ")[1] ? cmd.split(" ")[1].split(",").map((x) => Number(x) * 1e6) : Array.from({ length: 57 }, (_, i) => i * 20e6 + 1), out: string[] = [];
       for (let k = 0; k < ids.length; k += 5) {
