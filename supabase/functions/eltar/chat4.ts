@@ -183,7 +183,7 @@ export class ChatPanel {
   }
 
   /** Применить вариант; отмеченный второй раз не трогаем. */
-  private async setOpt(u: number, peer: number, id: string, v: string): Promise<ChatRow> {
+  async setOpt(u: number, peer: number, id: string, v: string): Promise<ChatRow> {
     await OPTS[id].set({ peer, u, c: await this.store.chat(peer), chat: this.c, store: this.store, say: this.say }, v);
     return this.store.chat(peer);
   }

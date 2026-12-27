@@ -709,6 +709,7 @@ export class Bot {
         return (await this.plainWord(m, cmd)) ?? (await this.command(m, cmd, true));
       },
       store: this.store, now: this.now, rng: () => this.rng(), isOwner: (u) => this.treasury.isOwner(u),
+      opt: (u, peer, id, v) => this.chat.panel.setOpt(u, peer, id, v),
       mutate: (u, fn) => this.mutate(u, fn, true), resolve: (m, arg) => this.resolveTarget(m, arg), send: (peer, v) => this.send(peer, v),
       admin: (u, cmd) => this.admin({ from_id: u, peer_id: u, text: cmd } as IncomingMessage, cmd.toLowerCase()), profile: (id, v) => this.publicProfile(id, undefined, null),
     });
@@ -2063,6 +2064,14 @@ export class Bot {
   /** Команды, которые пишут с числом или именем: опечатку в них исправляем кнопкой, сами ничего не запускаем. */
   private static ARGS = ["перевести", "подарить", "кости", "дуэль", "ник", "титул", "профиль", "промокод", "гильдия", "наставник", "ребенок", "вклад", "снять", "дружить", "письмо", "уведомления"];
 
+  /** О каком сообщении бота говорит владелец: на которое ответил или, при словах «эту», «здесь», последнее перед его словами. */
+  private async ownRef(m: IncomingMessage, t: string): Promise<string> {
+    if (m.reply_message) return m.reply_message.from_id < 0 ? m.reply_message.text ?? "" : "";
+    if (!/(?:^|\s)(?:эт[а-я]{1,3}|тут|здесь|там|его|ее|их)(?=\s|$|[.,!?])/i.test(t.replace(/ё/g, "е"))) return "";
+    const h = await this.vk.call<{ items?: { out?: number; text?: string }[] }>("messages.getHistory", { peer_id: m.peer_id, count: 5 }).catch(() => undefined);
+    return h?.items?.find((x) => x.out === 1 && x.text)?.text ?? "";
+  }
+
   /** Незнакомый текст в личке: раскладка, опечатка в команде, похожие разделы. */
   private async guess(m: IncomingMessage, text: string, map: Record<string, string>): Promise<View> {
     const u = m.from_id, me = await this.store.getPlayer(u);
@@ -2070,10 +2079,10 @@ export class Bot {
     await this.ai.load();
     const say = (s: string) => btn.cb(`👉 ${s}`.slice(0, 40), { a: "say", t: s.slice(0, 80) }, "positive");
     if (!m.web && words.length < 4 && me && !me.banned) { // ответ на вопрос Эля
-      const v = await this.owner.waits(u) ? await this.owner.smart(u, t) : this.aihelp.waits(me) ? await this.aihelp.reply(u, me, t) : null;
+      const v = await this.owner.waits(u) ? await this.owner.smart(u, t, [], await this.ownRef(m, t)) : this.aihelp.waits(me) ? await this.aihelp.reply(u, me, t) : null;
       if (v) return v;
     }
-    if ((words.length > 1 || SUM.test(t)) && !m.web && (await this.owner.mine(u))) return (await this.owner.smart(u, text, pictures(m))) ?? this.findView(t, [], me);
+    if ((words.length > 1 || SUM.test(t) || m.reply_message) && !m.web && (await this.owner.mine(u))) return (await this.owner.smart(u, text, pictures(m), await this.ownRef(m, t))) ?? this.findView(t, [], me);
     if (/^\d{1,6}$/.test(t)) return this.findView(" ", [say(`профиль ${t}`)]);
     if (/^(а )?(что|куда|чем) (мне )?(теперь )?(тут |здесь )?(делать|дальше|идти|заняться)( дальше| теперь)?\??$|^дальше$/.test(words.join(" "))) {
       if (me) return this.nextView(await this.look(me));
