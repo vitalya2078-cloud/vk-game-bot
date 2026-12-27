@@ -18,8 +18,8 @@ import { BANK } from "./quizbank.ts";
 import type { Store } from "./store.ts";
 import { btn, type Button, inline, type Payload } from "./vk.ts";
 
-/** last - сколько прошлых вопросов помним; hints - сколько подсказок; give - через сколько секунд сдаться может любой; daily - верных ответов с наградой в день */
-export const VQ = { miss: 8, last: 120, hints: 3, give: 30, daily: 20 };
+/** last - сколько прошлых вопросов помним; hints - сколько подсказок, каждая открывает одну букву и приходит сама раз в QUIZ_SECONDS; give - через сколько секунд сдаться может любой; daily - верных ответов с наградой в день */
+export const VQ = { miss: 8, last: 120, hints: 5, give: 30, daily: 20 };
 /** эльтарские вопросы: первые в списке, дальше там загадки, которые есть и в общем */
 const OURS = QUIZ.slice(0, 18), BASE = 1000;
 /** by - кто спросил; i - вопрос; o - открытые места в ответе; h - подсказок дано; t - когда спросили */
@@ -56,9 +56,7 @@ export class ChatQuiz implements Pack {
   readonly id = "vq";
   /** подключает бот */
   send: (peer: number, v: View) => Promise<unknown> = () => Promise.reject(new Error("нет отправки"));
-  sync: (peer: number, slot: string, v: View) => Promise<unknown> = () => Promise.resolve();
   drop: (peer: number, slot: string) => Promise<unknown> = () => Promise.resolve();
-  close: (peer: number, slot: string, v: View) => Promise<boolean> = () => Promise.resolve(false);
   constructor(private c: ChatModule, private st: Store, private rng: Rng, private now: () => number) {}
 
   async command(x: Ask): Promise<View | null> {
@@ -88,6 +86,8 @@ export class ChatQuiz implements Pack {
     const old = await this.st.tblGet<QuizState>(peer, "quiz");
     if (old) {
       if (Date.parse(old.until) > this.now()) return { ...this.view(old, ["⏳ Этот вопрос ещё ждёт ответа.", ""]), fresh: true };
+      const h = this.goes(old) ? await this.hint(old) : null; // срок буквы настал только что: заодно открываем её
+      if (h?.text) return h;
       await this.late(old);
     }
     if ((await this.c.extra.ext(peer)).mr) return { text: "🏃 Сейчас идёт марафон: отвечайте на его вопросы. Закончить его: «Эль, стоп».", note: true };
@@ -107,7 +107,7 @@ export class ChatQuiz implements Pack {
       card: `quiz:${t.id}`, until: Date.parse(t.until),
       text: [
         ...pre, "❓ Викторина Летописца", "", quizOf(s.i).q, "", ...(s.h ? [`💡 ${mask(s)}`, ""] : []),
-        "Пишите ответ прямо в беседу.", `Первому верному: +1 к репутации, искры и ${QUIZ_GOLD} 🪙 герою.`, `Через ${QUIZ_SECONDS / 60} минуты ответ откроется сам.`,
+        "Пишите ответ прямо в беседу.", `Первому верному: +1 к репутации, искры и ${QUIZ_GOLD} 🪙 герою.`, more ? `Новая буква через ${QUIZ_SECONDS / 60} минуты.` : `Через ${QUIZ_SECONDS / 60} минуты ответ откроется сам.`,
       ].join("\n"),
       kb: inline([[...(more ? [this.b("💡 Подсказка", "hint", t.id, "primary")] : []), this.b("🏳 Сдаёмся", "give", t.id)]]),
     };
@@ -116,11 +116,11 @@ export class ChatQuiz implements Pack {
   private async hint(t: TableRow<QuizState>): Promise<View> {
     const s = t.state, hid = hidden(s);
     if (s.h >= VQ.hints || hid.length < 2) return { text: "", snack: "Больше подсказывать нечем" };
-    const open = Math.min(hid.length - 1, Math.max(1, Math.round((hid.length + s.o.length) / 4)));
-    for (let j = 0; j < open; j++) s.o.push(hid.splice(Math.floor(this.rng() * hid.length), 1)[0]);
+    s.o.push(hid[Math.floor(this.rng() * hid.length)]);
     s.h++;
-    if (!(await this.st.tblSave(t.id, t.version, s, false, Date.parse(t.until)))) return { text: "", snack: "Подсказку уже открыли" };
-    return this.view(t);
+    const until = this.now() + QUIZ_SECONDS * 1000; // следующая буква или ответ - через полный срок
+    if (!(await this.st.tblSave(t.id, t.version, s, false, until))) return { text: "", snack: "Подсказку уже открыли" };
+    return { ...this.view({ ...t, until: new Date(until).toISOString() }, [`💡 Подсказка ${s.h}: открываю букву`, ""]), fresh: true };
   }
 
   private async give(u: number, t: TableRow<QuizState>): Promise<View> {
@@ -135,15 +135,27 @@ export class ChatQuiz implements Pack {
     for (let i = 0, x: TableRow<unknown> | null = t; i < 5 && x?.id === t.id; i++, x = await this.st.tblGet(t.peer_id, "quiz")) {
       if (!(await this.st.tblSave(x.id, x.version, x.state, true, Date.parse(x.until)))) continue;
       await this.c.extra.setExt(t.peer_id, { vq: null });
-      return { text: [how, "", quizOf(s.i).q, "", `✅ Ответ: ${quizOf(s.i).a[0]}`].join("\n"), kb: this.again() };
+      return { text: [how, "", quizOf(s.i).q, "", `✅ Ответ: ${quizOf(s.i).a[0]}`].join("\n"), kb: this.again(), fresh: true };
     }
     return null;
   }
 
-  /** Время вопроса вышло: та же карточка показывает ответ. Прошло слишком много (сервер стоял) - закрываем молча. */
+  /** Итог приходит новым сообщением внизу, прежний вопрос исчезает. */
+  private async finish(peer: number, id: number, v: View): Promise<void> {
+    await this.drop(peer, `quiz:${id}`);
+    await this.send(peer, { ...v, fresh: true });
+  }
+  private goes = (t: TableRow<QuizState>) => t.state.h < VQ.hints && hidden(t.state).length > 1 && this.now() - Date.parse(t.until) < 5 * 60_000;
+  /** Срок вышел: открываем ещё букву новым сообщением, а когда подсказки кончились - ответ. Сервер долго стоял - сразу ответ. */
   private async late(t: TableRow<unknown>): Promise<void> {
+    const q = t as TableRow<QuizState>;
+    if (this.goes(q)) {
+      const h = await this.hint(q);
+      if (h.text) await this.send(q.peer_id, h);
+      return;
+    }
     const v = await this.stop(t, "⌛ Время вышло. В этот раз никто не угадал.");
-    if (v) await this.close(t.peer_id, `quiz:${t.id}`, v);
+    if (v) await this.finish(t.peer_id, t.id, v);
   }
   /** Раз в минуту по расписанию. */
   async sweep(): Promise<number> {
@@ -174,8 +186,8 @@ export class ChatQuiz implements Pack {
     if (HINT.test(low) || GIVE.test(low)) {
       const v = HINT.test(low) ? await this.hint(t) : await this.give(u, t);
       if (!v.text) await this.send(peer, { text: `✋ ${v.snack}.`, note: true });
-      else if (v.card) await this.sync(peer, v.card, v);
-      else if (!(await this.close(peer, `quiz:${t.id}`, v))) await this.send(peer, { ...v, fresh: true });
+      else if (v.card) await this.send(peer, v);
+      else await this.finish(peer, t.id, v);
       return true;
     }
     if (!quizRight(t.state.i, text)) return !reply && guess(text) && await this.miss(peer, t.id, text);

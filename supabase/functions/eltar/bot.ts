@@ -660,8 +660,6 @@ export class Bot {
     this.chat.mara.send = (peer, v) => this.publish(peer, v);
     const vq = this.chat.vq = new ChatQuiz(this.chat, this.store, this.rng, this.now);
     vq.send = (peer, v) => v.note ? this.send(peer, v) : this.publish(peer, v);
-    vq.sync = (peer, slot, v) => this.cards.sync(peer, slot, v);
-    vq.close = (peer, slot, v) => this.cards.close(peer, slot, v);
     vq.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
     this.chat.newpage = new NewPage(this.chat, this.store, this.vk, this.now);
     this.chat.scene = new Scene(this.chat, this.store, this.rng, this.now);

@@ -13,30 +13,43 @@ const row = async (t: T) => (await t.db.query<any>("select * from eltar.chat_tab
 const sends = (t: T) => t.vk.calls.filter((c) => c.method === "messages.send").length;
 const btns = (t: T) => kbPayloads(t.vk.last()).map((p) => p.k);
 
-Deno.test("викторина: без ответа вопрос закрывается сам, ответ открыт в той же карточке, следующий вопрос новый", async () => {
+const fix = (t: T, a: string) => t.db.query(`update eltar.chat_tables set state = jsonb_set(state, '{i}', '${BANK.findIndex((x) => x.a[0] === a)}')`);
+const edits = (t: T) => t.vk.calls.filter((c) => c.method === "messages.edit").length;
+
+Deno.test("викторина: раз в две минуты новое сообщение с ещё одной буквой, потом ответ новым сообщением", async () => {
   const t = await makeBot({ named: true });
-  await say(t, A, "Эль, викторина");
-  assertMatch(t.vk.last().message, /❓ Викторина Летописца/);
-  assert(!/Бот должен/.test(t.vk.last().message));
+  await say(t, A, "викторина");
+  assertMatch(t.vk.last().message, /❓ Викторина Летописца[\s\S]*Новая буква через 2 минуты/);
   assertEquals(btns(t), ["hint", "give"]);
-  const q = (await row(t)).state.i;
+  await fix(t, "канберра");
   t.vk.reset();
   t.advance(QUIZ_SECONDS * 1000 - 5000);
   await t.bot.remindSweep();
-  assertEquals(t.vk.calls.filter((c) => c.method === "messages.edit").length, 0, "время ещё есть");
+  assertEquals(sends(t), 0, "ещё рано");
   t.advance(6000);
+  for (let h = 1; h <= VQ.hints; h++) {
+    t.vk.reset();
+    await Promise.all([t.bot.remindSweep(), t.bot.remindSweep()]);
+    assertEquals([sends(t), edits(t)], [1, 0], `подсказка ${h}`);
+    const m = t.vk.last().message, mask = m.match(/💡 ([▪А-Я ]+)\n/)![1];
+    assertMatch(m, new RegExp(`Подсказка ${h}: открываю букву`));
+    assertEquals(mask.replace(/[▪ ]/g, "").length, h, mask);
+    assert(t.vk.calls.some((c) => c.method === "messages.delete"), "прежний вопрос не копится");
+    await t.bot.remindSweep();
+    assertEquals(sends(t), 1, "не чаще раза в две минуты");
+    t.advance(QUIZ_SECONDS * 1000 + 1000);
+  }
+  t.vk.reset();
   await Promise.all([t.bot.remindSweep(), t.bot.remindSweep()]);
-  assertEquals([sends(t), t.vk.calls.filter((c) => c.method === "messages.edit").length], [0, 1]);
-  const e = t.vk.last("messages.edit");
-  assertMatch(e.message, /Время вышло/);
-  assert(e.message.includes(quizOf(q).q) && e.message.includes(`Ответ: ${quizOf(q).a[0]}`));
+  assertEquals([sends(t), edits(t)], [1, 0]);
+  const e = t.vk.last();
+  assertMatch(e.message, /Время вышло[\s\S]*Столица Австралии[\s\S]*Ответ: канберра/);
   assertEquals(kbPayloads(e).map((p) => p.k), ["new"]);
   t.vk.reset();
-  await say(t, B, quizOf(q).a[0]);
+  await say(t, B, "канберра");
   assertEquals(sends(t), 0, "поздний ответ - тишина");
   await t.press(B, kbPayloads(e)[0], C);
   assertMatch(t.vk.last().message, /❓ Викторина Летописца/);
-  assert((await row(t)).state.i !== q);
   await t.db.close();
 });
 
@@ -64,24 +77,26 @@ Deno.test("викторина: повтор команды показывает 
   await t.db.close();
 });
 
-Deno.test("викторина: подсказки в той же карточке, сдаться сразу может начавший, остальные через полминуты", async () => {
+Deno.test("викторина: подсказку можно взять раньше, всё новыми сообщениями; сдаться сразу может начавший", async () => {
   const t = await makeBot({ named: true });
   await say(t, A, "Эль, викторина");
-  await t.db.query(`update eltar.chat_tables set state = jsonb_set(state, '{i}', '${BANK.findIndex((x) => x.a[0] === "канберра")}')`);
+  await fix(t, "канберра");
   const [hint, give] = kbPayloads(t.vk.last());
-  t.vk.reset();
-  await t.press(B, hint, C);
-  assertMatch(t.vk.last("messages.edit").message, /💡 [▪А-Я ]*[А-Я]/);
-  await say(t, B, "подсказка");
-  await t.press(B, hint, C);
-  assertEquals((await row(t)).state.h, VQ.hints);
-  assert(!kbPayloads(t.vk.last("messages.edit")).some((p) => p.k === "hint"));
-  assertEquals(sends(t), 0);
+  for (let h = 1; h <= VQ.hints; h++) {
+    t.vk.reset();
+    if (h % 2) await t.press(B, hint, C); else await say(t, B, "подсказка");
+    assertEquals([sends(t), edits(t)], [1, 0]);
+    assertMatch(t.vk.last().message, new RegExp(`Подсказка ${h}:`));
+  }
+  assertEquals(btns(t), ["give"]);
+  assertMatch(t.vk.last().message, /ответ откроется сам/);
   await t.press(B, give, C);
   assertMatch(JSON.stringify(t.vk.last("messages.sendMessageEventAnswer")), /подумать ещё/);
   assertEquals((await row(t)).status, "active");
+  t.vk.reset();
   await say(t, A, "Сдаюсь");
-  assertMatch(t.vk.last("messages.edit").message, /Сдаёмся! Вот ответ[\s\S]*канберра/);
+  assertEquals([sends(t), edits(t)], [1, 0]);
+  assertMatch(t.vk.last().message, /Сдаёмся! Вот ответ[\s\S]*канберра/);
   assertEquals((await row(t)).status, "done");
   await t.press(B, hint, C);
   assertMatch(JSON.stringify(t.vk.last("messages.sendMessageEventAnswer")), /уже закрыт/);
@@ -91,8 +106,11 @@ Deno.test("викторина: подсказки в той же карточк�
   assertEquals(sends(t), 0, "без вопроса это обычные слова");
   await say(t, A, "Эль, викторина");
   t.advance(31_000);
-  await t.press(B, kbPayloads(t.vk.last())[1], C);
-  assertMatch(t.vk.last("messages.edit").message, /Вот ответ/);
+  const p = kbPayloads(t.vk.last())[1];
+  t.vk.reset();
+  await t.press(B, p, C);
+  assertEquals([sends(t), edits(t)], [1, 0]);
+  assertMatch(t.vk.last().message, /Вот ответ/);
   await t.db.close();
 });
 
