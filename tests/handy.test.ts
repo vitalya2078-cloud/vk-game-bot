@@ -12,6 +12,7 @@ Deno.test("калькулятор считает точно и не путает
   for (const s of ["5/0", "(2+3", "2++", "√(1-5)", "9^99"]) assertThrows(() => calc(s));
   assertEquals(num(1234567.5), "1 234 567,5");
   assertEquals(solve("сколько будет 2+2?"), "🧮 2+2 = 4");
+  assertEquals(solve("реши 40 : 2 + √9"), "🧮 40 : 2 + √9 = 23");
   for (const s of ["27-12-2026", "18:30", "сколько будет дождей", "8-800-555-35-35"]) assertEquals(solve(s), null, s);
 });
 

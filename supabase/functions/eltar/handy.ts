@@ -77,7 +77,7 @@ export function solve(raw: string): string | null {
   const cmd = SOLVE.test(raw), s = raw.replace(SOLVE, "").trim();
   if (s.length > 200 || (!cmd && (!BARE.test(s) || /^\d+(?:-\d+){2,}$|^\d+:\d+$/.test(s)))) return null;
   const v = calc(s);
-  return v === null ? null : `🧮 ${plain(s.replace(/\s*(?:=\s*)?\??\s*$/, ""), 120)} = ${num(v)}`;
+  return v === null ? null : `🧮 ${s.replace(/\s*(?:=\s*)?\??\s*$/, "").replace(/\s+/g, " ")} = ${num(v)}`;
 }
 
 // ---------------- валюты ----------------
@@ -189,7 +189,7 @@ export class Handy implements Pack {
     if (!r) return { text: "💱 Курсы сейчас не загрузились. Попробуйте позже." };
     const per = (k: string) => k === "RUB" ? 1 : r.v[k];
     if (!per(from) || !per(to)) return { text: "💱 Курса этой валюты у ЦБ нет." };
-    const v = n * per(from) / per(to), show = (y: number, k: string) => `${num(y, y && Math.abs(y) < 1 ? 4 : 2)} ${SIGN[k] ?? k}`;
+    const v = n * per(from) / per(to), show = (y: number, k: string) => `${num(y, y && Math.abs(y) < 1 ? 4 : 2).replace(/,(\d)$/, ",$10")} ${SIGN[k] ?? k}`;
     return { text: `💱 ${show(n, from)} = ${show(v, to)}\n\nПо курсу ЦБ${r.date ? ` на ${r.date}` : ""}. В обменнике будет немного иначе.` };
   }
   private async army(x: Ask, arg: string): Promise<View> {

@@ -752,7 +752,7 @@ export class ChatExtra {
       if (!p) return { text: `🌍 Не нашёл город «${q}».` };
       const f = await this.getJson(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,wind_speed_10m_max&forecast_days=${Math.max(2, from + n)}&timezone=auto&wind_speed_unit=ms`);
       const c = f?.current ?? {};
-      const t = (x: number) => `${x > 0 ? "+" : ""}${Math.round(x)}°`;
+      const t = (x: number) => `${Math.round(x) > 0 ? "+" : ""}${Math.round(x) || 0}°`;
       if (n) {
         const d = f?.daily ?? {}, days = (d.time ?? []).slice(from, from + n) as string[];
         if (!days.length) throw new Error("нет прогноза");
