@@ -32,7 +32,7 @@ import { SWEAR_RE } from "./meta.ts";
 import { GameError, withKb, Rng } from "./engine.ts";
 import type { ChatExt, ChatRow } from "./store.ts";
 import { ChatMember, ChatRatingRow, Store } from "./store.ts";
-import { btn, Button, fmt, HIDE_KB, inline, type Payload, persistent, VkApi } from "./vk.ts";
+import { btn, Button, fmt, HIDE_KB, inline, type Keyboard, type Payload, persistent, VkApi } from "./vk.ts";
 import { PhotoUploader, renderChart } from "./images.ts";
 import { messageMarks, type Sparks } from "./sparks.ts";
 import type { IncomingMessage, View } from "./bot.ts";
@@ -410,9 +410,9 @@ export class ChatModule {
   }
 
   /** mention - упоминания с уведомлением (созыв, напоминания). */
-  async say(peer: number, text: string, mention = false): Promise<boolean> {
+  async say(peer: number, text: string, mention = false, keyboard?: Keyboard): Promise<boolean> {
     return await this.vk.call("messages.send", {
-      peer_id: peer, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: mention ? 0 : 1,
+      peer_id: peer, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: mention ? 0 : 1, ...(keyboard ? { keyboard } : {}),
     }).then(async () => (await this.sticks?.event(peer, text).catch((e) => console.error("sticker", e)), true)).catch((e) => {
       console.error("say", e);
       this.lost(peer, e);
@@ -456,8 +456,9 @@ export class ChatModule {
         await this.extra.setExt(m.peer_id, { su: { s: "out" } }).catch((e) => console.error("su", e));
         return null;
       }
+      if (member > 0 && member !== m.from_id && (await this.store.chat(m.peer_id)).ext?.aq) await this.store.memberExt(m.peer_id, member, { aq: null }).catch((e) => console.error("aq", e));
       if (member <= 0 || member !== m.from_id) return null;
-      await this.store.memberExt(m.peer_id, member, { left_at: new Date().toISOString(), ag: null, av: null }).catch((e) => console.error("left_at", e));
+      await this.store.memberExt(m.peer_id, member, { left_at: new Date().toISOString(), ag: null, av: null, aq: null }).catch((e) => console.error("left_at", e));
       const chat = await this.store.chat(m.peer_id);
       if (chat.ext?.quiet) return null; // за входом и выходом смотрит другой бот
       const out = !!chat.leave_kick && await this.kick(m.peer_id, member).then(() => true).catch(() => false);
@@ -505,6 +506,7 @@ export class ChatModule {
   /** Обычная встреча новичка: приветствие, капча, вопрос о возрасте. */
   async meet(peer: number, member: number, by: number): Promise<View | null> {
     const chat = await this.store.chat(peer), age = await this.warden.ageStart(peer, member, chat.ext);
+    await this.warden.introStart(peer, member, chat.ext).catch((e) => console.error("aq", e));
     if (chat.ext?.quiet) return age ? { text: `${age}\n\n👋 ${await this.link(member)}`, fresh: true } : null; // новичков встречает другой бот
     if (chat.captcha) {
       await this.store.memberExt(peer, member, { cp: null });
@@ -537,12 +539,12 @@ export class ChatModule {
     if (od) return od;
     const sh = inChat ? await this.shield.command(m, text) : null;
     if (sh) return sh;
+    const wd = inChat ? await this.warden.command(m, text) : null;
+    if (wd) return wd;
     const pn = inChat ? await this.person.command(m, text) : null;
     if (pn) return pn;
     const nc = inChat ? await this.news.command(m, text, target) : null;
     if (nc) return nc;
-    const wd = inChat ? await this.warden.command(m, text) : null;
-    if (wd) return wd;
     const q = ask(m, text, inChat, target);
     for (const p of this.packs) {
       const v = await p.command(q);
@@ -1213,7 +1215,7 @@ export const CHAT_WORDS = new Set([
   "кто", "шанс", "вероятность", "выбери", "ролл", "roll",
   "викторина", "пара дня", "герой дня", "рулетка",
   "анкета", "скрыть город", "скрыть пол и город", "показать пол и город", "знакомство", "роль", "роли", "снять роль", "создать роль", "новая роль", "все настройки", "мои команды", "закладка", "закладки", "+закладка", "мои закладки", "мои награды", "прощание", "автокик новичков", "карточка новичка", "правила", "приветствие", "антиссылки", "антимат", "антифлуд", "лимит варнов", "модеры", "команды беседы",
-  "настройки", "возраст", "возраст голосом", "возраст текстом", "возраст спрашивать", "возраст выкл", "автокик молчунов", "жалобы вкл", "жалобы выкл", "лестница", "журнал", "капча", "график", "график активности", "команды модерации",
+  "настройки", "анкета новичка", "возраст", "возраст голосом", "возраст текстом", "возраст спрашивать", "возраст выкл", "автокик молчунов", "жалобы вкл", "жалобы выкл", "лестница", "журнал", "капча", "график", "график активности", "команды модерации",
   "ранг", "снять ранг",
 
   "модер", "снять модер", "размодер", "мут", "размут", "варн", "пред", "снять варн", "разварн", "варны", "кик", "бан", "разбан",

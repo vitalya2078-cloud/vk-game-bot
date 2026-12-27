@@ -7,11 +7,14 @@ import { GameError } from "./engine.ts";
 import { plural } from "./foes.ts";
 import type { Appeal, ChatExt, Store } from "./store.ts";
 import { btn, inline, type Payload } from "./vk.ts";
+import { autoMark } from "./newcomer.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 
 const H = 3_600_000, DAY = 24 * H;
 /** Мут за нарушение, минут; сколько ждём голосовое после напоминания; сколько ждём молчунов; срок на объяснение. */
 export const WARD = { mute: 30, ageMore: 12 * H, wait: DAY, explain: H };
+/** Анкета новичка: первое напоминание, следующие, срок после последнего. */
+export const INTRO = { first: 3 * H, next: 10 * H, last: 12 * H };
 export const AGE_AWARD = "18+";
 /** Ступени лестницы: число - мут в минутах. */
 export const STEPS = ["0", "60", "360", "1440", "4320", "10080", "kick", "ban"];
@@ -231,6 +234,7 @@ export class Warden {
     let n = 0;
     for (const { peer, ext } of await this.st.wardChats()) {
       if (ext.age) n += await this.ageSweep(peer, ext.age).catch((e) => (console.error("age", peer, e), 0));
+      if (ext.aq) n += await this.introSweep(peer, ext.aq).catch((e) => (console.error("intro", peer, e), 0));
       if (ext.sl) n += await this.silentSweep(peer, ext.sl).catch((e) => (console.error("silent", peer, e), 0));
     }
     return n;
@@ -258,6 +262,58 @@ export class Warden {
       await this.toAdmins(peer, () => ({ text: `🎙 Не назвали возраст: ${list}\n\nРешать вам: «кик» ответом или «Эль, возраст» ответом, если всё в порядке.` }));
     }
     return late.length + out.length;
+  }
+
+  /** Новичок без анкеты в беседе, где она обязательна: начинаем отсчёт. */
+  async introStart(peer: number, user: number, ext: ChatExt | undefined): Promise<void> {
+    if (!ext?.aq || (await this.st.cardOf(peer, user)).about || (await this.c.perms(peer, user)).rank >= 1) return;
+    await this.st.memberExt(peer, user, { aq: `0|${new Date(this.now()).toISOString()}` });
+  }
+
+  private async introSweep(peer: number, q: { n: number; k?: 1; at: string }): Promise<number> {
+    const now = this.now(), due = new Map<number, number[]>(), out: number[] = [];
+    for (const r of await this.st.extList(peer, "aq", 200)) {
+      const [c, at] = String(r.v).split("|"), n = Number(c), t = Date.parse(at), end = n >= q.n;
+      const stale = !n && t < Date.parse(q.at);
+      if (!stale && now < t + (end ? INTRO.last : n ? INTRO.next : INTRO.first)) continue;
+      const m = stale ? null : await this.st.cardOf(peer, r.user_id);
+      if (!m || m.about || (await this.c.perms(peer, r.user_id)).rank >= 1) await this.st.memberExt(peer, r.user_id, { aq: null });
+      else if (!end) due.set(n + 1, [...(due.get(n + 1) ?? []), r.user_id]);
+      else if (!m.ext?.aw || Date.parse(m.ext.aw) < now) out.push(r.user_id); // нажал «О себе» и пишет: подождём
+    }
+    const names = async (ids: number[]) => (await Promise.all(ids.map((x) => this.c.link(x)))).join(", "), at = new Date(now).toISOString();
+    let sent = 0;
+    for (const [n, all] of due) for (let i = 0; i < all.length; i += 20) {
+      const ids = all.slice(i, i + 20), last = n >= q.n;
+      const text = [`📝 ${await names(ids)}`, "", last ? "Последнее напоминание: анкета всё ещё пустая." : "Расскажите о себе: как зовут, откуда, чем увлекаетесь.",
+        "Нажмите кнопку и ответьте одним сообщением.", ...(last ? ["", q.k ? "Через 12 часов без анкеты придётся попрощаться." : "Через 12 часов без анкеты позову админов."] : [])].join("\n");
+      // счёт идёт, только когда напоминание дошло
+      if (!await this.c.say(peer, text, true, inline([[btn.cb("📝 О себе", { a: "anq" }, "primary")]]))) continue;
+      sent += ids.length;
+      for (const x of ids) await this.st.memberExt(peer, x, { aq: `${n}|${at}`, aw: autoMark(now) });
+    }
+    if (!out.length) return sent;
+    const gone: number[] = [], stay: number[] = [];
+    for (const x of out) {
+      await this.st.memberExt(peer, x, { aq: null });
+      const ok = !!q.k && await this.c.kick(peer, x).then(() => true).catch(() => false);
+      if (ok) this.c.log(peer, 0, x, "kick", "без анкеты");
+      (ok ? gone : stay).push(x);
+    }
+    if (gone.length) await this.c.say(peer, `🚪 Не рассказали о себе и покинули беседу: ${await names(gone)}\n\nВернуться можно по приглашению.`);
+    if (stay.length) {
+      const list = await names(stay);
+      await this.toAdmins(peer, () => ({ text: `📝 Не заполнили анкету после ${q.n} напоминаний: ${list}\n\n${q.k ? "Исключить не вышло: проверьте мои права администратора." : "Решать вам: «кик» ответом на сообщение."}` }));
+    }
+    return sent + out.length;
+  }
+
+  /** Обязательная анкета: n напоминаний, 0 - выключить. */
+  async setIntro(peer: number, n: number, k: boolean): Promise<string> {
+    if (n && (n < 2 || n > 3)) throw new GameError("Напоминаний может быть два или три.");
+    const was = (await this.c.extra.ext(peer)).aq;
+    await this.c.extra.setExt(peer, { aq: n ? { n, ...(k ? { k: 1 as const } : {}), at: was?.at ?? new Date(this.now()).toISOString() } : null });
+    return n ? `📝 Анкета новичка обязательна. Напомню ${n} раза за первые сутки с небольшим, потом ещё через 12 часов ${k ? "исключу" : "позову админов"}. Тех, кто уже в беседе, не трогаю.` : "📝 Анкета теперь по желанию.";
   }
 
   /** Раз в d дней: предупредить молчунов, через сутки прислать админам список с кнопкой. Сам бот никого не исключает. */
@@ -321,6 +377,11 @@ export class Warden {
     if (r) {
       await this.c.need(peer, u, "settings");
       return { text: await this.setAge(peer, r[2] === "выкл" ? 0 : Number(r[2]), r[1] === "голосом" ? 1 : r[1] === "текстом" ? 0 : undefined) };
+    }
+    r = s.match(/^анкета новичка (выкл|[23])( админам)?$/);
+    if (r) {
+      await this.c.need(peer, u, "settings");
+      return { text: await this.setIntro(peer, r[1] === "выкл" ? 0 : Number(r[1]), !r[2]) };
     }
     r = s.match(/^автокик молчунов (выкл|\d{1,3})$/);
     if (r) {

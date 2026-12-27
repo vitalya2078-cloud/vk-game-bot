@@ -16,6 +16,8 @@ const HOUR = 3_600_000, DAY = 24 * HOUR;
 const ASK_MS = 10 * 60_000;
 /** Сколько после входа узнаём рассказ о себе в обычном сообщении. Метка в том же поле aw, но на век раньше: просьбу по кнопке с ней не спутать. */
 const AUTO_MS = DAY, AUTO = 36_525 * DAY;
+/** Метка «узнавать рассказ о себе ещё сутки». */
+export const autoMark = (now: number) => new Date(now + AUTO_MS - AUTO).toISOString();
 export const QUIET_STEPS = [0, 3, 7, 14, 30];
 /** За сколько до исключения предупреждаем: за сутки, при сроке в один день - за полдня. */
 export const warnLead = (d: number) => (d > 1 ? DAY : DAY / 2);
@@ -52,8 +54,9 @@ export class Newcomers {
         rows.push([btn.cb("📜 Показать мою анкету", { a: "anU" }, "positive")], [btn.cb("✏ Создать новую", { a: "anq" }), ...(chat.rules ? [rules] : [])]);
       } else {
         lines.push("", ask ? (voice ? "📝 Расскажите о себе, а возраст назовите голосовым сообщением." : "📝 Расскажите о себе одним сообщением: имя, возраст, город, увлечения.") : "📝 Расскажите о себе одним сообщением: имя, город, увлечения.");
+        if (chat.ext?.aq) lines.push("", "❗ Анкета здесь обязательна.");
         rows.push([btn.cb("📝 О себе", { a: "anq" }, "primary"), ...(chat.rules ? [rules] : f && !f.hero ? [await this.c.dmLink()] : [])]);
-        await this.store.memberExt(peer, user, { aw: new Date(this.now() + AUTO_MS - AUTO).toISOString() }).catch((e) => console.error("aw", e));
+        await this.store.memberExt(peer, user, { aw: autoMark(this.now()) }).catch((e) => console.error("aw", e));
       }
     } else if (ask) lines.push("", ask);
     return { text: lines.join("\n"), ...(rows.length ? { kb: inline(rows) } : {}), fresh: true };

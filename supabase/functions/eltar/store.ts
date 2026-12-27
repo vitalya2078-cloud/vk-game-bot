@@ -167,6 +167,7 @@ export interface MemberExt {
   /** новичок: когда вошёл и ещё молчит, когда предупредили; до какого времени ждём анкету */
   jn?: string; jw?: string; aw?: string;
   /** ждём возраст голосовым с этого времени («!» в начале - уже напомнили); голосовое пришло, админ ещё не решил */
+  /** ждём анкету новичка: «сколько напомнили|когда вошёл или напомнили» */ aq?: string;
   ag?: string; /** возраст назван, решают админы: метка вопроса */ av?: string | boolean; /** напомнили про кнопку капчи */ cp?: boolean;
 }
 /** Доп. настройки беседы: алиасы, отключённые команды, запретные слова, названия рангов, привязки, переписка. */
@@ -199,6 +200,8 @@ export interface ChatExt {
   /** идёт марафон; начинать его могут все; срок брака в днях */
   /** новые страницы: моложе d дней; t - сказать админам, m - мут до решения, k - исключить */
   np?: { d: number; a: NpAct };
+  /** анкета новичка обязательна: n напоминаний, потом исключаю (k) или зову админов; at - с какого времени */
+  aq?: { n: number; k?: 1; at: string };
   /** false - без снежков; false - без общих интересов по четвергам */
   snow?: boolean; pal?: boolean;
   /** идёт «Сцена» */
@@ -1579,8 +1582,8 @@ export class Store {
   async aplDone(id: number, by: number, ok: boolean): Promise<Appeal | null> {
     return this.apl(await this.rpc("c_apl_done", { p_id: id, p_by: by, p_ok: ok }));
   }
-  async wardChats(): Promise<{ peer: number; ext: Pick<ChatExt, "sl" | "age"> }[]> {
-    return ((await this.rpc("c_ward_chats", {})) ?? []).map((r: any) => ({ peer: Number(r.peer), ext: { sl: r.ext.sl ?? undefined, age: r.ext.age ?? undefined } }));
+  async wardChats(): Promise<{ peer: number; ext: Pick<ChatExt, "sl" | "age" | "aq"> }[]> {
+    return ((await this.rpc("c_ward_chats", {})) ?? []).map((r: any) => ({ peer: Number(r.peer), ext: { sl: r.ext.sl ?? undefined, age: r.ext.age ?? undefined, aq: r.ext.aq ?? undefined } }));
   }
   async awardTop(peer: number, from: string): Promise<{ n: string; c: number } | null> {
     const r = await this.rpc("c_award_top", { p_peer: peer, p_from: from });
