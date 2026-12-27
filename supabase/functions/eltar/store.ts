@@ -312,8 +312,12 @@ const KNOWN = /\b([A-Z_]{3,})\b/;
  */
 /** pic - готовая картинка; n и i - сколько в списке и какая по счёту. */
 export interface QuoteRow { id: number; peer: number; who: number; body: string; at: string; pic: string | null; title: string | null; n?: number; i?: number }
+/** Стакан биржи: s - продают, b - покупают, лучшая цена первой. */
+export interface ExBook { s: { p: number; n: number }[]; b: { p: number; n: number }[]; last: { p: number; n: number; at: string } | null }
+export interface ExMine { o: { id: number; s: "s" | "b"; p: number; n: number }[]; t: { s: "s" | "b"; p: number; n: number; at: string }[]; sold: number; got: number }
+
 export const KEEPS: ReadonlySet<string> = new Set([
-  "g_player_get", "g_kv_get", "g_kv_set", "g_me_get", "g_bz_get", "g_rank", "g_top", "g_wb_state", "g_wb_pending", "g_build_state", "g_media_list", "g_visit", "g_war_add", "g_log_error",
+  "g_player_get", "g_kv_get", "g_kv_set", "g_me_get", "g_bz_get", "g_ex_book", "g_ex_mine", "g_rank", "g_top", "g_wb_state", "g_wb_pending", "g_build_state", "g_media_list", "g_visit", "g_war_add", "g_log_error",
   "c_on_message", "c_chat", "c_member", "c_person", "c_callnames", "c_tpl", "c_tpl_state", "c_spark_get", "c_bond_list", "c_circle_of", "c_user_counts", "c_newcomer",
   "c_card_set", "c_card_get", "c_card_body", "c_card_drop", "c_card_due", "c_card_move",
 ]);
@@ -1882,6 +1886,13 @@ export class Store {
   }
   /** Вернуть кроны из заявки; ask 0 - из всех, у которых вышел срок. */
   async bzUnask(user: number, ask: number, now: number): Promise<number> { return Number(await this.rpc("g_bz_unask", { p_user: user, p_ask: ask, p_now: iso(now) })); }
+  // ---------- биржа: кристаллы за кроны ----------
+  exBook(limit: number): Promise<ExBook> { return this.rpc("g_ex_book", { p_limit: limit }); }
+  exMine(user: number, day: string, limit: number): Promise<ExMine> { return this.rpc("g_ex_mine", { p_user: user, p_day: day, p_limit: limit }); }
+  exPut(user: number, side: "s" | "b", price: number, n: number, only: boolean, day: string, r: { cap: number; orders: number; level: number; start: number }, seen: number | null = null): Promise<{ ok: boolean; why?: string; left?: number; have?: number; need?: number; done?: number; sum?: number; rest?: number; id?: number; fills?: { u: number; p: number; n: number; left: number }[] }> {
+    return this.rpc("g_ex_put", { p_user: user, p_side: side, p_price: price, p_n: n, p_now_only: only, p_day: day, p_cap: r.cap, p_max: r.orders, p_level: r.level, p_start: r.start, p_seen: seen });
+  }
+  exOff(user: number, id: number): Promise<{ ok: boolean; s?: "s" | "b"; p?: number; n?: number }> { return this.rpc("g_ex_off", { p_user: user, p_id: id }); }
   artel(peer: number, user: number, week: number): Promise<{ sum: number; n: number; done: boolean; mine: number; my: number; who: number; top: { u: number; n: number }[] }> {
     return this.rpc("c_artel", { p_peer: peer, p_user: user, p_week: week });
   }

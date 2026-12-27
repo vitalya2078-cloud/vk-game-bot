@@ -60,7 +60,7 @@ export class Delo {
         "👛 Ваш кошелёк", "", `💰 Кроны: ${fmt(p.cash)}`, ...(m.bk ? [`🏦 У казначея: ${fmt(m.bk.n + d.interest(m, this.c.now()))}`] : []), ...(d.hourly(m) ? [`📈 Доход: ${per(d.hourly(m))}`] : []),
         ...(h ? ["", "Герой:", `🪙 Золото: ${fmt(h.gold)}`, `💎 Кристаллы: ${fmt(h.gems)}`, `🌿 Травы: ${fmt(h.data.mats.herb)}`, `⛏ Руда: ${fmt(h.data.mats.ore)}`] : ["", "Кроны есть у каждого, герой не нужен. Зарабатывают их в «Своём деле»."]),
       ].join("\n"),
-      kb: inline([[btn.cb("💼 Своё дело", { a: "bz" }, "positive")], ...(h ? [[btn.cb("🏪 Лавка", { a: "shop" }, "primary")]] : [])]),
+      kb: inline([[btn.cb("💼 Своё дело", { a: "bz" }, "positive")], [btn.cb("⚖ Биржа", { a: "pk", m: "ex", k: "p" }, "primary")], ...(h ? [[btn.cb("🏪 Лавка", { a: "shop" }, "primary")]] : [])]),
     };
   }
 

@@ -2,6 +2,7 @@
 // Нажатия callback-кнопок (message_event) правят то же сообщение на месте - бой, сумка, лавка
 // не засоряют чат. Payload кнопок проверяется: пользователь может подменить его вручную.
 
+import { Exchange } from "./exchange.ts";
 import { within } from "./callname.ts";
 import { accept, hide, TIDY } from "./tidyrules.ts";
 import { isChat } from "./peers.ts";
@@ -675,7 +676,7 @@ export class Bot {
     this.chat.nyBoss.post = (peer, v) => this.publish(peer, v);
     this.chat.nyBoss.pic = (k) => this.attachment(k);
     this.chat.pals = new Pals(this.chat, this.store, this.vk, this.now);
-    this.chat.packs = [new Handy(this.chat, this.store, this.now, memes, (m, s, to) => this.translate(m, s, to)), this.chat.snow, this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, vq, this.chat.music, this.chat.offers, this.chat.babble, new Quotes(this.chat, this.store, this.vk, this.now), memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
+    this.chat.packs = [new Handy(this.chat, this.store, this.now, memes, (m, s, to) => this.translate(m, s, to)), this.chat.snow, this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, vq, this.chat.music, this.chat.offers, this.chat.babble, new Quotes(this.chat, this.store, this.vk, this.now), new Exchange(this.store, this.now, (u, x) => this.tell(u, x)), memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
     this.gifts = new Gifts(this.chat, this.store, this.now);
     this.sparks = new Sparks(this.chat, this.store, this.now);
     this.delo = new Delo({ store: this.store, now: this.now, rng: this.rng, names: (l) => this.chat.names(l), link: (id, c) => this.chat.link(id, c), on: async (peer) => (await this.chat.extra.ext(peer)).dl !== false });
