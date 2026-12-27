@@ -7,19 +7,26 @@ import { isChat } from "./peers.ts";
 import { own } from "./call.ts";
 import { CAP_RE } from "./season.ts";
 import { GameError, Rng } from "./engine.ts";
-import { ChatListRow, ChatPoll, DbError, Store } from "./store.ts";
+import { type ChatExt, ChatListRow, ChatPoll, DbError, Store } from "./store.ts";
 import { btn, Button, inline, VkApi } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import { CHAT_PEER, ChatModule, humanMinutes, parseDuration } from "./chat.ts";
 
 /** Ранги: 0-4 хранит бот, 5 - создатель и администраторы беседы ВК. */
-export const RANK_NAME = ["участник", "помощник", "модератор", "старший модератор", "администратор бота", "админ беседы"];
+export const RANK_NAME = ["участник", "помощник", "модератор", "старший модератор", "администратор бота", "главный админ"];
 export const RANK_EMOJI = ["👤", "🔰", "🛡", "⚔", "👑", "🏛"];
 /** Название ранга с учётом своих названий беседы («назвать ранг 2 Страж»). */
 export function rankName(n: number, custom?: Record<string, string> | null): string {
   return custom?.[String(n)] ?? RANK_NAME[n] ?? String(n);
 }
 
+/** Создатель сейчас в беседе: тогда у остальных админов ВК ранг 4, пока он не даст другой. Без создателя все админы ВК главные. */
+export const headOf = (c: { admins: number[]; ext?: ChatExt | null }) => (c.ext?.own && c.admins.includes(c.ext.own) ? c.ext.own : 0);
+export function rankOf(c: { admins: number[]; ext?: ChatExt | null }, user: number, role: number, ar?: number | null): number {
+  const head = headOf(c);
+  if (head === user || ar === 5) return 5;
+  return c.admins.includes(user) ? ar ?? (head ? 4 : 5) : Math.max(0, Math.min(4, role));
+}
 /** Минимальный ранг для команд по умолчанию; беседа меняет: «доступ кик 3». */
 export const ACCESS: Record<string, { d: number; name: string; what: string }> = {
   mute: { d: 1, name: "мут", what: "мут и размут" },
@@ -366,10 +373,11 @@ export class ChatTools {
     const n = await this.c.names(ids);
     const lines = ["🛡 Состав модерации", ""];
     const rn = chat.ext?.rnames;
-    if (chat.admins.length) lines.push(`${RANK_EMOJI[5]} ${rn?.["5"] ?? "Админы беседы"}`, ...chat.admins.map((id) => `      [id${id}|${n.get(id)}]`));
-    for (let r = 4; r >= 1; r--) {
-      const list = rows.filter((x) => Math.min(4, x.role) === r && !chat.admins.includes(x.user_id));
-      if (list.length) lines.push("", `${RANK_EMOJI[r]} ${rankName(r, rn)}, ранг ${r}`, ...list.map((x) => `      [id${x.user_id}|${n.get(x.user_id)}]`));
+    const own = new Map((await this.store.extList(peer, "ar", 100)).map((x) => [x.user_id, Number(x.v)])), role = new Map(rows.map((x) => [x.user_id, x.role]));
+    const rank = (id: number) => rankOf(chat, id, role.get(id) ?? 0, own.get(id));
+    for (let r = 5; r >= 0; r--) {
+      const list = ids.filter((id) => rank(id) === r);
+      if (list.length) lines.push(...(lines.length > 2 ? [""] : []), r ? `${RANK_EMOJI[r]} ${rankName(r, rn)}, ранг ${r}` : "👤 Админы ВК без прав в боте", ...list.map((id) => `      [id${id}|${n.get(id)}]${id === headOf(chat) ? ", создатель" : ""}`));
     }
     return { text: [...lines, ...roles, "", "Кто что может: «доступ» и «роли». Своё: «мои команды»."].join("\n") };
   }
@@ -383,6 +391,7 @@ export class ChatTools {
         ...RANK_NAME.map((_, i) => `${RANK_EMOJI[i]} ${i} - ${rankName(i, rn)}`),
         "",
         "Выдать: «ранг 2» ответом на сообщение (только ниже своего ранга).",
+        "Создатель беседы меняет ранг и админам ВК, а пятый может дать доверенному человеку.",
         "Снять: «снять ранг». Кто что может: «доступ».",
         "Свои названия: «назвать ранг 2 Страж». Защита: «иммунитет 3» ответом.",
       ].join("\n"),

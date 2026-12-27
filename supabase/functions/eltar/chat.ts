@@ -5,6 +5,7 @@
 // «полный» - видит все сообщения; «администратор» - ещё и участников беседы, может исключать и удалять сообщения.
 // Мут в ВК для ботов не существует как отдельная функция - бот удаляет сообщения нарушителя, пока идёт мут.
 
+import { messy } from "./tidyrules.ts";
 import { CHAT_PEER, isChat } from "./peers.ts";
 import type { Durak } from "./durak.ts";
 import { Order, linkHit } from "./order.ts";
@@ -36,7 +37,7 @@ import { btn, Button, fmt, HIDE_KB, inline, type Keyboard, type Payload, persist
 import { PhotoUploader, renderChart } from "./images.ts";
 import { messageMarks, type Sparks } from "./sparks.ts";
 import type { IncomingMessage, View } from "./bot.ts";
-import { ACCESS, ChatTools, norm, RANK_EMOJI, rankName } from "./chat2.ts";
+import { ACCESS, ChatTools, headOf, norm, RANK_EMOJI, rankName, rankOf } from "./chat2.ts";
 import { ChatExtra, wordHit } from "./chat3.ts";
 import { Newcomers } from "./newcomer.ts";
 import { ChatPanel } from "./chat4.ts";
@@ -98,7 +99,9 @@ export function humanMinutes(min: number): string {
 
 export interface Perms {
   vkAdmin: boolean; moder: boolean; botAdmin: boolean;
-  /** 0-4 - ранг бота, 5 - админ беседы ВК */
+  /** создатель беседы; может раздавать ранги админам и пятый ранг */
+  own: boolean; chief: boolean;
+  /** 0-4 - ранг в боте, 5 - создатель и те, кому он дал пятый; у админа ВК сначала 4 */
   rank: number; access: Record<string, number>;
   /** роли участника: редактор, ведущий, казначей */
   roles: string[];
@@ -241,7 +244,7 @@ export class ChatModule {
   /** Перечитать админов беседы из ВК. true - бот сам администратор. */
   async refreshAdmins(peer: number): Promise<boolean> {
     this.seenAdmins.set(peer, Date.now());
-    let admins: number[] = [];
+    let admins: number[] = [], own: number | null = null;
     let botAdmin = false;
     try {
       const r = await this.vk.call<{ items: { member_id: number; is_admin?: boolean; is_owner?: boolean }[] }>(
@@ -251,6 +254,7 @@ export class ChatModule {
       for (const it of r.items ?? []) {
         if (it.is_admin || it.is_owner) {
           if (it.member_id > 0) admins.push(Number(it.member_id));
+          if (it.is_owner && it.member_id > 0) own = Number(it.member_id);
           if (gid && Number(it.member_id) === -gid) botAdmin = true;
         }
       }
@@ -264,6 +268,7 @@ export class ChatModule {
     }
     const was = await this.store.chat(peer);
     await this.store.chatSetAdmins(peer, admins, botAdmin);
+    if (botAdmin && (was.ext?.own ?? null) !== own) await this.extra.setExt(peer, { own });
     if (botAdmin !== was.bot_admin || (botAdmin && was.ext?.su?.s === "wait")) await this.rights(peer, botAdmin, was).catch((e) => console.error("rights", e));
     return botAdmin;
   }
@@ -276,12 +281,11 @@ export class ChatModule {
     }
     const member = await this.store.chatMember(peer, user);
     const vkAdmin = chat.admins.includes(user);
-    const rank = vkAdmin ? 5 : Math.max(0, Math.min(4, member.role));
-    const ext = member.ext ?? {};
+    const ext = member.ext ?? {}, rank = rankOf(chat, user, member.role, ext.ar), head = headOf(chat);
     this.extra.remember(peer, chat.ext);
     const known = rolesOf(chat.ext), roles = (ext.rl ?? []).filter((r) => known[r]);
     return {
-      vkAdmin, moder: rank >= 1, botAdmin: chat.bot_admin, rank, access: chat.access ?? {},
+      vkAdmin, own: head === user, chief: head ? head === user : vkAdmin && rank === 5, moder: rank >= 1, botAdmin: chat.bot_admin, rank, access: chat.access ?? {},
       immune: Number(ext.immune ?? 0), roles, allow: [...new Set([...(ext.allow ?? []), ...roles.flatMap((r) => roleKeys(r, chat.ext?.roles))])],
       deny: ext.deny ?? [], rnames: chat.ext?.rnames ?? {},
     };
@@ -290,7 +294,7 @@ export class ChatModule {
   /** С какого ранга доступна команда. Тексты раньше входили в «настройки»: беседа могла поменять их ранг. */
   private floor = (p: Perms, key: string) => p.access[key] ?? (key === "text" ? p.access.settings : undefined) ?? ACCESS[key]?.d ?? 2;
   can(p: Perms, key: string): boolean {
-    return p.vkAdmin || (!p.deny.includes(key) && (p.rank >= this.floor(p, key) || p.allow.includes(key)));
+    return p.rank >= 5 || (!p.deny.includes(key) && (p.rank >= this.floor(p, key) || p.allow.includes(key)));
   }
 
   /** Проверка доступа к команде по рангу (см. «доступ»). */
@@ -303,7 +307,7 @@ export class ChatModule {
       p = await this.perms(peer, user);
     }
     const n = this.floor(p, key);
-    if (!p.vkAdmin && p.deny.includes(key)) throw new GameError("Вам эта команда в беседе запрещена отдельно.");
+    if (p.rank < 5 && p.deny.includes(key)) throw new GameError("Вам эта команда в беседе запрещена отдельно.");
     if (p.rank >= n || p.allow.includes(key)) return p;
     if (p.rank === 0) {
       if (!p.botAdmin) throw withKb(new GameError(`Сначала сделайте меня администратором беседы: без этого я не вижу, кто здесь админ.\n\n${RIGHTS_PATH}`), inline([[btn.cb("✅ Права выданы", { a: "su", k: "chk" }, "positive")]]));
@@ -540,6 +544,8 @@ export class ChatModule {
     if (od) return od;
     const sh = inChat ? await this.shield.command(m, text) : null;
     if (sh) return sh;
+    const put = inChat ? lower.match(/^задать (правила|приветствие|прощание)$/) : null;
+    if (put) return this.textAsk(m, put[1]);
     const wd = inChat ? await this.warden.command(m, text) : null;
     if (wd) return wd;
     const pn = inChat ? await this.person.command(m, text) : null;
@@ -712,7 +718,7 @@ export class ChatModule {
     }
     if (w0 === "знакомство") return this.greeting(false);
     const kind = ({ "правила": "r", "приветствие": "h", "прощание": "b" } as Record<string, "r" | "h" | "b">)[w0];
-    if (kind && words.length > 1) return this.textSet(peer, kind, tail(this.cleanReason(text), 1));
+    if (kind && words.length > 1) return this.textSet(peer, kind, tail(text, 1));
     if (w0 === "приветствие" || w0 === "прощание") return { text: await this.news.setText(peer, w0 === "приветствие" ? "hi" : "bye", "") }; // подскажет, как писать
     if (w0 === "антиссылки") {
       const on = words[1] === "вкл";
@@ -739,10 +745,12 @@ export class ChatModule {
     const gid = await this.groupId();
     if (gid && target === -gid) throw new GameError("Летописца не наказать - он записывает историю 😏");
     const them = await this.perms(peer, target);
-    if (them.vkAdmin) throw new GameError("Это администратор беседы - его не трогаем.");
+    if (them.vkAdmin && key !== "ranks") throw new GameError("Это администратор беседы - его не трогаем.");
+    if (them.own) throw new GameError("Это создатель беседы: у него всегда высший ранг.");
     // особый доступ даёт силу ранга 1: можно трогать только обычных участников
     const power = Math.max(me.rank, me.allow.includes(key) ? 1 : 0);
-    if (them.rank >= power) {
+    // свой пятый ранг можно и забрать: иначе доверенного уже не снять
+    if (them.rank >= power && !me.own && !(me.chief && !them.vkAdmin)) {
       throw new GameError(`У ${await this.link(target, "gen")} ранг ${them.rank} (${rankName(them.rank, me.rnames)}): трогать его может только тот, чей ранг выше.`);
     }
     if (them.immune >= power && key !== "ranks") {
@@ -756,15 +764,21 @@ export class ChatModule {
       if (w0 === "модер") n = 2;
       else if (w0 === "ранг") {
         n = parseInt(words[1] ?? "", 10);
-        if (!(n >= 0 && n <= 4)) throw new GameError("Ранг - от 0 до 4: «ранг 2» ответом на сообщение. Список: «ранги».");
+        if (!(n >= 0 && n <= 5)) throw new GameError("Ранг - от 0 до 5: «ранг 2» ответом на сообщение. Список: «ранги».");
       }
-      if (n >= power) throw new GameError(`Выдать можно только ранг ниже своего: до ${power - 1}.`);
-      await this.store.chatRole(peer, target, n);
+      if (n === 5 && !me.chief) throw new GameError(`Пятый ранг даёт только создатель беседы. Вам можно выдавать до ${power - 1}.`);
+      if (n >= power && n < 5) throw new GameError(`Выдать можно только ранг ниже своего: до ${power - 1}.`);
+      if (them.vkAdmin) await this.store.memberExt(peer, target, { ar: n });
+      else {
+        await this.store.chatRole(peer, target, Math.min(4, n));
+        if (n === 5 || them.rank === 5) await this.store.memberExt(peer, target, { ar: n === 5 ? 5 : null });
+      }
+      const vk = them.vkAdmin ? "\n\nЭто ранг в боте. Права админа в самом ВК остаются, их меняет создатель в настройках беседы." : "";
       this.log(peer, u, target, n > 0 ? "moder" : "unmoder", `${n} - ${rankName(n, me.rnames)}`);
       return {
         text: n > 0
-          ? `${RANK_EMOJI[n]} ${who} теперь ${rankName(n, me.rnames)} (ранг ${n}). Что доступно: «доступ».`
-          : `🛡 ${who} больше не в составе модерации.`,
+          ? `${RANK_EMOJI[n]} ${who} теперь ${rankName(n, me.rnames)} (ранг ${n}). Что доступно: «доступ».${vk}`
+          : `🛡 ${who} больше не в составе модерации.${vk}`,
       };
     }
     if (w0 === "мут") {
@@ -837,7 +851,17 @@ export class ChatModule {
   // ---------- тексты беседы ----------
 
   /** Правила, приветствие, прощание: записать новое и дать вернуть прежнее. */
+  /** «+правила» без текста: берём сообщение, на которое ответили, иначе показываем, как написать. */
+  private async textAsk(m: IncomingMessage, w: string): Promise<View> {
+    await this.need(m.peer_id, m.from_id, "text");
+    const t = String(m.reply_message?.text ?? "").trim();
+    if (t) return this.textSet(m.peer_id, w === "правила" ? "r" : w === "приветствие" ? "h" : "b", t);
+    const how = { "правила": "Не ругаемся\nНе спамим", "приветствие": "Привет, {имя}! Рады видеть.", "прощание": "Пока, {имя}! Вместе: {дней}" }[w];
+    return { text: `✏ Напишите одним сообщением «+${w}», а дальше ваш текст:\n\n+${w}\n${how}\n\nТекст уже есть в беседе? Ответьте на него: «+${w}».\nУбрать совсем: «-${w}».` };
+  }
   private async textSet(peer: number, k: "r" | "h" | "b", t: string): Promise<View> {
+    // скопировали из старого бота вместе с командой и заголовком: заголовок у нас свой
+    if (k === "r") for (let was = ""; was !== t;) was = t, t = t.replace(/^\s*(?:\+\s*правила|[^\p{L}\n]*правила (?:беседы|чата)\s*:?)[^\S\n]*(?:\n|$)/iu, "").trim() || t;
     const c = await this.store.chat(peer), n = this.clock();
     const was = { n, t: (k === "r" ? c.rules : k === "h" ? c.welcome : c.ext?.bt) ?? "", on: (k === "h" ? c.ext?.hi : k === "b" ? c.ext?.bye : null) ?? null };
     let text: string;
@@ -845,20 +869,53 @@ export class ChatModule {
       const off = /^(выкл|удалить)$/i.test(t);
       await this.store.chatSet(peer, "rules", off ? "" : t.slice(0, 2000));
       text = off ? "📜 Правила убраны." : "📜 Правила обновлены.";
+      if (!off && messy(t) && this.nice) {
+        await this.store.kvSet(`txt:${peer}:r`, JSON.stringify(was));
+        const v = await this.niceRules(peer, t.slice(0, 2000), n, !!was.t);
+        if (v) return v;
+      }
     } else text = await this.news.setText(peer, k === "h" ? "hi" : "bye", t);
     await this.store.kvSet(`txt:${peer}:${k}`, JSON.stringify(was));
     return { text, kb: inline([[btn.cb(was.t ? (k === "r" ? "↩ Вернуть прежние" : "↩ Вернуть прежнее") : "↩ Как было", { a: "txB", k, n, c: peer })]]) };
   }
+  /** Нейросеть беседы: подключает бот. can: auto - беседу уже предупредили, ask - только по кнопке, null - выключена. */
+  nice?: { can(peer: number): Promise<"auto" | "ask" | null>; run(peer: number, t: string): Promise<string | null> };
+  /** Правила уже сохранены как написаны; здесь только наводим красоту. */
+  private async niceRules(peer: number, raw: string, n: number, had: boolean, go = false): Promise<View | null> {
+    const can = await this.nice!.can(peer);
+    if (!can) return null;
+    const undo = btn.cb(had ? "↩ Вернуть прежние" : "↩ Как было", { a: "txB", k: "r", n, c: peer });
+    if (can === "ask" && !go) {
+      return { text: "📜 Правила обновлены.\n\nМогу разложить их по пунктам и убрать ошибки. Поможет нейросеть: текст уйдёт внешнему сервису без имён и ссылок.", kb: inline([[btn.cb("✨ Оформить красиво", { a: "rlF", n, c: peer }, "positive")], [undo]]) };
+    }
+    const t = await this.nice!.run(peer, raw).catch((e) => (console.error("rules", e), null));
+    if (!t || (await this.store.chat(peer)).rules !== raw) return null; // не вышло или правила успели сменить
+    await this.store.kvSet(`txt:${peer}:w`, JSON.stringify({ n, t: raw, on: null }));
+    await this.store.chatSet(peer, "rules", t);
+    return {
+      text: `📜 Правила беседы\n\n${t}\n\n✨ Правила сохранены. Оформила нейросеть, проверьте, всё ли верно.`,
+      kb: inline([[btn.cb("✏ Оставить мой текст", { a: "txB", k: "w", n, c: peer })], [undo]]),
+    };
+  }
+  /** Кнопка «✨ Оформить красиво». */
+  async niceAsk(u: number, peer: number, n: number): Promise<View> {
+    if (!isChat(peer) || !this.nice) throw new GameError("Кнопка устарела.");
+    await this.need(peer, u, "text");
+    const raw = await this.store.kvGet(`txt:${peer}:r`), was = raw ? JSON.parse(raw) as { n: number; t: string } : null, now = (await this.store.chat(peer)).rules;
+    if (!was || was.n !== n || !now) return { text: "", snack: "Правила с тех пор меняли" };
+    return (await this.niceRules(peer, now, n, !!was.t, true)) ?? { text: "", snack: "Не вышло. Правила остались как написаны" };
+  }
   /** Кнопка под «Правила обновлены». Возвращает только то, что заменила именно эта запись. */
   async textBack(u: number, peer: number, k: string, n: number): Promise<View> {
-    if (!isChat(peer) || !/^[rhb]$/.test(k)) throw new GameError("Кнопка устарела.");
+    if (!isChat(peer) || !/^[rhbw]$/.test(k)) throw new GameError("Кнопка устарела.");
     await this.need(peer, u, "text");
     const key = `txt:${peer}:${k}`, raw = await this.store.kvGet(key), was = raw ? JSON.parse(raw) as { n: number; t: string; on: boolean | null } : null;
     if (!was || was.n !== n) return { text: "", snack: "Уже не вернуть: текст с тех пор меняли" };
     await this.store.kvSet(key, "");
-    if (k !== "b") await this.store.chatSet(peer, k === "r" ? "rules" : "welcome", was.t);
-    if (k !== "r") await this.extra.setExt(peer, k === "h" ? { hi: was.on } : { bye: was.on, bt: was.t || null });
-    const name = k === "r" ? "📜 Правила" : k === "h" ? "👋 Приветствие" : "🚪 Прощание", show = was.t ? `\n\n${was.t.slice(0, 600)}${was.t.length > 600 ? "…" : ""}` : "";
+    const rl = k === "r" || k === "w";
+    if (k !== "b") await this.store.chatSet(peer, rl ? "rules" : "welcome", was.t);
+    if (!rl) await this.extra.setExt(peer, k === "h" ? { hi: was.on } : { bye: was.on, bt: was.t || null });
+    const name = rl ? "📜 Правила" : k === "h" ? "👋 Приветствие" : "🚪 Прощание", show = was.t ? `\n\n${was.t.slice(0, 600)}${was.t.length > 600 ? "…" : ""}` : "";
     return { text: `↩ ${name}: снова как было.${was.on === false ? " Сейчас выключено." : show}`, snack: "Вернул как было" };
   }
 

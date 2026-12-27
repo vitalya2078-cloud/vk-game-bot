@@ -125,7 +125,8 @@ export class Offers implements Pack {
       await this.c.extra.setExt(peer, { show: null });
       return "🚪 Беседы на витрине больше нет.";
     }
-    if (!(await this.c.perms(peer, u)).vkAdmin) throw new GameError("Поставить беседу на витрину может только её администратор: туда придут незнакомые люди.");
+    const pr = await this.c.perms(peer, u);
+    if (!pr.vkAdmin || pr.rank < 4) throw new GameError("Поставить беседу на витрину может только её администратор: туда придут незнакомые люди.");
     if (!c.bot_admin) throw new GameError("Чтобы пускать гостей по ссылке, мне нужны права администратора беседы.");
     const text = about.replace(/[@*\[\]|]/g, "").replace(/\s+/g, " ").trim().slice(0, ABOUT), title = ChatModule.safeTitle(c.title);
     if (SWEAR_RE.test(`${text} ${title}`)) throw new GameError("Без грубых слов, пожалуйста: описание увидят незнакомые люди.");

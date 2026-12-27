@@ -138,6 +138,7 @@ export class Newcomers {
     if (Date.parse(until) < this.now()) return null;
     // вместо рассказа написали команду: слово «анкета» само в анкету не идёт, а «+о себе …» идёт без самой команды
     if (/^\+?\s*(?:о себе|обо мне|анкета|описание)[\s:.!]*$/iu.test(text)) return this.ask(user, peer);
+    if (/^[-\u2212]\s*(?:о себе|анкета|описание)$/iu.test(text)) return null; // это «убрать анкету», а не рассказ
     text = text.replace(PLUS, "");
     if (/^(отмена|отменить|стоп)$/i.test(text)) return { text: "✖ Хорошо, в другой раз." };
     return { text: await this.save(peer, user, text) };

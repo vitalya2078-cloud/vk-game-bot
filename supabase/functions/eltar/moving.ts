@@ -146,7 +146,8 @@ export class Moving {
   private async allow(peer: number, u: number): Promise<void> {
     if (!isChat(peer)) throw new GameError("Это настройка беседы.");
     await this.d.chat.need(peer, u, "settings");
-    if (!(await this.d.chat.perms(peer, u)).vkAdmin) throw new GameError("Переезд проводит администратор беседы.");
+    const pr = await this.d.chat.perms(peer, u);
+    if (!pr.vkAdmin || pr.rank < 4) throw new GameError("Переезд проводит администратор беседы.");
   }
 
   /** Другие боты в беседе: по списку участников. */

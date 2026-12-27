@@ -152,7 +152,7 @@ export class Person {
   /** Право есть, и тот, кого трогаем, ниже рангом. */
   private async above(peer: number, u: number, who: number, key: string): Promise<Perms> {
     const me = await this.c.need(peer, u, key), them = await this.c.perms(peer, who);
-    if (them.vkAdmin || them.rank >= Math.max(me.rank, 1)) throw new GameError("Это можно только с тем, чей ранг ниже вашего.");
+    if (them.rank >= Math.max(me.rank, 1)) throw new GameError("Это можно только с тем, чей ранг ниже вашего.");
     return me;
   }
 

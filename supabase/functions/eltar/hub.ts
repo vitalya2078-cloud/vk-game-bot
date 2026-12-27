@@ -3,7 +3,7 @@
 import { titleOf, worth } from "./delo.ts";
 import { own as asIs } from "./call.ts";
 import { ChatModule } from "./chat.ts";
-import { rankName } from "./chat2.ts";
+import { rankName, rankOf } from "./chat2.ts";
 import { alive, awardIcon, rolesOf } from "./person.ts";
 import { ChatGames, fortLevel } from "./chatgames.ts";
 import { fedToday, petNew, petPic } from "./chatpet.ts";
@@ -30,7 +30,7 @@ export class Hub {
     const [m, c, hero, s, near, cir, n, sum, bz] = await this.st.together(() => Promise.all([
       this.st.cardOf(peer, who), this.st.chat(peer), this.st.getPlayer(who), this.st.sparkGet(peer, who, day), this.st.bondList(peer, who, 1), this.st.circleOf(peer, who), this.st.userCounts(peer, who), this.st.newcomer(who), this.st.bzGet(who),
     ]));
-    const rank = c.admins.includes(who) ? 5 : Math.max(0, Math.min(4, m.role)), lvl = levelOf(s.xp), next = LEVELS[lvl + 1], e = m.ext ?? {}, own = who === me;
+    const rank = rankOf(c, who, m.role, m.ext?.ar), lvl = levelOf(s.xp), next = LEVELS[lvl + 1], e = m.ext ?? {}, own = who === me;
     const date = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" }), cap = (x: string) => x[0].toUpperCase() + x.slice(1);
     const all = rolesOf(c.ext), roles = (e.rl ?? []).filter((r) => all[r]).map((r) => `${all[r].b} ${all[r].n}`);
     const pair: string[] = [];

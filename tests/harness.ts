@@ -18,6 +18,8 @@ export class FakeVk implements VkApi {
   blocked = new Set<number>();
   /** администраторы бесед (для messages.getConversationMembers) */
   chatAdmins: number[] = [];
+  /** создатель беседы, он тоже админ */
+  chatOwner = 0;
   /** чужие сообщества по короткому имени */
   groups: Record<string, number> = {};
   botIsAdmin = true;
@@ -66,7 +68,7 @@ export class FakeVk implements VkApi {
       if (!this.botIsAdmin) return Promise.reject(new Error("VK 917: You don't have access to this chat"));
       return Promise.resolve({
         items: [
-          ...this.chatAdmins.map((id) => ({ member_id: id, is_admin: true })), { member_id: -this.groupId, is_admin: true },
+          ...this.chatAdmins.map((id) => ({ member_id: id, is_admin: true, ...(id === this.chatOwner ? { is_owner: true } : {}) })), { member_id: -this.groupId, is_admin: true },
           ...this.members.map((x) => ({ member_id: x.id, join_date: x.join ?? 1_600_000_000 })),
         ],
         profiles: [...this.chatAdmins.map((id) => ({ id })), ...this.members].map((x: any) => ({

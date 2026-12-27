@@ -10,7 +10,7 @@ export const RAID = { n: 10, min: 4, max: 50, lockMin: 30 };
 /** сколько последних сообщений смотрим, когда чистим за одним человеком */
 const LOOK = 200;
 
-const NAMED = /^(мут|размут|варн|пред|снять варн|снять все варны|разварн|варны|кик|бан|разбан|модер|снять модер|ранг [0-4]|снять ранг|повысить|понизить|чистка|стата|иммунитет)\s+(\p{L}[\s\S]*)$/iu;
+const NAMED = /^(мут|размут|варн|пред|снять варн|снять все варны|разварн|варны|кик|бан|разбан|модер|снять модер|ранг [0-5]|снять ранг|повысить|понизить|чистка|стата|иммунитет)\s+(\p{L}[\s\S]*)$/iu;
 
 const day = (iso: string) => new Date(Date.parse(iso) + 3 * 3_600_000).toISOString().slice(5, 10).split("-").reverse().join(".");
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -136,13 +136,13 @@ export class Shield {
     if ((w0 === "повысить" || w0 === "понизить") && words.length <= 2 && (words.length === 1 || /^\d$/.test(words[1]))) {
       if (!target) throw new GameError(`Кого? Ответьте на сообщение человека: «${w0}» или сразу с рангом, «${w0} 3».`);
       const me = await this.c.need(peer, u, "ranks"), them = await this.c.perms(peer, target);
-      if (them.vkAdmin) throw new GameError("Это администратор беседы, его ранг задаёт ВК.");
-      // с числом - сразу до этого ранга. Пятый даёт только сам ВК, поэтому ставим четвёртый, старший из наших
-      const up = w0 === "повысить", to = words[1] ? Number(words[1]) : null, n = to === null ? them.rank + (up ? 1 : -1) : up && to === 5 ? 4 : to;
+      if (them.own) throw new GameError("Это создатель беседы: у него всегда высший ранг.");
+      // с числом - сразу до этого ранга
+      const up = w0 === "повысить", to = words[1] ? Number(words[1]) : null, n = to === null ? them.rank + (up ? 1 : -1) : to;
       if (n < 0) throw new GameError("Ранга и так нет.");
       if (to !== null && (up ? n <= them.rank : n >= them.rank)) throw new GameError(`Сейчас ранг ${them.rank}. Поставить другой: «ранг 2», убрать совсем: «снять ранг».`);
-      if (n > 5) throw new GameError("Ранги бывают от 1 до 4.");
-      if (n > 4 || n >= me.rank) throw new GameError(`Выше ${Math.min(4, me.rank - 1)} ранга вы назначить не можете.`);
+      if (n > 5) throw new GameError("Выше пятого ранга не бывает.");
+      if (n === 5 ? !me.chief : n >= me.rank) throw new GameError(n === 5 ? "Пятый ранг даёт только создатель беседы." : `Выше ${me.rank - 1} ранга вы назначить не можете.`);
       return this.c.command(m, n ? `ранг ${n} [id${target}|x]` : `снять ранг [id${target}|x]`);
     }
     // «чистка @кто-то [50]» и «чистка» ответом с числом не путаем: нужен человек
@@ -277,7 +277,7 @@ export class Shield {
     }
     const target = this.c.target(m, rest);
     if (!target || target < 0) throw new GameError(`Кого? Ответьте на сообщение: «Эль, союз ${k}».`);
-    const boss = (await this.c.perms(un.owner, u)).vkAdmin;
+    const bp = await this.c.perms(un.owner, u), boss = bp.vkAdmin && bp.rank >= 4;
     if (k === "модер" || k === "размодер") {
       if (peer !== un.owner || !boss) throw new GameError("Модераторов союза назначает администратор главной беседы, прямо в ней.");
       await this.store.unionStaff(peer, target, k === "модер");

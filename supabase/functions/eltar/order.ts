@@ -149,6 +149,11 @@ export class Order {
 
     // --- лимиты ---
     if (w0 === "лимит" && /^варн/.test(words[1] ?? "")) return null; // это про наказания, не про команды
+    if (w01 === "снять лимиты" && words.length === 2) {
+      await this.c.need(peer, u, "settings");
+      await this.c.extra.setExt(peer, { lim: null });
+      return { text: "⏳ Все лимиты сняты: команды снова можно вызывать сколько угодно." };
+    }
     if (w0 === "лимиты" && words.length === 1) return this.limits(peer);
     if ((w0 === "лимит" && words.length >= 3) || (w01 === "снять лимит" && words.length > 2)) return this.limit(peer, u, w0 === "лимит" ? words.slice(1) : null, words.slice(2).join(" "));
     if (w0 === "лимит") return { text: "⏳ Лимит на команду\n\n«лимит викторина 5»: пять раз в день каждому\n«лимит набег 30м»: каждому не чаще раза в полчаса\n«снять лимит викторина»\n«лимиты»: что ограничено" };

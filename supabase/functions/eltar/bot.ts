@@ -2,6 +2,7 @@
 // Нажатия callback-кнопок (message_event) правят то же сообщение на месте - бой, сумка, лавка
 // не засоряют чат. Payload кнопок проверяется: пользователь может подменить его вручную.
 
+import { accept, hide, TIDY } from "./tidyrules.ts";
 import { isChat } from "./peers.ts";
 import { jobOk } from "./order.ts";
 import { Durak } from "./durak.ts";
@@ -38,7 +39,7 @@ import { needAt } from "./levels.ts";
 import { mbSet, mbView } from "./mybutton.ts";
 import { Ai } from "./ai.ts";
 import { type Act, better } from "./aiact.ts";
-import { AiHelp, SUM } from "./aihelp.ts";
+import { AIH, AiHelp, SUM } from "./aihelp.ts";
 import { SWEAR_RE } from "./meta.ts";
 import { Owner } from "./owner.ts";
 import { tuneLoad } from "./tune.ts";
@@ -701,6 +702,18 @@ export class Bot {
     this.chat.warden.link = async (ref) => `https://vk.me/club${await this.groupIdFn()}?ref=${ref}`;
     this.chat.warden.owner = () => this.ownerIdFn();
     this.ai = new Ai({ store: this.store, now: this.now, key: deps.aiKey ?? "", seal: deps.aiSeal, fetch: deps.aiFetch });
+    this.chat.nice = {
+      can: async (peer) => {
+        const e = await this.chat.extra.ext(peer);
+        await this.ai.load();
+        return !this.ai.ready || e.ai === false ? null : e.ait ? "auto" : "ask";
+      },
+      run: async (peer, t) => {
+        this.vk.call("messages.setActivity", { peer_id: peer, type: "typing" }).catch(() => {});
+        const h = hide(t);
+        return accept(h.text, h.back, await this.ai.ask(TIDY, h.text, 1800, AIH.keep, [], "p"));
+      },
+    };
     this.aihelp = new AiHelp({ ai: this.ai, now: this.now, store: this.store, typing: (peer) => this.vk.call("messages.setActivity", { peer_id: peer, type: "typing" }), mutate: (u, fn) => this.mutate(u, fn) });
     this.owner = new Owner({
       ai: this.ai, web: deps.webFetch,
@@ -2506,6 +2519,7 @@ export class Bot {
     if (a === "anG" && inChat) return this.chat.news.share(peer, u, !!p.on);
     if (a === "cap") return this.chat.captchaPass(u, peer);
     if (a === "anX" && inChat) return this.chat.news.undo(peer, u, Number(p.n));
+    if (a === "rlF") return this.chat.niceAsk(u, Number(p.c) || peer, Number(p.n));
     if (a === "txB") return this.chat.textBack(u, Number(p.c) || peer, String(p.k), Number(p.n));
     if (a === "dv" && inChat) return this.chat.divorceAnswer(u, peer, Number(p.w), !!Number(p.y));
     if (a === "cs") return this.chat.settingsToggle(u, peer, String(p.k));

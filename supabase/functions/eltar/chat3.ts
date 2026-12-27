@@ -306,7 +306,7 @@ export class ChatExtra {
       if (!target) throw new GameError(`Кому? Ответьте на сообщение: «${w0} ${ACCESS[key].name}».`);
       const me = await this.c.need(peer, u, "ranks");
       const them = await this.c.perms(peer, target);
-      if (them.vkAdmin || them.rank >= me.rank) throw new GameError("Особые доступы - только тем, чей ранг ниже вашего.");
+      if (them.rank >= me.rank) throw new GameError("Особые доступы - только тем, чей ранг ниже вашего.");
       const mem = await this.store.chatMember(peer, target);
       const allow = new Set(mem.ext?.allow ?? []), deny = new Set(mem.ext?.deny ?? []);
       if (w0 === "разрешить") {
@@ -453,7 +453,7 @@ export class ChatExtra {
     if (w0 === "очистить" && CLEAR_KIND[words[1] ?? ""] && words.length === 2) {
       const me = await this.c.need(peer, u, "amnesty");
       const k = CLEAR_KIND[words[1]];
-      const n = await this.store.chatClear(peer, k.k, me.vkAdmin ? 5 : me.rank);
+      const n = await this.store.chatClear(peer, k.k, me.rank);
       this.c.log(peer, u, 0, "clear", `${k.what}: ${n}`);
       return { text: `🧽 Очищено (${k.what}): ${n}.${k.k === "nicks" || k.k === "ranks" ? " Ранги не ниже вашего не тронуты." : ""}` };
     }
@@ -520,7 +520,9 @@ export class ChatExtra {
       return { text: `🎂 Записал: ${bdLine(bd, by, this.c.clock())}. Список: «дни рождения».${by ? "\nНе хотите показывать возраст? Напишите дату без года." : ""}` };
     }
     if (w01 === "дни рождения" || (w0 === "др" && words.length === 1) || w01 === "дни рожденья") return this.birthdays(peer);
-    if (w0 === "значок" && words.length >= 2) {
+    if ((w0 === "значок" && words.length >= 2) || /^мне значок \S/.test(lower)) {
+      const mine = w0 === "мне", target = mine ? u : this.c.target(m, text);
+      if (mine) raw.shift();
       if (!target) throw new GameError("Кому? Ответьте на сообщение: «значок 🐉».");
       await this.c.need(peer, u, "award");
       const b = plain(raw.slice(1).filter((x) => !x.startsWith("@")).join(" "), 8);
