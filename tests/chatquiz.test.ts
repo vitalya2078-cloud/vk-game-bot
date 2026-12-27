@@ -1,7 +1,7 @@
 // Викторина беседы: вопрос закрывается сам, ответ виден в той же карточке, подсказки, «Сдаёмся», повтор команды.
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { guess, quizOf, quizRight, VQ } from "../supabase/functions/eltar/chatquiz.ts";
-import { QUIZ_SECONDS } from "../supabase/functions/eltar/meta.ts";
+import { QUIZ, QUIZ_SECONDS } from "../supabase/functions/eltar/meta.ts";
 import { BANK } from "../supabase/functions/eltar/quizbank.ts";
 import { kbPayloads, makeBot } from "./harness.ts";
 
@@ -114,18 +114,19 @@ Deno.test("викторина: подсказку можно взять рань
   await t.db.close();
 });
 
-Deno.test("викторина: вопросы про Эльтар только тем, у кого есть герой; ответы сравниваются без регистра и знаков", async () => {
+Deno.test("викторина: об игре не спрашивает никого, даже с героем; вопросы не повторяются; ответы сравниваются без регистра и знаков", async () => {
   const t = await makeBot({ seed: 5 });
   await t.press(HERO, { a: "cls", c: "warrior" });
-  const seen: number[] = [], ours: number[] = [];
+  const seen: number[] = [];
   for (let k = 0; k < 60; k++) {
     await say(t, k % 2 ? A : HERO, "/викторина");
     const { state: { i }, id: n } = await row(t);
-    if (i >= 1000) assertEquals(k % 2, 0), ours.push(i);
+    assert(i < BANK.length);
     seen.push(i);
     await t.db.query(`update eltar.chat_tables set status = 'done' where id = ${n}`);
   }
   assertEquals(new Set(seen).size, seen.length, "без повторов");
+  for (const x of [...BANK, ...QUIZ]) assert(!/эльтар|герой игры|в игре|кузниц|умение|чертог/i.test(x.q), x.q);
   assert(quizRight(BANK.findIndex((x) => x.a[0] === "тихий"), "Тихий океан!!"));
   assert(!quizRight(0, "") && !quizRight(0, "океан"));
   await t.db.close();

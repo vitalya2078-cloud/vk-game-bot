@@ -1886,13 +1886,13 @@ export class Store {
   }
   /** Вернуть кроны из заявки; ask 0 - из всех, у которых вышел срок. */
   async bzUnask(user: number, ask: number, now: number): Promise<number> { return Number(await this.rpc("g_bz_unask", { p_user: user, p_ask: ask, p_now: iso(now) })); }
-  // ---------- биржа: кристаллы за кроны ----------
+  // ---------- биржа: искры за кроны ----------
   exBook(limit: number): Promise<ExBook> { return this.rpc("g_ex_book", { p_limit: limit }); }
   exMine(user: number, day: string, limit: number): Promise<ExMine> { return this.rpc("g_ex_mine", { p_user: user, p_day: day, p_limit: limit }); }
-  exPut(user: number, side: "s" | "b", price: number, n: number, only: boolean, day: string, r: { cap: number; orders: number; level: number; start: number }, seen: number | null = null): Promise<{ ok: boolean; why?: string; left?: number; have?: number; need?: number; done?: number; sum?: number; rest?: number; id?: number; fills?: { u: number; p: number; n: number; left: number }[] }> {
-    return this.rpc("g_ex_put", { p_user: user, p_side: side, p_price: price, p_n: n, p_now_only: only, p_day: day, p_cap: r.cap, p_max: r.orders, p_level: r.level, p_start: r.start, p_seen: seen });
+  exPut(user: number, peer: number, side: "s" | "b", price: number, n: number, only: boolean, day: string, r: { cap: number; orders: number; start: number }, seen: number | null = null): Promise<{ ok: boolean; why?: string; left?: number; have?: number; need?: number; done?: number; sum?: number; rest?: number; id?: number; fills?: { u: number; p: number; n: number; left: number }[] }> {
+    return this.rpc("g_ex_put", { p_user: user, p_peer: peer, p_side: side, p_price: price, p_n: n, p_now_only: only, p_day: day, p_cap: r.cap, p_max: r.orders, p_start: r.start, p_seen: seen });
   }
-  exOff(user: number, id: number): Promise<{ ok: boolean; s?: "s" | "b"; p?: number; n?: number }> { return this.rpc("g_ex_off", { p_user: user, p_id: id }); }
+  exOff(user: number, id: number): Promise<{ ok: boolean; peer?: number; s?: "s" | "b"; p?: number; n?: number }> { return this.rpc("g_ex_off", { p_user: user, p_id: id }); }
   artel(peer: number, user: number, week: number): Promise<{ sum: number; n: number; done: boolean; mine: number; my: number; who: number; top: { u: number; n: number }[] }> {
     return this.rpc("c_artel", { p_peer: peer, p_user: user, p_week: week });
   }

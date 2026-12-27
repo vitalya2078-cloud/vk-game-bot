@@ -11,7 +11,7 @@ import { normAnswer } from "./chat.ts";
 import type { TableRow } from "./chatlife.ts";
 import { GameError, type Rng } from "./engine.ts";
 import { WIN, winSparks } from "./glue.ts";
-import { QUIZ, QUIZ_GOLD, QUIZ_SECONDS } from "./meta.ts";
+import { QUIZ_GOLD, QUIZ_SECONDS } from "./meta.ts";
 import type { Ask, Pack } from "./packs.ts";
 import { mskDay } from "./progress.ts";
 import { BANK } from "./quizbank.ts";
@@ -20,12 +20,10 @@ import { btn, type Button, inline, type Payload } from "./vk.ts";
 
 /** last - сколько прошлых вопросов помним; hints - сколько подсказок, каждая открывает одну букву и приходит сама раз в QUIZ_SECONDS; give - через сколько секунд сдаться может любой; daily - верных ответов с наградой в день */
 export const VQ = { miss: 8, last: 120, hints: 5, give: 30, daily: 20 };
-/** эльтарские вопросы: первые в списке, дальше там загадки, которые есть и в общем */
-const OURS = QUIZ.slice(0, 18), BASE = 1000;
 /** by - кто спросил; i - вопрос; o - открытые места в ответе; h - подсказок дано; t - когда спросили */
 export interface QuizState { by: number; i: number; o: number[]; h: number; t: number }
 
-export const quizOf = (i: number): { q: string; a: string[] } => (i >= BASE ? OURS[i - BASE] : BANK[i]) ?? BANK[0];
+export const quizOf = (i: number): { q: string; a: string[] } => BANK[i] ?? BANK[0];
 export const quizRight = (i: number, text: string): boolean => {
   const said = normAnswer(text).replace(/^(?:это|ответ|наверное|может|думаю)(?: это)? /, ""), w = said.split(" ");
   if (!said) return false;
@@ -92,7 +90,7 @@ export class ChatQuiz implements Pack {
     }
     if ((await this.c.extra.ext(peer)).mr) return { text: "🏃 Сейчас идёт марафон: отвечайте на его вопросы. Закончить его: «Эль, стоп».", note: true };
     const key = `vq:${peer}`, was: number[] = await this.st.kvGet(key).then((x) => JSON.parse(x ?? "[]"), () => []);
-    const all = [...BANK.keys(), ...((await this.st.getPlayer(u)) ? OURS.map((_, i) => BASE + i) : [])], free = all.filter((i) => !was.includes(i));
+    const free = [...BANK.keys()].filter((i) => !was.includes(i));
     const i = free[Math.floor(this.rng() * free.length)] ?? 0;
     const t = await this.st.tblOpen<QuizState>(peer, "quiz", { by: u, i, o: [], h: 0, t: this.now() }, this.now() + QUIZ_SECONDS * 1000);
     if (!t.started) return { ...this.view(t, ["⏳ Этот вопрос ещё ждёт ответа.", ""]), fresh: true };
