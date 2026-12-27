@@ -1887,6 +1887,10 @@ export class Store {
   /** Вернуть кроны из заявки; ask 0 - из всех, у которых вышел срок. */
   async bzUnask(user: number, ask: number, now: number): Promise<number> { return Number(await this.rpc("g_bz_unask", { p_user: user, p_ask: ask, p_now: iso(now) })); }
   // ---------- биржа: искры за кроны ----------
+  watchStart(): Promise<Record<string, number>> { return this.rpc("g_watch_start", {}); }
+  watchAdd(list: { bot: number; cmd: string; n: number; ok: number; reply: string; btn: string }[]): Promise<unknown> { return this.rpc("g_watch_add", { p_list: list }); }
+  watchList(): Promise<{ bot: number; cmd: string; n: number; ok: number; reply: string; btn: string }[]> { return this.rpc("g_watch_list", {}); }
+  watchClear(): Promise<unknown> { return this.rpc("g_watch_clear", {}); }
   exBook(limit: number, mk = 0): Promise<ExBook> { return this.rpc("g_ex_book", { p_limit: limit, p_mk: mk }); }
   exMine(user: number, day: string, limit: number): Promise<ExMine> { return this.rpc("g_ex_mine", { p_user: user, p_day: day, p_limit: limit }); }
   exPut(user: number, peer: number, mk: number, side: "s" | "b", price: number, n: number, only: boolean, day: string, r: { cap: number; orders: number; start: number }, seen: number | null = null): Promise<{ ok: boolean; why?: string; left?: number; have?: number; need?: number; done?: number; sum?: number; rest?: number; id?: number; fills?: { u: number; p: number; n: number; left: number }[] }> {

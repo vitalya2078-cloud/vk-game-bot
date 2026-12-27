@@ -93,6 +93,7 @@ import { Pals } from "./pals.ts";
 import { NewYearBoss, Snow } from "./winter.ts";
 import { NewPage } from "./newpage.ts";
 import { Barrier } from "./barrier.ts";
+import { Watch } from "./watch.ts";
 import { ChatQuiz } from "./chatquiz.ts";
 import { Marathon } from "./mara.ts";
 import { Yarns } from "./yarns.ts";
@@ -490,6 +491,7 @@ export class Bot {
 
   private seal: string;
   sticks!: Stickers;
+  watch!: Watch;
   constructor(deps: BotDeps) {
     this.seal = deps.aiSeal ?? "";
     this.store = deps.store;
@@ -661,6 +663,7 @@ export class Bot {
     this.chat.mara.send = (peer, v) => this.publish(peer, v);
     const vq = this.chat.vq = new ChatQuiz(this.chat, this.store, this.rng, this.now);
     vq.send = (peer, v) => v.note ? this.send(peer, v) : this.publish(peer, v);
+    this.watch = new Watch(this.store, this.now, (m, p) => this.vk.call(m, p), () => this.groupIdFn(), () => this.ownerIdFn(), (u, v) => this.send(u, v));
     const gun = this.chat.gun = new Barrier(this.chat, this.store, this.rng, this.now);
     gun.send = (peer, v) => this.publish(peer, v);
     gun.drop = (peer, slot) => this.chatlife.dropCard(peer, slot);
@@ -1023,7 +1026,8 @@ export class Bot {
         return "сводка: отправлена владельцу";
       },
     });
-    return [out, ...(ms ? [ms] : []), ...ds, ...(gh ? [gh] : []), ...wr, ...(npc ? [npc] : []), ...(quiet ? [`тихие новички: исключено ${quiet}`] : []), ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...(auc ? [`аукцион: завершено ${auc}`] : []), ...trk, ...hd, ...life].join("\n");
+    const wt = await this.watch.sweep().catch((e) => (console.error("watch", e), ""));
+    return [out, ...(wt ? [wt] : []), ...(ms ? [ms] : []), ...ds, ...(gh ? [gh] : []), ...wr, ...(npc ? [npc] : []), ...(quiet ? [`тихие новички: исключено ${quiet}`] : []), ...(ev ? [`ивенты союза: завершено ${ev}`] : []), ...(auc ? [`аукцион: завершено ${auc}`] : []), ...trk, ...hd, ...life].join("\n");
   }
 
   /** Отметить заход: один раз в день на человека. Учёт не должен мешать игре. */
