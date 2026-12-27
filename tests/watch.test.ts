@@ -14,9 +14,11 @@ Deno.test("сбор: чужой ответ сходится с командой,
     msg(8, U, "мяу-команда"), msg(9, 102, "ага"), msg(10, -5, "Готово", { reply_message: { conversation_message_id: 8, from_id: U, text: "мяу-команда" } }),
     msg(11, -5, "", { action: { type: "x" } }),
   ], G);
-  assertEquals(l.map((x) => [x.bot, x.cmd, x.ok]), [[5, "фармить N", 0], [5, "викторина", 1], [6, "", 0], [5, "мяу-команда", 0]]);
+  assertEquals(l.map((x) => [x.bot, x.cmd, x.ok]), [[5, "фармить N", 0], [5, "викторина", 1], [6, "~доброе утро чат", 0], [5, "мяу-команда", 0]]);
   assertEquals([l[0].reply, l[0].btn], ["Зачёт! @имя +4", "Ещё"]);
   assertEquals(plain("Пётр Иванов, звони +7 900 123-45-67, https://vk.com/id5 и @durov", new Set(["пётр", "иванов"])), "@имя, звони №, (ссылка) и @имя");
+  assertEquals(plain("[https://vk.com/id7|Лис] вышел, Zhen'ka рад\n🗺 Город: Омск\nРепутация: 5", new Set(["zhen'ka"])), "@имя вышел, @имя рад\n🗺 Город: …\nРепутация: 5");
+  assertEquals(pairs([msg(1, U, "канонир"), msg(2, -7, "Вася дал правильный ответ")], G).map((x) => x.cmd), ["~вася дал правильный"]);
   assertEquals(keyOf("!Бан [id5|Вася] 10 дней"), "бан N дней");
   assert(known("викторина") && known("обнять") && known("дуэль") && !known("фармить космос") && !known("мяу-команда"));
 });

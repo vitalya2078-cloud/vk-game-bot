@@ -2,7 +2,7 @@
 set search_path = eltar;
 create table if not exists bot_watch (
   bot   bigint not null,
-  cmd   text not null,              -- пусто: бот написал сам
+  cmd   text not null,              -- с «~»: бот написал сам, дальше начало текста
   n     integer not null default 1, -- сколько раз встретилась
   ok    integer not null default 0, -- сколько раз ответили и мы
   reply text not null default '',

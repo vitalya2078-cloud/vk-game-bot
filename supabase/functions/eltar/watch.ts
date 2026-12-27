@@ -14,10 +14,15 @@ export interface Msg {
 }
 interface State { at: Record<string, number>; sent?: 1; clean?: 1 }
 
+/** Строки анкет с личным: оставляем только название. */
+const PRIVATE = /^([^\n:]{0,12}(?:имя|фамилия|ник|регистрация[^\n:]*|пол|город|страна|возраст|день рождения|дата рождения|др|о себе|описание|первое появление|последн[^\n:]*|статус|телефон|профиль)):[^\n]*/gimu;
+/** Подсказки и зачёт ответов чужой викторины: это не команда. */
+const QUIZ = /подсказка:|правильн\S* ответ|следующий вопрос/i;
+
 /** Убрать всё, по чему можно узнать человека. */
 export function plain(s: string, names: Set<string> = new Set()): string {
-  return s.replace(/\[(?:id|club|public)\d+\|[^\]]*\]/g, "@имя").replace(/(?:https?:\/\/|www\.)\S+|\b(?:vk|t)\.(?:com|ru|me|cc)\/\S+/gi, "(ссылка)").replace(/[@*][a-z][\w.]{2,}/gi, "@имя")
-    .replace(/\+?\d[\d\s()-]{8,}\d/g, "№").replace(/\d{6,}/g, "№").replace(/[\p{L}]+/gu, (w) => names.has(w.toLowerCase()) ? "@имя" : w)
+  return s.replace(/\[(?:id|club|public)\d+\|[^\]]*\]|\[(?:https?:\/\/)?(?:m\.)?vk\.(?:com|ru)\/[^|\]\s]*\|[^\]]*\]/g, "@имя").replace(PRIVATE, "$1: …").replace(/(?:https?:\/\/|www\.)\S+|\b(?:vk|t)\.(?:com|ru|me|cc)\/\S+/gi, "(ссылка)").replace(/[@*][a-z][\w.]{2,}/gi, "@имя")
+    .replace(/\+?\d[\d\s()-]{8,}\d/g, "№").replace(/\d{6,}/g, "№").replace(/\p{L}[\p{L}'’-]*/gu, (w) => names.has(w.toLowerCase()) ? "@имя" : w)
     .replace(/@имя(?:\s+@имя)+/g, "@имя").replace(/[^\S\n]+/g, " ").trim();
 }
 /** Команда без обращения и чисел: по ней складываем одинаковые. */
@@ -36,10 +41,12 @@ export function pairs(l: Msg[], gid: number, names?: Set<string>, after = 0): Se
     const prev = r ? undefined : m.slice(Math.max(0, i - 3), i).reverse().find((y) => y.from_id > 0 && !y.action);
     const near = prev && (x.date ?? 0) - (prev.date ?? 0) <= WATCH.secs && (prev.text ?? "").trim().split(/\s+/).length <= 6 ? prev : undefined;
     const q = r && r.from_id > 0 ? by.get(r.conversation_message_id ?? 0) ?? r : near, text = (q?.text ?? "").trim();
-    const cmd = text && text.length <= 200 ? keyOf(text, names) : "", at = q?.conversation_message_id ?? 0;
+    const free = QUIZ.test(x.text ?? ""), said = !free && text && text.length <= 200 ? keyOf(text, names) : "", at = q?.conversation_message_id ?? 0;
     const ours = !!at && m.some((y) => y.from_id === -gid && y.conversation_message_id > at && (y.reply_message ? y.reply_message.conversation_message_id === at : y.conversation_message_id - at <= 4 && !m.some((h) => h.from_id > 0 && h.conversation_message_id > at && h.conversation_message_id < y.conversation_message_id)));
     const btn = plain((x.keyboard?.buttons ?? []).flat().map((b) => b.action?.label ?? "").filter(Boolean).slice(0, 8).join(" | "), names), reply = plain(x.text ?? "", names).slice(0, 400);
-    if (!reply && !btn && !cmd) continue;
+    // сам написал: «~» и начало текста, чтобы разные сообщения не слились
+    const cmd = said || `~${keyOf(reply || btn).split(" ").slice(0, 3).join(" ")}`;
+    if (!reply && !btn && !said) continue;
     const k = `${x.from_id}:${cmd}`, o = out.get(k);
     if (o) o.n++, o.ok += ours ? 1 : 0;
     else out.set(k, { bot: -x.from_id, cmd, n: 1, ok: ours ? 1 : 0, reply, btn });
@@ -61,15 +68,15 @@ export function known(cmd: string): boolean {
 /** Список владельцу: несколькими сообщениями, если длинный. */
 export function report(l: Seen[], bots: Map<number, string>): string[] {
   const nm = (id: number) => bots.get(id) ?? "Другой бот", one = (s: string, n: number) => { const x = s.replace(/\s+/g, " ").trim(); return x.length > n ? `${x.slice(0, n - 1)}…` : x; };
-  const asked = l.filter((x) => x.cmd), group = new Map<string, Seen[]>();
+  const asked = l.filter((x) => !x.cmd.startsWith("~")), group = new Map<string, Seen[]>();
   for (const x of asked) group.set(x.cmd, [...(group.get(x.cmd) ?? []), x]);
   const all = [...group].map(([cmd, v]) => ({ cmd, v, n: v.reduce((a, x) => a + x.n, 0), ok: v.some((x) => x.ok > 0) })).sort((a, b) => b.n - a.n);
-  const none = all.filter((x) => !x.ok && !known(x.cmd)), shy = all.filter((x) => !x.ok && known(x.cmd)), self = l.filter((x) => !x.cmd);
+  const none = all.filter((x) => !x.ok && !known(x.cmd)), shy = all.filter((x) => !x.ok && known(x.cmd)), self = l.filter((x) => x.cmd.startsWith("~"));
   const parts = [
     ["📋 Чего у нас нет", "", `Собрано до 19:00 МСК 30 декабря.`, `Разных команд другим ботам: ${all.length}`, `Мы на них не ответили и не узнали: ${none.length}`, `Похоже, у нас есть, но бот промолчал: ${shy.length}`, "", "Имён людей и названий бесед в списке нет."],
     ...(none.length ? [["❌ Не умеем", ""], ...none.slice(0, 150).map((x) => [`• «${x.cmd}», раз: ${x.n}`, ...x.v.slice(0, 2).map((y) => `   ${nm(y.bot)}: ${one(y.reply, 140) || "без текста"}${y.btn ? `\n   Кнопки: ${one(y.btn, 90)}` : ""}`)])] : []),
     ...(shy.length ? [["", "🤔 Похоже, умеем, но промолчали", ""], ...shy.slice(0, 80).map((x) => [`• «${x.cmd}», раз: ${x.n}`])] : []),
-    ...(self.length ? [["", "📣 Что боты пишут сами", ""], ...self.slice(0, 10).map((x) => [`• ${nm(x.bot)}, раз: ${x.n}`, `   ${one(x.reply || x.btn, 160)}`])] : []),
+    ...(self.length ? [["", "📣 Что боты пишут сами", ""], ...self.slice(0, 25).map((x) => [`• ${nm(x.bot)}, раз: ${x.n}`, `   ${one(x.reply || x.btn, 160)}`])] : []),
     ...(all.length ? [] : [["", "За это время другие боты никому не ответили, или ВК не показал мне их сообщения."]]),
   ].map((x) => x.join("\n"));
   const out: string[] = [];
