@@ -2893,7 +2893,7 @@ export class Bot {
         const got = readyKeys(p).filter((k) => !had.includes(k));
         if (got.length && !(bg && (p.data.noN || p.data.nb !== undefined))) this.ready.set(id, [...(this.ready.get(id) ?? []), ...got]);
         if (post.refTrigger) await this.referralReward(id).catch((e) => console.error("ref", e));
-        if (post.pts && saved.guild_id && !saved.data.nl) await this.store.guildPoints(saved.guild_id, post.pts, weekId(now)).catch((e) => console.error("guildPoints", e));
+        if (post.pts && saved.guild_id) await this.store.guildPoints(saved.guild_id, post.pts, weekId(now)).catch((e) => console.error("guildPoints", e));
         if (war && !saved.data.nl) await this.store.warAdd(warDay(now), saved.data.fc!.l, saved.data.fc!.k, war).catch((e) => console.error("warAdd", (e as Error).message));
         if (saved.level >= PIONEER.level && saved.data.pio === undefined) await this.pioneer(id).catch((e) => console.error("pioneer", e));
         return { p: { ...saved, guild_level: p.guild_level } as Player, r, ach: post.ach };
