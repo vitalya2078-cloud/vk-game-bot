@@ -393,6 +393,11 @@ export class ChatModule {
       const p = await this.perms(m.peer_id, m.from_id);
       if (!p.vkAdmin && p.botAdmin) {
         const gone = await this.deleteMsg(m.peer_id, m.conversation_message_id);
+        // просил себе прозвище: не наказываем, а говорим, почему нельзя
+        if (/^(?:эль[\s,]+)?(?:\+ ?|мне |сменить |поменять |нов\S+ )?(?:ник|прозвище)\s/iu.test(text.trim())) {
+          await this.say(m.peer_id, `🤬 ${await this.link(m.from_id)}, такое прозвище здесь нельзя: админы запретили мат. Придумайте другое.`);
+          return true;
+        }
         await this.warden.hit(m, st.cext, "m", gone).catch((e) => console.error("hit", e));
         return true;
       }

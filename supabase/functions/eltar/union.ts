@@ -289,7 +289,7 @@ export class UnionModule {
   }
 
   private async name(u: number): Promise<string> {
-    return (await this.d.chat.names([u])).get(u) ?? "Участник";
+    return (await this.d.chat.names([u], "nom", true)).get(u) ?? "Участник";
   }
 
   /** Паузы: sec - от человека, chat - от беседы. У каждого вида сообщений свои. */

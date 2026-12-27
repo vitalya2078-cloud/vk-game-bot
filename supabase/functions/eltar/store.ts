@@ -1544,7 +1544,7 @@ export class Store {
     return r ? { id: Number(r.id), name: String(r.name), owner: Number(r.owner), who: r.who.map(Number) } : null;
   }
   /** Все, у кого есть прозвище: здесь или в общей анкете. */
-  callNames(peer: number): Promise<{ id: number; nick: string }[]> {
+  callNames(peer: number): Promise<{ id: number; nick: string; m?: boolean }[]> {
     return this.rpc("c_callnames", { p_peer: peer });
   }
   nicks(peer: number): Promise<{ id: number; nick: string }[]> {

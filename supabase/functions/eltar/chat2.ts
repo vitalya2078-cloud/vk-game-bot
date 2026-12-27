@@ -3,6 +3,7 @@
 // триггеры-автоответы, заметки, напоминания, опросы и голосование за исключение, монетка и шар.
 // Всё своими словами: команды похожи на привычные чат-менеджерам, тексты и оформление - Летописца.
 
+import { SWEAR_RE } from "./meta.ts";
 import { isChat } from "./peers.ts";
 import { own } from "./call.ts";
 import { CAP_RE } from "./season.ts";
@@ -114,6 +115,13 @@ export class ChatTools {
   constructor(private c: ChatModule, private store: Store, private vk: VkApi, private rng: Rng) {}
 
   /** null - не команда инструментов. */
+  /** Человек называет себя сам, поэтому грубое прозвище можно. Но не там, где админы включили антимат. */
+  private async goodNick(peer: number, n: string): Promise<string> {
+    if (!/[\p{L}\p{N}]/u.test(n)) throw new GameError("В прозвище нужна хотя бы одна буква или цифра. Например: «+прозвище Сабля».");
+    if (SWEAR_RE.test(n) && (await this.store.chat(peer)).antimat) throw new GameError("🤬 Такое прозвище здесь нельзя: админы запретили мат. Придумайте другое.");
+    return n;
+  }
+
   async command(m: IncomingMessage, text: string): Promise<View | null> {
     const inChat = isChat(m.peer_id);
     const clean = this.c.cleanReason(text);
@@ -248,7 +256,7 @@ export class ChatTools {
         await this.c.need(peer, u, "award").catch((e) => {
           throw e instanceof GameError ? new GameError("Давать прозвища другим могут только админы. Себе: напишите то же самое обычным сообщением, не ответом.") : e;
         });
-        const nick = /^(удалить|сброс|-)$/i.test(v) ? "" : plain(v, 30);
+        const nick = /^(удалить|сброс|-)$/i.test(v) ? "" : await this.goodNick(peer, plain(v, 30));
         await this.store.memberSet(peer, him, "nick", nick);
         this.c.calls.forget(peer);
         this.c.log(peer, u, him, "nick", nick || "убрано");
@@ -258,7 +266,7 @@ export class ChatTools {
         const mem = await this.store.chatMember(peer, u);
         return { text: mem.nick ? `🏷 Ваше прозвище: ${mem.nick}. Сменить: «прозвище Гроза таверн», убрать: «прозвище удалить».` : "🏷 Прозвища нет. Задать: «прозвище Гроза таверн»." };
       }
-      const nick = /^(удалить|сброс|-)$/i.test(v) ? "" : plain(v, 30);
+      const nick = /^(удалить|сброс|-)$/i.test(v) ? "" : await this.goodNick(peer, plain(v, 30));
       await this.store.memberSet(peer, u, "nick", nick);
         this.c.calls.forget(peer);
       return { text: nick ? `🏷 ${await this.c.link(u, "nom", true)} теперь зовётся «${nick}».` : "🏷 Прозвище убрано." };

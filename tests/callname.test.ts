@@ -41,5 +41,21 @@ Deno.test("ответы беседы: прозвище вместо имени, 
   // сняли - снова имя
   await say(2, "-ник");
   assertMatch(await say(1, "Толкнуть", 2), /\[id2\|(?!Сабл)/);
+  // «+прозвище»; мат можно, пока его не запретили в беседе
+  assertMatch(await say(2, "+прозвище Таракан"), /теперь зовётся «Таракан»/);
+  assertMatch(await say(1, "Толкнуть", 2), /\[id2\|Таракан/);
+  assertMatch(await say(2, "+прозвище Хуеплёт"), /теперь зовётся/);
+  assertMatch(await say(1, "Толкнуть", 2), /\[id2\|Хуепл/);
+  await say(1, "-мат");
+  t.bot.chat.calls.forget(C);
+  assertMatch(await say(1, "Толкнуть", 2), /\[id2\|(?!Хуепл)/);
+  assertMatch(await say(1, "+прозвище Хуеплёт"), /Такое прозвище здесь нельзя: админы запретили мат/);
+  for (let i = 0; i < 2; i++) assertMatch(await say(3, "+прозвище Хуеплёт"), /\[id3\|[^\]]+\], такое прозвище здесь нельзя/);
+  assertMatch(await say(2, "+ник 🔥"), /хотя бы одна буква/);
+  await say(2, "-прозвище");
+  assertEquals((await t.store.chatMember(C, 2)).nick || null, null);
+  // чужое прозвище обычный участник не меняет
+  assertMatch(await say(3, "+прозвище Кот", 2), /только админы/);
+  assertMatch(await say(1, "+прозвище Кот", 2), /теперь зовётся «Кот»/);
   await t.db.close();
 });

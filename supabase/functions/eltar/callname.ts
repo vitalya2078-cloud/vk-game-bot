@@ -54,19 +54,19 @@ export function decline(nick: string, c: Case): string {
     return noun(w, c);
   }).join(" ");
 }
-/** Можно ли звать так при всех: есть буквы, нет грубых слов. */
-export const callable = (n: string | undefined): n is string => !!n && /[\p{L}\p{N}]/u.test(n) && !SWEAR_RE.test(n);
+/** Можно ли звать так при всех: есть буквы, а грубое слово - только там, где мат не запрещён. */
+export const callable = (n: string | undefined, strict = true): n is string => !!n && /[\p{L}\p{N}]/u.test(n) && !(strict && SWEAR_RE.test(n));
 
 /** Прозвища бесед: читаем раз в минуту, после смены - сразу. */
 export class CallNames {
   private m = new Map<number, { at: number; l: Promise<Map<number, string>> }>();
-  constructor(private load: (peer: number) => Promise<{ id: number; nick: string }[]>) {}
+  constructor(private load: (peer: number) => Promise<{ id: number; nick: string; m?: boolean }[]>) {}
   forget(peer: number): void { this.m.delete(peer); }
   of(peer: number): Promise<Map<number, string>> {
     const x = this.m.get(peer);
     if (x && Date.now() - x.at < 60_000) return x.l;
     if (this.m.size > 200) this.m.clear();
-    const l = this.load(peer).then((r) => new Map(r.filter((y) => callable(y.nick)).map((y) => [Number(y.id), y.nick]))).catch((e) => {
+    const l = this.load(peer).then((r) => new Map(r.filter((y) => callable(y.nick, y.m !== false)).map((y) => [Number(y.id), y.nick]))).catch((e) => {
       console.error("nicks", e);
       this.m.delete(peer);
       return new Map<number, string>();
