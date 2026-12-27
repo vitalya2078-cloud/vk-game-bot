@@ -672,7 +672,8 @@ export class ChatModule {
       return this.topPeriod(peer, week ? 7 : 1);
     }
     if (w01 === "топ актив" || w0 === "актив" || w01 === "топ активности") return this.top(peer, "msgs");
-    if (w0 === "стата" || w01 === "кто я" || w0 === "статистика") return this.stats(peer, target ?? u, u);
+    if (w01 === "кто я") return this.hub.brief(peer, target ?? u);
+    if (w0 === "стата" || w0 === "статистика") return this.stats(peer, target ?? u, u);
 
     // --- браки ---
     if (w0 === "брак" || w0 === "пожениться" || w01 === "сделать предложение") {
@@ -1220,7 +1221,7 @@ export class ChatModule {
       case "fun": return [[k("quiz", "❓ Викторина", "positive"), k("rr", "🔫 Рулетка", "negative")], [k("fun", "🎉 Компания", "positive"), k("hd", "🌟 Герой дня")], [t("fun2", "🎇 Искры беседы", "primary")], back()];
       case "fun2": return [[btn.cb("🏆 Топ уровней", { a: "isT" }), btn.cb("🎯 Бинго", { a: "isB" }, "primary")], [btn.cb("📰 Газета", { a: "npG" }), btn.cb("🎄 Ёлка", { a: "trV" }, "positive")], [btn.cb("💌 Записка", { a: "whA" })], back("fun")];
       case "mar": return [[btn.cb("🎁 Подарки", { a: "gfL" }, "positive"), btn.cb("💞 Отношения", { a: "gfR" })], [k("pet", "🐾 Питомец"), k("saga", "📜 Летопись")], [btn.cb("🎭 РП", { a: "rpl", t: "" })], back()];
-      case "more": return [[btn.cb("📇 Моя карточка", { a: "isM" }, "primary"), t("act", "🏆 Топы")], [k("online", "🟢 Онлайн"), k("rules", "📜 Правила")], [btn.cb("🏡 Дом беседы", { a: "hb" }), k("union", "🌐 Союз бесед")], back()];
+      case "more": return [[btn.cb("📇 Профиль", { a: "isM" }, "primary"), t("act", "🏆 Топы")], [k("online", "🟢 Онлайн"), k("rules", "📜 Правила")], [btn.cb("🏡 Дом беседы", { a: "hb" }), k("union", "🌐 Союз бесед")], back()];
       case "act": return [[k("rep", "⭐ Топ реп"), k("msgs", "💬 Актив")], [k("week", "📅 За неделю"), k("chart", "📊 График")], [k("chats", "🏆 Беседы")], back("more")];
       default: return [[t("game", "🎮 Игры"), t("fun", "🎲 Досуг")], [t("mar", "💞 Вместе"), t("more", "🧰 Ещё")]];
     }

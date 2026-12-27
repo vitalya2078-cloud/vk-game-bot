@@ -94,7 +94,8 @@ export class Sparks {
     const low = text.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim(), peer = m.peer_id, u = m.from_id;
     const w0 = low.split(" ")[0], t = this.c.target(m, text);
     // «профиль 12» и «герой» - про героя игры, а просто «профиль» в беседе - про человека
-    if (low === "моя карточка" || low === "мой профиль" || low === "профиль" || low === "проф" || (w0 === "профиль" && t && !/^профиль \d/.test(low)) || (addressed && (low === "я" || low === "карточка"))) return this.c.hub.card(peer, t ?? u, u);
+    if (low === "моя карточка" || low === "мой профиль" || low === "профиль" || low === "проф" || (w0 === "профиль" && t && !/^профиль \d/.test(low)) || (addressed && low === "карточка")) return this.c.hub.card(peer, t ?? u, u);
+    if (addressed && low === "я") return this.c.hub.brief(peer, t ?? u);
     if (low === "дом беседы" || (addressed && (low === "дом" || low === "хозяйство"))) return this.c.hub.house(peer);
     if (/^(?:искры|мои искры|уровень|мой уровень)$/.test(low) || (["искры", "уровень"].includes(w0) && t)) {
       const v = await this.c.hub.card(peer, t ?? u, u);
@@ -141,7 +142,7 @@ export class Sparks {
     const l = await this.db.sparkTop(peer, 10), n = await this.c.names(l.map((x) => x.u));
     return {
       text: ["🏆 Уровни беседы", "", ...(l.length ? l.flatMap((x, i) => [`${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} [id${x.u}|${(n.get(x.u) ?? `id${x.u}`).replace(/[\[\]|]/g, "")}]`, `      ${levelLine(x.xp)}, ${fmt(x.xp)}`]) : ["Пока тихо."])].join("\n"),
-      kb: inline([[btn.cb("📇 Моя карточка", { a: "isM" })]]), priv: true,
+      kb: inline([[btn.cb("📇 Профиль", { a: "isM" })]]), priv: true,
     };
   }
 
@@ -157,7 +158,7 @@ export class Sparks {
         ...card.map((x, i) => `${cell(i)} ${x.t}${ok(i) ? "" : `: ${n(i)} из ${x.n}`}`), "",
         `Закрыто рядов: ${b?.rows?.length ?? 0} из 8`, `Ряд: +${SPARK.line} 🎇 каждому, кто помогал. Вся карточка: ещё +${SPARK.full}.`, "Просто общайтесь, я считаю сам. Новая карточка в понедельник.",
       ].join("\n"),
-      kb: inline([[btn.cb("📇 Моя карточка", { a: "isM" })]]), priv: true,
+      kb: inline([[btn.cb("📇 Профиль", { a: "isM" })]]), priv: true,
     };
   }
 

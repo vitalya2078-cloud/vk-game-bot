@@ -4,6 +4,7 @@ import * as d from "./delo.ts";
 import { weekId } from "./event.ts";
 import { GameError, type Player, type Rng } from "./engine.ts";
 import { mskDay } from "./progress.ts";
+import { ruled } from "./rich.ts";
 import type { Store } from "./store.ts";
 import { btn, type Button, fmt, inline } from "./vk.ts";
 
@@ -20,7 +21,7 @@ const CHAT: Record<string, string> = {
   "улов": "fish", "на смену": "sh", "работать": "sh", "смена": "sh", "работа": "job", "сменить работу": "job", "ферма": "farm", "моя ферма": "farm", "собрать урожай": "all", "собрать доход": "all", "кошелек": "wal", "мой кошелек": "wal", "баланс": "wal", "мой баланс": "wal", "деньги": "wal", "кроны": "wal", "мои кроны": "wal", "счет": "wal", "золото": "wal", "монеты": "wal", "сколько денег": "wal",
   "паек": "ra", "бонус": "ra", "топ богачей": "top", "богачи": "top", "артель": "art", "свое дело": "", "мое дело": "", "бизнес": "biz", "мой бизнес": "biz", "предприятия": "biz", "имущество": "prop", "мое имущество": "prop", "казначей": "bank", "базар": "baz", "пожитки": "poz", "меценат": "pat", "амбар": "farm", "лавочка": "lav", "случай дня": "case",
 };
-const CHAT_SHORT = new Set(["sh", "fish", "ra", "all", "wal", "top", "art"]);
+const CHAT_SHORT = new Set(["sh", "fish", "ra", "all", "top", "art"]);
 export const deloWord = (k: string): boolean => Object.hasOwn(WORDS, k);
 const norm = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/[.!?]+$/, "").replace(/\s+/g, " ").trim();
 const HOUR = 3_600_000;
@@ -61,6 +62,19 @@ export class Delo {
         ...(h ? ["", "Герой:", `🪙 Золото: ${fmt(h.gold)}`, `💎 Кристаллы: ${fmt(h.gems)}`, `🌿 Травы: ${fmt(h.data.mats.herb)}`, `⛏ Руда: ${fmt(h.data.mats.ore)}`] : ["", "Кроны есть у каждого, герой не нужен. Зарабатывают их в «Своём деле»."]),
       ].join("\n"),
       kb: inline([[btn.cb("💼 Своё дело", { a: "bz" }, "positive")], [btn.cb("🏺 Биржа", { a: "pk", m: "ex", k: "p" }, "primary")], ...(h ? [[btn.cb("🏪 Лавка", { a: "shop" }, "primary")]] : [])]),
+    };
+  }
+
+  /** «Баланс» в беседе: казна беседы и своё у человека. Героя здесь не касаемся. */
+  async balance(peer: number, u: number): Promise<View> {
+    const now = this.c.now(), [bank, sp, on] = await Promise.all([this.c.store.bankView(peer), this.c.store.sparkGet(peer, u, mskDay(now)), this.c.on(peer)]), p = on ? await this.get(u) : null;
+    return {
+      text: ruled([
+        ["👛 Баланс"],
+        ["🏦 Казна беседы", `🪙 Золото: ${fmt(bank.gold)}`, ...(bank.herb ? [`🌿 Травы: ${fmt(bank.herb)}`] : []), ...(bank.ore ? [`⛏ Руда: ${fmt(bank.ore)}`] : [])],
+        ["👤 У вас", ...(p ? [`💰 Кроны: ${fmt(p.cash)}`, ...(p.data.bk ? [`🏦 У казначея: ${fmt(p.data.bk.n + d.interest(p.data, now))}`] : [])] : []), `🎇 Искры: ${fmt(sp.n)}`],
+      ]),
+      kb: inline([...(p ? [[btn.cb("💼 Своё дело", { a: "bz" }, "primary"), btn.cb("🏺 Биржа", { a: "pk", m: "ex", k: "p" }, "primary")]] : []), [btn.cb("🏦 Казна", { a: "ue", k: "bank" })]]), priv: true,
     };
   }
 
@@ -445,6 +459,7 @@ export class Delo {
   /** Раздел в беседе: тот же экран, но кнопки слушаются только того, кто позвал. */
   async chat(peer: number, u: number, x: string, q: Record<string, unknown> = {}): Promise<View> {
     if (!(await this.c.on(peer))) throw new GameError("«Своё дело» в этой беседе выключили админы.");
+    if (x === "wal") return this.balance(peer, u);
     if (x === "sh" || x === "fish" || x === "top") {
       const v = await this.say(peer, u, x);
       return { ...v, kb: v.kb ?? inline([...(x === "sh" ? [[this.b("🧰 Сменить работу", "job", "primary")]] : []), back]) };
@@ -456,6 +471,7 @@ export class Delo {
     const t = norm(text.replace(/\[(?:id|club|public)\d+\|[^\]]*\]/g, " ")), peer = m.peer_id, u = m.from_id;
     const k = CHAT[t], give = t.match(/^артель (?:вложить|положить|дать) (\d{1,9})(?: крон[аыу]?)?$/), pay = t.match(/^(?:передать|дать|перевести) (\d{1,9}) крон[аыу]?$/), chest = /^казначей (?:положить|взять|снять) \d{1,12}$/.test(t);
     if (k === undefined && !give && !pay && !chest) return null;
+    if (k === "wal") return this.balance(peer, u);
     if (!(await this.c.on(peer))) return { text: "🔕 «Своё дело» в этой беседе выключили админы. В личке оно работает.", priv: true };
     if (chest) return { ...(await this.word(u, null, t))!, priv: true };
     if (pay) return this.pay(u, to, Number(pay[1]));
@@ -479,10 +495,6 @@ export class Delo {
         if (!d.hourly(p0.data)) return this.chat(peer, u, "farm"); // доход ещё не с чего: сразу показываем, что купить
         const { p, r } = await this.edit(u, (p) => ({ f: d.reapFarm(p, now), b: d.reapBiz(p, now) }));
         return mine([r.f + r.b ? `📥 Собрано: +${fmt(r.f + r.b)} 💰` : "🌾 Пока собирать нечего, зайдите позже.", `📈 Доход: ${per(d.hourly(p.data))}`, "", `💰 Кроны: ${fmt(p.cash)}`]);
-      }
-      case "wal": {
-        const [p, h, s] = [await this.get(u), await this.c.store.getPlayer(u), await this.c.store.sparkGet(peer, u, mskDay(now))];
-        return mine(["👛 Кошелёк", "", `💰 Кроны: ${fmt(p.cash)}`, ...(h ? [`🪙 Золото: ${fmt(h.gold)}`] : []), `🎇 Искры: ${fmt(s.n)}`, "", "Ещё крон: «улов», «на смену», «Эль, своё дело»"]);
       }
       case "top": return this.top(peer, u);
       case "art": return this.artel(peer, u);

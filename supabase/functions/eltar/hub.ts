@@ -83,6 +83,24 @@ export class Hub {
     };
   }
 
+  /** «Кто я»: только главное в этой беседе. Всё остальное - по кнопкам. */
+  async brief(peer: number, who: number): Promise<View> {
+    const [m, c, s] = await this.st.together(() => Promise.all([this.st.cardOf(peer, who), this.st.chat(peer), this.st.sparkGet(peer, who, mskDay(this.now()))]));
+    const e = m.ext ?? {}, rank = rankOf(c, who, m.role, e.ar), all = rolesOf(c.ext), roles = (e.rl ?? []).filter((r) => all[r]).map((r) => `${all[r].b} ${all[r].n}`), title = rankName(rank, c.ext?.rnames);
+    const mute = !!m.muted_until && Date.parse(m.muted_until) > this.now(), w = { w: who };
+    return {
+      text: ruled([
+        [`📇 ${(await this.c.names([who], "nom", true)).get(who)}${e.badge ? ` ${e.badge}` : ""}`],
+        [`🏷 Ник: ${m.nick || "нет"}`, `${RANK_EMOJI[rank]} Должность: ${title}`, `🎭 Роль: ${roles.length ? roles.join(", ") : "нет"}`],
+        [
+          `${levelLine(s.xp)}, ${s.place}-е место`, `💬 Сообщений: ${fmt(m.msgs)}`, ...(m.rep ? [`⭐ Репутация: ${m.rep > 0 ? "+" : ""}${m.rep}`] : []),
+          ...(m.warns ? [`⚠ Варны: ${m.warns}/${c.warn_limit}`] : []), ...(mute ? ["🔇 Сейчас в муте"] : []),
+        ],
+      ]),
+      kb: inline([[btn.cb("📇 Профиль", { a: "isM", ...w }, "primary"), btn.cb("📝 Анкета", { a: "anV", ...w })]]), priv: true,
+    };
+  }
+
   private ago(iso: string): string {
     const min = Math.max(0, Math.floor((this.now() - Date.parse(iso)) / 60_000)), h = Math.floor(min / 60), d = Math.floor(h / 24);
     return min < 1 ? "только что" : min < 60 ? `${min} мин назад` : h < 24 ? `${h} ч назад` : `${d} ${plural(d, "день", "дня", "дней")} назад`;

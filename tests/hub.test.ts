@@ -9,13 +9,23 @@ const out = (t: T) => t.vk.out().at(-1)!;
 const sp = async (t: T, u: number) => (await t.store.sparkGet(CHAT, u, "2000-01-01")).n;
 const near = async (t: T) => Number((await t.store.bondGet(CHAT, A, B))?.xp ?? 0);
 
-Deno.test("карточка: «стата», «искры», «реп» и «Эль, я» - один экран", async () => {
+Deno.test("профиль: «стата», «искры», «реп» - один экран; «кто я» и «баланс» короткие", async () => {
   const t = await makeBot();
   await say(t, B, "привет всем");
-  for (const w of ["стата", "искры", "реп", "Эль, я"]) {
+  for (const w of ["стата", "искры", "реп", "профиль"]) {
     await say(t, B, w);
     assertMatch(out(t).message, /📇[\s\S]*Всего: \d+\n[\s\S]*🏡 В беседе\n[^\n]*место\n[\s\S]*🎇 Искры: 1\n/, w);
   }
+  await t.store.memberSet(CHAT, B, "nick", "Гроза");
+  for (const w of ["Эль, я", "кто я"]) {
+    await say(t, B, w);
+    const s = String(out(t).message);
+    assertMatch(s, /📇 [^\n]*\n━[^\n]*\n🏷 Ник: Гроза\n[^\n]* Должность: [^\n]+\n🎭 Роль: нет\n━[^\n]*\n[^\n]*место\n💬 Сообщений: \d+/, w);
+    assert(!/Активность|Герой|О себе|Знакомы/.test(s), "только главное");
+  }
+  await say(t, B, "Эль, баланс");
+  assertMatch(String(out(t).message), /^👛 Баланс\n━[^\n]*\n🏦 Казна беседы\n🪙 Золото: 0\n━[^\n]*\n👤 У вас\n💰 Кроны: \d+\n🎇 Искры: \d+/);
+  assert(!/геро/i.test(String(out(t).message)));
   const before = t.vk.calls.length;
   await say(t, B, "я");
   assert(!t.vk.calls.slice(before).some((c) => c.method === "messages.send"), "просто «я» в разговоре не команда");

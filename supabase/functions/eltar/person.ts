@@ -79,7 +79,7 @@ export class Person {
   private now = () => this.c.clock();
 
   /** Назад к карточке того же человека. */
-  back = (who: number): Button => btn.cb("◀ К карточке", { a: "isM", w: who });
+  back = (who: number): Button => btn.cb("◀ В профиль", { a: "isM", w: who });
   private fail(e: unknown, x: Record<string, string>): never {
     if (e instanceof DbError && x[e.code]) throw new GameError(x[e.code]);
     throw e;
@@ -87,7 +87,7 @@ export class Person {
 
   async command(m: IncomingMessage, text: string): Promise<View | null> {
     const peer = m.peer_id, u = m.from_id, raw = this.c.cleanReason(text), low = raw.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim(), t = this.c.target(m, text);
-    if (low === "кто ты" && t) return this.c.hub.card(peer, t, u);
+    if (low === "кто ты" && t) return this.c.hub.brief(peer, t);
     // «+о себе …»: всё, что дальше, в анкету. С плюсом это точно не разговор, поэтому имя не нужно
     const plus = raw.trim().match(PLUS);
     if (plus) {
@@ -221,7 +221,7 @@ export class Person {
         ...(list.length ? list.map((x) => `${x.n}. ${x.t}${by ? `, ${by.get(x.u)}` : ""}`) : ["Пока пусто."]),
         "", "Сохранить: ответьте на сообщение «Эль, +закладка Название».",
       ].join("\n"),
-      kb: inline([...rows, ...(nav.length ? [nav] : []), who ? [this.back(who), btn.cb("🔖 Все", { a: "bkV", w: 0 })] : [btn.cb("📇 Моя карточка", { a: "isM" })]]), priv: true,
+      kb: inline([...rows, ...(nav.length ? [nav] : []), who ? [this.back(who), btn.cb("🔖 Все", { a: "bkV", w: 0 })] : [btn.cb("📇 Профиль", { a: "isM" })]]), priv: true,
     };
   }
 

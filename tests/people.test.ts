@@ -18,7 +18,7 @@ Deno.test("общая анкета: показать везде, своя в б�
   await say(A, "Эль, анкета", C1);
   await t.press(A, kbPayloads(t.vk.out().at(-1)!).find((p) => p.a === "anG" && p.on)!, C1);
   assertMatch(await say(B, "Эль, анкета", C2, A), /Гроза[\s\S]*20\.10, 26 лет[\s\S]*Аня, Тверь/);
-  assertMatch(await say(B, "Эль, кто ты", C2, A), /Гроза[\s\S]*26 лет[\s\S]*Аня, Тверь/);
+  assertMatch(await say(B, "Эль, профиль", C2, A), /Гроза[\s\S]*26 лет[\s\S]*Аня, Тверь/);
   await say(A, "Эль, анкета Здесь другая", C2);
   assertMatch(await say(B, "Эль, анкета", C2, A), /Здесь другая/);
   assertMatch(await say(B, "Эль, анкета", C1, A), /Аня, Тверь/);
@@ -55,7 +55,7 @@ Deno.test("добавка сообщений: видна в общем числ�
   const t = await makeBot();
   await t.msg(A, "привет", { peer_id: C1 });
   await t.db.query("insert into eltar.people (user_id, plus) values ($1, 1000)", [A]);
-  await t.msg(A, "Эль, кто я", { peer_id: C1 });
+  await t.msg(A, "Эль, профиль", { peer_id: C1 });
   assertMatch(String(t.vk.out().at(-1)!.message), /Всего: 2\nВо всех беседах: 1.?002/);
   assert((await t.store.chatTop(C1, "msgs"))[0].msgs < 10);
   await t.db.close();

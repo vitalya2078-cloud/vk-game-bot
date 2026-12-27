@@ -276,7 +276,7 @@ Deno.test("беседа: короткие ответы без кнопок, бо
   assertNotMatch(await k.say(B, "Эль, своё дело вкл", at), /снова работает/);
   assertMatch(await k.say(C, "Эль, своё дело вкл", at), /снова работает/);
   assertMatch(await k.say(A, "улов", at), /клюёт/);
-  assertMatch(await k.say(A, "кто я", at), /💼 .+💰/);
+  assertMatch(await k.say(A, "профиль", at), /💼 .+💰/);
   await t.db.close();
 });
 
