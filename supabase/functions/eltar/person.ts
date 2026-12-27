@@ -128,7 +128,9 @@ export class Person {
     // --- роли ---
     if (/^(?:роли|роль)$/.test(low)) return this.roles(peer);
     if (low === "мои команды") return this.mineCan(peer, u);
-    if (/^(?:создать|новая|добавить|удалить|переименовать) роль(?: |$)/.test(low)) return { text: "🎭 Роли создают в личке: «Эль, настройки», там «🔐 Доступ» и «🎭 Роли».", note: true };
+    if (/^(?:создать|новая|добавить) роль(?: |$)/.test(low)) return this.c.kit.add(peer, u, t, tail(raw, 2));
+    if (/^удалить роль(?: |$)/.test(low)) return this.c.kit.drop(peer, u, t, tail(raw, 2));
+    if (/^переименовать роль(?: |$)/.test(low)) return { text: "🎭 Название роли меняют в личке: «Эль, настройки», там «🔐 Доступ» и «🎭 Роли».", note: true };
     r = low.match(/^(снять роль|роль) ?(.*)$/);
     if (r) {
       const give = r[1] === "роль", x = (await this.st.chat(peer)).ext, id = findRole(rolesOf(x), r[2]);
@@ -245,12 +247,12 @@ export class Person {
     return {
       text: [
         "🎭 Роли беседы", "", ...Object.entries(rolesOf(x)).flatMap(([id, r]) => [`${r.b} ${r.n}`, ...roleKeys(id, own).map((k) => `      ${ACCESS[k]?.what ?? k}`), ""]),
-        "Назначить: ответом «роль редактор».", "Снять: ответом «снять роль».", "Создать свою роль и поменять права: «Эль, настройки», раздел «Доступ».", "", "Мут, кик и бан идут только по рангу: «ранги».",
-      ].join("\n"), priv: true,
+        "Назначить: ответом «роль редактор».", "Снять: ответом «снять роль».", "Создать свою: «+роль 🎧 Диджей», ответом роль сразу достанется человеку.", "Удалить: «-роль диджей».", "", "Мут, кик и бан идут только по рангу: «ранги».",
+      ].join("\n"), priv: true, kb: inline([[btn.cb("➕ Своя роль", { a: "rol", k: "m", c: peer }, "positive")]]),
     };
   }
 
-  private async setRole(peer: number, u: number, t: number | null, name: string, give: boolean): Promise<View> {
+  async setRole(peer: number, u: number, t: number | null, name: string, give: boolean): Promise<View> {
     const chat = await this.st.chat(peer), all = rolesOf(chat.ext), id = findRole(all, name);
     if (!id && (give || name)) throw new GameError(`Есть роли: ${Object.values(all).map((r) => r.n.toLowerCase()).join(", ")}. Подробнее: «роли».`);
     if (!t || t < 0) throw new GameError(give ? "Кому? Ответьте на сообщение: «роль редактор»." : "С кого? Ответьте на сообщение: «снять роль».");

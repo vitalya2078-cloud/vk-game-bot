@@ -2403,6 +2403,7 @@ export class Bot {
     if (a === "whA" && inChat) return (await this.whispers.command({ from_id: u, peer_id: peer }, "записка"))!;
     if (a === "trV" && inChat) return { ...(await this.chatlife.season.tree(peer)), fresh: true };
     if ((a === "trH" || a === "trC") && inChat) return this.chatlife.season.press(peer, u, a);
+    if (a === "rol") return this.chat.kit.press(isChat(Number(p.c)) ? Number(p.c) : peer, u, p);
     if (/^(?:anV|awV|bk[OV])$/.test(String(a)) && inChat) return this.chat.person.press(peer, u, p);
     if ((a === "pd" || /^cr[jlm]$/.test(String(a))) && inChat) return this.chat.circles.press(peer, u, p);
     if (a === "ms") {
