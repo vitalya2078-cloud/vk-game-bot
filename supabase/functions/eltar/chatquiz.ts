@@ -1,8 +1,10 @@
 // Викторина беседы: один вопрос на две минуты. Живёт одной карточкой: подсказки и ответ появляются в ней же.
 // Не успели - по расписанию карточка сама показывает ответ. Вопросы общие с марафоном, эльтарские только тем, у кого есть герой.
 
+import { rpBare } from "./rp.ts";
+import { modWord } from "./speech.ts";
 import type { View } from "./bot.ts";
-import { own } from "./call.ts";
+import { FREE, needName, own } from "./call.ts";
 import type { ChatModule } from "./chat.ts";
 import { normAnswer } from "./chat.ts";
 import type { TableRow } from "./chatlife.ts";
@@ -16,7 +18,7 @@ import type { Store } from "./store.ts";
 import { btn, type Button, inline, type Payload } from "./vk.ts";
 
 /** last - сколько прошлых вопросов помним; hints - сколько подсказок; give - через сколько секунд сдаться может любой; daily - верных ответов с наградой в день */
-export const VQ = { last: 120, hints: 3, give: 30, daily: 20 };
+export const VQ = { miss: 8, last: 120, hints: 3, give: 30, daily: 20 };
 /** эльтарские вопросы: первые в списке, дальше там загадки, которые есть и в общем */
 const OURS = QUIZ.slice(0, 18), BASE = 1000;
 /** by - кто спросил; i - вопрос; o - открытые места в ответе; h - подсказок дано; t - когда спросили */
@@ -24,9 +26,25 @@ export interface QuizState { by: number; i: number; o: number[]; h: number; t: n
 
 export const quizOf = (i: number): { q: string; a: string[] } => (i >= BASE ? OURS[i - BASE] : BANK[i]) ?? BANK[0];
 export const quizRight = (i: number, text: string): boolean => {
-  const said = normAnswer(text);
-  return !!said && quizOf(i).a.some((a) => normAnswer(a) === said);
+  const said = normAnswer(text).replace(/^(?:это|ответ|наверное|может|думаю)(?: это)? /, ""), w = said.split(" ");
+  if (!said) return false;
+  return quizOf(i).a.map(normAnswer).some((a) => a === said || near(a, said) || (a.length > 3 && !/\d/.test(a) && w.length <= 3 && !w.includes("не") && !w.includes("или") && ` ${said} `.includes(` ${a} `)));
 };
+/** Одна опечатка в длинном слове: «канбера», «микроскап». */
+function near(a: string, b: string): boolean {
+  if (a.length < 6 || /\d/.test(a) || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  const x = a.slice(i), y = b.slice(i);
+  return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
+}
+/** Похоже на ответ, а не на разговор: одно-два слова не из болтовни и не команда. */
+const CHAT = /^(?:да|нет|не|ага|угу|ок|окей|хз|не знаю|привет|всем привет|пока|лол|кек|ха+|ха(?: ?ха)*х?|(?:ах)+а?|ого|ну|че|что|чего|кто|как|где|спасибо|пж|го|блин|жесть|круто|класс|легко|сложно|сдаюсь|\+|щас|сейчас|погоди|стоп|эль|дальше|ладно|понял|ясно|точно|верно)$/;
+const OTHER = /^(?:меню|игры|досуг|помощь|справка|команды|настройки|правила|репорт|реп|админы|викторина|проверка|переезд|коротко|сокращения|начать|старт)(?: |$)/;
+export function guess(text: string): boolean {
+  const s = normAnswer(text);
+  return !!s && s.length <= 30 && s.split(" ").length <= 2 && !/[?\n]/.test(text) && !CHAT.test(s) && !needName(text, false) && !FREE.has(s) && !modWord(s) && !OTHER.test(s) && !rpBare(text, true);
+}
 const SIGN = /[\p{L}\p{N}]/u;
 const word = (i: number) => quizOf(i).a[0].toUpperCase();
 const hidden = (s: QuizState) => [...word(s.i)].flatMap((c, j) => (SIGN.test(c) && !s.o.includes(j) ? [j] : []));
@@ -136,8 +154,18 @@ export class ChatQuiz implements Pack {
     return this.late(t).then(() => null);
   }
 
+  private missed = new Map<number, number>();
+  /** Мимо: говорим об этом, но не больше восьми раз за вопрос. */
+  private async miss(peer: number, id: number, text: string): Promise<boolean> {
+    const n = (this.missed.get(id) ?? 0) + 1;
+    if (this.missed.size > 500) this.missed.clear();
+    this.missed.set(id, n);
+    if (n > VQ.miss) return false;
+    await this.send(peer, { text: `❌ «${own(text.replace(/[\[\]|@*«»]/g, "").slice(0, 30))}» мимо.${n % 3 === 0 ? " Нужна помощь? Напишите «подсказка»." : " Думаем дальше!"}`, fresh: true });
+    return true;
+  }
   /** Сообщение беседы, пока вопрос открыт. true - это был ответ или просьба, дальше не разбираем. */
-  async hear(peer: number, u: number, raw: string): Promise<boolean> {
+  async hear(peer: number, u: number, raw: string, reply = false): Promise<boolean> {
     const text = raw.replace(/^(?:\[(?:club|public)\d+\|[^\]]*\][\s,]*|(?:эль|летописец)[\s,]+|[\/!]\s*)/i, "").trim(), low = text.toLowerCase().replace(/[.!?]+$/, "");
     if (!text || text.length > 60) return false;
     const t = await this.st.tblGet<QuizState>(peer, "quiz");
@@ -149,7 +177,7 @@ export class ChatQuiz implements Pack {
       else if (!(await this.close(peer, `quiz:${t.id}`, v))) await this.send(peer, { ...v, fresh: true });
       return true;
     }
-    if (!quizRight(t.state.i, text)) return false;
+    if (!quizRight(t.state.i, text)) return !reply && guess(text) && await this.miss(peer, t.id, text);
     let x: TableRow<QuizState> | null = t, won = false;
     for (let i = 0; i < 5 && x?.id === t.id && !won; i++) {
       won = await this.st.tblSave(x.id, x.version, x.state, true, Date.parse(x.until));

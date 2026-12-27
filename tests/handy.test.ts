@@ -52,11 +52,12 @@ Deno.test("беседа: прогноз, пересчёт, перевод тол
     return t.vk.calls.filter((c) => c.method === "messages.send").map((c) => String(c.params.message)).join("\n");
   };
   assertEquals(await say(A, "Эль, 2+2"), "🧮 2+2 = 4");
-  for (const w of ["2+2", "100 долларов в рублях", "15% от 300"]) assertEquals(await say(A, w), "", w);
+  for (const w of ["2+2", "100 долларов в рублях"]) assert(await say(A, w), w);
+  for (const w of ["24/7", "5-6", "100 долларов"]) assertEquals(await say(A, w), "", w);
   assertMatch(await say(A, "Эль, реши 5/0"), /делить нельзя/);
   const one = await say(A, "Эль, погода Казань завтра");
   assertMatch(one, /Прогноз: Казань, Россия\n\n📅 Завтра, 28\.12\n🌨 небольшой снег, от -2° до \+2°\n☔ осадки 80%, 💨 ветер до 6 м\/с$/);
-  assertMatch(urls[0], /name=%D0%9A%D0%B0%D0%B7%D0%B0%D0%BD%D1%8C$/);
+  assertMatch(urls.find((u) => /geocoding/.test(u))!, /name=%D0%9A%D0%B0%D0%B7%D0%B0%D0%BD%D1%8C$/);
   assertEquals((await say(A, "Эль, погода Казань на 3 дня")).match(/📅/g)?.length, 3);
   assertMatch(await say(A, "Эль, 100 долларов в тенге"), /100 \$ = 50 000 тенге[\s\S]*ЦБ на 26\.12\.2026/);
   assertMatch(await say(A, "Эль, 100 долларов в лирах"), /нет/);

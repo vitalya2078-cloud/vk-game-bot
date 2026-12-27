@@ -5,6 +5,7 @@
 // «полный» - видит все сообщения; «администратор» - ещё и участников беседы, может исключать и удалять сообщения.
 // Мут в ВК для ботов не существует как отдельная функция - бот удаляет сообщения нарушителя, пока идёт мут.
 
+import { callText } from "./call.ts";
 import { RoleKit } from "./rolekit.ts";
 import { Templates } from "./template.ts";
 import { CallNames, type Case, decline, place } from "./callname.ts";
@@ -443,7 +444,7 @@ export class ChatModule {
     if (st.quick && (await this.quick?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("quick", e), false)))) return true;
     if (st.cext?.sc && (await this.scene?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("scene", e), false)))) return true;
     if (st.cext?.mr && (await this.mara?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("mara", e), false)))) return true;
-    if (st.cext?.vq && (await this.vq?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("quiz", e), false)))) return true;
+    if (st.cext?.vq && (await this.vq?.hear(m.peer_id, m.from_id, text, !!m.reply_message).catch((e) => (console.error("quiz", e), false)))) return true;
     if (st.ask && !st.cext?.mr) await this.quick?.due(m.peer_id).catch((e) => console.error("quick", e));
     else if (st.say && !st.cext?.mr) await this.babble?.due(m.peer_id).catch((e) => console.error("babble", e));
     if (st.trig && text && text.length <= 100) {
@@ -474,7 +475,7 @@ export class ChatModule {
   }
   async say(peer: number, text: string, mention = false, keyboard?: Keyboard): Promise<boolean> {
     return await this.vk.call("messages.send", {
-      peer_id: peer, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: mention ? 0 : 1, ...(keyboard ? { keyboard } : {}),
+      peer_id: peer, random_id: Math.floor(Math.random() * 2e9), message: isChat(peer) ? callText(text, peer) : text, disable_mentions: mention ? 0 : 1, ...(keyboard ? { keyboard } : {}),
     }).then(async () => (await this.sticks?.event(peer, text).catch((e) => console.error("sticker", e)), true)).catch((e) => {
       console.error("say", e);
       this.lost(peer, e);

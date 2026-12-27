@@ -34,7 +34,7 @@ Deno.test("«Эль, игры», «досуг», «вместе», «ещё»: �
       t.advance(5 * MIN);
     }
   }
-  for (const w of ["игры", "досуг", "вместе", "ещё", "защита", "права"]) assertEquals((await t.say(U, w)).here, [], `без имени: ${w}`);
+  for (const w of ["вместе", "ещё", "защита", "права"]) assertEquals((await t.say(U, w)).here, [], `без имени: ${w}`);
   await t.db.close();
 });
 

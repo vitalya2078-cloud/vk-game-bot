@@ -29,7 +29,7 @@ Deno.test("цитаты: списки, листание, права и личк�
   assertMatch((await say(C, "Эль, цитаты")).message, /Цитаты беседы\n1 из 3/);
   assertMatch((await say(C, "случайная цитата")).message, /Цитата беседы/);
   assertMatch((await say(C, "мои цитаты")).message, /цитат пока нет/);
-  t.vk.reset(); t.advance(600_000); await t.msg(C, "цитаты", { peer_id: X }); assert(!t.vk.out().some((x: any) => x.message.includes("Цитаты беседы")));
+  await t.bot.chat.extra.setExt(X, { loose: false }); t.vk.reset(); t.advance(600_000); await t.msg(C, "цитаты", { peer_id: X }); assert(!t.vk.out().some((x: any) => x.message.includes("Цитаты беседы")));
   // личка: свои изо всех бесед, чужие по кнопке не открыть
   v = await say(A, "мои цитаты", {}, A);
   assertMatch(v.message, /Мои цитаты\n1 из 3/);

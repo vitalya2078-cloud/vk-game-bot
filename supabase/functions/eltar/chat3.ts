@@ -4,6 +4,7 @@
 // привязка событий в личку, «не оповещать», позвать, крестики-нолики, дни рождения, значки,
 // погода, курс, праздники, айди, автозаметки и почта между беседами.
 
+import { byName } from "./call.ts";
 import { isChat } from "./peers.ts";
 import { mskDay as mskDate } from "./progress.ts";
 import { GameError, Rng } from "./engine.ts";
@@ -125,6 +126,7 @@ export class ChatExtra {
   // ---------- настройки беседы (кеш) ----------
 
   remember(peer: number, ext: ChatExt | undefined): void {
+    byName(peer, !!ext?.quiet || ext?.loose === false);
     if (ext) this.cache.set(peer, { ext, ts: Date.now() });
   }
 

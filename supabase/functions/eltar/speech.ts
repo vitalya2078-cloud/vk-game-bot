@@ -118,6 +118,9 @@ export function said(text: string, raw = text): Said {
   return "talk";
 }
 
+/** Начинается со слова модерации: «мут», «варн @кто-то», «правила». */
+export const modWord = (text: string): boolean => PUNISH.test(text) || FORMS.some(([w]) => w.test(text));
+
 /** «Варн достал», «бан надоел» ответом: возможно, хотели наказать. Админу один раз подсказываем в личке. */
 export const almost = (text: string) => {
   const w = words(text);

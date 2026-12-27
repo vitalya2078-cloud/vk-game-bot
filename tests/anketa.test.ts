@@ -53,6 +53,7 @@ Deno.test("слово о человеке ответом на его сообщ�
   t.vk.chatAdmins = [A];
   await say(A, "всем привет");
   await say(B, "и вам");
+  await t.bot.chat.extra.setExt(peer, { loose: false });
   assertMatch(await say(A, "Полка", re), /Подарки \[id7002\|/);
   assertMatch(await say(A, "Эль, полка", re), /Подарки \[id7002\|/);
   for (const w of ["мои подарки", "награды", "график", "отношения", "совместимость", "древо", "закладки", "айди", "статья дня"]) assertMatch(await say(A, w, re), /id7002/, w);

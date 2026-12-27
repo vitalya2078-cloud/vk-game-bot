@@ -2,6 +2,7 @@
 // у каждого участника одно личное сообщение (стата, меню, герой, списки): новый ответ заменяет прежний;
 // у каждой общей игры (набег, клад, лобби, крестики) одна карточка. Живые сообщения бот держит внизу чата.
 
+import { callText } from "./call.ts";
 import { rich } from "./rich.ts";
 import type { Store } from "./store.ts";
 import { inline, spaced } from "./vk.ts";
@@ -85,8 +86,8 @@ export function personalText(text: string): boolean {
   return PERSONAL_RE.test(text.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim());
 }
 
-const styled = (text: string) => {
-  const message = spaced(text);
+const styled = (peer: number, text: string) => {
+  const message = spaced(callText(text, peer));
   return { message, ...rich(message) };
 };
 
@@ -96,7 +97,7 @@ export class Cards {
   /** Отправка с номером сообщения в беседе: ВК возвращает его только для peer_ids, ошибка приходит внутри ответа. */
   private async post(peer: number, v: { text: string; kb?: unknown; photo?: string }): Promise<number> {
     const r = await this.vk.call<unknown>("messages.send", {
-      peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), ...styled(v.text),
+      peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), ...styled(peer, v.text),
       disable_mentions: 1, dont_parse_links: 1, ...(v.kb ? { keyboard: v.kb } : {}), ...(v.photo ? { attachment: v.photo } : {}),
     });
     const x = Array.isArray(r) ? r[0] : null;
@@ -144,7 +145,7 @@ export class Cards {
     const cmid = await this.update(peer, slot, v);
     if (!cmid) return;
     await this.vk.call("messages.edit", {
-      peer_id: peer, conversation_message_id: cmid, cmid, ...styled(v.text), disable_mentions: 1, dont_parse_links: 1, ...(v.kb ? { keyboard: v.kb } : {}), ...(v.photo ? { attachment: v.photo } : {}),
+      peer_id: peer, conversation_message_id: cmid, cmid, ...styled(peer, v.text), disable_mentions: 1, dont_parse_links: 1, ...(v.kb ? { keyboard: v.kb } : {}), ...(v.photo ? { attachment: v.photo } : {}),
     }).catch((e) => console.error("card sync", peer, e));
   }
 
@@ -153,7 +154,7 @@ export class Cards {
     const cmid = await this.store.cardDrop(peer, slot);
     if (!cmid) return false;
     return this.vk.call("messages.edit", {
-      peer_id: peer, conversation_message_id: cmid, cmid, ...styled(v.text), disable_mentions: 1, dont_parse_links: 1, keyboard: v.kb ?? inline([]),
+      peer_id: peer, conversation_message_id: cmid, cmid, ...styled(peer, v.text), disable_mentions: 1, dont_parse_links: 1, keyboard: v.kb ?? inline([]),
     }).then(() => true, (e) => (console.error("card close", peer, (e as Error).message), false));
   }
 
@@ -172,7 +173,7 @@ export class Cards {
       }
       if (JSON.stringify(cur) !== JSON.stringify(c.body)) {
         await this.vk.call("messages.edit", {
-          peer_id: peer, conversation_message_id: fresh, cmid: fresh, ...styled(cur.text), disable_mentions: 1, dont_parse_links: 1, ...(cur.kb ? { keyboard: cur.kb } : {}), ...(cur.photo ? { attachment: cur.photo } : {}),
+          peer_id: peer, conversation_message_id: fresh, cmid: fresh, ...styled(peer, cur.text), disable_mentions: 1, dont_parse_links: 1, ...(cur.kb ? { keyboard: cur.kb } : {}), ...(cur.photo ? { attachment: cur.photo } : {}),
         }).catch((e) => console.error("card sync", e));
       }
       await this.remove(peer, [c.cmid]);

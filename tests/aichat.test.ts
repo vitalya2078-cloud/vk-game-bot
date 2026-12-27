@@ -40,7 +40,8 @@ Deno.test("беседа: «Эль, …» без команды и ответ н�
   assertMatch(await say(A, "и тебе не хворать", { from_id: -G, text: hi }), /Точу перья/);
   for (const w of ["Эль, 2+2", "Эль 2+2", "Эль, 2 + 2 = ?", "Эль, 15% от 300"]) assertMatch(await say(A, w), /^🧮 .* = \d+$/, w); // счёт точный, без нейросети
   assertEquals(await say(A, "2+2", { from_id: -G, text: "🧠 Точу перья. А вы?" }), "🧮 2+2 = 4");
-  assertEquals(await say(A, "2+2"), "");
+  assertEquals(await say(A, "2+2"), "🧮 2+2 = 4");
+  assertEquals(await say(A, "24/7"), "");
   // продолжает без имени сразу после ответа: вопрос - Элю, обычные слова и чужие - нет
   await say(A, "Эль, привет");
   t.advance(-190_000);

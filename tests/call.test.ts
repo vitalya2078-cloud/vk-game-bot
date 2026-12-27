@@ -1,7 +1,7 @@
 // Обращение по имени в беседе, последний шаг новичка, счёт дел на главной, «онлайн» без данных ВК.
 
 import { assert, assertEquals, assertMatch, assertNotMatch } from "jsr:@std/assert@1";
-import { FREE, NAMED, needName, withName } from "../supabase/functions/eltar/call.ts";
+import { FREE, lone, NAMED, needCall, needName, withName } from "../supabase/functions/eltar/call.ts";
 import { newPlayerData } from "../supabase/functions/eltar/engine.ts";
 import { KB_VER, step } from "../supabase/functions/eltar/nav.ts";
 import { makeBot } from "./harness.ts";
@@ -22,7 +22,7 @@ Deno.test("слова: простые - с именем, модерация, р�
   assertEquals(withName("Игра «Слова», ответом «мут 30м», ответьте «подарить розу», «Эль, стата»"), "Игра «Слова», ответом «мут 30м», ответьте «подарить розу», «Эль, стата»");
 });
 
-Deno.test("беседа: на простые слова молчу, рассказываю об этом один раз, по имени отвечаю, админ возвращает как было", async () => {
+Deno.test("беседа: режим «только с Эль»: на простые слова молчу, рассказываю об этом один раз, по имени отвечаю, админ возвращает как было", async () => {
   const t = await makeBot({ named: true });
   t.vk.chatAdmins = [A];
   t.vk.members = [{ id: B }];
@@ -33,6 +33,7 @@ Deno.test("беседа: на простые слова молчу, расска
     return out(t);
   };
   await say(B, "всем привет");
+  await t.bot.chat.extra.setExt(C, { loose: false });
   const first = await say(B, "погода");
   assertEquals(first.length, 1);
   assertMatch(first[0], /«Эль, погода»[\s\S]*«Отклик»/);
@@ -46,9 +47,9 @@ Deno.test("беседа: на простые слова молчу, расска
   assertMatch((await say(B, "+", { reply_message: { from_id: A, conversation_message_id: 5 } }))[0] ?? "", /репутаци|Голос/);
   assertMatch((await say(B, "обнять", { reply_message: { from_id: A, conversation_message_id: 6 } }))[0], /обнимает/);
   assert((await say(A, "мут 5м", { reply_message: { from_id: B, conversation_message_id: 7 } })).length);
-  await t.bot.chat.extra.setExt(C, { loose: true });
-  assertMatch((await say(A, "погода"))[0], /погода Казань/);
-  await t.bot.chat.extra.setExt(C, { loose: null, aliases: { "небо": "погода" } } as any);
+  await t.bot.chat.extra.setExt(C, { loose: null });
+  assertMatch((await say(A, "погода"))[0], /«погода Казань»/);
+  await t.bot.chat.extra.setExt(C, { loose: false, aliases: { "небо": "погода" } } as any);
   assert((await say(A, "небо")).length, "своё слово беседы работает без имени");
   await t.db.close();
 });
@@ -88,11 +89,26 @@ Deno.test("онлайн: ВК скрывает - показываю, кто не
 Deno.test("«анкета» ответом человеку работает без имени, сама по себе - только по имени", async () => {
   const C = 2_000_000_078, t = await makeBot({ named: true, seed: 3 });
   await t.msg(7002, "привет всем", { peer_id: C });
+  await t.bot.chat.extra.setExt(C, { loose: false });
   const say = async (w: string, r?: unknown) => { t.vk.reset(); t.advance(600_000); await t.msg(7001, w, { peer_id: C, ...(r ? { reply_message: r } : {}) }); return t.vk.calls.filter((c) => c.method === "messages.send").map((c) => String(c.params.message)).join("\n"); };
   const voice = { from_id: 7002, conversation_message_id: 5, text: "", attachments: [{ type: "audio_message" }] };
   assertEquals(/Страница: \[id7002\|/.test(await say("Анкета", voice)), true);
   await say("анкета"); // первый раз бот подсказывает, как звать
   assertEquals(await say("анкета"), "");
   assertEquals(await say("анкета твоя понравилась", voice), "");
+  await t.db.close();
+});
+
+Deno.test("обычная беседа: команды без «Эль», а разговор с теми же словами - мимо", async () => {
+  for (const x of ["топ", "топ недели", "погода", "погода Казань", "курс доллара", "шар повезёт?", "выбери чай или кофе", "напомни 30м чай", "время в Токио", "гороскоп овен"]) assertEquals(needCall(x, false), null, x);
+  for (const x of ["погода сегодня ужас", "погода у нас так себе", "топ игра вчера была", "курс массажа", "шар не круглый", "кто сегодня дежурит", "я", "дурак", "шанс упустил", "почта не работает", "крокодил съел"]) assert(needCall(x, false), x);
+  assert(lone("меню") && lone("викторина") && !lone("семья") && !lone("пойдём гулять"));
+  const t = await makeBot({ named: true });
+  const say = async (x: string) => { t.vk.reset(); t.advance(10 * 60_000); await t.msg(B, x, { peer_id: C }); return out(t); };
+  await say("всем привет");
+  assertMatch((await say("погода"))[0], /«погода Казань»/);
+  assertMatch((await say("меню"))[0], /Меню беседы/);
+  assertMatch((await say("2+2"))[0], /= 4/);
+  for (const x of ["погода сегодня ужас", "24/7", "5-6", "топ игра вчера была"]) assertEquals(await say(x), [], x);
   await t.db.close();
 });

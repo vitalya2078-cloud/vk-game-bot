@@ -68,7 +68,7 @@ import { chatAvatar, chatPhoto } from "./media.ts";
 import { OPTS } from "./options.ts";
 import { helpOn, Missed } from "./missed.ts";
 import { almost, restOk, said as spoken, sureName, tidy } from "./speech.ts";
-import { asks, chatty, needName, TALK_MS, withName, OWN } from "./call.ts";
+import { asks, callText, chatty, lone, needCall, needName, TALK_MS, OWN } from "./call.ts";
 import { comebackClaim, seenSync, welcomeLines } from "./comeback.ts";
 import { drain, OUT, pool, sendChunk, sendTo } from "./outbox.ts";
 import { habit, sharp, shortList } from "./habit.ts";
@@ -83,7 +83,7 @@ import { Stickers } from "./stickers.ts";
 import { Babble } from "./babble.ts";
 import { Guests } from "./guests.ts";
 import { Halls } from "./halls.ts";
-import { figures, Handy, solve } from "./handy.ts";
+import { clearSum, figures, Handy, solve } from "./handy.ts";
 import { Jokes } from "./jokes.ts";
 import { hail } from "./hail.ts";
 import { Scene } from "./scene.ts";
@@ -1166,7 +1166,7 @@ export class Bot {
       const ext = await this.chat.extra.ext(m.peer_id).catch(() => null), own = ext && (ext.nm || ext.pfx) ? this.chat.order.own(ext, raw) : null;
       if (own) Object.assign(read, { text: own, addressed: true, named: true, comma: !!ext!.nm && raw.slice(ext!.nm.length).trimStart().startsWith(",") });
     }
-    const addressed = read.addressed;
+    let addressed = read.addressed;
     let text = read.text;
 
     // Эль просил фото: прислали снимок без слов, ответом или следующим сообщением
@@ -1193,6 +1193,8 @@ export class Bot {
 
     // рядом другой чат-менеджер: отвечаем только на кнопки и когда зовут по имени
     if (inChat && !payload && !read.named && (await this.chat.extra.ext(m.peer_id).catch(() => ({} as ChatExt))).quiet) return;
+    // команда целым сообщением работает и без «Эль»; ответом человеку - по прежним правилам
+    if (inChat && !payload && !addressed && this.strict && lone(text) && !this.chat.target(m, text) && (await this.chat.extra.ext(m.peer_id).catch(() => ({} as ChatExt))).loose !== false) addressed = true;
 
     // «полка» сама по себе - книги, а ответом человеку - его полка подарков, как на кнопке в карточке
     if (inChat && !payload && (m.reply_message?.from_id ?? 0) > 0) text = /^полка$/i.test(text) ? "полка подарков" : /^карточка$/i.test(text) ? "стата" : text;
@@ -1227,14 +1229,14 @@ export class Bot {
           }
           pr.text = tidy(pr.text, addressed);
           if (!addressed) {
-            const cmd = this.strict && figures(pr.text) ? null : await this.meant(m, pr.text, text);
+            const cmd = this.strict && figures(pr.text) && !(clearSum(pr.text) && (await this.chat.extra.ext(m.peer_id)).loose !== false) ? null : await this.meant(m, pr.text, text);
             if (cmd === null && (await this.toEl(m, pr.text) || await this.goesOn(m, raw))) return void await this.chatTalk(m, raw);
             if (cmd === null) return this.nearly(m, pr.text); // обычная речь: «бан бы тебе», «капча достала»
             pr.text = cmd;
           }
           const wait = await this.chat.order.blocked(m.peer_id, m.from_id, pr.text);
           if (wait) return this.personal(m.from_id, m.peer_id, { text: wait, note: true });
-          if (addressed) this.talking(m.peer_id, m.from_id);
+          if (read.addressed) this.talking(m.peer_id, m.from_id);
           // своё слово беседы (алиас) имени не требует
           else if (this.strict && habit(text) === pr.text && !sharp(text) && await this.unasked(m, pr.text)) return;
           text = said = await this.chat.shield.byName(m, pr.text);
@@ -1429,7 +1431,7 @@ export class Bot {
     const target = !!this.chat.target(m, text), word = needName(text, target);
     if (!word || (target && rpFind(text)) || this.now() - (this.talks.get(`${m.peer_id}:${m.from_id}`) ?? -TALK_MS) < TALK_MS) return false;
     const ext = await this.chat.extra.ext(m.peer_id);
-    if (ext.loose) return false;
+    if (ext.loose !== false) return !!needCall(text, target);
     if (!ext.told && word.length > 2 && word === text.toLowerCase().replace(/ё/g, "е").trim()) {
       await this.chat.extra.setExt(m.peer_id, { told: true });
       await this.send(m.peer_id, { text: `🗣 Чтобы не встревать в разговор, на простые слова я теперь отвечаю по имени: «Эль, ${word}».\n\nМодерация, репутация и РП работают как раньше. Админ может вернуть всё в настройках: «Общение», «Отклик».` });
@@ -1545,7 +1547,6 @@ export class Bot {
   /** Личный ответ в беседе: у участника одно сообщение. Нажал в своём - правим его, иначе новое внизу, а прежнее исчезает. */
   /** Личное сообщение в беседе: кнопки только для вызвавшего. Чьи они, написано внизу. */
   private async owned(v: View, u = 0): Promise<View> {
-    if (this.strict) v = { ...v, text: withName(v.text).slice(0, 4000) };
     if (!v.kb?.inline) return v;
     const kb = { ...v.kb, buttons: v.kb.buttons.map((r) => r.map((b) => {
       const a = b.action as { type?: string; payload?: string };
@@ -5220,7 +5221,7 @@ export class Bot {
       text = [
         "💬 Летописец в беседе", "", "Добавьте меня к друзьям и назначьте администратором.", "",
         "🎮 Игры: набег, охота, клад, забег", "🎲 Досуг: компания, викторина, сцена", "💞 Вместе: РП, подарки, браки", "⭐ Люди: репутация, анкеты, топы", "🛡 Порядок: муты, варны, защита от ссылок и флуда", "",
-        "Там зовите меня по имени: «Эль, стата».", "Все команды: по разделам или в книге.",
+        "Там пишите просто командой: «стата».", "Все команды: по разделам или в книге.",
       ].join("\n");
     } else if (t === "adm") {
       text = [
@@ -5651,7 +5652,7 @@ export class Bot {
     const base = {
       peer_id: peer,
       random_id: Math.floor(Math.random() * 2_000_000_000),
-      message: spaced(v.text),
+      message: spaced(this.called(peer, v.text)),
       disable_mentions: 1,
       dont_parse_links: 1,
     };
@@ -5721,20 +5722,21 @@ export class Bot {
   }
 
   /** Текст с оформлением; plain - без него (ВК не принял первую попытку). */
-  private text(v: View): Record<string, unknown> {
-    const message = spaced(v.text).slice(0, 4000);
+  private called = (peer: number, s: string) => (isChat(peer) && this.strict ? callText(s, peer) : s);
+  private text(peer: number, v: View): Record<string, unknown> {
+    const message = spaced(this.called(peer, v.text)).slice(0, 4000);
     return { message, ...(v.plain ? {} : rich(message)) };
   }
   /** Сообщение в личку: peer_ids, чтобы ВК вернул его номер в диалоге. */
   private message(peer: number, v: View): Record<string, unknown> {
     return {
-      peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), ...this.text(v), disable_mentions: 1, dont_parse_links: 1,
+      peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), ...this.text(peer, v), disable_mentions: 1, dont_parse_links: 1,
       ...(v.photo ? { attachment: v.photo } : {}), ...(v.kb ? { keyboard: v.kb } : {}),
     };
   }
   private editing(peer: number, cmid: number, v: View): Record<string, unknown> {
     return {
-      peer_id: peer, conversation_message_id: cmid, cmid, ...this.text(v), keep_forward_messages: 1, disable_mentions: 1, dont_parse_links: 1,
+      peer_id: peer, conversation_message_id: cmid, cmid, ...this.text(peer, v), keep_forward_messages: 1, disable_mentions: 1, dont_parse_links: 1,
       ...(v.photo ? { attachment: v.photo } : {}), ...(v.kb ? { keyboard: v.kb } : {}),
     };
   }
