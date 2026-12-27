@@ -90,7 +90,7 @@ Deno.test("рп: без цели, опечатка, обычный разгов�
   await say(t, A, "рп");
   assertMatch(last(t), /РП-действия: \d+/);
   await t.press(A, { a: "rpl", t: "snow" }, CHAT, t.vk.cmid);
-  assertMatch(last(t), /Магия и зима/);
+  assertMatch(String((t.vk.last("messages.edit") ?? t.vk.last()).message), /Магия и зима/);
   assert(kbPayloads(t.vk.last("messages.edit") ?? t.vk.last()).some((p) => p.a === "rpl"));
   t.vk.chatAdmins = [A];
   await say(t, A, "отключить команду рп раздеть");
