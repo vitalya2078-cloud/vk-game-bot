@@ -1,4 +1,5 @@
 // Анкета за пределами текста: открытка картинкой для своей стены и подсказка, у кого в беседе общие интересы.
+import { isChat } from "./peers.ts";
 import type { View } from "./bot.ts";
 import type { ChatModule } from "./chat.ts";
 import { CLASSES } from "./content.ts";
@@ -76,8 +77,8 @@ export class Pals implements Pack {
 
   async press(u: number, peer: number, p: Payload): Promise<View> {
     if (p.o && Number(p.o) !== u) return { text: "", snack: "Это чужая открытка. Своя: «Эль, открытка»" };
-    if (p.k === "mk") return this.card(u, peer >= 2_000_000_000 ? peer : 0, -1, peer);
-    if (p.k === "bg") return { ...(await this.card(u, peer >= 2_000_000_000 ? peer : 0, Number(p.i), peer)), fresh: undefined };
+    if (p.k === "mk") return this.card(u, isChat(peer) ? peer : 0, -1, peer);
+    if (p.k === "bg") return { ...(await this.card(u, isChat(peer) ? peer : 0, Number(p.i), peer)), fresh: undefined };
     throw new GameError("Кнопка устарела.");
   }
 

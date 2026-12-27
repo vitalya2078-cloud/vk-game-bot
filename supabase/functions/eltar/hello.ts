@@ -1,5 +1,6 @@
 // Знакомство с беседой: приветствие, когда бота добавили, экскурс для участников (у каждого свой) и вводная для админов в личке.
 
+import { isChat } from "./peers.ts";
 import { CHAT_PEER, ChatModule, RIGHTS_PATH } from "./chat.ts";
 import { GameError } from "./engine.ts";
 import { bookBtn, pdfBtn } from "./help.ts";
@@ -52,7 +53,7 @@ export class Hello {
   }
 
   async press(u: number, peer: number, p: Payload): Promise<View> {
-    if (peer < CHAT_PEER) throw new GameError("Экскурсия живёт в беседах.");
+    if (!isChat(peer)) throw new GameError("Экскурсия живёт в беседах.");
     if (p.a === "knA") return this.d.admin(u, peer);
     const i = Math.max(0, Math.min(PAGES.length - 1, Number(p.i) || 0)), x = PAGES[i];
     const nav = [...(i ? [btn.cb("◀ Назад", { a: "knT", i: i - 1 })] : []), ...(i < PAGES.length - 1 ? [btn.cb("Дальше ▶", { a: "knT", i: i + 1 }, "primary")] : [])];

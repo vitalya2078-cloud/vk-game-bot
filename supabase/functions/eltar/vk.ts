@@ -1,4 +1,5 @@
 // Клиент VK API и сборка клавиатур/каруселей.
+import { CHAT_PEER } from "./peers.ts";
 // Лимиты (dev.vk.com): inline-клавиатура - до 10 кнопок, до 6 рядов по 5;
 // обычная - до 40 кнопок, до 10 рядов; подпись - до 40 символов; payload - до 255; снекбар - до 90.
 
@@ -224,7 +225,7 @@ export function carousel(elements: CarouselElement[]) {
 }
 
 export function mention(id: number, name: string): string {
-  if (id >= 1_999_000_000) return name; // у героев-ботов страницы нет (npc.ts)
+  if (id >= 1_999_000_000 && id < CHAT_PEER) return name; // у героев-ботов страницы нет (npc.ts)
   return `[id${id}|${name.replace(/[\[\]|]/g, "")}]`;
 }
 

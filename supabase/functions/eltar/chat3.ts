@@ -4,6 +4,7 @@
 // привязка событий в личку, «не оповещать», позвать, крестики-нолики, дни рождения, значки,
 // погода, курс, праздники, айди, автозаметки и почта между беседами.
 
+import { isChat } from "./peers.ts";
 import { mskDay as mskDate } from "./progress.ts";
 import { GameError, Rng } from "./engine.ts";
 import { ChatExt, DbError, Store, Ttt } from "./store.ts";
@@ -225,7 +226,7 @@ export class ChatExtra {
 
   /** null - не команда этой части. */
   async command(m: IncomingMessage, text: string): Promise<View | null> {
-    const inChat = m.peer_id >= CHAT_PEER;
+    const inChat = isChat(m.peer_id);
     const clean = this.c.cleanReason(text);
     const lower = norm(clean);
     const words = lower.split(" ");

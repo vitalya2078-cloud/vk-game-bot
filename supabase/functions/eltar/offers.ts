@@ -1,4 +1,5 @@
 // Общее для всех бесед с проверкой владельца: копилка РП-действий, картинки к действиям и витрина бесед.
+import { isChat } from "./peers.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import { ChatModule } from "./chat.ts";
 import { GameError, type Rng } from "./engine.ts";
@@ -149,7 +150,7 @@ export class Offers implements Pack {
 
   async press(u: number, peer: number, p: Payload): Promise<View> {
     const i = Number(p.i) || 0;
-    if (p.k === "s") return this.pick(peer >= 2_000_000_000 ? peer : 0, i);
+    if (p.k === "s") return this.pick(isChat(peer) ? peer : 0, i);
     if (p.k === "bad") {
       if (!(await this.st.use(0, u, `жалоба:${i}`, 1, 0, "2020-01-01", Date.now()))) await this.c.rp.report(`🚩 Жалоба на беседу с витрины, номер ${i}, от id${u}.\n\nСнять: adm-снять ${i}`);
       return { text: "", snack: "Спасибо, проверим." };

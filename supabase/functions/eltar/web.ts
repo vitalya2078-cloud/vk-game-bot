@@ -1,6 +1,7 @@
 // Игра в браузере: вход по разовой ссылке, API для сайта (docs/web/contract.md), экран и состояние героя в виде данных.
 // Правил игры здесь нет: нажатия идут через Bot.web - тот же путь, что и в личке ВК.
 
+import { isChat } from "./peers.ts";
 import {
   BALANCE, CLASSES, ClassId, ConsKind, CONSUMABLES, GEAR, LOCATIONS, RARITIES, SLOT_INFO, SLOTS, STAT_INFO, STAT_KEYS, StatKey, TRIAL,
 } from "./content.ts";
@@ -284,7 +285,7 @@ export async function vkUser(query: string, m: Mini, now = Date.now()): Promise<
   const raw = Uint8Array.from(atob(sign.replace(/-/g, "+").replace(/_/g, "/") + "="), (c) => c.charCodeAt(0));
   if (!(await crypto.subtle.verify("HMAC", key, raw, new TextEncoder().encode(text)))) return null;
   const u = Number(q.get("vk_user_id")), age = now / 1000 - Number(q.get("vk_ts") || NaN);
-  return Number(q.get("vk_app_id")) === m.app && age > -300 && age < MINI_TTL && Number.isSafeInteger(u) && u > 0 && u < 2_000_000_000 ? u : null;
+  return Number(q.get("vk_app_id")) === m.app && age > -300 && age < MINI_TTL && Number.isSafeInteger(u) && u > 0 && !isChat(u) ? u : null;
 }
 
 export interface ApiDeps { bot: Bot; store: Store; webUrl?: string; /** мини-приложение ВК: номер и защищённый ключ */ mini?: Mini; /** бот переехал на другой сервер */ busy?: () => Promise<boolean> }

@@ -1,5 +1,6 @@
 // Записки без подписи: человек пишет боту в личку, в беседу приходит текст без имени. С 7 по 14 февраля - ещё и валентинки.
 // Включает админ («записки вкл»). Автор хранится только в базе; по жалобе записка снимается, а автору на неделю закрывается почта.
+import { isChat } from "./peers.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import { badLetter } from "./bottle.ts";
 import { CHAT_PEER, ChatModule } from "./chat.ts";
@@ -114,7 +115,7 @@ export class Whispers {
 
   async press(u: number, peer: number, p: Payload): Promise<View> {
     const x = String(p.x);
-    if (peer >= CHAT_PEER) return this.inChat(u, peer, p, x);
+    if (isChat(peer)) return this.inChat(u, peer, p, x);
     if (x === "c") return this.pick(u, Number(p.c), !!p.v);
     if (x === "t") {
       if (!valentine(this.d.now())) throw new GameError("Почта валентинок уже закрыта.");

@@ -1,6 +1,7 @@
 // Мастер настройки беседы: сразу после добавления бота, в личке админа. Права → режим → первая общая игра, всё кнопками.
 // В беседе этого не видно: ВК не умеет показывать сообщение только админам. Кнопка помнит беседу (c).
 
+import { isChat } from "./peers.ts";
 import { CHAT_PEER, ChatModule, RIGHTS_PATH } from "./chat.ts";
 import { GameError } from "./engine.ts";
 import type { ChatExt, ChatRow, Store } from "./store.ts";
@@ -130,7 +131,7 @@ export class ChatSetup {
   }
 
   async press(u: number, peer: number, k: string): Promise<View> {
-    if (peer < CHAT_PEER) throw new GameError("Это настройка беседы.");
+    if (!isChat(peer)) throw new GameError("Это настройка беседы.");
     if (k === "mem") return memo(peer);
     if (k === "fine") return this.d.fine(u, peer);
     if (k === "chk" || k === "start") {

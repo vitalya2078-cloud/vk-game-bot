@@ -1,4 +1,5 @@
 // Полка музыки: песни, которые прислали в беседу, и те, что люди сами положили на общую полку в личке.
+import { isChat } from "./peers.ts";
 import type { View } from "./bot.ts";
 import type { ChatModule } from "./chat.ts";
 import { GameError } from "./engine.ts";
@@ -31,7 +32,7 @@ export class Music implements Pack {
   }
 
   async press(u: number, peer: number, p: Payload): Promise<View> {
-    const chat = peer >= 2_000_000_000 ? peer : 0;
+    const chat = isChat(peer) ? peer : 0;
     if (p.k === "n") return this.play(chat, Number(p.i) || 0);
     if (p.k === "put") {
       const raw = await this.st.kvGet(`song:${u}`), l = raw ? JSON.parse(raw) as Song[] : [];

@@ -5,6 +5,7 @@
 // «полный» - видит все сообщения; «администратор» - ещё и участников беседы, может исключать и удалять сообщения.
 // Мут в ВК для ботов не существует как отдельная функция - бот удаляет сообщения нарушителя, пока идёт мут.
 
+import { CHAT_PEER, isChat } from "./peers.ts";
 import type { Durak } from "./durak.ts";
 import { Order, linkHit } from "./order.ts";
 import { Circle } from "./circle.ts";
@@ -44,7 +45,7 @@ import { Warden } from "./warden.ts";
 import { RolePlay } from "./rp.ts";
 import { Person, roleKeys, rolesOf, tail } from "./person.ts";
 
-export const CHAT_PEER = 2_000_000_000;
+export { CHAT_PEER };
 /** Репутация: сколько голосов в день от одного одному и сколько своих сообщений нужно, чтобы голосовать. */
 export const REP = { cap: 20, min: 5 };
 /** Где в ВК выдают права. */
@@ -405,7 +406,7 @@ export class ChatModule {
 
   /** ВК ответил «нет доступа» на сообщение в беседу: бота оттуда убрали. */
   lost(peer: number, e: unknown): void {
-    if (peer >= CHAT_PEER && /\b7\b[\s\S]*kick/i.test(String((e as Error)?.message))) this.warden.gone(peer).catch((x) => console.error("gone", x));
+    if (isChat(peer) && /\b7\b[\s\S]*kick/i.test(String((e as Error)?.message))) this.warden.gone(peer).catch((x) => console.error("gone", x));
   }
 
   /** mention - упоминания с уведомлением (созыв, напоминания). */
@@ -517,7 +518,7 @@ export class ChatModule {
 
   /** null - это не команда беседы. */
   async command(m: IncomingMessage, text: string): Promise<View | null> {
-    const inChat = m.peer_id >= CHAT_PEER;
+    const inChat = isChat(m.peer_id);
     const lower = text.toLowerCase().replace(/ё/g, "е").trim();
     const words = lower.split(/\s+/);
     const w0 = words[0] ?? "";
@@ -847,7 +848,7 @@ export class ChatModule {
   }
   /** Кнопка под «Правила обновлены». Возвращает только то, что заменила именно эта запись. */
   async textBack(u: number, peer: number, k: string, n: number): Promise<View> {
-    if (!(peer >= CHAT_PEER) || !/^[rhb]$/.test(k)) throw new GameError("Кнопка устарела.");
+    if (!isChat(peer) || !/^[rhb]$/.test(k)) throw new GameError("Кнопка устарела.");
     await this.need(peer, u, "text");
     const key = `txt:${peer}:${k}`, raw = await this.store.kvGet(key), was = raw ? JSON.parse(raw) as { n: number; t: string; on: boolean | null } : null;
     if (!was || was.n !== n) return { text: "", snack: "Уже не вернуть: текст с тех пор меняли" };
@@ -941,7 +942,7 @@ export class ChatModule {
   }
 
   async settingsToggle(u: number, peer: number, k: string): Promise<View> {
-    if (peer < CHAT_PEER) throw new GameError("Это настройки беседы.");
+    if (!isChat(peer)) throw new GameError("Это настройки беседы.");
     await this.need(peer, u, "settings");
     const c = await this.store.chat(peer);
     if (k === "w+" || k === "w-") {

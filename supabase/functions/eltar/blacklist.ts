@@ -18,13 +18,13 @@ const line = (x: Black) => `• ${x.n}, https://vk.ru/id${x.id}`;
 /** null - фраза не о чёрном списке. ref - автор сообщения, на которое ответили или которое переслали. */
 export async function blackText(store: Store, vk: Pick<VkApi, "call">, owner: number, raw: string, ref: number): Promise<string | null> {
   const s = raw.trim().replace(/ё/g, "е");
-  const m = s.match(/^(?:(добавь|внеси|занеси|убери|удали|вычеркни|покажи)\s+)?(?:([^]*?)\s+)?(?:в|из)?\s*черн(?:ый|ого|ом)\s+спис(?:ок|ка|ке)(?:\s+бота)?(?=\s|$|[.,:!?])([^]*)$/i);
+  const m = s.match(/^(?:(добав(?:ь|ить)|внес(?:и|ти)|занес(?:и|ти)|кинь|кинуть|убери|убрать|удали(?:ть)?|вычеркн(?:и|уть)|покажи|показать|\+|-)\s*)?(?:([^]*?)\s+)?(?:(?:в|из)\s+)?(?:черн(?:ый|ого|ом)\s+спис(?:ок|ка|ке)|чс)(?:\s+бота)?(?=\s|$|[.,:!?])([^]*)$/i);
   if (!m) return null;
-  const list = await blacks(store), names = pagesOf(`${m[2] ?? ""} ${m[3]}`), off = /^(?:убери|удали|вычеркни)$/i.test(m[1] ?? "");
+  const list = await blacks(store), names = pagesOf(`${m[2] ?? ""} ${m[3]}`), off = /^(?:убер|убра|удал|вычер|-)/i.test(m[1] ?? "");
   if (!names.length && ref > 0) names.push(String(ref));
   if (!names.length) {
-    if (m[1] && !/^покажи$/i.test(m[1])) throw new GameError("Кого? Пришлите ссылку на страницу: «добавь в черный список https://vk.ru/id1».");
-    return [`⛔ Черный список бота: ${fmt(list.length)}`, "Эти люди не могут добавлять бота в беседы.", ...(list.length ? ["", ...list.map(line)] : []), "", "Добавить: «добавь в черный список ССЫЛКА»", "Убрать: «убери из черного списка ССЫЛКА»"].join("\n");
+    if (m[1] && !/^пока/i.test(m[1])) throw new GameError("Кого? Пришлите ссылку на страницу: «добавить в чс https://vk.ru/id1».");
+    return [`⛔ Черный список бота: ${fmt(list.length)}`, "Эти люди не могут добавлять бота в беседы.", ...(list.length ? ["", ...list.map(line)] : []), "", "Добавить: «добавить в чс ССЫЛКА» или «+чс ССЫЛКА»", "Убрать: «убрать из чс ССЫЛКА» или «-чс ССЫЛКА»", "Показать: «чс»"].join("\n");
   }
   const got = await vk.call<{ id: number; first_name?: string; last_name?: string; screen_name?: string }[]>("users.get", { user_ids: names.join(","), fields: "screen_name" });
   const who = [...new Map((got ?? []).filter((x) => x.id > 0).map((x) => [x.id, { id: x.id, n: `${x.first_name ?? ""} ${x.last_name ?? ""}`.trim() || `id${x.id}` }])).values()];

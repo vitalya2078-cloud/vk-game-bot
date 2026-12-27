@@ -436,7 +436,7 @@ export class Trakt {
     const st = await this.c.store.sgView(weekId(now), g);
     const { p, r } = await this.c.mutate(u, (q) => ({ ...sgHit(q, spot, !!q.guild_id && st.owner?.id === q.guild_id, now, this.c.rng), g: q.guild_id! }));
     try {
-      await this.c.store.sgHit(r.g, weekId(now), r.pts);
+      if (!p.data.nl) await this.c.store.sgHit(r.g, weekId(now), r.pts);
     } catch (e) {
       await this.c.mutate(u, (q) => {
         if (q.data.sge) q.data.sge.n = Math.max(0, q.data.sge.n - 1);

@@ -3,6 +3,7 @@
 // триггеры-автоответы, заметки, напоминания, опросы и голосование за исключение, монетка и шар.
 // Всё своими словами: команды похожи на привычные чат-менеджерам, тексты и оформление - Летописца.
 
+import { isChat } from "./peers.ts";
 import { own } from "./call.ts";
 import { CAP_RE } from "./season.ts";
 import { GameError, Rng } from "./engine.ts";
@@ -107,7 +108,7 @@ export class ChatTools {
 
   /** null - не команда инструментов. */
   async command(m: IncomingMessage, text: string): Promise<View | null> {
-    const inChat = m.peer_id >= CHAT_PEER;
+    const inChat = isChat(m.peer_id);
     const clean = this.c.cleanReason(text);
     const lower = norm(clean);
     const words = lower.split(" ");
@@ -629,7 +630,7 @@ export class ChatTools {
   }
 
   async massKickRun(u: number, peer: number, kind: string, days: number): Promise<View> {
-    if (peer < CHAT_PEER) throw new GameError("Это для бесед.");
+    if (!isChat(peer)) throw new GameError("Это для бесед.");
     await this.c.need(peer, u, "masskick");
     const k = ["dogs", "silent", "new", "inv", "left", "few"].includes(kind) ? kind : "silent";
     const list = await this.massList(peer, k, days);
@@ -679,7 +680,7 @@ export class ChatTools {
     const rows = await this.store.remindDue(50);
     for (const r of rows) {
       const cap = r.body.match(CAP_RE);
-      const text = cap ? `📦 Капсула времени\n\n${cap[1].split("-").reverse().join(".")} ${await this.c.link(r.user_id)} оставляет послание:\n\n«${cap[2]}»` : r.peer_id >= CHAT_PEER ? `⏰ ${await this.c.link(r.user_id)}, напоминание:\n${r.body}` : `⏰ Напоминание:\n${r.body}`;
+      const text = cap ? `📦 Капсула времени\n\n${cap[1].split("-").reverse().join(".")} ${await this.c.link(r.user_id)} оставляет послание:\n\n«${cap[2]}»` : isChat(r.peer_id) ? `⏰ ${await this.c.link(r.user_id)}, напоминание:\n${r.body}` : `⏰ Напоминание:\n${r.body}`;
       await this.c.say(r.peer_id, text, true);
     }
     return rows.length + (await this.c.extra.autonoteSweep());

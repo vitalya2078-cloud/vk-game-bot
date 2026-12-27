@@ -36,5 +36,15 @@ Deno.test("человек из чёрного списка не может до�
   assertEquals(t.vk.calls.some((c) => c.method === "messages.send"), true);
   assertMatch(await say(O, `убери из черного списка https://vk.ru/id${BAD}`), /Убраны/);
   assertEquals(await invite(BAD), 0);
+  const url = `https://vk.ru/id${BAD}`, has = async () => (await t.store.kvGet("bl") ?? "").includes(String(BAD));
+  for (const [on, off] of [["добавить в чс", "убрать из чс"], ["В ЧС", "удалить из чс"], ["+чс", "-чс"], ["кинь в чс", "- чс"], ["занести в черный список", "убери из чс"]]) {
+    await say(O, `${on} ${url}`);
+    assertEquals(await has(), true, on);
+    assertMatch(await say(O, "чс"), /список бота: 1/);
+    await say(O, `${off} ${url}`);
+    assertEquals(await has(), false, off);
+  }
+  await say(O, `${url} в чс`);
+  assertEquals(await has(), true);
   await t.db.close();
 });

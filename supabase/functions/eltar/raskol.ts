@@ -332,7 +332,7 @@ export class Raskol {
       f.m += pts;
       return { win, pts, his, edge, log: sim.log, paid: f.h <= WAR.hits };
     });
-    if (r.paid) await this.c.store.warAdd(warDay(now), i, f.k, r.pts);
+    if (r.paid && !p.data.nl) await this.c.store.warAdd(warDay(now), i, f.k, r.pts);
     const log = r.log.length > 5 ? [...r.log.slice(0, 2), "…", ...r.log.slice(-2)] : r.log;
     return {
       ...(await this.landView(p, i, o, [

@@ -1,5 +1,6 @@
 // Переезд с других чат-менеджеров: админ пересылает в личку списки старого бота, мы их разбираем, показываем и переносим.
 
+import { isChat } from "./peers.ts";
 import { CHAT_PEER, ChatModule } from "./chat.ts";
 import { GameError } from "./engine.ts";
 import type { MoveRow, Store } from "./store.ts";
@@ -143,7 +144,7 @@ export class Moving {
 
   /** Переносит только администратор беседы: списки меняют ранги и баны. */
   private async allow(peer: number, u: number): Promise<void> {
-    if (peer < CHAT_PEER) throw new GameError("Это настройка беседы.");
+    if (!isChat(peer)) throw new GameError("Это настройка беседы.");
     await this.d.chat.need(peer, u, "settings");
     if (!(await this.d.chat.perms(peer, u)).vkAdmin) throw new GameError("Переезд проводит администратор беседы.");
   }

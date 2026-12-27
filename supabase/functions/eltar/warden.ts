@@ -1,6 +1,7 @@
 // Порядок без ручной работы: лестница наказаний, обжалование, возраст новичка, чистка молчунов, «почему убрали».
 // Всё выключено, пока админ не настроит (кроме кнопки «Не согласен»: её можно убрать в настройках).
 
+import { isChat } from "./peers.ts";
 import { CHAT_PEER, type ChatModule, humanMinutes, parseDuration } from "./chat.ts";
 import { GameError } from "./engine.ts";
 import { plural } from "./foes.ts";
@@ -94,14 +95,14 @@ export class Warden {
 
   async press(u: number, peer: number, p: Payload): Promise<View> {
     if (p.a === "why") return this.whyAnswer(u, Number(p.p), String(p.k));
-    if (p.a === "ag") return this.ageAnswer(u, peer >= CHAT_PEER ? peer : Number(p.c), Number(p.w), !!Number(p.y), String(p.n ?? ""));
+    if (p.a === "ag") return this.ageAnswer(u, isChat(peer) ? peer : Number(p.c), Number(p.w), !!Number(p.y), String(p.n ?? ""));
     const a = await this.st.aplGet(Number(p.i));
     if (!a) throw new GameError("Прошло больше недели: обжаловать уже нельзя.");
     if (p.a === "apy") return this.decide(u, a, !!Number(p.y));
     if (a.user_id !== u) return { text: "", snack: "Эта кнопка для того, кого наказали" };
     if (a.state !== "new") return { text: "", snack: a.state === "sent" ? "Объяснение уже у админов" : "Решение уже принято" };
     const v = await this.ask(u, a);
-    if (peer < CHAT_PEER) return v;
+    if (!isChat(peer)) return v;
     try {
       await this.send(u, v);
       return { text: "", snack: "⚖ Напишите мне в личку, как всё было" };
@@ -199,7 +200,7 @@ export class Warden {
   /** Два админа нажали разом: решает первый. */
   private deciding = new Set<string>();
   private async ageAnswer(u: number, peer: number, who: number, yes: boolean, n = ""): Promise<View> {
-    if (!(peer >= CHAT_PEER)) throw new GameError("Кнопка устарела.");
+    if (!isChat(peer)) throw new GameError("Кнопка устарела.");
     await this.c.need(peer, u, "kick");
     const k = `${peer}:${who}`, done = { text: `🎙 ${await this.c.link(who)}: здесь уже решили.` };
     if (this.deciding.has(k)) return done;

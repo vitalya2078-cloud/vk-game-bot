@@ -1,5 +1,6 @@
 // Стикеры Эля: к месту, вперемешку и нечасто. Наборы проверены командой «!стикеры» и присланы владельцем;
 // в набор иногда замешан чужой номер, поэтому после отказа ВК берём другой стикер.
+import { isChat } from "./peers.ts";
 import type { ChatExt, Store } from "./store.ts";
 import { mskDay } from "./progress.ts";
 
@@ -66,7 +67,7 @@ export class Stickers {
   }
   /** true - стикер ушёл. Любой отказ молча: стикер только украшение. */
   private async put(peer: number, m: Mood): Promise<boolean> {
-    const hot = peer > 2e9 && (await this.d.ext(peer)).rp18 !== false;
+    const hot = isChat(peer) && (await this.d.ext(peer)).rp18 !== false;
     for (let i = 0; i < ST.tries; i++) {
       try {
         const r = await this.d.call("messages.send", { peer_ids: peer, sticker_id: this.pick(m, hot), random_id: Math.floor(Math.random() * 2e9) }) as { error?: unknown }[] | undefined;
