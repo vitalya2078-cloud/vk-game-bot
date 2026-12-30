@@ -980,6 +980,16 @@ export class Bot {
       await this.send(peer, { text: await this.chat.panel.all(peer) });
       return "итог отправлен";
     }
+    if (cmd === "!жирный") { // временная проба: как ВК считает знаки рядом со ссылкой
+      const g = `[club${await this.chat.groupId()}|Эль]`, out: string[] = [], shown = (x: string) => x.replace(/\[[^\]|]*\|([^\]]*)\]/g, "$1");
+      for (const [name, text, word] of [["1", `Проба 1. ${g} пишет слово ЦЕЛЬ и дальше`, "ЦЕЛЬ"], ["2", `Проба 2. ${g} пишет слово ЦЕЛЬ и дальше`, "ЦЕЛЬ"], ["3", `Проба 3. Ссылка ${g} сама жирная`, g], ["4", `Проба 4. Ссылка ${g} сама жирная`, g]]) {
+        const seen = name === "2" || name === "4", t = seen ? shown(text) : text, w = seen ? shown(word) : word;
+        const r = await this.vk.call<{ conversation_message_id?: number }[]>("messages.send", { peer_ids: peer, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: 1, format_data: { version: 1, items: [{ type: "bold", offset: t.indexOf(w), length: w.length }] } });
+        const got = await this.vk.call<{ items?: Record<string, unknown>[] }>("messages.getByConversationMessageId", { peer_id: peer, conversation_message_ids: String(r?.[0]?.conversation_message_id) });
+        out.push(JSON.stringify({ text: got.items?.[0]?.text, f: got.items?.[0]?.format_data }));
+      }
+      return out.join("\n");
+    }
     if (cmd.startsWith("!")) return "нет такого";
     if (cmd.startsWith("=")) {
       const [id, v] = cmd.slice(1).split(" "), o = OPTS[id], to = o?.v.find((x) => x[0] === v);
