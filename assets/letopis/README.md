@@ -105,13 +105,20 @@
 | `media/cls_necro.jpg` | `zameny/cls_necro.jpg` | некромант в чёрном, посох с черепом, зелёный дым, камни |
 | `media/cls_druid.jpg` | `zameny/cls_druid.jpg` | друид с рогами из веток, посох с листьями, зверь |
 | `media/cls_berserk.jpg` | `zameny/cls_berserk.jpg` | рыжебородый берсерк в мехах с двумя топорами, горы |
+| `media/wb_colossus.jpg` | `zameny/wb_colossus.jpg` | каменный великан из глыб со мхом над деревней |
+| `media/wb_hive.jpg` | `zameny/wb_hive.jpg` | королева-скорпион, рой над пустошью |
+| `media/wb_frost.jpg` | `zameny/wb_frost.jpg` | зелёный змей с ледяным гребнем над замёрзшей рекой |
+| `media/wb_moon.jpg` | `zameny/wb_moon.jpg` | чёрное чудище из осколков кусает луну |
+| `media/wb_lich.jpg` | `zameny/wb_lich.jpg` | королева-лич в короне в мёртвом зале, ряды черепов |
+| `media/wb_blizzard.jpg` | `zameny/wb_blizzard.jpg` | ледяной лик с бородой дует метелью на звёздную ель |
+| `media/wb_midnight.jpg` | `zameny/wb_midnight.jpg` | чудище с часами на брюхе хватает стрелки башни |
 
 ## Как пересобрать
 
 ```
 cd assets/letopis
 npm install @resvg/resvg-js
-node src/boss.js && node src/frames.js && node src/chat.js && node src/scenes.js && node src/zaglushki.js && node src/zameny1.js && node src/zameny2.js
+node src/boss.js && node src/frames.js && node src/chat.js && node src/scenes.js && node src/zaglushki.js && node src/zameny1.js && node src/zameny2.js && node src/zameny3.js
 ```
 
 Картинки появятся в `build/` (папка в .gitignore). `chat.js` берёт `eskiz-boss.png` из `build/`, поэтому `boss.js` запускается первым.
