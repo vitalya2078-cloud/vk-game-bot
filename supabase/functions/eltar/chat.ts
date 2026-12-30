@@ -684,6 +684,7 @@ export class ChatModule {
     }
     if (w01 === "топ актив" || w0 === "актив" || w01 === "топ активности") return this.top(peer, "msgs");
     if (w01 === "кто я") return this.hub.brief(peer, target ?? u);
+    if (/^(?:стата|статистика) (?:беседы|дня|день|сегодня)$/.test(lower)) return this.topPeriod(peer, 1);
     if (w0 === "стата" || w0 === "статистика") return this.stats(peer, target ?? u, u);
 
     // --- браки ---
@@ -1300,13 +1301,19 @@ export class ChatModule {
     };
   }
 
+  /** Рейтинг участников по сообщениям за сегодня или за неделю: десятка лучших и итоги по всем, кто писал. */
   private async topPeriod(peer: number, days: number): Promise<View> {
-    const rows = await this.store.chatTopPeriod(peer, days, 10);
-    if (!rows.length) return { text: "💬 За этот срок пока тихо." };
+    const all = await this.store.chatTopPeriod(peer, days, 5000), rows = all.slice(0, 10);
+    if (!rows.length) return { text: days === 1 ? "💬 Сегодня в беседе пока тихо." : "💬 За неделю в беседе пока тихо." };
     const n = await this.names(rows.map((r) => r.user_id));
     const medal = (i: number) => ["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`;
     return {
-      text: [days === 1 ? "💬 Активные сегодня" : "💬 Активные за неделю", "", ...rows.map((r, i) => `${medal(i)} [id${r.user_id}|${n.get(r.user_id)}] - ${fmt(r.msgs)} сообщ.`)].join("\n"),
+      text: [
+        `📊 АКТИВНОСТЬ БЕСЕДЫ ${days === 1 ? "ЗА СЕГОДНЯ" : "ЗА НЕДЕЛЮ"}:`, "",
+        ...rows.map((r, i) => `${medal(i)} [id${r.user_id}|${n.get(r.user_id)}] - ${fmt(r.msgs)}`), "",
+        `👥 Писали ${days === 1 ? "сегодня" : "за неделю"}: ${fmt(all.length)}`,
+        `💬 Всего сообщений: ${fmt(all.reduce((a, r) => a + r.msgs, 0))}`,
+      ].join("\n"),
     };
   }
 

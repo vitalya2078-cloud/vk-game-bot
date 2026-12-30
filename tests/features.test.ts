@@ -451,7 +451,9 @@ Deno.test("пара дня и герой дня - один раз в день, �
   await say(t, U, "/герой дня");
   assertMatch(lastMsg(t), /Герой дня/);
   await say(t, U, "/актив день");
-  assertMatch(lastMsg(t), /Активные сегодня/);
+  assertMatch(lastMsg(t), /АКТИВНОСТЬ БЕСЕДЫ ЗА СЕГОДНЯ:/);
+  await say(t, U, "стата беседы");
+  assertMatch(lastMsg(t), /^📊 АКТИВНОСТЬ БЕСЕДЫ ЗА СЕГОДНЯ:\n\n🥇 \[id\d+\|[^\]]+\] - \d+\n[\s\S]*\n\n👥 Писали сегодня: 3\n💬 Всего сообщений: \d+$/);
   await say(t, U, "/рулетка");
   assertMatch(lastMsg(t), /барабан|Бах/);
   await t.db.close();

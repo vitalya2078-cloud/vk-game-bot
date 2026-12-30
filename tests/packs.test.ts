@@ -74,7 +74,7 @@ Deno.test("топы: голосовые, стикеры, кружки и мат;
     assertMatch(last(t), re, w);
   }
   await say(t, C, "актив неделя");
-  assertMatch(last(t), /Активные за неделю/);
+  assertMatch(last(t), /АКТИВНОСТЬ БЕСЕДЫ ЗА НЕДЕЛЮ:/);
   await say(t, C, "актив 01.01-31.12");
   assertMatch(last(t), /Кто больше писал, с /);
   tidy(t);
