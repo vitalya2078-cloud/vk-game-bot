@@ -143,13 +143,42 @@
 | `media/boss_cloudreaper.jpg` | `zameny/boss_cloudreaper.jpg` | Жнец Облаков: жнец с косой над облаками и колосьями |
 | `media/boss_mirrorking.jpg` | `zameny/boss_mirrorking.jpg` | Король Отражений: король и его отражение в зеркале |
 | `media/boss_sundered.jpg` | `zameny/boss_sundered.jpg` | Расколотый: фигура, разделённая трещиной на свет и ночь |
+| `media/arena.jpg` | `zameny/arena.jpg` | арена: два бойца в круге, трибуны |
+| `media/fishing.jpg` | `zameny/fishing.jpg` | рыбалка: рыбак на берегу, поплавок, рыба |
+| `media/guild.jpg` | `zameny/guild.jpg` | зал гильдии: знамёна, стол с картой, двое |
+| `media/home.jpg` | `zameny/home.jpg` | дом героя: изба, забор, грядки |
+| `media/pet_wolf.jpg` | `zameny/pet_wolf.jpg` | Лесной волчонок |
+| `media/pet_porter.jpg` | `zameny/pet_porter.jpg` | Гоблин-носильщик с поклажей |
+| `media/pet_owl.jpg` | `zameny/pet_owl.jpg` | Призрачная сова на ветке, ночь |
+| `media/pet_sala.jpg` | `zameny/pet_sala.jpg` | Огненная саламандра |
+| `media/pet_shard.jpg` | `zameny/pet_shard.jpg` | Осколок Бездны с глазом |
+| `media/pet_drake.jpg` | `zameny/pet_drake.jpg` | Пеплокрылый дракончик |
+| `media/pet_fox.jpg` | `zameny/pet_fox.jpg` | Снежный лис |
+| `media/pet_phoenix.jpg` | `zameny/pet_phoenix.jpg` | Звёздный феникс |
+| `media/pet_cat.jpg` | `zameny/pet_cat.jpg` | Рыжий кот у очага |
+| `media/raid.jpg` | `zameny/raid.jpg` | набег на беседу: зверь и толпа голов |
+| `media/raid_tide.jpg` | `zameny/raid_tide.jpg` | Прародитель Глубин: осьминог из моря |
+| `media/raid_colossus.jpg` | `zameny/raid_colossus.jpg` | Колосс без хозяина среди забытых башен |
+| `media/raid_wyrm.jpg` | `zameny/raid_wyrm.jpg` | Змей Шва держит края трещины |
+| `media/raskol.jpg` | `zameny/raskol.jpg` | раскол: трещина через землю |
+| `media/sides.jpg` | `zameny/sides.jpg` | три знамени сторон и толпа |
+| `media/side_0.jpg` | `zameny/side_0.jpg` | Орден Рассвета: знамя с солнцем, рыцари |
+| `media/side_1.jpg` | `zameny/side_1.jpg` | Вольница Семи Ветров: капитан, корабли |
+| `media/side_2.jpg` | `zameny/side_2.jpg` | Круг Корней: друид, травница, олень |
+| `media/warfight.jpg` | `zameny/warfight.jpg` | бой сторон на мосту |
+| `media/warmap.jpg` | `zameny/warmap.jpg` | карта войны на столе, компас, кинжал |
+| `media/tree_0.jpg` | `zameny/tree_0.jpg` | ёлка беседы, стадия 0 |
+| `media/tree_1.jpg` | `zameny/tree_1.jpg` | ёлка беседы, стадия 1 |
+| `media/tree_2.jpg` | `zameny/tree_2.jpg` | ёлка беседы, стадия 2 |
+| `media/tree_3.jpg` | `zameny/tree_3.jpg` | ёлка беседы, стадия 3 |
+| `media/tree_4.jpg` | `zameny/tree_4.jpg` | ёлка беседы, стадия 4 |
 
 ## Как пересобрать
 
 ```
 cd assets/letopis
 npm install @resvg/resvg-js
-node src/boss.js && node src/frames.js && node src/chat.js && node src/scenes.js && node src/zaglushki.js && node src/zameny1.js && node src/zameny2.js && node src/zameny3.js && node src/zameny4.js && node src/zameny5.js
+node src/boss.js && node src/frames.js && node src/chat.js && node src/scenes.js && node src/zaglushki.js && node src/zameny1.js && node src/zameny2.js && node src/zameny3.js && node src/zameny4.js && node src/zameny5.js && node src/zameny6.js
 ```
 
 Картинки появятся в `build/` (папка в .gitignore). `chat.js` берёт `eskiz-boss.png` из `build/`, поэтому `boss.js` запускается первым.
