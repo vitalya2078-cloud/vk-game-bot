@@ -97,13 +97,21 @@
 | `media/quests.jpg` | `zameny/quests.jpg` | доска с листами заданий, кинжал, путник |
 | `media/fair.jpg` | `zameny/fair.jpg` | зимняя ярмарка: ель со звездой, подарки, лавки |
 | `media/tavern.jpg` | `zameny/tavern.jpg` | очаг, стол с кружками, гости, бочки |
+| `media/cls_warrior.jpg` | `zameny/cls_warrior.jpg` | воин в шлеме и кольчуге, щит, меч, знамя |
+| `media/cls_mage.jpg` | `zameny/cls_mage.jpg` | маг в синем колпаке, посох, огонь в руке, звёзды |
+| `media/cls_ranger.jpg` | `zameny/cls_ranger.jpg` | следопыт в капюшоне с луком и колчаном, ели |
+| `media/cls_paladin.jpg` | `zameny/cls_paladin.jpg` | паладин в белом с красным крестом на щите, булава, лучи |
+| `media/cls_rogue.jpg` | `zameny/cls_rogue.jpg` | разбойник в маске с двумя кинжалами, ночные крыши |
+| `media/cls_necro.jpg` | `zameny/cls_necro.jpg` | некромант в чёрном, посох с черепом, зелёный дым, камни |
+| `media/cls_druid.jpg` | `zameny/cls_druid.jpg` | друид с рогами из веток, посох с листьями, зверь |
+| `media/cls_berserk.jpg` | `zameny/cls_berserk.jpg` | рыжебородый берсерк в мехах с двумя топорами, горы |
 
 ## Как пересобрать
 
 ```
 cd assets/letopis
 npm install @resvg/resvg-js
-node src/boss.js && node src/frames.js && node src/chat.js && node src/scenes.js && node src/zaglushki.js && node src/zameny1.js
+node src/boss.js && node src/frames.js && node src/chat.js && node src/scenes.js && node src/zaglushki.js && node src/zameny1.js && node src/zameny2.js
 ```
 
 Картинки появятся в `build/` (папка в .gitignore). `chat.js` берёт `eskiz-boss.png` из `build/`, поэтому `boss.js` запускается первым.
