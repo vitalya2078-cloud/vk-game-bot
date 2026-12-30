@@ -323,3 +323,20 @@ Deno.test("клад: без героя находки идут искрами б
   assertEquals([await sparks(t, N), await sparks(t, 704)], [3, 10]);
   await t.db.close();
 });
+
+Deno.test("скрытый из топов играет в беседе первым: ответ приходит, строки про лучшую добычу нет", async () => {
+  const t = await makeBot();
+  await hero(t, A);
+  await hero(t, B);
+  await t.db.query("insert into eltar.ghosts (id) values ($1)", [A]);
+  for (const k of ["prey", "hunt", "prey", "raid", "race", "dig", "fort"]) {
+    t.vk.reset();
+    await bottom(t, A, k);
+    assert(t.vk.sent().length || t.vk.calls.length, k);
+    assert(!/undefined|null|NaN/.test(JSON.stringify(t.vk.calls.map((c) => c.params.message ?? ""))), k);
+    if (k === "hunt") assert(/выходит на охоту/.test(t.vk.last().message) && !/добыча дня/.test(t.vk.last().message));
+  }
+  await bottom(t, B, "hunt");
+  assertMatch(t.vk.last().message, /Это лучшая добыча дня/);
+  await t.db.close();
+});
