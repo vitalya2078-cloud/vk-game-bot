@@ -74,7 +74,7 @@ Deno.test("разговор об эле без запятой: молчим и �
     assertEquals((await t.say(U, s)).here, [], s);
     t.advance(5 * MIN);
   }
-  assertMatch((await t.say(U, "эль топ")).here.join(), /Сильнейшие/, "точная команда работает и без запятой");
+  assertMatch((await t.say(U, "эль топ")).here.join(), /АКТИВНОСТЬ БЕСЕДЫ/, "точная команда работает и без запятой");
   await t.db.close();
 });
 

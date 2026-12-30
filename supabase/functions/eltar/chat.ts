@@ -644,6 +644,8 @@ export class ChatModule {
       if (days === 1) return { text: await this.todayLines(10) };
       return { text: [...(await this.ratingLines(inChat ? m.peer_id : null, 10, days)), "", "Ещё: «топ бесед» за сегодня, «топ бесед месяц»."].join("\n") };
     }
+    // «топ» в беседе - про эту беседу (кто сегодня писал больше всех); игровой топ героев - кнопкой и в личке
+    if (lower === "топ" && inChat) return { ...(await this.topPeriod(m.peer_id, 1)), kb: inline([[btn.cb("⚔️ Топ игроков", { a: "top" })]]) };
     const rp = await this.rp.command(m, text, inChat);
     if (rp) return rp;
     const vote = repOf(lower), isChatCmd = vote !== 0 || CHAT_WORDS.has(w0) || CHAT_WORDS.has(w01);
