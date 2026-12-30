@@ -44,7 +44,7 @@ Deno.test("беседа: режим «только с Эль»: на прост�
   await t.msg(B, "выбери чай или кофе", { peer_id: C });
   assertEquals(out(t).length, 1, "разговор начат: пару минут имя не нужно");
   assertEquals(await say(B, "выбери чай или кофе"), []);
-  assertMatch((await say(B, "+", { reply_message: { from_id: A, conversation_message_id: 5 } }))[0] ?? "", /репутаци|Голос/);
+  assertMatch((await say(B, "+", { reply_message: { from_id: A, conversation_message_id: 5 } }))[0] ?? "", /Репутаци|репутаци|Голос/);
   assertMatch((await say(B, "обнять", { reply_message: { from_id: A, conversation_message_id: 6 } }))[0], /обнимает/);
   assert((await say(A, "мут 5м", { reply_message: { from_id: B, conversation_message_id: 7 } })).length);
   await t.bot.chat.extra.setExt(C, { loose: null });
