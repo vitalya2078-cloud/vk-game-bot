@@ -91,6 +91,7 @@ import { Scene } from "./scene.ts";
 import { Helpers, HELPER_OPS } from "./helper.ts";
 import { Pals } from "./pals.ts";
 import { NewYearBoss, Snow } from "./winter.ts";
+import { Pub } from "./pub.ts";
 import { NewPage } from "./newpage.ts";
 import { Barrier } from "./barrier.ts";
 import { Watch } from "./watch.ts";
@@ -187,6 +188,8 @@ export interface View {
   until?: number;
   /** ответ личный (в сообщение участника); с кнопки, если есть snack, хватит всплывашки */
   priv?: boolean;
+  /** наоборот, для всех: кнопки под ним может нажать любой */
+  open?: boolean;
   /** короткая пометка вызвавшему в беседе: у каждого участника только одна, новая сменяет старую */
   note?: boolean;
   /** что сделать после показа ответа на кнопку (например, обновить другие беседы) */
@@ -690,7 +693,7 @@ export class Bot {
     this.chat.nyBoss.post = (peer, v) => this.publish(peer, v);
     this.chat.nyBoss.pic = (k) => this.attachment(k);
     this.chat.pals = new Pals(this.chat, this.store, this.vk, this.now);
-    this.chat.packs = [new Handy(this.chat, this.store, this.now, memes, (m, s, to) => this.translate(m, s, to)), this.chat.snow, this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, vq, gun, this.chat.music, this.chat.offers, this.chat.babble, new Quotes(this.chat, this.store, this.vk, this.now), new Exchange(this.store, this.now, (u, x) => this.tell(u, x), async (peer) => (await this.chat.extra.ext(peer)).dl !== false), memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
+    this.chat.packs = [new Handy(this.chat, this.store, this.now, memes, (m, s, to) => this.translate(m, s, to)), this.chat.snow, new Pub(this.chat, this.store, this.rng, this.now), this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, vq, gun, this.chat.music, this.chat.offers, this.chat.babble, new Quotes(this.chat, this.store, this.vk, this.now), new Exchange(this.store, this.now, (u, x) => this.tell(u, x), async (peer) => (await this.chat.extra.ext(peer)).dl !== false), memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
     this.gifts = new Gifts(this.chat, this.store, this.now);
     this.sparks = new Sparks(this.chat, this.store, this.now);
     this.delo = new Delo({ store: this.store, now: this.now, rng: this.rng, names: (l) => this.chat.names(l), link: (id, c) => this.chat.link(id, c), on: async (peer) => (await this.chat.extra.ext(peer)).dl !== false });
@@ -1318,7 +1321,7 @@ export class Bot {
       await this.newKeyboard(m.from_id, view).catch((e) => console.error("keyboard", e));
       await this.grown(m.from_id).catch((e) => console.error("grown", e));
     }
-    else if (!view.photo && !view.tpl && (void (view.text.startsWith("🧠") && await this.spoke(m)), view.priv || view.note || (payload?.a ? personalPress(payload) : personalText(said)))) {
+    else if (!view.photo && !view.tpl && !view.open && (void (view.text.startsWith("🧠") && await this.spoke(m)), view.priv || view.note || (payload?.a ? personalPress(payload) : personalText(said)))) {
       await this.personal(m.from_id, m.peer_id, view);
     } else await this.publish(m.peer_id, { ...view, fresh: true }, undefined, m.from_id);
     if (inChat && !payload && addressed) await this.sticks.after(m.peer_id, text).catch((e) => console.error("sticker", e));

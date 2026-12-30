@@ -1663,6 +1663,14 @@ export class Store {
   async kinNear(peer: number, a: number, b: number): Promise<boolean> {
     return !!(await this.rpc("c_kin_near", { p_peer: peer, p_a: a, p_b: b }));
   }
+  async funGo(peer: number, user: number, kind: string, n: number, x: string | null, gap: number, now: number): Promise<{ wait: number; n: number; best: number; x: Record<string, number> }> {
+    const r = await this.rpc("c_fun_go", { p_peer: peer, p_user: user, p_kind: kind, p_n: n, p_x: x, p_gap: gap, p_now: new Date(now).toISOString() });
+    return { wait: Number(r.wait), n: Number(r.n), best: Number(r.best ?? 0), x: r.x ?? {} };
+  }
+  async funTop(peer: number, user: number, kind: string, limit: number): Promise<{ list: { u: number; n: number }[]; people: number; all: number; place: number; n: number; best: number; x: Record<string, number>; at: string | null }> {
+    const r = await this.rpc("c_fun_top", { p_peer: peer, p_user: user, p_kind: kind, p_limit: limit });
+    return { ...r, list: r.list.map((x: any) => ({ u: Number(x.u), n: Number(x.n) })), people: Number(r.people), all: Number(r.all), place: Number(r.place ?? 0), n: Number(r.n), best: Number(r.best) };
+  }
   async songList(peer: number, off: number, limit: number): Promise<{ n: number; list: { id: number; att: string; title: string; cmid: number | null }[] }> {
     const r = await this.rpc("c_song_list", { p_peer: peer, p_off: off, p_limit: limit });
     return { n: Number(r?.n ?? 0), list: (r?.list ?? []).map((x: any) => ({ ...x, id: Number(x.id), cmid: Number(x.cmid) || null })) };
