@@ -128,13 +128,28 @@
 | `media/loc_14.jpg` | `zameny/loc_14.jpg` | Город Эха: улица, фонари, прозрачные прохожие |
 | `media/loc_15.jpg` | `zameny/loc_15.jpg` | Сердце Раскола: трещина между светом и ночью |
 | `media/loc_99.jpg` | `zameny/loc_99.jpg` | Башня Испытаний: башня с окнами-этажами |
+| `media/boss_treant.jpg` | `zameny/boss_treant.jpg` | Древень-страж: дерево с лицом и ветвями-руками |
+| `media/boss_chief.jpg` | `zameny/boss_chief.jpg` | Вождь Кривой Клык: зеленокожий вождь с клыками и топором |
+| `media/boss_fallen.jpg` | `zameny/boss_fallen.jpg` | Павший рыцарь: рыцарь в глухом шлеме с мечом, руины |
+| `media/boss_wyvern.jpg` | `zameny/boss_wyvern.jpg` | Виверна Пеплокрылая: красные крылья над пеплом |
+| `media/boss_lord.jpg` | `zameny/boss_lord.jpg` | Владыка Бездны: рогатый в короне с крыльями, огонь |
+| `media/boss_rimequeen.jpg` | `zameny/boss_rimequeen.jpg` | Королева Инея: ледяная корона, снежинка в руке |
+| `media/boss_leviathan.jpg` | `zameny/boss_leviathan.jpg` | Левиафан Аркана: огромная рыба-змей с зубами из воды |
+| `media/boss_archon.jpg` | `zameny/boss_archon.jpg` | Архонт Грозы: старец в короне с молнией, тучи |
+| `media/boss_devourer_ages.jpg` | `zameny/boss_devourer_ages.jpg` | Пожиратель Веков: пасть с часами, шестерни |
+| `media/boss_chaos.jpg` | `zameny/boss_chaos.jpg` | Первозданный Хаос: вихрь цветных лент с глазами |
+| `media/boss_shoreless.jpg` | `zameny/boss_shoreless.jpg` | Капитан Безбрежный: призрачный капитан с якорем, корабль |
+| `media/boss_gearmother.jpg` | `zameny/boss_gearmother.jpg` | Мать Шестерён: медное тело из шестерён |
+| `media/boss_cloudreaper.jpg` | `zameny/boss_cloudreaper.jpg` | Жнец Облаков: жнец с косой над облаками и колосьями |
+| `media/boss_mirrorking.jpg` | `zameny/boss_mirrorking.jpg` | Король Отражений: король и его отражение в зеркале |
+| `media/boss_sundered.jpg` | `zameny/boss_sundered.jpg` | Расколотый: фигура, разделённая трещиной на свет и ночь |
 
 ## Как пересобрать
 
 ```
 cd assets/letopis
 npm install @resvg/resvg-js
-node src/boss.js && node src/frames.js && node src/chat.js && node src/scenes.js && node src/zaglushki.js && node src/zameny1.js && node src/zameny2.js && node src/zameny3.js && node src/zameny4.js
+node src/boss.js && node src/frames.js && node src/chat.js && node src/scenes.js && node src/zaglushki.js && node src/zameny1.js && node src/zameny2.js && node src/zameny3.js && node src/zameny4.js && node src/zameny5.js
 ```
 
 Картинки появятся в `build/` (папка в .gitignore). `chat.js` берёт `eskiz-boss.png` из `build/`, поэтому `boss.js` запускается первым.
