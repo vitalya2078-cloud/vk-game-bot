@@ -163,6 +163,8 @@ export interface MemberExt {
   immune?: number; badge?: string; quiet?: boolean; ignore_until?: string; allow?: string[]; deny?: string[];
   bd?: string; left_at?: string; /** дата призыва и имя: «2026-11-01|Илья» (handy.ts) */ dmb?: string;
   /** год рождения, если назвали; ng - общую анкету в этой беседе не показывать */
+  /** анкета скрыта от других в этой беседе */
+  ah?: boolean;
   by?: number; ng?: boolean;
   /** новичок: когда вошёл и ещё молчит, когда предупредили; до какого времени ждём анкету */
   jn?: string; jw?: string; aw?: string;

@@ -10,6 +10,7 @@ import type { View } from "./bot.ts";
 import type { ChatRow, Store } from "./store.ts";
 import { btn, Button, fmt, inline } from "./vk.ts";
 import { looksIntro, PLUS } from "./intro.ts";
+import { fame, pageSince } from "./vkage.ts";
 import { ruled } from "./rich.ts";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
@@ -176,17 +177,21 @@ export class Newcomers {
     return drop ? "📝 Анкета убрана." : `📝 ${await this.c.link(user)}, записал. Посмотреть: «Эль, анкета».`;
   }
 
-  /** Анкета: только то, что человек рассказал о себе. Активность, награды и герой - в профиле. Свою можно менять, чужую читать. */
+  /** Анкета: кто это, сколько пишет, что о нём думают и что он рассказал о себе. Награды, искры и герой - в профиле. Свою можно менять, чужую читать. */
   async profile(peer: number, id: number, u: number): Promise<View> {
-    const me = id === u, [pg, x] = await this.store.together(() => Promise.all([this.page(id), this.store.cardOf(peer, id)])), e = x.ext ?? {}, g = x.shared;
+    const me = id === u, [pg, x, n] = await this.store.together(() => Promise.all([this.page(id), this.store.cardOf(peer, id), this.store.userCounts(peer, id)])), e = x.ext ?? {}, g = x.shared;
     const live = !!g && !e.ng, same = live && (["about", "nick"] as const).every((k) => (x[k] ?? "") === (g[k] ?? "")) && (e.motto ?? "") === (g.motto ?? "") && (e.bd ?? "") === (g.bd ?? "") && (e.by ?? 0) === (g.by ?? 0);
-    const any = !!(x.about || x.nick || e.motto || e.bd);
+    if (e.ah && !me && u) return { text: `🔒 ${pg.name}\n\nАнкета скрыта хозяином.`, kb: inline([[this.c.person.back(id)]]), priv: true };
+    const any = !!(x.about || x.nick || e.motto || e.bd), since = pageSince(id, this.now());
     const all = !me ? [] : [...(!same && any ? [btn.cb("🌍 Показать везде", { a: "anG", on: 1 }, "positive")] : []), ...(g ? [btn.cb("🔒 Только здесь", { a: "anG", on: 0 })] : [])];
-    const facts = [...(x.nick ? [`🏷 Прозвище: ${x.nick}`] : []), ...pg.lines, ...(e.bd ? [`🎂 День рождения: ${bdLine(e.bd, e.by, this.now())}`] : [])];
+    const facts = [...(x.nick ? [`🏷 Прозвище: ${x.nick}`] : []), `🆔 Страница: vk.ru/id${id}`, ...(since ? [`📅 Регистрация: примерно ${since}`] : []), ...pg.lines, ...(e.bd ? [`🎂 День рождения: ${bdLine(e.bd, e.by, this.now())}`] : [])];
     return {
       text: ruled([
         [`📜 ${pg.name}`, ...(e.motto ? [`🪶 «${e.motto}»`] : [])],
         facts,
+        ["📊 Сообщения", `Сегодня: ${fmt(n.d)}`, `Неделя: ${fmt(n.w)}`, `Месяц: ${fmt(n.m)}`, `Всего: ${fmt(x.msgs)}`],
+        [`⭐ Репутация: ${x.rep > 0 ? "+" : ""}${fmt(x.rep)}, «${fame(x.rep)}»`],
+        ...(me && e.ah ? [["🔒 Анкету видите только вы. Открыть: «показать анкету»"]] : []),
         x.about ? ["📝 О себе", ...solid(x.about)] : ["📝 О себе", me ? "Пока пусто. Нажмите «О себе» или напишите «+о себе» и дальше ваш рассказ." : "Пока ничего не рассказано."],
         all.length ? [same ? "🌍 Эту анкету видно во всех беседах со мной." : g ? "🌍 Во всех беседах видна ваша общая анкета, а здесь своя." : "🌍 Можно показывать её во всех беседах со мной: заполнять заново не придётся."] : [],
       ]),
@@ -232,6 +237,11 @@ export class Newcomers {
   async command(m: { peer_id: number; from_id: number }, text: string, target: number | null): Promise<View | null> {
     const s = text.toLowerCase().replace(/ё/g, "е").trim(), peer = m.peer_id, u = m.from_id;
     if (s === "анкета везде" || s === "анкета только здесь") return this.share(peer, u, s === "анкета везде");
+    if (s === "скрыть анкету" || s === "показать анкету") {
+      const hide = s !== "показать анкету";
+      await this.store.memberExt(peer, u, { ah: hide ? true : null });
+      return { text: hide ? "🔒 Ваша анкета в этой беседе скрыта. Вернуть: «показать анкету»." : "👁 Ваша анкета снова открыта." };
+    }
     if (s === "скрыть город" || s === "скрыть пол и город" || s === "показать пол и город") {
       const hide = s[0] === "с", one = s === "скрыть город";
       await this.store.kvSet(`nv:${u}`, one ? "c" : hide ? "1" : "");

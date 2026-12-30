@@ -32,7 +32,7 @@ export class Hub {
     const [m, c, hero, s, near, cir, n, sum, bz, pg] = await this.st.together(() => Promise.all([
       this.st.cardOf(peer, who), this.st.chat(peer), this.st.getPlayer(who), this.st.sparkGet(peer, who, day), this.st.bondList(peer, who, 1), this.st.circleOf(peer, who), this.st.userCounts(peer, who), this.st.newcomer(who), this.st.bzGet(who), this.c.news.page(who),
     ]));
-    const rank = rankOf(c, who, m.role, m.ext?.ar), lvl = levelOf(s.xp), next = LEVELS[lvl + 1], e = m.ext ?? {}, own = who === me;
+    const rank = rankOf(c, who, m.role, m.ext?.ar), lvl = levelOf(s.xp), next = LEVELS[lvl + 1], e = m.ext ?? {}, own = who === me, hid = !!e.ah && !own; // анкету человек скрыл
     const date = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" }), cap = (x: string) => x[0].toUpperCase() + x.slice(1);
     const all = rolesOf(c.ext), roles = (e.rl ?? []).filter((r) => all[r]).map((r) => `${all[r].b} ${all[r].n}`);
     const pair: string[] = [];
@@ -55,8 +55,8 @@ export class Hub {
           `${RANK_EMOJI[rank]} ${cap(rankName(rank, c.ext?.rnames))}`, ...(roles.length ? [roles.join(", ")] : []),
           ...(e.ttl ? [`🎖 ${e.ttl}`] : []), ...(e.motto ? [`🪶 «${asIs(e.motto)}»`] : []),
         ],
-        [...(m.nick ? [`🏷 Прозвище: ${m.nick}`] : []), ...pg.lines, ...(e.bd ? [`🎂 День рождения: ${bdLine(e.bd, e.by, this.now())}`] : [])],
-        m.about ? ["📝 О себе", ...solid(m.about)] : [],
+        [...(m.nick ? [`🏷 Прозвище: ${m.nick}`] : []), ...(hid ? [] : pg.lines), ...(e.bd && !hid ? [`🎂 День рождения: ${bdLine(e.bd, e.by, this.now())}`] : [])],
+        m.about && !hid ? ["📝 О себе", ...solid(m.about)] : [],
         ["💬 Активность", `Сегодня: ${fmt(n.d)}`, `Неделя: ${fmt(n.w)}`, `Месяц: ${fmt(n.m)}`, `Всего: ${fmt(m.msgs)}`, ...(sum.all > m.msgs ? [`Во всех беседах: ${fmt(sum.all)}`] : [])],
         [
           "🏡 В беседе", `${levelLine(s.xp)}, ${s.place}-е место`, ...(own && next ? [`📈 До «${next[2]}» сообщений: ${fmt(next[0] - s.xp)}`] : []), `🎇 Искры: ${fmt(s.n)}`,
