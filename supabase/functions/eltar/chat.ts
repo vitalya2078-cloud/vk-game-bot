@@ -85,6 +85,11 @@ export type NameCase = "nom" | "gen" | "dat" | "acc" | "ins" | "abl";
 
 const REP_PLUS = new Set(["+", "++", "+реп", "+rep", "спасибо", "спс", "благодарю", "👍", "респект", "+1"]);
 const REP_MINUS = new Set(["-", "--", "-реп", "-rep", "👎", "-1"]);
+/** Публичная ссылка беседы для топа: только https на vk.me/join или страницу vk.com, без переходов и параметров. */
+export function publicLink(url: string): boolean {
+  return /^https:\/\/(?:vk\.me\/join\/[A-Za-z0-9_\-=/]{10,120}|vk\.(?:com|ru)\/(?!away\.php)[A-Za-z0-9_.]{2,60})$/.test(url);
+}
+
 /** Больше голосов за одно сообщение не засчитываем. */
 export const REP_MAX = 3;
 /** Сколько плюсов или минусов подряд в сообщении, без предела; 0 - не ряд из них. */
@@ -1271,11 +1276,17 @@ export class ChatModule {
   async todayLines(limit = 10): Promise<string> {
     const r = await this.store.chatToday(limit);
     await this.freshTitles(r.list);
-    // Публикуемых ссылок на беседы пока нет: приглашения vk.me/join закрытые, их не показываем, название - обычный текст.
+    // Ссылку показываем только ту, что админ беседы сам задал для топа («ссылка для топа …»); без неё название - обычный текст.
     return [
       "🏆 РЕЙТИНГ ВСЕХ БЕСЕД ПО КОЛ-ВУ СООБЩЕНИЙ ЗА СЕГОДНЯ:", "",
       ...(r.list.length
-        ? r.list.flatMap((x) => [`${["🥇", "🥈", "🥉"][x.place - 1] ?? `${x.place}.`} ${ChatModule.safeTitle(x.title)}`, `   💬 Сообщений: ${fmt(x.msgs)}`, `   🎇 Искр: ${fmt(x.sparks)}`, ""])
+        ? r.list.flatMap((x) => {
+          const link = x.link && publicLink(x.link) ? x.link : null, title = ChatModule.safeTitle(x.title);
+          return [
+            `${["🥇", "🥈", "🥉"][x.place - 1] ?? `${x.place}.`} ${link ? `[${link}|${title}]` : title}`,
+            `   💬 Сообщений: ${fmt(x.msgs)}`, `   🎇 Искр: ${fmt(x.sparks)}`, ...(link ? [`   [${link}|Перейти к беседе]`] : []), "",
+          ];
+        })
         : ["Сегодня в беседах пока тихо.", ""]),
       `🌍 Всего бесед: ${fmt(r.chats)}`,
       `💬 Всего сообщений: ${fmt(r.msgs)}`,

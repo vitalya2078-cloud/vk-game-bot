@@ -11,7 +11,7 @@ import { GameError, Rng } from "./engine.ts";
 import { ChatExt, DbError, Store, Ttt } from "./store.ts";
 import { btn, fmt, inline, VkApi } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
-import { ACTION_NAME, CHAT_PEER, ChatModule, humanMinutes, parseDuration } from "./chat.ts";
+import { ACTION_NAME, CHAT_PEER, ChatModule, humanMinutes, parseDuration, publicLink } from "./chat.ts";
 import { ACCESS, ACCESS_ALIAS, msk, norm, plain, rankName } from "./chat2.ts";
 
 const EXT_TTL_MS = 60_000;
@@ -261,6 +261,25 @@ export class ChatExtra {
     if (!inChat) return null;
 
     const target = this.c.target(m, text);
+
+    // --- публичная ссылка беседы для «топа бесед» (задаёт админ с правом «настройки») ---
+    if (w01 === "ссылка для" && words[2] === "топа") {
+      const arg = raw.slice(3).join(" ").trim();
+      if (!arg) {
+        const pl = (await this.ext(peer)).pl;
+        return { text: pl ? `🔗 Ссылка беседы в «топе бесед»: ${pl}\nУбрать: «ссылка для топа удалить».` : "🔗 В «топе бесед» эта беседа без ссылки.\nДобавить (админ): «ссылка для топа https://vk.me/join/…»", note: true };
+      }
+      await this.c.need(peer, u, "settings");
+      if (/^(?:удалить|убрать|выкл|-)$/i.test(arg)) {
+        await this.setExt(peer, { pl: null });
+        this.c.log(peer, u, 0, "pl", "удалена");
+        return { text: "🔗 Ссылку убрал: в «топе бесед» название беседы будет обычным текстом." };
+      }
+      if (!publicLink(arg)) throw new GameError("Подходит только ссылка ВК: https://vk.me/join/… или https://vk.com/… без лишних символов.");
+      await this.setExt(peer, { pl: arg });
+      this.c.log(peer, u, 0, "pl", arg);
+      return { text: "🔗 Готово: в «топе бесед» название этой беседы станет ссылкой, и под ней будет «Перейти к беседе». Ссылку увидят все, кто смотрит топ." };
+    }
 
     // --- статистика за N дней ---
     const act = lower.match(/^(?:актив|топ актив|топ активности)(?: за)? (\d{1,3})(?: (?:дн|дней|дня|день|д)\.?)?$/);

@@ -184,6 +184,8 @@ export interface UnionGuard {
 }
 export type NpAct = "t" | "m" | "k";
 export interface ChatExt {
+  /** публичная ссылка беседы для «топа бесед», её задаёт админ */
+  pl?: string | null;
   aliases?: Record<string, string>; off?: string[]; words?: { w: string; x?: boolean }[];
   /** бота сюда добавил человек из чёрного списка, а выйти не дали: молчим */
   shut?: 1 | null;
@@ -270,7 +272,7 @@ export interface ChatRatingRow {
   msgs: number; active: number; heroes: number; score: number; place: number;
 }
 export interface ChatRating { total: number; list: ChatRatingRow[]; me: ChatRatingRow | null; hidden: boolean }
-export interface ChatTodayRow { peer_id: number; title: string | null; title_ts: string | null; msgs: number; sparks: number; place: number }
+export interface ChatTodayRow { peer_id: number; title: string | null; title_ts: string | null; msgs: number; sparks: number; place: number; link?: string | null }
 export interface ChatToday { chats: number; msgs: number; list: ChatTodayRow[] }
 export interface Duel { id: number; peer_id: number; challenger: number; target: number; stake: number; status: string }
 

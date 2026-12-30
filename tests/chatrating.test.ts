@@ -62,6 +62,19 @@ Deno.test("рейтинг бесед: очки, места, названия б�
   const asked = t.vk.calls.filter((c) => c.method === "messages.getConversationsById" && Number(c.params.peer_ids?.split(",")[0]) > 2e9).length;
   await t.press(101, { a: "top", t: "chats" });
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.getConversationsById" && Number(c.params.peer_ids?.split(",")[0]) > 2e9).length, asked);
+  // ссылка для топа: только админ, только ссылка ВК; название становится ссылкой, ниже «Перейти к беседе»
+  await t.msg(102, "ссылка для топа https://vk.me/join/AbcDefGhij_12", { peer_id: C1 });
+  assert(!/Готово/.test(t.vk.last("messages.send").message), "не админ - не меняет");
+  await t.msg(101, "ссылка для топа https://evil.example/x", { peer_id: C1 });
+  assertMatch(t.vk.last("messages.send").message, /Подходит только ссылка ВК/);
+  await t.msg(101, "ссылка для топа https://vk.me/join/AbcDefGhij_12", { peer_id: C1 });
+  assertMatch(t.vk.last("messages.send").message, /Готово/);
+  await t.msg(102, "/топ бесед", { peer_id: C2 });
+  assertMatch(t.vk.last("messages.send").message, /🥇 \[https:\/\/vk\.me\/join\/AbcDefGhij_12\|Клан Волков all\]\n   💬 Сообщений: \d+\n   🎇 Искр: \d+\n   \[https:\/\/vk\.me\/join\/AbcDefGhij_12\|Перейти к беседе\]\n\n/);
+  await t.msg(101, "ссылка для топа удалить", { peer_id: C1 });
+  await t.msg(102, "/топ бесед", { peer_id: C2 });
+  assert(!/vk\.me/.test(t.vk.last("messages.send").message), "убрали - нет ссылки");
+
   await t.db.close();
 });
 
