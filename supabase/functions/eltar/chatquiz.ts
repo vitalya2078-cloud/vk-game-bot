@@ -63,6 +63,8 @@ export class ChatQuiz implements Pack {
   async command(x: Ask): Promise<View | null> {
     if (!x.inChat) return null;
     if (x.t === "викторина") return this.start(x.u, x.peer);
+    if (/^(?:викторина команды|викторина командами|командная викторина)$/.test(x.t)) return this.lobby(x.peer);
+    if (/^(?:викторина конец|викторина закончить|конец викторины)$/.test(x.t)) return this.teamEnd(x.peer);
     if (/^(?:викторина темы|темы викторины|викторина категории)$/.test(x.t)) return this.menu();
     if (/^(?:очки викторины|викторина очки|счет викторины|викторина счет)$/.test(x.t.replace(/ё/g, "е"))) return this.points(x.peer);
     const w = x.t.replace(/ё/g, "е").split(" ");
@@ -74,6 +76,10 @@ export class ChatQuiz implements Pack {
   }
   async press(u: number, peer: number, p: Payload): Promise<View> {
     if (p.k === "menu") return this.menu();
+    if (p.k === "tm") return this.lobby(peer, false);
+    if (p.k === "jr" || p.k === "jb") return this.join(peer, u, p.k === "jr" ? "r" : "b");
+    if (p.k === "tgo") return this.teamGo(u, peer);
+    if (p.k === "tend") return this.teamEnd(peer);
     if (p.k === "tp") return this.prices(String(p.x ?? ""));
     if (p.k === "new" || p.k === "go") {
       if ((await this.c.extra.prepare(peer, "викторина")).off) return { text: "", snack: "Викторину в беседе отключили" };
@@ -98,8 +104,54 @@ export class ChatQuiz implements Pack {
     const all = [...TOPICS.map((t) => this.b(`${t.e} ${t.n}`, "tp", 0, undefined, { x: t.k })), this.b("🎲 Любая тема", "tp", 0, undefined, { x: "any" })];
     return {
       text: ["📚 Викторина: выберите тему", "", "Потом цену вопроса: чем дороже, тем труднее и больше награда.", "Текстом: «викторина география 300»."].join("\n"),
-      kb: inline([all.slice(0, 2), all.slice(2, 4), all.slice(4, 6), all.slice(6, 8)]), fresh: true,
+      kb: inline([all.slice(0, 2), all.slice(2, 4), all.slice(4, 6), all.slice(6, 8), [this.b("👥 Играть командами", "tm", 0, "primary")]]), fresh: true,
     };
+  }
+
+  // ---------- командами: красные против синих ----------
+  private teamLine = (n: string, ids: number[], names: Map<number, string>) => `${n}: ${ids.length ? ids.map((u) => names.get(u)).join(", ") : "пока никого"}`;
+  /** Сбор команд или счёт, если игра уже идёт. */
+  private async lobby(peer: number, fresh = true): Promise<View> {
+    const t = (await this.c.extra.ext(peer)).vqt ?? { r: [], b: [], s: { r: 0, b: 0 } };
+    const names = await this.c.names([...t.r, ...t.b]);
+    return {
+      text: [
+        t.on ? "👥 Викторина командами идёт" : "👥 Викторина командами: выбирайте команду", "",
+        this.teamLine("🔴 Красные", t.r, names), this.teamLine("🔵 Синие", t.b, names), "",
+        ...(t.on ? [`Счёт: 🔴 ${t.s.r} 💎 : ${t.s.b} 💎 🔵`, "Верный ответ игрока приносит его команде цену вопроса."] : ["Когда в каждой команде есть хотя бы один человек, жмите «Начать»."]),
+      ].join("\n"),
+      kb: inline([[this.b("🔴 В красные", "jr", 0, "negative"), this.b("🔵 В синие", "jb", 0, "primary")], t.on ? [this.b("▶ Вопрос", "new", 0, "positive"), this.b("🏁 Закончить", "tend")] : [this.b("▶ Начать", "tgo", 0, "positive")]]),
+      ...(fresh ? { fresh: true } : {}),
+    };
+  }
+  private async join(peer: number, u: number, side: "r" | "b"): Promise<View> {
+    const t = (await this.c.extra.ext(peer)).vqt ?? { r: [], b: [], s: { r: 0, b: 0 } };
+    const other = side === "r" ? "b" : "r";
+    await this.c.extra.setExt(peer, { vqt: { ...t, [side]: [...new Set([...t[side], u])], [other]: t[other].filter((x) => x !== u) } });
+    return this.lobby(peer, false);
+  }
+  private async teamGo(u: number, peer: number): Promise<View> {
+    const t = (await this.c.extra.ext(peer)).vqt;
+    if (!t?.r.length || !t?.b.length) return { text: "", snack: "Нужен хотя бы один игрок в каждой команде" };
+    if (!t.on) await this.c.extra.setExt(peer, { vqt: { ...t, s: { r: 0, b: 0 }, on: 1 } });
+    return this.start(u, peer);
+  }
+  private async teamEnd(peer: number): Promise<View> {
+    const t = (await this.c.extra.ext(peer)).vqt;
+    if (!t?.on) return { text: "👥 Командная викторина сейчас не идёт. Начать: «викторина команды».", note: true };
+    await this.c.extra.setExt(peer, { vqt: null });
+    const win = t.s.r === t.s.b ? "🤝 Ничья!" : t.s.r > t.s.b ? "🏆 Победили 🔴 Красные!" : "🏆 Победили 🔵 Синие!";
+    return { text: ["🏁 Викторина командами закончена", "", `Счёт: 🔴 ${t.s.r} 💎 : ${t.s.b} 💎 🔵`, win].join("\n"), kb: this.again(), fresh: true };
+  }
+  /** Верный ответ в командной игре: очки команде игрока. Строка для итога или пусто. */
+  private async teamScore(peer: number, u: number, price: number): Promise<string> {
+    const t = (await this.c.extra.ext(peer)).vqt;
+    if (!t?.on) return "";
+    const side = t.r.includes(u) ? "r" : t.b.includes(u) ? "b" : null;
+    if (!side) return `👥 Счёт: 🔴 ${t.s.r} 💎 : ${t.s.b} 💎 🔵 (вы не в команде: «викторина команды»)`;
+    const s = { ...t.s, [side]: t.s[side] + price };
+    await this.c.extra.setExt(peer, { vqt: { ...t, s } });
+    return `👥 ${side === "r" ? "🔴 Красным" : "🔵 Синим"} +${price} 💎. Счёт: 🔴 ${s.r} : ${s.b} 🔵`;
   }
   /** Выбор цены после темы. */
   private prices(topic: string): View {
@@ -237,8 +289,10 @@ export class ChatQuiz implements Pack {
     if (!won) return true; // опередили на мгновение
     await this.c.extra.setExt(peer, { vq: null });
     const q = quizOf(t.state.i), secs = Math.max(1, Math.round((this.now() - t.state.t) / 1000)), got = await this.prize(peer, u, priceOf(t.state.i));
+    const team = await this.teamScore(peer, u, priceOf(t.state.i)).catch((e) => (console.error("quiz team", e), ""));
     await this.send(peer, {
-      text: ["🎉 Верно!", "", q.q, `✅ Ответ: «${own(q.a[0])}»`, "", `🏆 Первый ответ за ${secs} с: ${await this.c.link(u)}`, `      ${got}`].join("\n"), kb: this.again(), fresh: true,
+      text: ["🎉 Верно!", "", q.q, `✅ Ответ: «${own(q.a[0])}»`, "", `🏆 Первый ответ за ${secs} с: ${await this.c.link(u)}`, `      ${got}`, ...(team ? ["", team] : [])].join("\n"),
+      kb: team ? inline([[this.b("▶ Ещё вопрос", "new", 0, "positive"), this.b("👥 Команды", "tm"), this.b("🏁 Закончить", "tend")]]) : this.again(), fresh: true,
     });
     await this.drop(peer, `quiz:${t.id}`);
     return true;

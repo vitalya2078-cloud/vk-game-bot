@@ -195,7 +195,9 @@ export interface ChatExt {
   /** пульт ждёт текст от участника u (приветствие, правила, слово…) */
   inp?: { u: number; k: string; at: number };
   /** идёт игра в слова, идёт «Угадай слово»; слать ли итоги недели; версия нижней клавиатуры */
-  wg?: number; fg?: number; /** открыт вопрос викторины */ vq?: number; cr?: number; pg?: number; qd?: boolean; bdg?: boolean; weekly?: boolean; kb?: number;
+  wg?: number; fg?: number; /** открыт вопрос викторины */ vq?: number;
+  /** викторина командами: r, b - кто в красных и синих, s - очки команд, on - игра идёт */
+  vqt?: { r: number[]; b: number[]; s: { r: number; b: number }; on?: 1 } | null; cr?: number; pg?: number; qd?: boolean; bdg?: boolean; weekly?: boolean; kb?: number;
   /** срок тихим новичкам: дней и когда включили; карточка при входе */
   nk?: { d: number; at: string }; card?: boolean;
   /** вопрос на скорость раз в столько сообщений; false - без полки музыки, без картинок из фото, без картинок к РП; беседа на витрине; кто-то просил не трогать */

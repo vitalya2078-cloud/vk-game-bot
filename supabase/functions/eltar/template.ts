@@ -35,7 +35,7 @@ export const EXT: Record<keyof ChatExt, Part | 0> = {
   hi: "t", bye: "t", bt: "t",
   aliases: "r", off: "r", rnames: "r", roles: "r", ro: "r", lim: "r", pfx: "r", nm: "r",
   shut: 0, lq: 0, linked: 0, lblock: 0, lts: 0, inp: 0, wg: 0, fg: 0, vq: 0, cr: 0, pg: 0, kb: 0, fd: 0, own: 0, sc: 0, mr: 0, show: 0, nt: 0, inv: 0, su: 0,
-  ait: 0, ub: 0, quiet: 0, told: 0, hh: 0, gone: 0, onl: 0, pl: 0,
+  ait: 0, ub: 0, quiet: 0, told: 0, hh: 0, gone: 0, onl: 0, pl: 0, vqt: 0,
 };
 const size = (x: unknown) => Array.isArray(x) ? x.length : Object.keys((x ?? {}) as object).length;
 const sorted = (x: unknown): unknown => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a < b ? -1 : 1).map(([k, y]) => [k, sorted(y)])) : x;

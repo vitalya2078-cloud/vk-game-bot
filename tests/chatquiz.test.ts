@@ -168,7 +168,7 @@ Deno.test("викторина: темы и цена на выбор, награ�
   await t.press(HERO, { a: "cls", c: "warrior" });
   await say(t, A, "/викторина темы");
   const menu = kbPayloads(t.vk.last("messages.send"));
-  assertEquals(menu.length, 8);
+  assertEquals(menu.length, 9, "семь тем, любая и командами");
   await t.press(A, menu.find((p) => p.x === "geo")!, C);
   const prices = kbPayloads(t.vk.last("messages.edit")).filter((p) => p.k === "go");
   assertEquals(prices.map((p) => p.v), [100, 200, 300]);
@@ -185,5 +185,26 @@ Deno.test("викторина: темы и цена на выбор, награ�
   await say(t, B, quizOf(r.state.i).a[0]);
   await say(t, A, "/очки викторины");
   assertMatch(t.vk.last().message, /^💎 ОЧКИ ВИКТОРИНЫ ЗА СЕГОДНЯ:\n\n🥇 [^\n]+ - 300 💎\n🥈 [^\n]+ - 100 💎/);
+  await t.db.close();
+});
+
+Deno.test("викторина командами: выбор команды, счёт команде по цене вопроса, итог", async () => {
+  const t = await makeBot();
+  await say(t, A, "/викторина команды");
+  assertMatch(t.vk.last().message, /Викторина командами: выбирайте команду[\s\S]*🔴 Красные: пока никого/);
+  const kb = kbPayloads(t.vk.last()), red = kb.find((p) => p.k === "jr")!, blue = kb.find((p) => p.k === "jb")!, go = kb.find((p) => p.k === "tgo")!;
+  await t.press(A, red, C);
+  await t.press(A, go, C);
+  assertMatch(JSON.stringify(t.vk.last("messages.sendMessageEventAnswer")), /хотя бы один игрок/);
+  await t.press(B, blue, C);
+  assertMatch(t.vk.last("messages.edit").message, /🔴 Красные: [^\n]+\n🔵 Синие: [^\n]+/);
+  await t.press(B, go, C);
+  const r = await row(t);
+  await say(t, B, quizOf(r.state.i).a[0]);
+  assertMatch(t.vk.last().message, new RegExp(`🔵 Синим \\+${priceOf(r.state.i)} 💎\\. Счёт: 🔴 0 : ${priceOf(r.state.i)} 🔵`));
+  await say(t, A, "/викторина конец");
+  assertMatch(t.vk.last().message, /закончена[\s\S]*Победили 🔵 Синие/);
+  await say(t, A, "/викторина конец");
+  assertMatch(t.vk.last().message, /сейчас не идёт/);
   await t.db.close();
 });
