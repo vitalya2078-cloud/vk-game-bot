@@ -36,7 +36,7 @@ Deno.test("искры: капают раз в минуту, команды не 
   await say(t, A, "ещё одно сообщение");
   assertMatch(out(t).message, /теперь «Свой человек»/);
   await say(t, A, "искры");
-  assertMatch(out(t).message, /Свой человек.*, 1-е место[\s\S]*До «Завсегдатай» сообщений: 200[\s\S]*Искры: 3/);
+  assertMatch(out(t).message, /^🎇 Искры [^\n]+: 3\n[^\n]+\n[^\n]*Свой человек, 1-е место в беседе\n📈 До «Завсегдатай» сообщений: 200/);
   await say(t, A, "топ искр");
   assertMatch(out(t).message, /🥇 .*id711/);
   await t.db.close();

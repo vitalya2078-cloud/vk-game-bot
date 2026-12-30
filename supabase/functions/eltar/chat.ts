@@ -1273,9 +1273,9 @@ export class ChatModule {
     await this.freshTitles(r.list);
     // Публикуемых ссылок на беседы пока нет: приглашения vk.me/join закрытые, их не показываем, название - обычный текст.
     return [
-      "📊 РЕЙТИНГ ВСЕХ БЕСЕД ПО КОЛ-ВУ СООБЩЕНИЙ ЗА СЕГОДНЯ:", "",
+      "🏆 РЕЙТИНГ ВСЕХ БЕСЕД ПО КОЛ-ВУ СООБЩЕНИЙ ЗА СЕГОДНЯ:", "",
       ...(r.list.length
-        ? r.list.flatMap((x) => [`${x.place}. ${ChatModule.safeTitle(x.title)} - ${fmt(x.msgs)}`, `   ✨ Искры беседы: ${fmt(x.sparks)}`, ""])
+        ? r.list.flatMap((x) => [`${["🥇", "🥈", "🥉"][x.place - 1] ?? `${x.place}.`} ${ChatModule.safeTitle(x.title)}`, `   💬 Сообщений: ${fmt(x.msgs)}`, `   🎇 Искр: ${fmt(x.sparks)}`, ""])
         : ["Сегодня в беседах пока тихо.", ""]),
       `🌍 Всего бесед: ${fmt(r.chats)}`,
       `💬 Всего сообщений: ${fmt(r.msgs)}`,
@@ -1326,8 +1326,8 @@ export class ChatModule {
     const medal = (i: number) => ["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`;
     return {
       text: [
-        `📊 АКТИВНОСТЬ БЕСЕДЫ ${days === 1 ? "ЗА СЕГОДНЯ" : "ЗА НЕДЕЛЮ"}:`, "",
-        ...rows.map((r, i) => `${medal(i)} [id${r.user_id}|${n.get(r.user_id)}] - ${fmt(r.msgs)}`), "",
+        `🔥 АКТИВНОСТЬ БЕСЕДЫ ${days === 1 ? "ЗА СЕГОДНЯ" : "ЗА НЕДЕЛЮ"}:`, "",
+        ...rows.map((r, i) => `${medal(i)} [id${r.user_id}|${n.get(r.user_id)}] - ${fmt(r.msgs)} 💬`), "",
         `👥 Писали ${days === 1 ? "сегодня" : "за неделю"}: ${fmt(all.length)}`,
         `💬 Всего сообщений: ${fmt(all.reduce((a, r) => a + r.msgs, 0))}`,
       ].join("\n"),

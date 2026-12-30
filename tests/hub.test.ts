@@ -9,10 +9,13 @@ const out = (t: T) => t.vk.out().at(-1)!;
 const sp = async (t: T, u: number) => (await t.store.sparkGet(CHAT, u, "2000-01-01")).n;
 const near = async (t: T) => Number((await t.store.bondGet(CHAT, A, B))?.xp ?? 0);
 
-Deno.test("профиль: «стата» и «искры» - один экран; «реп», «кто я» и «баланс» короткие", async () => {
+Deno.test("профиль: «моя стата» и «профиль» - один экран; «искры», «реп», «кто я» и «баланс» короткие", async () => {
   const t = await makeBot();
   await say(t, B, "привет всем");
-  for (const w of ["моя стата", "искры", "профиль"]) {
+  await say(t, B, "искры");
+  assertMatch(String(out(t).message), /^🎇 Искры [^\n]+: 1\n💬 Сегодня за сообщения: \d+ из 50\n[^\n]+, 1-е место в беседе\n[\s\S]*\n\n🎇 Откуда искры:/);
+  assert(!/Активность|Репутация/.test(String(out(t).message)), "искры - только искры");
+  for (const w of ["моя стата", "профиль"]) {
     await say(t, B, w);
     assertMatch(out(t).message, /📇[\s\S]*Всего: \d+\n[\s\S]*🏡 В беседе\n[^\n]*место\n[\s\S]*🎇 Искры: 1\n/, w);
   }
@@ -33,7 +36,7 @@ Deno.test("профиль: «стата» и «искры» - один экра�
   await say(t, B, "я");
   assert(!t.vk.calls.slice(before).some((c) => c.method === "messages.send"), "просто «я» в разговоре не команда");
   await say(t, A, "искры", B);
-  assertMatch(out(t).message, /Искры: 1[\s\S]*id732/);
+  assertMatch(out(t).message, /^🎇 Искры [^\n]+: 1\n/);
   assert(!out(t).message.includes("До «"), "подсказки только себе");
   await t.db.close();
 });

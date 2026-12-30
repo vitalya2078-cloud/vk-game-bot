@@ -98,8 +98,15 @@ export class Sparks {
     if (addressed && low === "я") return this.c.hub.brief(peer, t ?? u);
     if (low === "дом беседы" || (addressed && (low === "дом" || low === "хозяйство"))) return this.c.hub.house(peer);
     if (/^(?:искры|мои искры|уровень|мой уровень)$/.test(low) || (["искры", "уровень"].includes(w0) && t)) {
-      const v = await this.c.hub.card(peer, t ?? u, u);
-      return t && t !== u ? v : { ...v, text: `${v.text}\n\n${HOW}` };
+      // только искры и уровень, без всего профиля (весь профиль - «моя стата», «профиль»)
+      const who = t ?? u, s = await this.db.sparkGet(peer, who, mskDay(this.now()));
+      const head = [
+        `🎇 Искры ${(await this.c.names([who], "gen", true)).get(who)}: ${fmt(s.n)}`,
+        `💬 Сегодня за сообщения: ${fmt(s.got)} из ${SPARK.perDay}`,
+        `${levelLine(s.xp)}, ${s.place}-е место в беседе`,
+        ...(who === u && LEVELS[levelOf(s.xp) + 1] ? [`📈 До «${LEVELS[levelOf(s.xp) + 1][2]}» сообщений: ${fmt(LEVELS[levelOf(s.xp) + 1][0] - s.xp)}`] : []),
+      ].join("\n");
+      return { text: t && t !== u ? head : `${head}\n\n${HOW}`, priv: true };
     }
     if (/^(?:топ искр|топ уровней|уровни)$/.test(low)) return this.top(peer);
     if (/^(?:бинго|бинго недели)$/.test(low)) return this.bingo(peer);

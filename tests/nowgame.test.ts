@@ -134,7 +134,7 @@ Deno.test("слова человека в ответе остаются как �
   await say(t, A, "Эль, спорим 5 время лечит");
   assert(!/«Эль, время лечит»/.test(t.vk.sent().join()));
   await say(t, A, "Эль, искры");
-  assertMatch(t.vk.last().message, /🎇 Искры: [\s\S]*Откуда искры:\n• сообщения[\s\S]*На что потратить:/);
+  assertMatch(t.vk.last().message, /^🎇 Искры [^\n]+: \d+\n[\s\S]*Откуда искры:\n• сообщения[\s\S]*На что потратить:/);
   await t.db.close();
 });
 
