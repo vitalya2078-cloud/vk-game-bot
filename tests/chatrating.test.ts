@@ -67,14 +67,11 @@ Deno.test("рейтинг бесед: очки, места, названия б�
   const one = t.vk.last("messages.send").message as string;
   assertMatch(one, /^🏆 МЕСТО БЕСЕДЫ ЗА СЕГОДНЯ: Клан Волков all\n\n📍 Место: 1 из \d+\n💬 Сообщений: \d+\n🎇 Искр: \d+\n/);
   assert(!/Таверна/.test(one), "чужие беседы не показываем");
-  // «топ» в беседе - кто сегодня писал в этой беседе, игровой топ - кнопкой; в личке «топ» - игровой
+  // «топ» в беседе - кто сегодня писал в этой беседе; в личке «топ» - игровой
   await t.msg(103, "топ", { peer_id: C1 });
   const ct = t.vk.last("messages.send");
   assertMatch(ct.message, /^🔥 АКТИВНОСТЬ БЕСЕДЫ ЗА СЕГОДНЯ:/);
-  assert(kbPayloads(ct).some((p) => p.a === "top"), "кнопка игрового топа");
-  t.vk.reset();
-  await t.press(103, { a: "top" }, C1);
-  assertMatch(t.vk.sent().join("\n"), /💪 Сильнейшие герои/);
+  assert(!kbPayloads(ct).some((p) => p.a === "top"), "в беседе героев бота не показываем");
   await t.msg(103, "топ");
   assert(!/АКТИВНОСТЬ БЕСЕДЫ/.test(t.vk.last("messages.send").message), "в личке - игровой топ");
 
