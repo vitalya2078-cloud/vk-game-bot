@@ -28,7 +28,7 @@ const COLS = {
 } as const satisfies Partial<Record<keyof ChatRow, Part>>;
 /** Каждая настройка беседы: в какой она части. 0 - не переносим: это люди, идущие игры, служебные отметки или решение самой беседы. */
 export const EXT: Record<keyof ChatExt, Part | 0> = {
-  words: "d", lb: "d", fl: "d", raid: "d", np: "d", nk: "d", card: "d", age: "d", aq: "d",
+  words: "d", lb: "d", fl: "d", raid: "d", np: "d", il: "d", nk: "d", card: "d", age: "d", aq: "d",
   act: "p", ld: "p", apl: "p", wmin: "p", dw: "p", sl: "p",
   letters: "f", weekly: "f", qd: "f", bdg: "f", say: "f", snow: "f", pal: "f", mra: "f", mt: "f", qq: "f", mus: "f", mem: "f", stk: "f", rpic: "f", rp18: "f",
   rpall: "f", rpnk: "f", rpb: "f", loose: "f", anon: "f", lv: "f", bg: "f", dl: "f", ai: "f", rep: "f", kbAll: "f", kbNo: "f",
@@ -57,7 +57,7 @@ const opt = (p: Part, l: [string, string, ...string[]][]): Item[] => l.map(([o, 
 export const ITEMS: Item[] = [
   ...opt("d", [["links", "antilink lb"], ["mat", "antimat"], ["flood flmin", "antiflood fl"], ["bots", "antibots"]]),
   { id: "words", p: "d", k: ["words"], e: "🚫", b: "Слова", n: "Запретные слова", line: count("words") },
-  ...opt("d", [["newp", "np"], ["raid", "raid"], ["captcha", "captcha"], ["age agev agek", "age"], ["intro", "aq"], ["quiet", "nk"], ["card", "card"], ["leave", "leave_kick"]]),
+  ...opt("d", [["newp", "np"], ["raid", "raid"], ["invn", "il"], ["captcha", "captcha"], ["age agev agek", "age"], ["intro", "aq"], ["quiet", "nk"], ["card", "card"], ["leave", "leave_kick"]]),
   ...opt("p", [["warns ladder", "warn_limit ld"], ["wdays", "wmin"], ["actl", "act.l"], ["actm", "act.m"], ["actw", "act.w"], ["dw", "dw"], ["apl", "apl"], ["silent", "sl"]]),
   ...opt("f", [["kb", "kbAll kbNo"], ["calm", "loose"], ["weekly", "weekly"], ["lv", "lv"], ["bg", "bg"], ["anon", "anon"], ["mail", "letters"], ["rep", "rep"], ["ai", "ai"], ["dl", "dl"], ["quick", "qq"], ["say", "say"],
     ["mara", "mra"], ["pal", "pal"], ["music", "mus"], ["memes", "mem"], ["rpic", "rpic"], ["hot", "rp18"], ["bare", "rpb"], ["rpkb", "rpnk", "Кнопки РП"], ["rpall", "rpall"], ["term", "mt"], ["snow", "snow"], ["stk", "stk"]]),

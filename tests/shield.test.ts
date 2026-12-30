@@ -237,3 +237,25 @@ Deno.test("переезд: только админ беседы, показ до
   assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data?.text ?? out(t).message, /администратор|модератор/);
   await t.db.close();
 });
+
+Deno.test("лимит приглашений: лишних исключаем без бана, модератора и вход по ссылке не трогаем, завтра счёт заново", async () => {
+  const t = await start(A);
+  await say(t, B, "лимит приглашений 2");
+  assertMatch(out(t).message, /только|прав|ранг/i);
+  await say(t, A, "лимит приглашений 2");
+  assert(t.vk.out().some((m: any) => /может позвать 2 в день/.test(m.message)));
+  for (const u of [901, 902, 903]) await join(t, u, B);
+  assertEquals(kicks(t), [903]);
+  assertMatch(out(t).message, /приглашений хватит[\s\S]*Вернуть может админ/);
+  assert(!(await mem(t, 903)).banned);
+  await join(t, 903, A);
+  await join(t, 904);
+  assertEquals(kicks(t), [903]);
+  t.advance(86_400_000);
+  await join(t, 905, B);
+  assertEquals(kicks(t), [903]);
+  await say(t, A, "лимит приглашений выкл");
+  for (const u of [906, 907, 908]) await join(t, u, B);
+  assertEquals(kicks(t), [903]);
+  await t.db.close();
+});

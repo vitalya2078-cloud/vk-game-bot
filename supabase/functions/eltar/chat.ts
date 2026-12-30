@@ -67,7 +67,7 @@ export const CAPTCHA_MIN = 3;
 
 export const ACTION_NAME: Record<string, string> = {
   mute: "🔇 мут", unmute: "🔊 размут", warn: "⚠ варн", unwarn: "✅ снят варн", kick: "👢 кик", ban: "⛔ бан", unban: "✅ разбан",
-  newpage: "🆕 новая страница", moder: "🛡 ранг", unmoder: "🛡 снят ранг", flood: "🌊 флуд", captcha: "🤖 капча", quiet: "⏳ молчал с входа", warnkick: "⛔ лимит варнов",
+  newpage: "🆕 новая страница", invlimit: "📨 лишнее приглашение", moder: "🛡 ранг", unmoder: "🛡 снят ранг", flood: "🌊 флуд", captcha: "🤖 капча", quiet: "⏳ молчал с входа", warnkick: "⛔ лимит варнов",
   leave: "🚪 автокик вышедшего", antibot: "🤖 антиботы", amnesty: "🕊 амнистия", clean: "🧹 чистка", access: "🔐 доступ",
   masskick: "👢 массовый кик", role: "🎭 роль", unrole: "🎭 снята роль", votekick: "🗳 кик голосованием",
   word: "🚫 запретное слово", wordban: "🚫 слово под запрет", wordok: "✅ слово разрешено", ignore: "🙈 игнор", unignore: "🙉 снят игнор",
@@ -83,7 +83,7 @@ export function normAnswer(s: string): string {
 
 export type NameCase = "nom" | "gen" | "dat" | "acc" | "ins" | "abl";
 
-const REP_PLUS = new Set(["+", "++", "+реп", "+rep", "спасибо", "спс", "благодарю", "👍", "респект", "+1"]);
+const REP_PLUS = new Set(["+", "++", "+реп", "+rep", "спасибо", "спс", "благодарю", "👍", "респект", "красава", "красавчик", "+1"]);
 const REP_MINUS = new Set(["-", "--", "-реп", "-rep", "👎", "-1"]);
 /** Публичная ссылка беседы для топа: только https на vk.me/join или страницу vk.com, без переходов и параметров. */
 export function publicLink(url: string): boolean {
@@ -174,7 +174,7 @@ export class ChatModule {
     this.tools = new ChatTools(this, store, vk, rng);
     this.extra = new ChatExtra(this, store, vk, rng);
     this.panel = new ChatPanel(this, store);
-    this.shield = new Shield(this, store, vk);
+    this.shield = new Shield(this, store, vk, () => this.clock());
     this.order = new Order(this, store);
     this.circles = new Circle(this, store, () => this.clock());
     this.news = new Newcomers(this, store);
@@ -458,7 +458,7 @@ export class ChatModule {
       await this.warden.send(m.peer_id, about);
       return true;
     }
-    if (m.attachments?.some((x) => x.type === "audio") && st.cext?.mus !== false) await this.music?.take(m.peer_id, m.from_id, m.attachments).catch((e) => console.error("songs", e));
+    if (m.attachments?.some((x) => x.type === "audio") && st.cext?.mus !== false) await this.music?.take(m.peer_id, m.from_id, m.attachments, m.conversation_message_id).catch((e) => console.error("songs", e));
     if (st.quick && (await this.quick?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("quick", e), false)))) return true;
     if (st.cext?.sc && (await this.scene?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("scene", e), false)))) return true;
     if (st.cext?.mr && (await this.mara?.hear(m.peer_id, m.from_id, text).catch((e) => (console.error("mara", e), false)))) return true;
@@ -617,6 +617,8 @@ export class ChatModule {
       await this.need(m.peer_id, m.from_id, "settings");
       return this.setBottom(m.peer_id, /убрать|выкл/.test(lower) ? "off" : /все/.test(lower) ? "all" : "four");
     }
+    const inv = inChat ? await this.shield.invites(m.peer_id, m.from_id, lower) : null;
+    if (inv) return inv;
     const od = inChat ? (await this.order.command(m, text)) ?? (await this.circles.command(m, text)) : null;
     if (od) return od;
     const sh = inChat ? await this.shield.command(m, text) : null;

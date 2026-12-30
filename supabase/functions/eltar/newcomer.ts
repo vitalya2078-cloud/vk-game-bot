@@ -50,7 +50,7 @@ export class Newcomers {
     const hello = own ? own.replace(/\{имя\}|\{name\}/gi, who) + (/\{имя\}|\{name\}/i.test(own) ? "" : `\n\n👋 ${who}`) : `👋 ${who}, ${me.msgs && !passed ? "с возвращением" : "добро пожаловать"}!`;
     const lines = [hello], rows: Button[][] = [], rules = btn.cb("📜 Правила", { a: "cmA", t: "-", k: "rules" });
     if (hi) {
-      const f = this.on(chat) ? await this.facts(user) : null, known = [...(f && by > 0 && by !== user ? [`🤝 По приглашению: ${await this.c.link(by)}`] : []), ...(f ? f.lines.filter((x) => f.hero || !x.startsWith("⚔")) : [])];
+      const since = pageSince(user, this.now()), f = this.on(chat) ? await this.facts(user) : null, known = [...(f && by > 0 && by !== user ? [`🤝 По приглашению: ${await this.c.link(by)}`] : []), ...(f && since ? [`📅 Регистрация: примерно ${since}`] : []), ...(f ? f.lines.filter((x) => f.hero || !x.startsWith("⚔")) : [])];
       if (known.length) lines.push("", ...known);
       const old = !!me.about || !!(await this.store.saved(user, peer))?.about, voice = !!chat.ext?.age?.v;
       if (old) {

@@ -222,14 +222,17 @@ Deno.test("музыка: полка беседы, общая полка толь
   await say(t, A, "музыка");
   assertMatch(last(t), /Полка пока пустая/);
   await say(t, A, "", undefined, { attachments: song(1) });
+  await say(t, B, "случайная песня");
+  assertEquals(t.vk.last().attachment, "audio5_1");
   await say(t, B, "музыка");
   assertEquals(t.vk.last().attachment, "audio5_1");
+  assertMatch(last(t), /^🎵 Музыка беседы\n\nНа полке 1 песня\n• Группа: Песня/);
   await t.msg(A, "", { attachments: song(2, "Тайна", "Дом") });
   assertEquals((await t.db.query("select 1 from eltar.chat_songs where peer_id = 0")).rows.length, 0);
   assertMatch(last(t), /Поставить на общую полку\?/);
   await t.press(A, btns(t, "put"));
   assertEquals((await t.db.query("select 1 from eltar.chat_songs where peer_id = 0")).rows.length, 1);
-  await t.msg(C, "музыка");
+  await t.msg(C, "случайная песня");
   assertMatch(last(t), /Тайна: Дом[\s\S]*С общей полки/);
   assertNotMatch(last(t), /Игрок/);
   const del = btns(t, "del");
@@ -394,6 +397,31 @@ Deno.test("переезд наград: разбор, перенос, повто
   await t.press(ADMIN, un);
   assertEquals((await t.store.chatMember(CHAT, A)).awards!.map((x) => x.n), ["Старая"]);
   assertEquals((await t.store.chatMember(CHAT, B)).awards, []);
+  tidy(t);
+  await t.db.close();
+});
+
+Deno.test("музыка: сами треки по пять на страницу, чужая песня пересылкой, поиск с опечатками и русским письмом", async () => {
+  const t = await make();
+  // deno-lint-ignore no-explicit-any
+  const tune = (id: number, artist: string, title: string, rel = true) => [{ type: "audio", audio: { owner_id: 77, id, artist, title, ...(rel ? { release_audio_id: `-2001_${id}` } : {}) } }] as any;
+  const all = [["Miyagi", "Captain"], ["Кино", "Группа крови"], ["Кино", "Пачка сигарет"], ["Linkin Park", "Numb"], ["Лев Лещенко", "Прощай"], ["Zivert", "Life"]];
+  for (const [i, [a, b]] of all.entries()) await say(t, A, "", undefined, { conversation_message_id: 40 + i, attachments: tune(i + 1, a, b) });
+  await say(t, A, "", undefined, { conversation_message_id: 77, attachments: tune(99, "Дворовая", "Наша", false) });
+  t.vk.reset();
+  await say(t, B, "музыка");
+  let m = t.vk.last();
+  assertMatch(m.message, /На полке 7 песен\nСтраница 1 из 2/);
+  assertEquals(m.attachment, "audio-2001_6,audio-2001_5,audio-2001_4,audio-2001_3");
+  assertEquals(JSON.parse(m.forward), { peer_id: CHAT, conversation_message_ids: [77] });
+  await t.press(B, kbPayloads(m).filter((p) => p.k === "l")[1], CHAT);
+  m = t.vk.last();
+  assertMatch(m.message, /Страница 2 из 2/);
+  assertEquals([m.attachment, m.forward], ["audio-2001_2,audio-2001_1", undefined]);
+  const found: Record<string, string> = { "музыка кино": "audio-2001_3,audio-2001_2", "музыка мияги": "audio-2001_1", "найди песню линкин парк": "audio-2001_4", "музыка група крови": "audio-2001_2", "музыка лещенк": "audio-2001_5", "музыка живерт лайф": "" };
+  for (const [q, a] of Object.entries(found)) if (a) { await say(t, B, q); assertEquals(t.vk.last().attachment, a, q); }
+  await say(t, B, "музыка Моцарт");
+  assertMatch(last(t), /не нашлось/);
   tidy(t);
   await t.db.close();
 });

@@ -95,10 +95,11 @@ export class Cards {
   constructor(private vk: VkApi, private store: Store, private now: () => number) {}
 
   /** Отправка с номером сообщения в беседе: ВК возвращает его только для peer_ids, ошибка приходит внутри ответа. */
-  private async post(peer: number, v: { text: string; kb?: unknown; photo?: string }): Promise<number> {
+  private async post(peer: number, v: { text: string; kb?: unknown; photo?: string; fwd?: View["fwd"] }): Promise<number> {
     const r = await this.vk.call<unknown>("messages.send", {
       peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), ...styled(peer, v.text),
       disable_mentions: 1, dont_parse_links: 1, ...(v.kb ? { keyboard: v.kb } : {}), ...(v.photo ? { attachment: v.photo } : {}),
+      ...(v.fwd ? { forward: JSON.stringify({ peer_id: v.fwd.peer, conversation_message_ids: v.fwd.ids }) } : {}),
     });
     const x = Array.isArray(r) ? r[0] : null;
     if (x?.error) throw new Error(`card: ${JSON.stringify(x.error).slice(0, 200)}`);

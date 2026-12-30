@@ -208,6 +208,8 @@ export interface ChatExt {
   /** идёт марафон; начинать его могут все; срок брака в днях */
   /** новые страницы: моложе d дней; t - сказать админам, m - мут до решения, k - исключить */
   np?: { d: number; a: NpAct };
+  /** сколько человек в день может позвать один участник без ранга */
+  il?: number;
   /** создатель беседы, если он в ней */
   own?: number;
   /** false - удалять молча, без причины */
@@ -1661,12 +1663,16 @@ export class Store {
   async kinNear(peer: number, a: number, b: number): Promise<boolean> {
     return !!(await this.rpc("c_kin_near", { p_peer: peer, p_a: a, p_b: b }));
   }
-  async songAdd(peer: number, att: string, title: string, by: number, max: number): Promise<boolean> {
-    return !!(await this.rpc("c_song_add", { p_peer: peer, p_att: att, p_title: title, p_by: by, p_max: max }));
+  async songList(peer: number, off: number, limit: number): Promise<{ n: number; list: { id: number; att: string; title: string; cmid: number | null }[] }> {
+    const r = await this.rpc("c_song_list", { p_peer: peer, p_off: off, p_limit: limit });
+    return { n: Number(r?.n ?? 0), list: (r?.list ?? []).map((x: any) => ({ ...x, id: Number(x.id), cmid: Number(x.cmid) || null })) };
   }
-  async songGet(peer: number, skip: number): Promise<{ id: number; peer: number; att: string; title: string; n: number; all: number } | null> {
+  async songAdd(peer: number, att: string, title: string, by: number, max: number, cmid?: number): Promise<boolean> {
+    return !!(await this.rpc("c_song_add", { p_peer: peer, p_att: att, p_title: title, p_by: by, p_max: max, p_cmid: cmid || null }));
+  }
+  async songGet(peer: number, skip: number): Promise<{ id: number; peer: number; att: string; title: string; cmid: number | null; n: number; all: number } | null> {
     const r = await this.rpc("c_song_get", { p_peer: peer, p_skip: skip });
-    return r ? { ...r, id: Number(r.id), peer: Number(r.peer), n: Number(r.n), all: Number(r.all) } : null;
+    return r ? { ...r, id: Number(r.id), peer: Number(r.peer), cmid: Number(r.cmid) || null, n: Number(r.n), all: Number(r.all) } : null;
   }
   async songDel(id: number, peer: number, user: number, admin: boolean, owner: boolean): Promise<boolean> {
     return !!(await this.rpc("c_song_del", { p_id: id, p_peer: peer, p_user: user, p_admin: admin, p_owner: owner }));

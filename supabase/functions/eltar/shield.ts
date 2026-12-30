@@ -2,6 +2,7 @@
 
 import { ChatModule, humanMinutes, parseDuration } from "./chat.ts";
 import { GameError } from "./engine.ts";
+import { mskDay } from "./progress.ts";
 import type { Store } from "./store.ts";
 import type { VkApi } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
@@ -24,7 +25,7 @@ export function term(args: string[]): { minutes: number | null; rest: string } {
 }
 
 export class Shield {
-  constructor(private c: ChatModule, private store: Store, private vk: VkApi) {}
+  constructor(private c: ChatModule, private store: Store, private vk: VkApi, private now: () => number) {}
 
   // ---------- вход в беседу ----------
 
@@ -36,6 +37,16 @@ export class Shield {
       if (b && await this.c.kick(peer, member).then(() => true).catch(() => false)) {
         return { text: `⛔ ${await this.c.link(member)} в бане союза «${b.name}», вход закрыт.${b.why ? `\nПричина: ${b.why}` : ""}` };
       }
+    }
+    // один участник без ранга позвал слишком многих за день
+    const by = m.from_id;
+    if (ext.il && by > 0 && by !== member && (await this.c.perms(peer, by)).rank < 1 && (await this.c.perms(peer, member)).rank < 1 && await this.store.use(peer, by, "приглашение", ext.il, 0, mskDay(this.now()), this.now())) {
+      const out = await this.c.kick(peer, member).then(() => true).catch(() => false);
+      this.c.log(peer, 0, member, "invlimit", out ? "исключён" : "не удалось");
+      return {
+        text: [`✋ ${await this.c.link(by)}, на сегодня приглашений хватит: здесь можно позвать ${ext.il} в день.`, "", out ? `${await this.c.link(member)} пока не с нами. Вернуть может админ: пусть пригласит сам.` : "Исключить лишнего не вышло: сделайте меня администратором беседы."].join("\n"),
+        note: true,
+      };
     }
     if (!ext.raid) return null;
     // кого позвал модератор, тот не набег
@@ -58,6 +69,19 @@ export class Shield {
         "", "Открыть раньше: «антирейд снять»",
       ].join("\n"),
     };
+  }
+
+  /** «лимит приглашений 3», «лимит приглашений выкл». */
+  async invites(peer: number, u: number, s: string): Promise<View | null> {
+    const r = s.match(/^лимит приглашени[йя](?: (\S+))?$/);
+    if (!r) return null;
+    const v = r[1] ?? "", cur = (await this.c.extra.ext(peer)).il;
+    if (!v) return { text: cur ? `📨 Один участник может позвать ${cur} в день. Модераторов это не касается.\n\nВыключить: «лимит приглашений выкл»` : "📨 Приглашать можно без предела.\n\nВключить: «лимит приглашений 3»" };
+    await this.c.need(peer, u, "settings");
+    const n = /^(?:выкл|0|нет)$/.test(v) ? 0 : Number(v);
+    if (!Number.isInteger(n) || n < 0 || n > 50) throw new GameError("Число от 1 до 50: «лимит приглашений 3». Или «лимит приглашений выкл».");
+    await this.c.extra.setExt(peer, { il: n || null });
+    return { text: n ? `📨 Готово: один участник может позвать ${n} в день. Лишних буду исключать, без бана. Модераторов это не касается.` : "📨 Приглашать снова можно без предела." };
   }
 
   // ---------- имя вместо @ ----------

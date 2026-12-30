@@ -98,6 +98,13 @@ export class Person {
       const v = tail(raw, 2);
       return v ? { text: await this.c.news.save(peer, u, v) } : this.c.news.profile(peer, t && t > 0 ? t : u, u);
     }
+    if (/^(?:мое )?описание(?: |$)/.test(low)) {
+      const v = tail(raw, low.startsWith("мое") ? 2 : 1);
+      if (!v || (t && t > 0 && t !== u)) return this.c.news.profile(peer, t && t > 0 ? t : u, u);
+      // «описание товара…» бывает и в разговоре: написанное раньше так не затираем
+      if ((await this.st.cardOf(peer, u)).about) return { text: "📝 Рассказ о себе у вас уже есть.\n\nЗаменить: «+описание» и новый текст\nПосмотреть: «Эль, анкета»", note: true };
+      return { text: await this.c.news.save(peer, u, v) };
+    }
     if (/^(?:удалить|убрать|снять) (?:описание|анкету|о себе)$/.test(low)) {
       const who = t && t > 0 ? t : u;
       if (who !== u) await this.above(peer, u, who, "clean");

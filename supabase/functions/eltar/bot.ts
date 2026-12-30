@@ -175,6 +175,8 @@ export interface View {
   clearKb?: boolean;
   /** вложение: фото (photo<owner>_<id>[_<key>]) */
   photo?: string;
+  /** переслать сообщения беседы: песни, которые ВК не даёт приложить от сообщества */
+  fwd?: { peer: number; ids: number[] };
   /** текст снекбара при нажатии кнопки */
   snack?: string;
   /** отправить новым сообщением, а не править старое */
@@ -655,7 +657,7 @@ export class Bot {
       },
     });
     this.chat.quick = new QuickPack(this.chat, this.store, this.rng, this.now);
-    this.chat.music = new Music(this.chat, this.store);
+    this.chat.music = new Music(this.chat, this.store, this.now);
     this.chat.rp.pool = this.chat.offers = new Offers(this.chat, this.store, this.rng, this.upload);
     this.chat.music.owner = this.chat.offers.owner = () => this.ownerIdFn();
     this.chat.offers.send = (peer, v) => this.send(peer, v);
@@ -5764,7 +5766,7 @@ export class Bot {
     const rest = preSent && v.pre && v.text.startsWith(v.pre) ? v.text.slice(v.pre.length).trim() : v.text;
     base.message = rest.replaceAll(OWN, "").slice(0, 4000);
     await this.vk.call("messages.send", {
-      ...base, random_id: base.random_id + 7, ...(v.plain ? {} : rich(base.message)),
+      ...base, random_id: base.random_id + 7, ...(v.plain ? {} : rich(base.message)), ...(v.fwd ? { forward: JSON.stringify({ peer_id: v.fwd.peer, conversation_message_ids: v.fwd.ids }) } : {}),
       ...(v.photo ? { attachment: v.photo } : {}),
       ...(v.kb ? { keyboard: v.kb } : {}),
     }).catch((e) => {

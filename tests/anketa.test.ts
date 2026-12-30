@@ -85,3 +85,17 @@ Deno.test("анкета: возраст страницы примерный, з�
   assertMatch(await say(7001, "анкета", re), /Люблю море/);
   await t.db.close();
 });
+
+Deno.test("«описание»: открыть анкету, рассказать о себе, написанное не затирать; «красава» - плюс", async () => {
+  const t = await makeBot({ named: true, seed: 3 }), re = { from_id: 7002, conversation_message_id: 5, text: "" };
+  const say = async (u: number, w: string, r?: unknown) => { t.advance(600_000); await t.msg(u, w, { peer_id: C, ...(r ? { reply_message: r } : {}) }); return String(t.vk.last().message); };
+  await t.msg(7002, "всем привет", { peer_id: C });
+  assertMatch(await say(7001, "описание"), /^📜 Игрок7001[\s\S]*Пока пусто/);
+  await say(7001, "описание Люблю море");
+  assertMatch(await say(7001, "описание товара пришлите"), /уже есть[\s\S]*\+описание/);
+  assertMatch(await say(7001, "описание"), /О себе\nЛюблю море/);
+  assertMatch(await say(7001, "описание", re), /^📜 Игрок7002/);
+  await t.db.exec("update eltar.chat_members set msgs = 50");
+  assertMatch(await say(7001, "красава", re), /повышает репутацию/);
+  await t.db.close();
+});
