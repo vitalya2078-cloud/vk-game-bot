@@ -15,13 +15,16 @@ import { QUIZ_GOLD, QUIZ_SECONDS } from "./meta.ts";
 import type { Ask, Pack } from "./packs.ts";
 import { mskDay } from "./progress.ts";
 import { BANK } from "./quizbank.ts";
+import { parseChoice, pool, PRICES, priceOf, topicOf, TOPICS } from "./quizcat.ts";
 import type { Store } from "./store.ts";
 import { btn, type Button, inline, type Payload } from "./vk.ts";
 
 /** last - сколько прошлых вопросов помним; hints - сколько подсказок, каждая открывает одну букву и приходит сама раз в QUIZ_SECONDS; give - через сколько секунд сдаться может любой; daily - верных ответов с наградой в день */
 export const VQ = { miss: 8, last: 120, hints: 5, give: 30, daily: 20 };
-/** by - кто спросил; i - вопрос; o - открытые места в ответе; h - подсказок дано; t - когда спросили */
+/** by - кто спросил; i - вопрос; o - открытые места в ответе; h - подсказок дано; t - когда спросили. Цена и тема - по номеру вопроса (quizcat.ts). */
 export interface QuizState { by: number; i: number; o: number[]; h: number; t: number }
+/** Очки викторины за день в беседе: кто сколько набрал. */
+const pointsKey = (peer: number, day: string) => `vqp:${peer}:${day}`;
 
 export const quizOf = (i: number): { q: string; a: string[] } => BANK[i] ?? BANK[0];
 export const quizRight = (i: number, text: string): boolean => {
@@ -60,13 +63,23 @@ export class ChatQuiz implements Pack {
   async command(x: Ask): Promise<View | null> {
     if (!x.inChat) return null;
     if (x.t === "викторина") return this.start(x.u, x.peer);
+    if (/^(?:викторина темы|темы викторины|викторина категории)$/.test(x.t)) return this.menu();
+    if (/^(?:очки викторины|викторина очки|счет викторины|викторина счет)$/.test(x.t.replace(/ё/g, "е"))) return this.points(x.peer);
+    const w = x.t.replace(/ё/g, "е").split(" ");
+    if (w[0] === "викторина" && w.length <= 4) {
+      const ch = parseChoice(w.slice(1));
+      if (ch.topic || ch.price) return this.start(x.u, x.peer, ch.topic, ch.price);
+    }
     return null;
   }
   async press(u: number, peer: number, p: Payload): Promise<View> {
-    if (p.k === "new") {
+    if (p.k === "menu") return this.menu();
+    if (p.k === "tp") return this.prices(String(p.x ?? ""));
+    if (p.k === "new" || p.k === "go") {
       if ((await this.c.extra.prepare(peer, "викторина")).off) return { text: "", snack: "Викторину в беседе отключили" };
       const wait = await this.c.order.blocked(peer, u, "викторина");
-      return wait ? { text: "", snack: wait.slice(0, 90) } : this.start(u, peer);
+      const topic = TOPICS.some((t) => t.k === p.x) ? String(p.x) : undefined, price = PRICES.includes(Number(p.v) as 100) ? Number(p.v) : undefined;
+      return wait ? { text: "", snack: wait.slice(0, 90) } : this.start(u, peer, topic, price);
     }
     const t = await this.st.tblGet<QuizState>(peer, "quiz");
     if (!t || t.id !== Number(p.c)) return { text: "", snack: "Этот вопрос уже закрыт" };
@@ -75,12 +88,37 @@ export class ChatQuiz implements Pack {
     throw new GameError("Кнопка устарела.");
   }
 
-  private b(label: string, k: string, c = 0, color?: Button["color"]): Button {
-    return btn.cb(label, { a: "pk", m: this.id, k, ...(c ? { c } : {}) }, color);
+  private b(label: string, k: string, c = 0, color?: Button["color"], extra: Payload = {}): Button {
+    return btn.cb(label, { a: "pk", m: this.id, k, ...(c ? { c } : {}), ...extra }, color);
   }
-  private again = () => inline([[this.b("▶ Ещё вопрос", "new", 0, "positive")]]);
+  private again = () => inline([[this.b("▶ Ещё вопрос", "new", 0, "positive"), this.b("📚 Выбрать тему", "menu")]]);
 
-  private async start(u: number, peer: number): Promise<View> {
+  /** Выбор темы: семь тем и «любая». */
+  private menu(): View {
+    const all = [...TOPICS.map((t) => this.b(`${t.e} ${t.n}`, "tp", 0, undefined, { x: t.k })), this.b("🎲 Любая тема", "tp", 0, undefined, { x: "any" })];
+    return {
+      text: ["📚 Викторина: выберите тему", "", "Потом цену вопроса: чем дороже, тем труднее и больше награда.", "Текстом: «викторина география 300»."].join("\n"),
+      kb: inline([all.slice(0, 2), all.slice(2, 4), all.slice(4, 6), all.slice(6, 8)]), fresh: true,
+    };
+  }
+  /** Выбор цены после темы. */
+  private prices(topic: string): View {
+    const t = TOPICS.find((x) => x.k === topic);
+    return {
+      text: [`${t ? `${t.e} ${t.n}` : "🎲 Любая тема"}: выберите цену`, "", "💎 100 - лёгкий, 200 - средний, 300 - трудный."].join("\n"),
+      kb: inline([[...PRICES.map((v) => this.b(`💎 ${v}`, "go", 0, v === 300 ? "negative" : v === 200 ? "primary" : "positive", { ...(t ? { x: t.k } : {}), v }))], [this.b("◀ Темы", "menu")]]),
+    };
+  }
+  /** Очки викторины за сегодня в беседе. */
+  private async points(peer: number): Promise<View> {
+    const day = mskDay(this.now()), map: Record<string, number> = await this.st.kvGet(pointsKey(peer, day)).then((x) => JSON.parse(x ?? "{}"), () => ({}));
+    const rows = Object.entries(map).map(([u, n]) => [Number(u), n] as const).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    if (!rows.length) return { text: "💎 Сегодня очков викторины ещё никто не набрал. Начать: «викторина».", note: true };
+    const names = await this.c.names(rows.map(([u]) => u));
+    return { text: ["💎 ОЧКИ ВИКТОРИНЫ ЗА СЕГОДНЯ:", "", ...rows.map(([u, n], i) => `${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} [id${u}|${names.get(u)}] - ${n} 💎`)].join("\n") };
+  }
+
+  private async start(u: number, peer: number, topic?: string, price?: number): Promise<View> {
     const old = await this.st.tblGet<QuizState>(peer, "quiz");
     if (old) {
       if (Date.parse(old.until) > this.now()) return { ...this.view(old, ["⏳ Этот вопрос ещё ждёт ответа.", ""]), fresh: true };
@@ -90,7 +128,9 @@ export class ChatQuiz implements Pack {
     }
     if ((await this.c.extra.ext(peer)).mr) return { text: "🏃 Сейчас идёт марафон: отвечайте на его вопросы. Закончить его: «Эль, стоп».", note: true };
     const key = `vq:${peer}`, was: number[] = await this.st.kvGet(key).then((x) => JSON.parse(x ?? "[]"), () => []);
-    const free = [...BANK.keys()].filter((i) => !was.includes(i));
+    // тема и цена по выбору; не осталось новых - берём любые этой темы, потом любые вообще
+    const fresh = (l: number[]) => l.filter((i) => !was.includes(i));
+    const free = [fresh(pool(topic, price)), fresh(pool(topic)), pool(topic, price), fresh([...BANK.keys()])].find((l) => l.length) ?? [...BANK.keys()];
     const i = free[Math.floor(this.rng() * free.length)] ?? 0;
     const t = await this.st.tblOpen<QuizState>(peer, "quiz", { by: u, i, o: [], h: 0, t: this.now() }, this.now() + QUIZ_SECONDS * 1000);
     if (!t.started) return { ...this.view(t, ["⏳ Этот вопрос ещё ждёт ответа.", ""]), fresh: true };
@@ -104,8 +144,8 @@ export class ChatQuiz implements Pack {
     return {
       card: `quiz:${t.id}`, until: Date.parse(t.until),
       text: [
-        ...pre, "❓ Викторина Летописца", "", quizOf(s.i).q, "", ...(s.h ? [`💡 ${mask(s)}`, ""] : []),
-        `Первому верному: +1 к репутации, искры и ${QUIZ_GOLD} 🪙 герою.`, more ? `Новая буква через ${QUIZ_SECONDS / 60} минуты.` : `Через ${QUIZ_SECONDS / 60} минуты ответ откроется сам.`,
+        ...pre, "❓ Викторина Летописца", `${topicOf(s.i).e} ${topicOf(s.i).n} · 💎 ${priceOf(s.i)}`, "", quizOf(s.i).q, "", ...(s.h ? [`💡 ${mask(s)}`, ""] : []),
+        `Первому верному: ${priceOf(s.i)} 💎 очков, +1 к репутации, искры и ${QUIZ_GOLD * priceOf(s.i) / 100} 🪙 герою.`, more ? `Новая буква через ${QUIZ_SECONDS / 60} минуты.` : `Через ${QUIZ_SECONDS / 60} минуты ответ откроется сам.`,
       ].join("\n"),
       kb: inline([[...(more ? [this.b("💡 Подсказка", "hint", t.id, "primary")] : []), this.b("🏳 Сдаёмся", "give", t.id)]]),
     };
@@ -196,17 +236,22 @@ export class ChatQuiz implements Pack {
     }
     if (!won) return true; // опередили на мгновение
     await this.c.extra.setExt(peer, { vq: null });
-    const q = quizOf(t.state.i), secs = Math.max(1, Math.round((this.now() - t.state.t) / 1000)), got = await this.prize(peer, u);
+    const q = quizOf(t.state.i), secs = Math.max(1, Math.round((this.now() - t.state.t) / 1000)), got = await this.prize(peer, u, priceOf(t.state.i));
     await this.send(peer, {
       text: ["🎉 Верно!", "", q.q, `✅ Ответ: «${own(q.a[0])}»`, "", `🏆 Первый ответ за ${secs} с: ${await this.c.link(u)}`, `      ${got}`].join("\n"), kb: this.again(), fresh: true,
     });
     await this.drop(peer, `quiz:${t.id}`);
     return true;
   }
-  private async prize(peer: number, u: number): Promise<string> {
-    if (await this.st.use(peer, u, "верный ответ", VQ.daily, 0, mskDay(this.now()), this.now())) return "награды за викторину на сегодня собраны";
+  /** Награда растёт с ценой вопроса: очки, искры и золото ×1, ×2, ×3. Дневная норма та же. */
+  private async prize(peer: number, u: number, price = 100): Promise<string> {
+    const k = price / 100, day = mskDay(this.now());
+    if (await this.st.use(peer, u, "верный ответ", VQ.daily, 0, day, this.now())) return "награды за викторину на сегодня собраны";
+    const key = pointsKey(peer, day), map: Record<string, number> = await this.st.kvGet(key).then((x) => JSON.parse(x ?? "{}"), () => ({}));
+    map[u] = (map[u] ?? 0) + price;
+    await this.st.kvSet(key, JSON.stringify(map)).catch((e) => console.error("quiz points", e));
     await this.st.repGive(peer, u, 1);
-    const hero = await this.st.adminGive(u, QUIZ_GOLD, 0).catch(() => null), sp = await winSparks(this.st, peer, u, WIN.game, this.now());
-    return ["+1 к репутации", ...(sp ? [`+${sp} 🎇`] : []), ...(hero ? [`+${QUIZ_GOLD} 🪙 герою`] : [])].join(", ");
+    const hero = await this.st.adminGive(u, QUIZ_GOLD * k, 0).catch(() => null), sp = await winSparks(this.st, peer, u, WIN.game * k, this.now());
+    return [`+${price} 💎 очков (сегодня ${map[u]})`, "+1 к репутации", ...(sp ? [`+${sp} 🎇`] : []), ...(hero ? [`+${QUIZ_GOLD * k} 🪙 герою`] : [])].join(", ");
   }
 }

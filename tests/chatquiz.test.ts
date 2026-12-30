@@ -3,6 +3,7 @@ import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { guess, quizOf, quizRight, VQ } from "../supabase/functions/eltar/chatquiz.ts";
 import { QUIZ, QUIZ_SECONDS } from "../supabase/functions/eltar/meta.ts";
 import { BANK } from "../supabase/functions/eltar/quizbank.ts";
+import { pool, priceOf, topicOf } from "../supabase/functions/eltar/quizcat.ts";
 import { kbPayloads, makeBot } from "./harness.ts";
 
 const C = 2_000_000_001, A = 701, B = 702, HERO = 703;
@@ -44,7 +45,7 @@ Deno.test("викторина: раз в две минуты новое сооб
   assertEquals([sends(t), edits(t)], [1, 0]);
   const e = t.vk.last();
   assertMatch(e.message, /Время вышло[\s\S]*Столица Австралии[\s\S]*Ответ: канберра/);
-  assertEquals(kbPayloads(e).map((p) => p.k), ["new"]);
+  assertEquals(kbPayloads(e).map((p) => p.k), ["new", "menu"]);
   t.vk.reset();
   await say(t, B, "канберра");
   assertEquals(sends(t), 0, "поздний ответ - тишина");
@@ -159,5 +160,30 @@ Deno.test("викторина: итог приходит раньше, чем и
   assertEquals(seen(), ["messages.send"]);
   await new Promise((r) => setTimeout(r, 150));
   assertEquals(seen(), ["messages.send", "messages.delete"]);
+  await t.db.close();
+});
+
+Deno.test("викторина: темы и цена на выбор, награда растёт с ценой, очки за день", async () => {
+  const t = await makeBot();
+  await t.press(HERO, { a: "cls", c: "warrior" });
+  await say(t, A, "/викторина темы");
+  const menu = kbPayloads(t.vk.last("messages.send"));
+  assertEquals(menu.length, 8);
+  await t.press(A, menu.find((p) => p.x === "geo")!, C);
+  const prices = kbPayloads(t.vk.last("messages.edit")).filter((p) => p.k === "go");
+  assertEquals(prices.map((p) => p.v), [100, 200, 300]);
+  await t.press(A, prices[2], C);
+  let r = await row(t);
+  assertEquals([topicOf(r.state.i).k, priceOf(r.state.i)], ["geo", 300]);
+  assertMatch(t.vk.last().message, /🌍 География · 💎 300[\s\S]*300 💎 очков[\s\S]*150 🪙 герою/);
+  await say(t, HERO, quizOf(r.state.i).a[0]);
+  assertMatch(t.vk.last().message, /\+300 💎 очков \(сегодня 300\), \+1 к репутации[\s\S]*\+150 🪙 герою/);
+  // текстом: тема и цена
+  await say(t, B, "/викторина природа 100");
+  r = await row(t);
+  assert(pool("nat", 100).includes(r.state.i), "из темы и цены");
+  await say(t, B, quizOf(r.state.i).a[0]);
+  await say(t, A, "/очки викторины");
+  assertMatch(t.vk.last().message, /^💎 ОЧКИ ВИКТОРИНЫ ЗА СЕГОДНЯ:\n\n🥇 [^\n]+ - 300 💎\n🥈 [^\n]+ - 100 💎/);
   await t.db.close();
 });
