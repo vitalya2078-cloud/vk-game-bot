@@ -47,3 +47,15 @@ Deno.test("скрытого нет ни в одном топе, места ос�
   assertEquals(paid.map((x: any) => [Number(x.id), x.rank]), [[A, 1]]);
   await t.db.close();
 });
+
+Deno.test("дни в базе московские: ни одна функция не берёт день по UTC", async () => {
+  const t = await makeBot();
+  const bad = (await t.db.query("select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'eltar' and p.prosrc ~* '\\mcurrent_date\\M|now\\(\\)::date'") as { rows: { proname: string }[] }).rows;
+  assertEquals(bad.map((x) => x.proname), []);
+  // лишний, восьмой день в уровень беседы не попадает
+  await t.store.chat(C);
+  await t.db.query("insert into eltar.chat_activity (peer_id, user_id, day, msgs) select $1, $2, eltar.msk_today() - d, 1 from generate_series(0, 9) d", [C, A]);
+  const l = (await t.db.query("select eltar.c_chat_lvl($1) r", [C]) as { rows: { r: unknown }[] }).rows[0].r;
+  assert(/"msgs":\s*7\b/.test(JSON.stringify(l)), JSON.stringify(l));
+  await t.db.close();
+});
