@@ -959,51 +959,6 @@ export class Bot {
       return `убрано ${gone}, осталось ${left}, последний номер ${last}${why ? `, ВК: ${why}` : ""}`;
     }
     if (cmd === "!ссылка") return (await this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 })).link;
-    if (cmd.startsWith("!чтение ")) { // сырой ответ users.get (временно)
-      const [, ids, fields] = cmd.split(" ");
-      return JSON.stringify(await this.vk.call<any>("users.get", { user_ids: ids, fields })).replace(/https?:[^"]+/g, "url").slice(0, 1500);
-    }
-    if (cmd.startsWith("!годы")) { // самые ранние снимки соседей по номеру показывают, когда выдавали эти номера (временно)
-      const ids = cmd.split(" ")[1] ? cmd.split(" ")[1].split(",").map((x) => Number(x) * 1e6) : Array.from({ length: 57 }, (_, i) => i * 20e6 + 1), out: string[] = [];
-      for (let k = 0; k < ids.length; k += 5) {
-        const part = ids.slice(k, k + 5), code = `return [${part.map((from) => `[${Array.from({ length: 5 }, (_, j) => `API.users.get({"user_ids":"${Array.from({ length: 100 }, (_, i) => from + j * 100 + i).join(",")}","fields":"crop_photo"})@.crop_photo@.photo@.date`).join(",")}]`).join(",")}];`;
-        const r = await this.vk.call<any>("execute", { code }).catch((e) => ({ response: [], e: (e as Error).message })), l = r.response ?? r;
-        if (r.e) out.push(r.e);
-        part.forEach((from, j) => { const d = (l[j] ?? []).flat().filter((x: any) => Number(x) > 0).sort((a: number, b: number) => a - b); out.push(`${from / 1e6}: ${d.length} ${d.slice(0, 5).map((x: number) => new Date(x * 1000).toISOString().slice(0, 10)).join(" ")}`); });
-      }
-      return out.join("\n");
-    }
-    if (cmd.startsWith("!вложение ")) {
-      const to = await this.ownerIdFn(), r = await this.vk.call<any>("messages.send", { peer_ids: String(to), random_id: Math.floor(Math.random() * 2e9), message: "проба 5", attachment: cmd.slice(10) });
-      const g = await this.vk.call<any>("messages.getByConversationMessageId", { peer_id: to, conversation_message_ids: String(r?.[0]?.conversation_message_id) });
-      return `вложения ${g.items?.[0]?.attachments?.map((z: any) => `${z.type} ${z[z.type]?.title}`)}`;
-    }
-    if (cmd.startsWith("!проба ")) { // проба песен: что присылает ВК и что доходит вложением и пересылкой; даты страниц для оценки по номеру
-      const last = Number(cmd.split(" ")[1]), depth = Number(cmd.split(" ")[2] ?? 100), to = await this.ownerIdFn(), out: string[] = [], types: Record<string, number> = {}, dates: string[] = [];
-      const items: any[] = [];
-      for (let a = last; a > Math.max(0, last - depth); a -= 100) {
-        const r = await this.vk.call<any>("messages.getByConversationMessageId", { peer_id: peer, conversation_message_ids: Array.from({ length: 100 }, (_, i) => a - i).filter((i) => i > 0).join(",") });
-        items.push(...(r.items ?? []));
-      }
-      for (const m of items) {
-        for (const x of m.attachments ?? []) types[`${m.from_id < 0 ? m.from_id : "человек"} ${x.type}`] = (types[`${m.from_id < 0 ? m.from_id : "человек"} ${x.type}`] ?? 0) + 1;
-        const d = /Регистрация[^:]*:\s*(\d\d\.\d\d\.\d{4})/.exec(m.text ?? ""), n = /@?id(\d+)/.exec(m.text ?? "");
-        if (d && n) dates.push(`${Math.round(Number(n[1]) / 1e5) / 10}=${d[1]}`);
-      }
-      out.push(`${items.length} от ${items.at(-1)?.conversation_message_id} до ${items[0]?.conversation_message_id}`, JSON.stringify(types), [...new Set(dates)].join(" "));
-      const m = items.find((m) => m.from_id > 0 && m.attachments?.some((x: any) => x.type === "audio"));
-      if (m) {
-        const x = { ...m.attachments.find((x: any) => x.type === "audio").audio };
-        out.push(JSON.stringify({ ...x, url: x.url ? "есть" : x.url }).slice(0, 700));
-        for (const p of [{ attachment: `audio${x.owner_id}_${x.id}`, message: "проба 1" }, { attachment: `audio${x.owner_id}_${x.id}` }, { message: "проба 3", forward: JSON.stringify({ peer_id: peer, conversation_message_ids: [m.conversation_message_id] }) }]) {
-          out.push(await this.vk.call<any>("messages.send", { peer_ids: String(to), random_id: Math.floor(Math.random() * 2e9), ...p }).then(async (r) => {
-            const g = await this.vk.call<any>("messages.getByConversationMessageId", { peer_id: to, conversation_message_ids: String(r?.[0]?.conversation_message_id) }), y = g.items?.[0];
-            return `${p.message}: ${JSON.stringify(r?.[0]?.error ?? "ушло")}, вложения ${y?.attachments?.map((z: any) => z.type)}, пересланное ${y?.fwd_messages?.map((z: any) => z.attachments?.map((w: any) => w.type))}`;
-          }, (e) => `${p.message}: ${(e as Error).message}`));
-        }
-      }
-      return out.join("\n");
-    }
     if (cmd.startsWith("!коротко ")) return await this.chat.shortLink(cmd.slice(9).trim());
     if (cmd.startsWith("!фото ")) {
       await chatAvatar(this.vk, peer - CHAT_PEER, cmd.slice(6));
