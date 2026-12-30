@@ -83,6 +83,15 @@ export class Hub {
     };
   }
 
+  /** «Реп»: только репутация человека, без остального профиля. */
+  async rep(peer: number, who: number): Promise<View> {
+    const m = await this.st.cardOf(peer, who), r = m.rep ?? 0;
+    return {
+      text: [`⭐ Репутация ${(await this.c.names([who], "gen", true)).get(who)}: ${r > 0 ? "+" : ""}${fmt(r)}`, "", "Плюс или минус - ответом на сообщение, до трёх за раз: «+++»."].join("\n"),
+      priv: true,
+    };
+  }
+
   /** «Кто я»: только главное в этой беседе. Всё остальное - по кнопкам. */
   async brief(peer: number, who: number): Promise<View> {
     const [m, c, s] = await this.st.together(() => Promise.all([this.st.cardOf(peer, who), this.st.chat(peer), this.st.sparkGet(peer, who, mskDay(this.now()))]));

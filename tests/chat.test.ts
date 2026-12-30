@@ -44,8 +44,8 @@ Deno.test("репутация: ответом «+», не себе, один г�
   await t.db.close();
 });
 
-Deno.test("репутация: «+++» - три голоса, не больше пяти за раз, предел дня в голосах; без «Эль»", async () => {
-  assertEquals(["+", "+++", "+ + +", "++++++++", "---", "−−", "спасибо", "привет", "+-", "+5"].map(repOf), [1, 3, 3, 5, -3, -2, 1, 0, 0, 0]);
+Deno.test("репутация: «+++» - три голоса, больше трёх за раз нельзя, предел дня в голосах; «реп» - только репутация", async () => {
+  assertEquals(["+", "+++", "+ + +", "++++++++", "---", "−−", "спасибо", "привет", "+-", "+5"].map(repOf), [1, 3, 3, 3, -3, -2, 1, 0, 0, 0]);
   const t = await makeBot({ named: true });
   await say(t, A, "всем привет"); await say(t, B, "привет");
   await t.db.exec("update eltar.chat_members set msgs = 50");
@@ -55,8 +55,13 @@ Deno.test("репутация: «+++» - три голоса, не больше 
   assertMatch(lastText(t), /повышает репутацию .* на 3\. Теперь: \+3/);
   await t.msg(A, "--", under());
   assertMatch(lastText(t), /понижает репутацию .* на 2\. Теперь: \+1/);
-  for (let i = 0; i < 3; i++) await t.msg(A, "+++++", under()); // 5 + 15 = 20, предел дня
+  await t.msg(A, "+++++", under()); // пять плюсов - засчитано три
+  assertMatch(lastText(t), /на 3\. Теперь: \+4\n✋ Больше 3 за раз нельзя: засчитано 3\./);
+  for (let i = 0; i < 4; i++) await t.msg(A, "+++", under()); // 5 + 3 + 12 = 20, предел дня
   assertMatch(lastText(t), /Теперь: \+16/);
+  await say(t, A, "реп", { peer_id: CHAT, reply_message: { from_id: B, conversation_message_id: ++id, text: "шутка" } });
+  assertMatch(lastText(t), /^⭐ Репутация .*: \+16/);
+  assertEquals(/Активность|Искры/.test(lastText(t)), false);
   await t.msg(A, "+", under());
   assertMatch(lastText(t), /На сегодня хватит/);
   await t.db.close();

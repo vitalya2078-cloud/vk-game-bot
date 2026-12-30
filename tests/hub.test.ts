@@ -9,13 +9,16 @@ const out = (t: T) => t.vk.out().at(-1)!;
 const sp = async (t: T, u: number) => (await t.store.sparkGet(CHAT, u, "2000-01-01")).n;
 const near = async (t: T) => Number((await t.store.bondGet(CHAT, A, B))?.xp ?? 0);
 
-Deno.test("профиль: «стата», «искры», «реп» - один экран; «кто я» и «баланс» короткие", async () => {
+Deno.test("профиль: «стата» и «искры» - один экран; «реп», «кто я» и «баланс» короткие", async () => {
   const t = await makeBot();
   await say(t, B, "привет всем");
-  for (const w of ["стата", "искры", "реп", "профиль"]) {
+  for (const w of ["стата", "искры", "профиль"]) {
     await say(t, B, w);
     assertMatch(out(t).message, /📇[\s\S]*Всего: \d+\n[\s\S]*🏡 В беседе\n[^\n]*место\n[\s\S]*🎇 Искры: 1\n/, w);
   }
+  await say(t, B, "реп");
+  assertMatch(String(out(t).message), /^⭐ Репутация [^\n]+: 0\n/);
+  assert(!/Активность|Искры/.test(String(out(t).message)), "реп - только репутация");
   await t.store.memberSet(CHAT, B, "nick", "Гроза");
   for (const w of ["Эль, я", "кто я"]) {
     await say(t, B, w);

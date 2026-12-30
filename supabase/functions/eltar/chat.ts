@@ -85,11 +85,17 @@ export type NameCase = "nom" | "gen" | "dat" | "acc" | "ins" | "abl";
 
 const REP_PLUS = new Set(["+", "++", "+реп", "+rep", "спасибо", "спс", "благодарю", "👍", "респект", "+1"]);
 const REP_MINUS = new Set(["-", "--", "-реп", "-rep", "👎", "-1"]);
-/** Сколько голосов в сообщении: «+» один, «+++» три, но не больше пяти. 0 - это не голос. */
+/** Больше голосов за одно сообщение не засчитываем. */
+export const REP_MAX = 3;
+/** Сколько плюсов или минусов подряд в сообщении, без предела; 0 - не ряд из них. */
+const repRow = (s: string) => s.replace(/\s/g, "").match(/^(?:\++|[-−]+)$/)?.[0].length ?? 0;
+/** Сколько голосов в сообщении: «+» один, «+++» три, больше трёх не бывает. 0 - это не голос. */
 export function repOf(s: string): number {
-  const row = s.replace(/\s/g, "").match(/^(?:\++|[-−]+)$/), n = Math.min(5, row?.[0].length ?? 1);
+  const row = repRow(s), n = Math.min(REP_MAX, row);
   return row ? (s.trim()[0] === "+" ? n : -n) : REP_PLUS.has(s) ? 1 : REP_MINUS.has(s) ? -1 : 0;
 }
+/** Хотел больше, чем можно за раз. */
+export const repOver = (s: string) => repRow(s) > REP_MAX;
 
 export function parseDuration(s: string | undefined): number | null {
   if (!s) return null;
@@ -663,14 +669,14 @@ export class ChatModule {
           await winSparks(this.store, peer, target, WIN.thanks, this.clock());
           await closer(this.store, peer, u, target, NEAR.thanks, this.clock());
         }
-        return { text: `${delta > 0 ? "👍" : "👎"} ${await this.link(u)} ${delta > 0 ? "повышает" : "понижает"} репутацию ${await this.link(target, "dat")}${Math.abs(d) > 1 && st === "ok" ? ` на ${Math.abs(d)}` : ""}. Теперь: ${rep > 0 ? "+" : ""}${rep}`, card: "rep" }; // новый итог заменяет прошлый: в споре беседу не засоряем
+        return { text: `${delta > 0 ? "👍" : "👎"} ${await this.link(u)} ${delta > 0 ? "повышает" : "понижает"} репутацию ${await this.link(target, "dat")}${Math.abs(d) > 1 && st === "ok" ? ` на ${Math.abs(d)}` : ""}. Теперь: ${rep > 0 ? "+" : ""}${rep}${repOver(lower) && st === "ok" ? `\n✋ Больше ${REP_MAX} за раз нельзя: засчитано ${Math.abs(d)}.` : ""}`, card: "rep" }; // новый итог заменяет прошлый: в споре беседу не засоряем
       } catch (e) {
         const code = (e as Error).message;
         if (/SELF/.test(code)) return { text: "Себе репутацию не меняют 😉" };
         throw e;
       }
     }
-    if ((w0 === "реп" || w0 === "репутация") && (words.length === 1 || target)) return this.hub.card(peer, target ?? u, u, true);
+    if ((w0 === "реп" || w0 === "репутация") && (words.length === 1 || target)) return this.hub.rep(peer, target ?? u);
     if (w01 === "топ реп" || w01 === "топ репутации") return this.top(peer, "rep");
     if ((w0 === "актив" || w01 === "топ актив") && /^(день|сегодня|неделя|неделю)$/.test(words[w0 === "актив" ? 1 : 2] ?? "")) {
       const week = /^нед/.test(words[w0 === "актив" ? 1 : 2]);
