@@ -99,6 +99,6 @@ Deno.test("«описание»: открыть анкету, рассказат
   assertMatch(await say(7001, "описание"), /О себе\nЛюблю море/);
   assertMatch(await say(7001, "описание", re), /^📜 Игрок7002/);
   await t.db.exec("update eltar.chat_members set msgs = 50");
-  assertMatch(await say(7001, "красава", re), /повышает репутацию/);
+  assertMatch(await say(7001, "красава", re), /👍 Репутация/);
   await t.db.close();
 });

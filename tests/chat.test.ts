@@ -22,16 +22,16 @@ Deno.test("разбор длительности мута", () => {
 Deno.test("репутация: ответом «+», не себе, один голос за сообщение, топ", async () => {
   const t = await makeBot();
   await say(t, A, "+", reply(B));
-  assertMatch(lastText(t), /после 5 ваших сообщений/);
+  assertMatch(lastText(t), /после 5 своих сообщений/);
   await t.db.exec("update eltar.chat_members set msgs = 5");
   await say(t, C, "всем привет");
   await t.db.exec("update eltar.chat_members set msgs = 5");
   await say(t, A, "+", reply(B));
-  assertMatch(lastText(t), /повышает репутацию \[id602\|Игрок602\]\. Теперь: \+1/);
+  assertMatch(lastText(t), /^👍 Репутация \[id602\|Игрок602\]: 1 \(\+1\)$/);
   await say(t, A, "+", reply(B));
   assertMatch(lastText(t), /уже оценили/);
   await say(t, C, "-", reply(B));
-  assertMatch(lastText(t), /Теперь: 0/);
+  assertMatch(lastText(t), /: 0 \(-1\)$/);
   await say(t, A, "+", reply(A));
   assertMatch(lastText(t), /Себе/);
   await say(t, C, "+", reply(A));
@@ -52,13 +52,13 @@ Deno.test("репутация: «+++» - три голоса, больше тр�
   let id = 100;
   const under = () => ({ peer_id: CHAT, reply_message: { from_id: B, conversation_message_id: ++id, text: "шутка" } });
   await t.msg(A, "+++", under());
-  assertMatch(lastText(t), /повышает репутацию .* на 3\. Теперь: \+3/);
+  assertMatch(lastText(t), /^👍 .*: 3 \(\+3\)$/);
   await t.msg(A, "--", under());
-  assertMatch(lastText(t), /понижает репутацию .* на 2\. Теперь: \+1/);
+  assertMatch(lastText(t), /^👎 .*: 1 \(-2\)$/);
   await t.msg(A, "+++++", under()); // пять плюсов - засчитано три
-  assertMatch(lastText(t), /на 3\. Теперь: \+4\n✋ Больше 3 за раз нельзя: засчитано 3\./);
+  assertMatch(lastText(t), /: 4 \(\+3\)\n✋ За раз не больше 3$/);
   for (let i = 0; i < 4; i++) await t.msg(A, "+++", under()); // 5 + 3 + 12 = 20, предел дня
-  assertMatch(lastText(t), /Теперь: \+16/);
+  assertMatch(lastText(t), /: 16 \(/);
   await say(t, A, "реп", { peer_id: CHAT, reply_message: { from_id: B, conversation_message_id: ++id, text: "шутка" } });
   assertMatch(lastText(t), /^⭐ Репутация .*: \+16/);
   assertEquals(/Активность|Искры/.test(lastText(t)), false);

@@ -674,14 +674,15 @@ export class ChatModule {
         const msg = Number(m.reply_message?.conversation_message_id ?? (m.fwd_messages?.[0] as { conversation_message_id?: number } | undefined)?.conversation_message_id) || -Math.floor(this.clock() / 86_400_000);
         const { st, rep, n, d = delta } = await this.store.rep(peer, u, target, msg, delta, mode === 2 ? 0 : REP.cap, mode === 2 ? 0 : REP.min);
         if (/^[а-я]{3}/.test(lower) && (st === "same" || st === "new")) return { text: "" }; // «спасибо» - вежливость, а не голосование
-        if (st === "same") return { text: `${delta > 0 ? "👍" : "👎"} Это сообщение вы уже оценили. Плюсуйте другие!`, note: true };
-        if (st === "cap") return { text: `✋ На сегодня хватит: от вас ${await this.link(target, "dat")} уже ${REP.cap} голосов.`, note: true };
-        if (st === "new") return { text: `🌱 Голос начнёт считаться после ${REP.min} ваших сообщений в беседе.`, note: true };
+        if (st === "same") return { text: `${delta > 0 ? "👍" : "👎"} Это сообщение вы уже оценили`, note: true };
+        if (st === "cap") return { text: `✋ На сегодня хватит: ${REP.cap} голосов ${await this.link(target, "dat")} уже есть`, note: true };
+        if (st === "new") return { text: `🌱 Голосовать можно после ${REP.min} своих сообщений`, note: true };
         if (delta > 0 && n === Math.abs(d) && st === "ok") { // искры и близость - за первый плюс дня
           await winSparks(this.store, peer, target, WIN.thanks, this.clock());
           await closer(this.store, peer, u, target, NEAR.thanks, this.clock());
         }
-        return { text: `${delta > 0 ? "👍" : "👎"} ${await this.link(u)} ${delta > 0 ? "повышает" : "понижает"} репутацию ${await this.link(target, "dat")}${Math.abs(d) > 1 && st === "ok" ? ` на ${Math.abs(d)}` : ""}. Теперь: ${rep > 0 ? "+" : ""}${rep}${repOver(lower) && st === "ok" ? `\n✋ Больше ${REP_MAX} за раз нельзя: засчитано ${Math.abs(d)}.` : ""}`, card: "rep" }; // новый итог заменяет прошлый: в споре беседу не засоряем
+        const step = st === "ok" ? ` (${delta > 0 ? "+" : "-"}${Math.abs(d)})` : "";
+        return { text: `${delta > 0 ? "👍" : "👎"} Репутация ${await this.link(target, "gen")}: ${rep}${step}${repOver(lower) && st === "ok" ? `\n✋ За раз не больше ${REP_MAX}` : ""}`, card: "rep" }; // новый итог заменяет прошлый: в споре беседу не засоряем
       } catch (e) {
         const code = (e as Error).message;
         if (/SELF/.test(code)) return { text: "Себе репутацию не меняют 😉" };

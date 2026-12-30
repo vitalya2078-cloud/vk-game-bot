@@ -240,6 +240,6 @@ Deno.test("автокик тихих: предупреждение не дошл
   t.vk.blocked.clear();
   await t.bot.chat.news.sweep();
   assert((await ext(t, A)).jw);
-  assertMatch(last(t), /Скажите беседе хоть слово/);
+  assertMatch(last(t), /напишите хоть слово/);
   await t.db.close();
 });

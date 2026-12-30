@@ -321,7 +321,7 @@ export class Newcomers {
         const names = async (ids: number[]) => (await Promise.all(ids.map((id) => this.c.link(id)))).join(", ");
         const d = list[0].d;
         // отметку ставим, только когда предупреждение дошло: без него никого не исключаем
-        if (warn.length && await this.c.say(peer, `⏳ ${await names(warn)}\n\nВы ещё ничего не написали. Скажите беседе хоть слово за ${d > 1 ? "сутки" : "12 часов"}, иначе место освободится.`, true)) for (const id of warn) await this.store.memberExt(peer, id, { jw: new Date(now).toISOString() });
+        if (warn.length && await this.c.say(peer, `⏳ ${await names(warn)}, напишите хоть слово за ${d > 1 ? "сутки" : "12 часов"}, иначе придётся попрощаться`, true)) for (const id of warn) await this.store.memberExt(peer, id, { jw: new Date(now).toISOString() });
         if (out.length) await this.c.say(peer, `🚪 Так и не сказали ни слова и покинули беседу: ${await names(out)}`);
         kicked += out.length;
       } catch (e) {

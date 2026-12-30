@@ -125,7 +125,7 @@ Deno.test("репутация и РП с сообществом: имя вмес
   assertMatch(last(t), /Летопис/);
   await t.db.exec("update eltar.chat_members set msgs = 9");
   await say(t, A, "+", B);
-  assertMatch(last(t), /повышает репутацию \[id11\|Игрок11\]\. Теперь: \+1/);
+  assertMatch(last(t), /Репутация \[id11\|Игрок11\]: 1 \(\+1\)/);
   await say(t, A, "топ реп");
   for (const p of at(t, CHAT)) assertNotMatch(String(p.message), /id-\d/);
   await t.db.close();
@@ -141,7 +141,7 @@ Deno.test("репутация: разные сообщения без ожида
   assertEquals(await rep(B), 3); // подряд, без ожидания
   await plus(ADMIN, B, 1); assertEquals(await rep(B), 4); // то же сообщение, другой человек
   await plus(A, B, 2); assertMatch(last(t), /уже оценили/); assertEquals(await rep(B), 4);
-  await plus(A, B, 2, "-"); assertMatch(last(t), /понижает/); assertEquals(await rep(B), 2); // передумал
+  await plus(A, B, 2, "-"); assertMatch(last(t), /^👎 /); assertEquals(await rep(B), 2); // передумал
   await plus(A, B, 2); assertEquals(await rep(B), 4);
   assert(t.vk.calls.some((c) => c.method === "messages.delete"), "прошлый итог убран");
   for (let i = 4; i <= 20; i++) await plus(A, B, i);
