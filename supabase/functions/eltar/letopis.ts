@@ -111,3 +111,35 @@ export async function levelCard(c: LevelCard): Promise<Uint8Array> {
   column(put, c.name, "Новый уровень", String(c.level), c.rows);
   return await img.encodeJPEG(88);
 }
+
+export interface QuizCard { topic: string; price: number; q: string; word: string; open: number[]; rows: [string, string][] }
+/** Вопрос викторины: буквы клетками, открытые подсказкой - киноварью. */
+export async function quizCard(c: QuizCard): Promise<Uint8Array> {
+  const [{ img, put }, cell] = await Promise.all([sheet("vikt.jpg"), bg("kletka.png")]);
+  // короткий вопрос крупнее, чтобы доска не пустовала
+  const mid = 421, big = c.q.length <= 52, lines = wrapText(c.q, big ? 27 : 35, 4), size = big ? 44 : 34, line = big ? 54 : 42;
+  put(c.topic, 32, mid, 108, { sc: true, col: RED, mid: true, max: 600 });
+  lines.forEach((l, i) => put(l, size, mid, 150 + i * line, { mid: true, max: 620 }));
+  // длинный ответ из нескольких слов - по строкам, буквы сохраняют свои номера
+  const rows: { c: string; i: number }[][] = [[]];
+  let at = 0;
+  for (const w of c.word.split(" ")) {
+    const l = [...w].map((x, j) => ({ c: x, i: at + j })), last = rows[rows.length - 1];
+    if (!last.length) last.push(...l);
+    else if (last.length + l.length + 1 <= 11) last.push({ c: " ", i: at - 1 }, ...l);
+    else rows.push(l);
+    at += l.length + 1;
+  }
+  const top = 164 + lines.length * line, room = 426 - top, tall = Math.min(92, room / rows.length);
+  const step = Math.min(tall * 0.9, 610 / Math.max(...rows.map((r) => r.length))), w = Math.round(step * 0.92), h = Math.round(w * 66 / 58), box = cell.resize(w, h);
+  const y0 = top + (room - rows.length * (h + 6)) / 2;
+  rows.forEach((r, k) => r.forEach((x, j) => {
+    const cx = mid + (j - (r.length - 1) / 2) * step, y = Math.round(y0 + k * (h + 6));
+    if (x.c === " ") return;
+    const sign = /[\p{L}\p{N}]/u.test(x.c);
+    if (sign) img.composite(box, Math.round(cx - w / 2), y);
+    if (!sign || c.open.includes(x.i)) put(x.c, Math.round(h * 0.68), Math.round(cx), Math.round(y + h * 0.04), { mid: true, sc: true, col: sign ? RED : INK });
+  }));
+  column(put, "Викторина", "Цена вопроса", fmt(c.price), c.rows);
+  return await img.encodeJPEG(88);
+}

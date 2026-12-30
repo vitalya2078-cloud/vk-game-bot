@@ -22,6 +22,10 @@ fon('rep',town(160,884,0.72)+town(675,884,0.72)+ground(884)+tree(420,888,0.95)+t
 // новый уровень: ступени, на верхней герой; числа на ступенях пишет бот
 {let sc=sun(310,480,82)+bird(560,420,1.4)+bird(640,470)+bird(520,520,0.9);for(let i=0;i<6;i++){const x=150+i*132,y=925-(i+1)*57;sc+=poly([[x,y],[x+132,y],[x+132,925],[x,925]],i%2?C.P:'#e6d7b6',C.INK,3)+(i<5?hatch(x+8,925-34,116,26,i%2?C.GRN:C.INK,13).replace(/<path/g,'<path opacity="0.5"'):'');}
  fon('uroven',sc+tree(195,870,0.85)+tree(256,870,0.65)+hero(866,580-218,1.2,{item:'sword'}));}
+// викторина: доска под вопрос, внизу трое думают над ответом
+fon('vikt',poly([[165,334],[915,334],[932,722],[148,722]],C.P,C.INK,3.5)+[[165,334],[915,334],[148,722],[932,722]].map(([x,y])=>circ(x,y,20,'#e6d7b6',C.INK,3)).join('')
+ +ground(926)+tree(210,930,0.9)+tree(870,930,0.9)+[330,540,750].map((x,i)=>hero(x,773,0.85,{shield:false,item:i===1?'sword':undefined,tunic:[C.GRN,C.RED,C.OCH][i],hood:[C.RED,C.GRN,C.RED][i]})).join(''));
+render(svg(58,66,poly([[4,4],[54,4],[54,62],[4,62]],C.P,C.INK,3)),DIR+'kletka.png');
 // мелочь: печать, черта чернилами и киноварью
 render(svg(56,56,circ(28,28,24,C.RED,C.INK,3)+line([[17,28],[39,28]],C.P,4,0.4)+line([[28,17],[28,39]],C.P,4,0.4)),DIR+'pechat.png');
 render(svg(14,38,line([[4,3],[10,35]],C.INK,3.4,0.7)),DIR+'cherta.png');

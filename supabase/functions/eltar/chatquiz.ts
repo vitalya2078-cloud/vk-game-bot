@@ -16,8 +16,9 @@ import type { Ask, Pack } from "./packs.ts";
 import { mskDay } from "./progress.ts";
 import { BANK } from "./quizbank.ts";
 import { parseChoice, pool, PRICES, priceOf, topicOf, TOPICS } from "./quizcat.ts";
+import { legible, quizCard } from "./letopis.ts";
 import type { Store } from "./store.ts";
-import { btn, type Button, inline, type Payload, tag } from "./vk.ts";
+import { btn, type Button, fmt, inline, type Payload, tag } from "./vk.ts";
 
 /** last - сколько прошлых вопросов помним; hints - сколько подсказок, каждая открывает одну букву и приходит сама раз в QUIZ_SECONDS; give - через сколько секунд сдаться может любой; daily - верных ответов с наградой в день */
 export const VQ = { miss: 8, last: 120, hints: 5, give: 30, daily: 20 };
@@ -169,7 +170,8 @@ export class ChatQuiz implements Pack {
   /** Очки викторины за сегодня в беседе. */
   private async points(peer: number): Promise<View> {
     const day = mskDay(this.now()), map: Record<string, number> = await this.st.kvGet(pointsKey(peer, day)).then((x) => JSON.parse(x ?? "{}"), () => ({}));
-    const rows = Object.entries(map).map(([u, n]) => [Number(u), n] as const).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const seen = new Set(await this.st.openIds(Object.keys(map).map(Number)));
+    const rows = Object.entries(map).map(([u, n]) => [Number(u), n] as const).filter(([u]) => seen.has(u)).sort((a, b) => b[1] - a[1]).slice(0, 10);
     if (!rows.length) return { text: "💎 Сегодня очков викторины ещё никто не набрал. Начать: «викторина».", note: true };
     const names = await this.c.names(rows.map(([u]) => u));
     return { text: ["💎 ОЧКИ ВИКТОРИНЫ ЗА СЕГОДНЯ:", "", ...rows.map(([u, n], i) => `${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} [id${u}|${names.get(u)}] - ${n} 💎`)].join("\n") };
@@ -196,10 +198,21 @@ export class ChatQuiz implements Pack {
     return { ...this.view(t), fresh: true };
   }
 
+  /** Лист летописи к вопросу: рисуется уже после текста. */
+  private async draw(peer: number, s: QuizState): Promise<string> {
+    const map: Record<string, number> = await this.st.kvGet(pointsKey(peer, mskDay(this.now()))).then((x) => JSON.parse(x ?? "{}"), () => ({}));
+    const [best] = (await this.st.openIds(Object.keys(map).map(Number))).sort((a, b) => map[b] - map[a]), name = best ? (await this.c.names([best])).get(best) ?? "" : "";
+    const left = Math.max(0, Math.min(VQ.hints - s.h, hidden(s).length - 1));
+    return this.c.upload(peer, await quizCard({
+      topic: topicOf(s.i).n, price: priceOf(s.i), q: quizOf(s.i).q, word: word(s.i), open: s.o,
+      rows: [["Награда герою", `${fmt(QUIZ_GOLD * priceOf(s.i) / 100)} золота`], ["Подсказок осталось", String(left)], ["Лидер сегодня", best ? `${legible(name, "Участник")}, ${fmt(map[best])}` : "пока никого"]],
+    }));
+  }
+
   private view(t: TableRow<QuizState>, pre: string[] = []): View {
     const s = t.state, n = hidden(s).length, more = s.h < VQ.hints && n > 1;
     return {
-      card: `quiz:${t.id}`, until: Date.parse(t.until),
+      card: `quiz:${t.id}`, until: Date.parse(t.until), pic: () => this.draw(t.peer_id, { ...s, o: [...s.o] }),
       text: [
         ...pre, `❓ Викторина · ${topicOf(s.i).e} ${topicOf(s.i).n} · 💎 ${priceOf(s.i)}`, "", quizOf(s.i).q, "",
         `🔤 ${mask(s)}   (${letters(s.i)})`, "",
@@ -243,11 +256,11 @@ export class ChatQuiz implements Pack {
   }
   private goes = (t: TableRow<QuizState>) => t.state.h < VQ.hints && hidden(t.state).length > 1 && this.now() - Date.parse(t.until) < 5 * 60_000;
   /** Срок вышел: открываем ещё букву новым сообщением, а когда подсказки кончились - ответ. Сервер долго стоял - сразу ответ. */
-  private async late(t: TableRow<unknown>): Promise<void> {
+  private async late(t: TableRow<unknown>, pic = true): Promise<void> {
     const q = t as TableRow<QuizState>;
     if (this.goes(q)) {
       const h = await this.hint(q);
-      if (h.text) await this.send(q.peer_id, h);
+      if (h.text) await this.send(q.peer_id, pic ? h : { ...h, pic: undefined });
       return;
     }
     const v = await this.stop(t, "⌛ Время вышло. В этот раз никто не угадал.");
@@ -256,7 +269,8 @@ export class ChatQuiz implements Pack {
   /** Раз в минуту по расписанию. */
   async sweep(): Promise<number> {
     const l = await this.st.tblLate("quiz", this.now());
-    for (const t of l) await this.late(t).catch((e) => console.error("quiz late", t.peer_id, e));
+    // бесед много - картинку получают первые, чтобы расписание не ждало рисунков
+    for (const [i, t] of l.entries()) await this.late(t, i < 2).catch((e) => console.error("quiz late", t.peer_id, e));
     return l.length;
   }
   end(t: TableRow<unknown>): Promise<null> {

@@ -2,6 +2,7 @@
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { makeBot } from "./harness.ts";
 import { legible, repCard, repGoal, stataCard } from "../supabase/functions/eltar/letopis.ts";
+import { quizOf } from "../supabase/functions/eltar/chatquiz.ts";
 
 const CHAT = 2_000_000_077;
 /** Склад картинок берём из репозитория: в сеть тесты не ходят. */
@@ -74,5 +75,26 @@ Deno.test("реп: короткий текст сразу, следом карт
   assertMatch(m.message as string, /^⭐ Репутация .*: 5$/);
   assert(!m.attachment);
   assertMatch(String(t.vk.last("messages.edit").attachment), /^photo/);
+  await t.db.close();
+});
+
+Deno.test("викторина: текст сразу, картинка в ту же карточку; ответили раньше - рисунок не приходит; скрытого нет в очках", async () => {
+  const t = await makeBot(), photos = () => t.vk.calls.filter((c) => c.method === "messages.edit" && /^photo/.test(String(c.params.attachment))).length;
+  for (const u of [71, 72]) await t.msg(u, "привет", { peer_id: CHAT });
+  await local(() => t.msg(71, "викторина", { peer_id: CHAT }));
+  assert(!t.vk.calls.filter((c) => c.method === "messages.send" && /Викторина ·/.test(String(c.params.message))).at(-1)!.params.attachment);
+  assertEquals(photos(), 1);
+  await local(() => t.msg(71, "подсказка", { peer_id: CHAT }));
+  assertEquals(photos(), 2, "после буквы лист новый");
+  const ans = async () => quizOf((await t.db.query<any>("select state from eltar.chat_tables where kind = 'quiz' order by id desc limit 1")).rows[0].state.i).a[0];
+  await t.msg(72, await ans(), { peer_id: CHAT });
+  // пока лист рисуют, кто-то уже ответил
+  const names = t.store.openIds.bind(t.store);
+  t.store.openIds = async (ids) => { t.store.openIds = names; await t.msg(72, await ans(), { peer_id: CHAT }); return names(ids); };
+  await local(() => t.msg(71, "викторина", { peer_id: CHAT }));
+  assertEquals(photos(), 2);
+  await t.db.query("insert into eltar.ghosts (id) values (72) on conflict do nothing");
+  await t.msg(71, "очки викторины", { peer_id: CHAT });
+  assertMatch(String(t.vk.last("messages.send").message), /ещё никто не набрал/);
   await t.db.close();
 });

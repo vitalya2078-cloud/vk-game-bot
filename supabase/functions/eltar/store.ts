@@ -2152,6 +2152,10 @@ export class Store {
   async modLogList(peer: number, limit = 15): Promise<{ at: string; actor: number; target: number; action: string; detail: string }[]> {
     return ((await this.rpc("c_modlog_list", { p_peer: peer, p_limit: limit })) ?? []).map((x: any) => ({ ...x, actor: Number(x.actor), target: Number(x.target) }));
   }
+  /** Кого из этих людей можно показывать в топах: скрытых убираем. */
+  async openIds(ids: number[]): Promise<number[]> {
+    return ids.length ? ((await this.rpc("g_open_ids", { p_ids: ids })) ?? []).map(Number) : [];
+  }
   /** Место по репутации (null - нуль или человек скрыт из топов) и плюсы за неделю. */
   async repPlace(peer: number, who: number): Promise<{ place: number | null; of: number; week: number }> {
     const r = await this.rpc("c_rep_place", { p_peer: peer, p_user: who });

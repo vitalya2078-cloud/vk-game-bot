@@ -1004,7 +1004,7 @@ export class Bot {
       if (!v?.text) return "бот не понял";
       if (v.pic) {
         const t0 = Date.now();
-        await this.withPic(peer, v);
+        await this.publish(peer, { ...v, fresh: true });
         return `ок, с картинкой ${Date.now() - t0} мс`;
       }
       await show(cmd, v.text, v.kb, { photo: v.photo, fwd: v.fwd });
@@ -1662,12 +1662,15 @@ export class Bot {
     v = await this.owned(v, pagesOnly(v) ? u : 0);
     // начали общее из личного меню: меню остаётся хозяину, общее приходит своим сообщением
     if (u && !v.fresh && ev?.cmid && ev.payload.o !== undefined && (await this.cards.live(chat, `u:${u}`).catch(lost)) === ev.cmid) v = { ...v, fresh: true };
-    if (v.pic && v.fresh) return this.withPic(chat, v);
     const pressed = slotOf(ev?.payload), slot = v.tpl || (v.photo && !v.until) ? null : viewSlot(v);
+    if (v.pic && v.fresh && !slot) return this.withPic(chat, v);
     if (slot) {
       const live = !v.fresh && pressed === slot ? (await this.cards.update(chat, slot, v).catch(lost)) || ev?.cmid : 0;
       if (live) await this.edit(chat, live, v);
-      else await this.show(chat, slot, v);
+      else {
+        await this.show(chat, slot, v);
+        if (v.pic) await this.slotPic(chat, slot, v);
+      }
       return;
     }
     // игра закончилась: карточка больше не нужна
@@ -1675,6 +1678,16 @@ export class Bot {
     if (!v.fresh && !v.tpl && (old || ev?.cmid)) return this.edit(chat, old || ev!.cmid!, v);
     await this.send(chat, v);
     if (old) await this.cards.remove(chat, [old]);
+  }
+
+  /** Картинка к живой карточке. Пока рисовали, вопрос закрыли или сменили - она уже не нужна. */
+  private async slotPic(chat: number, slot: string, v: View): Promise<void> {
+    try {
+      const cmid = await this.cards.live(chat, slot), photo = cmid ? await v.pic!() : "";
+      if (photo && (await this.cards.live(chat, slot)) === cmid) await this.cards.sync(chat, slot, { ...v, photo });
+    } catch (e) {
+      console.error("slot pic", e);
+    }
   }
 
   /** Сначала текст, потом картинка в то же сообщение. Не вышла - остаётся текст. */
