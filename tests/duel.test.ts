@@ -3,7 +3,7 @@
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
 import { WB } from "../supabase/functions/eltar/meta.ts";
-import { bossHp, expectedDamage } from "../supabase/functions/eltar/world.ts";
+import { hitsOf, bossHp, expectedDamage } from "../supabase/functions/eltar/world.ts";
 import { newPlayerData, Player } from "../supabase/functions/eltar/engine.ts";
 
 const A = 5001, B = 5002;
@@ -106,20 +106,22 @@ Deno.test("мировой босс: в одиночку не одолеть, у 
 
   const t = await setup();
   await t.msg(A, "adm-boss");
+  // у праздничного босса свой предел атак, какой сегодня босс - зависит от даты
+  const max = hitsOf((await t.store.wbState(A))!.key);
   await t.press(A, { a: "wbH" });
   assertEquals((await t.store.wbState(A))!.my_hits, 1);
-  await t.db.query(`update eltar.world_boss_hits set hits = ${WB.maxHits} where player_id = ${A}`);
+  await t.db.query(`update eltar.world_boss_hits set hits = ${max} where player_id = ${A}`);
   await t.db.query("update eltar.players set data = jsonb_set(data, '{energy}', '30')");
   const energy = (await t.store.getPlayer(A))!.data.energy;
   await t.press(A, { a: "wbH" });
   assertMatch(snack(t), /атак по этому боссу сделаны/);
   assertEquals((await t.store.getPlayer(A))!.data.energy, energy, "энергия не списана");
   await t.msg(A, "босс");
-  assertMatch(lastTo(t, A).message, new RegExp(`Ваши атаки: ${WB.maxHits}/${WB.maxHits}`));
+  assertMatch(lastTo(t, A).message, new RegExp(`Ваши атаки: ${max}/${max}`));
   assert(!kbPayloads(lastTo(t, A)).some((p) => p.a === "wbH"), "кнопки атаки нет");
   // SQL тоже не пропустит
   let err = "";
-  await t.store.wbHit(A, 10, WB.maxHits).catch((e) => { err = String(e); });
+  await t.store.wbHit(A, 10, max).catch((e) => { err = String(e); });
   assertMatch(err, /WB_LIMIT/);
   await t.db.close();
 });
@@ -150,14 +152,16 @@ Deno.test("без лимитов: владелец снимает лимиты �
   assertMatch(lastTo(t, A).message, /Вызов отправлен/);
   // босс: атак больше лимита
   await t.msg(A, "adm-boss");
+  // у праздничного босса свой предел атак, какой сегодня босс - зависит от даты
+  const max = hitsOf((await t.store.wbState(A))!.key);
   await t.db.query(`update eltar.world_boss set hp = 100000000, max_hp = 100000000`);
   await t.press(A, { a: "wbH" });
-  await t.db.query(`update eltar.world_boss_hits set hits = ${WB.maxHits} where player_id = ${A}`);
+  await t.db.query(`update eltar.world_boss_hits set hits = ${max} where player_id = ${A}`);
   await t.press(A, { a: "wbH" });
-  assertEquals((await t.store.wbState(A))!.my_hits, WB.maxHits + 1);
+  assertEquals((await t.store.wbState(A))!.my_hits, max + 1);
   // у второго игрока лимит остался
   await t.press(B, { a: "wbH" });
-  await t.db.query(`update eltar.world_boss_hits set hits = ${WB.maxHits} where player_id = ${B}`);
+  await t.db.query(`update eltar.world_boss_hits set hits = ${max} where player_id = ${B}`);
   await t.press(B, { a: "wbH" });
   assertMatch(snack(t), /атак по этому боссу сделаны/);
   // выключить
