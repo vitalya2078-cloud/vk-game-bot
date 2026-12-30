@@ -115,3 +115,17 @@ Deno.test("упоминание не вышло: голое «@id5 (Аня)» б
   assertEquals(await t.bot.chat.say(CHAT, kept, true), false, "отказ внутри ответа - не отправлено");
   await t.db.close();
 });
+
+Deno.test("«стат» и другие короткие формы - то же, что «стата»; разговор не задет", async () => {
+  const t = await makeBot();
+  await t.msg(71, "привет", { peer_id: CHAT });
+  for (const [x, want] of [["стат", /ЗА СЕГОДНЯ/], ["Стат", /ЗА СЕГОДНЯ/], ["Эль, стат", /ЗА СЕГОДНЯ/], ["стату", /ЗА СЕГОДНЯ/], ["stats", /ЗА СЕГОДНЯ/], ["стат неделя", /ЗА НЕДЕЛЮ/], ["стат беседы", /./], ["моя стат", /📇/], ["стат [id71|Аня]", /📇/]] as [string, RegExp][]) {
+    t.vk.reset();
+    await t.msg(71, x, { peer_id: CHAT });
+    assertMatch(String(t.vk.sent()[0]), want, x);
+  }
+  t.vk.reset();
+  await t.msg(71, "стат данные у них так себе", { peer_id: CHAT });
+  assertEquals(t.vk.sent().length, 0);
+  await t.db.close();
+});
