@@ -1363,12 +1363,14 @@ export class ChatModule {
     const medal = (i: number) => ["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`;
     const total = all.reduce((a, r) => a + r.msgs, 0), day = (t: number) => new Date(t).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long" });
     // Картинка с настоящими числами рисуется уже после ответа: текст ждать её не должен.
+    const few = rows.length < 3 ? async () => (await this.store.openDays(peer, 6 - rows.length)).reverse().map((d) => ({ name: day(Date.parse(`${d.day}T09:00:00Z`)), n: d.msgs })) : null;
     const draw = async () => this.upload(peer, await stataCard({
+      ...(few ? { days: await few() } : {}), // писали один или двое: свободные строки занимают последние дни
       chat: await this.titleOf(peer), when: days === 1 ? `Кто сколько написал сегодня, ${day(this.clock())}` : `Кто сколько написал с ${day(this.clock() - (days - 1) * 86_400_000)} по ${day(this.clock())}`,
       rows: rows.slice(0, 6).map((r) => ({ name: n.get(r.user_id) ?? "", n: r.msgs })), people: all.length, total,
     }));
     return {
-      ...(rows.length >= 3 ? { pic: draw } : {}), // писали один или двое - лист вышел бы пустым
+      pic: draw,
       text: [
         `🔥 АКТИВНОСТЬ БЕСЕДЫ ${days === 1 ? "ЗА СЕГОДНЯ" : "ЗА НЕДЕЛЮ"}:`, "",
         ...rows.map((r, i) => `${medal(i)} [id${r.user_id}|${n.get(r.user_id)}] - ${fmt(r.msgs)} 💬`),

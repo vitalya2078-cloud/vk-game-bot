@@ -39,6 +39,16 @@ Deno.test("карточка: узорные буквы превращаются 
   });
 });
 
+Deno.test("стата: пишет один человек - картинка тоже есть, скрытых из топов в днях нет", async () => {
+  const t = await makeBot();
+  await t.msg(71, "привет", { peer_id: CHAT });
+  await local(() => t.msg(71, "актив неделя", { peer_id: CHAT }));
+  assertMatch(String(t.vk.last("messages.edit").attachment), /^photo/);
+  const d = await t.store.openDays(CHAT, 5);
+  assertEquals([d.length, d.at(-1)!.msgs, d[0].msgs], [5, 2, 0]);
+  await t.db.close();
+});
+
 Deno.test("имя не пришло из ВК: в топе номер страницы, а не «undefined»", async () => {
   const t = await makeBot(), call = t.vk.call.bind(t.vk);
   t.vk.call = ((m: string, p: Record<string, unknown>) => m === "users.get" ? Promise.resolve(String(p.user_ids).split(",").map((id) => ({ id: Number(id) }))) : call(m, p)) as typeof t.vk.call;

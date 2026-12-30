@@ -57,21 +57,26 @@ function column(put: Put, title: string, sub: string, big: string, rows: [string
   for (const [k, v] of rows) { put(k, 29, 820, y, { col: GREY, max: 390 }); put(v, 46, 820, y + 30, { max: 390 }); y += step; }
 }
 
-export interface StataCard { chat: string; when: string; rows: { name: string; n: number }[]; people: number; total: number }
-/** Стата беседы: имена, черты по сообщениям и сами числа. */
+export interface StataCard { chat: string; when: string; rows: { name: string; n: number }[]; days?: { name: string; n: number }[]; people: number; total: number }
+/** Стата беседы: имена, черты по сообщениям и сами числа. Людей мало - остальные строки занимают последние дни (days). */
 export async function stataCard(c: StataCard): Promise<Uint8Array> {
   const [{ img, put }, ink, red] = await Promise.all([sheet("stata.jpg"), bg("cherta.png"), bg("cherta-k.png")]);
   put(legible(c.chat, "Наша беседа"), 48, 640, 50, { sc: true, col: RED, mid: true, max: 1060 });
   put(c.when, 28, 640, 108, { col: GREY, mid: true });
-  const l = c.rows.slice(0, 6), max = Math.max(1, ...l.map((x) => x.n)), step = 372 / Math.max(3, l.length), top = 190 + (372 - step * l.length) / 2;
+  const folk = c.rows.slice(0, 6), l = [...folk, ...(c.days ?? []).slice(0, 6 - folk.length)], top1 = (x: { n: number }[]) => Math.max(1, ...x.map((y) => y.n));
+  const most = [top1(folk), top1(l.slice(folk.length))], step = 372 / Math.max(3, l.length), top = 190 + (372 - step * l.length) / 2;
   // людей мало - строки крупнее, чтобы свиток не пустовал
   const size = Math.min(52, Math.round(step * 0.55)), mid = (step - size * 1.35) / 2;
   l.forEach((r, i) => {
     const y = Math.round(top + i * step + mid);
-    put(`${i + 1}.`, size, 130, y, { col: i ? INK : RED });
-    put(legible(r.name, "Участник"), size, 140 + size, y, { max: 330 });
+    const day = i >= folk.length, max = most[day ? 1 : 0];
+    if (day) put(r.name, size, 130, y, { max: 380, col: GREY });
+    else {
+      put(`${i + 1}.`, size, 130, y, { col: i ? INK : RED });
+      put(legible(r.name, "Участник"), size, 140 + size, y, { max: 330 });
+    }
     // черта - не одно сообщение: у первого их сорок, у остальных по доле
-    const k = Math.max(1, Math.round(Math.min(40, max) * r.n / max));
+    const k = !r.n ? 0 : Math.max(1, Math.round(Math.min(40, max) * r.n / max));
     for (let j = 0; j < k; j++) img.composite(i ? ink : red, 530 + j * 13, Math.round(y + size * 0.66 - 17));
     put(fmt(r.n), size, 1150, y, { right: true, col: i ? INK : RED });
   });

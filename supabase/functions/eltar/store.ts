@@ -2152,6 +2152,10 @@ export class Store {
   async modLogList(peer: number, limit = 15): Promise<{ at: string; actor: number; target: number; action: string; detail: string }[]> {
     return ((await this.rpc("c_modlog_list", { p_peer: peer, p_limit: limit })) ?? []).map((x: any) => ({ ...x, actor: Number(x.actor), target: Number(x.target) }));
   }
+  /** То же без скрытых из топов: для карточки «Стата». */
+  async openDays(peer: number, days: number): Promise<{ day: string; msgs: number }[]> {
+    return ((await this.rpc("c_open_days", { p_peer: peer, p_days: days })) ?? []).map((x: any) => ({ day: String(x.day), msgs: Number(x.msgs) }));
+  }
   async activityDays(peer: number, days: number): Promise<{ day: string; msgs: number }[]> {
     return ((await this.rpc("c_activity_days", { p_peer: peer, p_days: days })) ?? []).map((x: any) => ({ day: String(x.day), msgs: Number(x.msgs) }));
   }
