@@ -15,7 +15,7 @@ Deno.test("профиль: «моя стата» и «профиль» - оди�
   await say(t, B, "искры");
   assertMatch(String(out(t).message), /^🎇 Искры [^\n]+: 1\n💬 Сегодня за сообщения: \d+ из 50\n[^\n]+, 1-е место в беседе\n[\s\S]*\n\n🎇 Откуда искры:/);
   assert(!/Активность|Репутация/.test(String(out(t).message)), "искры - только искры");
-  for (const w of ["моя стата", "профиль"]) {
+  for (const w of ["моя стата", "профиль", "инфо"]) {
     await say(t, B, w);
     assertMatch(out(t).message, /📇[\s\S]*Всего: \d+\n[\s\S]*🏡 В беседе\n[^\n]*место\n[\s\S]*🎇 Искры: 1\n/, w);
   }
