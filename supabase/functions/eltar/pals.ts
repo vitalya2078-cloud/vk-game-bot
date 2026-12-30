@@ -10,7 +10,7 @@ import { fetchPhoto } from "./memes.ts";
 import { bdLine } from "./chat3.ts";
 import { type Ask, type Pack } from "./packs.ts";
 import type { Store } from "./store.ts";
-import { btn, fmt, inline, type Payload } from "./vk.ts";
+import { btn, fmt, inline, type Payload, tag } from "./vk.ts";
 
 /** Фоны открытки: картинки уже есть в игре. */
 export const BACKS: [key: string, name: string][] = [["loc_1", "Лес"], ["home", "Дом"], ["loc_4", "Вулкан"], ["tavern", "Таверна"], ["loc_8", "Небо"], ["fair", "Зима"], ["loc_12", "Осень"]];
@@ -79,7 +79,7 @@ export class Pals implements Pack {
     if (p.o && Number(p.o) !== u) return { text: "", snack: "Это чужая открытка. Своя: «Эль, открытка»" };
     if (p.k === "mk") return this.card(u, isChat(peer) ? peer : 0, -1, peer);
     if (p.k === "bg") return { ...(await this.card(u, isChat(peer) ? peer : 0, Number(p.i), peer)), fresh: undefined };
-    throw new GameError("Кнопка устарела.");
+    throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   }
 
   // ---------------- общие интересы ----------------
@@ -94,7 +94,7 @@ export class Pals implements Pack {
     const n = await this.c.names(g.flatMap(([, l]) => l.filter((x) => x !== u).slice(0, 8)));
     return {
       text: g.length
-        ? ["🤝 С кем у вас общее", "", ...g.flatMap(([i, l]) => [`${LIKES[i][0]} ${LIKES[i][1]}`, `      ${l.filter((x) => x !== u).slice(0, 8).map((x) => n.get(x)).join(", ")}`]), "", "Не показывать меня: «знакомства выкл»."].join("\n")
+        ? ["🤝 С кем у вас общее", "", ...g.flatMap(([i, l]) => [`${LIKES[i][0]} ${LIKES[i][1]}`, `      ${l.filter((x) => x !== u).slice(0, 8).map((x) => tag(n, x)).join(", ")}`]), "", "Не показывать меня: «знакомства выкл»."].join("\n")
         : "🤝 Пока ни с кем не совпало.\n\nНапишите в анкете, чем увлекаетесь: «анкета Аня, Тверь, люблю кино, настолки и котов». Чем больше анкет в беседе, тем чаще находятся свои.",
       priv: true,
     };
@@ -106,7 +106,7 @@ export class Pals implements Pack {
     const from = (week * PALS.groups) % g.length, l = Array.from({ length: Math.min(PALS.groups, g.length) }, (_, k) => g[(from + k) % g.length]);
     const n = await this.c.names(l.flatMap(([, x]) => x.slice(0, PALS.names)));
     return {
-      text: ["🤝 Вам есть о чём поговорить", "", ...l.flatMap(([i, x]) => [`${LIKES[i][0]} ${LIKES[i][1]}`, `      ${x.slice(0, PALS.names).map((u) => n.get(u)).join(", ")}${x.length > PALS.names ? ` и ещё ${x.length - PALS.names}` : ""}`]), "",
+      text: ["🤝 Вам есть о чём поговорить", "", ...l.flatMap(([i, x]) => [`${LIKES[i][0]} ${LIKES[i][1]}`, `      ${x.slice(0, PALS.names).map((u) => tag(n, u)).join(", ")}${x.length > PALS.names ? ` и ещё ${x.length - PALS.names}` : ""}`]), "",
         "Узнаю по анкетам. Своя: «анкета Имя, город, увлечения». С кем совпали вы: «общие интересы»."].join("\n"),
     };
   }

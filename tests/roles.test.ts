@@ -81,7 +81,7 @@ Deno.test("своя роль: создать, дать права, выдать,
   await say(t, A, "роль личности в истории", B);
   assertEquals(at(t, CHAT).length, n);
   await say(t, A, "сцена = Маяк"); await say(t, B, "роль кузнец");
-  assertMatch(last(t), /Игрок11, кузнец/);
+  assertMatch(last(t), /\[id11\|Игрок11\], кузнец/);
   for (const p of [...at(t, CHAT), ...at(t, ADMIN)]) assertNotMatch(String(p.message), /—|undefined|NaN|\[object/);
   await t.db.close();
 });

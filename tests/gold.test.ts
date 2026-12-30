@@ -52,7 +52,7 @@ Deno.test("перевод: подтверждение кнопкой, комис
   // старая кнопка (больше суток) не работает
   t.advance(2 * 86_400_000);
   await t.press(A, yes);
-  assertMatch(String(t.vk.last("messages.sendMessageEventAnswer").event_data?.text ?? ""), /устарела/);
+  assertMatch(String(t.vk.last("messages.sendMessageEventAnswer").event_data?.text ?? ""), /уже не работает/);
   t.advance(-2 * 86_400_000);
   assertEquals(await gold(t, B), bGold + 1000);
   const ok = async (n: number) => {

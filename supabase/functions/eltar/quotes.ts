@@ -45,7 +45,7 @@ export class Quotes implements Pack {
       if (!(await this.st.quoteDel(q.peer, q.id, u, adm))) return { text: "", snack: "Убрать может автор слов, тот, кто записал, или админ" };
       return { text: "🗑 Цитата убрана.", kb: inline([[this.b("📜 Все цитаты", { k: "s", i: 0, ...(p.w ? { w: p.w } : {}) }, "primary")]]) };
     }
-    throw new GameError("Кнопка устарела.");
+    throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   }
   private b(l: string, p: Record<string, unknown>, color?: "primary" | "positive" | "negative"): Button {
     return btn.cb(l, { a: "pk", m: this.id, ...p }, color);

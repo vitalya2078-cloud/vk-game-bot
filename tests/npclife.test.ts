@@ -149,6 +149,6 @@ Deno.test("в игре: молва, поход с незнакомцем, дуэ
   await t.press(A, { a: "npQ", v: 1 });
   assertEquals((await t.store.getPlayer(A))!.data.nq, undefined);
   await t.press(A, { a: "npY", t: 5 });
-  assertMatch(JSON.stringify(t.vk.last("messages.sendMessageEventAnswer")), /устарела/);
+  assertMatch(JSON.stringify(t.vk.last("messages.sendMessageEventAnswer")), /уже не работает/);
   await t.db.close();
 });

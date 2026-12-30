@@ -29,11 +29,11 @@ Deno.test("статистика за N дней и топ", async () => {
   await say(t, B, "привет");
   await t.db.query("insert into eltar.chat_activity (peer_id, user_id, day, msgs) values ($1, $2, current_date - 20, 10)", [CHAT, B]);
   await say(t, C, "актив 30");
-  assertMatch(lastText(t), /активные за 30 дн\.[\s\S]*🥇 \[id602[\s\S]*11 сообщ[\s\S]*🥈 \[id601/);
+  assertMatch(lastText(t), /активные за 30 дней[\s\S]*🥇 \[id602[\s\S]*11 💬[\s\S]*🥈 \[id601/);
   await say(t, C, "актив 7");
   assertMatch(lastText(t), /🥇 \[id601/);
   await say(t, C, "стата 30", reply(B));
-  assertMatch(lastText(t), /за 30 дн\.[\s\S]*Сообщений: 11 \(#1[\s\S]*Дней с сообщениями: 2 из 30/);
+  assertMatch(lastText(t), /за 30 дней[\s\S]*Сообщений: 11 \(#1[\s\S]*Дней с сообщениями: 2 из 30/);
   await t.db.close();
 });
 
@@ -56,7 +56,7 @@ Deno.test("названия рангов, иммунитет и особые д�
   assertMatch(lastText(t), /в муте на 10 мин/);
   // особый доступ: обычный участник может мутить обычных, запрет отдельному модератору
   await say(t, ADMIN, "разрешить мут", reply(C));
-  assertMatch(lastText(t), /отдельно разрешено: мут и размут/);
+  assertMatch(lastText(t), /теперь можно: мут и размут/);
   await say(t, C, "мут 5м", reply(D));
   assertMatch(lastText(t), /в муте на 5 мин/);
   await say(t, C, "мут 5м", reply(A));
@@ -79,7 +79,7 @@ Deno.test("отключение команд и алиасы", async () => {
   await say(t, ADMIN, "алиас ку = кто я");
   assertMatch(lastText(t), /«ку» работает как «кто я»/);
   await say(t, A, "ку");
-  assertMatch(lastText(t), /📇 Игрок601[^]*Ник: нет/);
+  assertMatch(lastText(t), /📇 \[id601\|Игрок601\][^]*Ник: нет/);
   await say(t, ADMIN, "отключить команду рулетка");
   assertMatch(lastText(t), /отключена/);
   t.vk.reset();
@@ -120,7 +120,7 @@ Deno.test("запретные слова и игнор", async () => {
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.delete").length, 0);
   // игнор
   await say(t, ADMIN, "игнор 1ч", reply(B));
-  assertMatch(lastText(t), /не слушает/);
+  assertMatch(lastText(t), /Не слушаю/);
   t.vk.reset();
   await say(t, B, "моя стата");
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, 0);
@@ -128,7 +128,7 @@ Deno.test("запретные слова и игнор", async () => {
   assertMatch(lastText(t), /\[id602/);
   await say(t, ADMIN, "снять игнор", reply(B));
   await say(t, B, "моя стата");
-  assertMatch(lastText(t), /📇 Игрок602[^]*\[id602/);
+  assertMatch(lastText(t), /📇 \[id602\|Игрок602\][^]*\[id602/);
   await t.db.close();
 });
 
@@ -159,9 +159,9 @@ Deno.test("рандом-наказания, масскик, кик новых и
   assertMatch(lastText(t), /Вышли сами[\s\S]*\[id602/);
   await say(t, ADMIN, "варн", reply(A));
   await say(t, ADMIN, "очистить варны");
-  assertMatch(lastText(t), /Очищено \(варны\): 1/);
+  assertMatch(lastText(t), /Убрал варны: 1/);
   await say(t, ADMIN, "очистить муты");
-  assertMatch(lastText(t), /Очищено \(муты\): 1/);
+  assertMatch(lastText(t), /Убрал муты: 1/);
   await t.db.close();
 });
 
@@ -233,11 +233,11 @@ Deno.test("дни рождения, значки, случай, айди, пра
   await say(t, ADMIN, "значок 🐉", reply(A));
   assertMatch(lastText(t), /🐉 \[id601[\s\S]*получает значок/);
   await say(t, A, "моя стата");
-  assertMatch(lastText(t), /📇 Игрок601 🐉[\s\S]*День рождения: 12\.05/);
+  assertMatch(lastText(t), /📇 \[id601\|Игрок601\] 🐉[\s\S]*День рождения: 12\.05/);
   await say(t, A, "выбери от 5 до 5");
   assertMatch(lastText(t), /от 5 до 5: 5/);
   await say(t, A, "кубики 3d6");
-  assertMatch(lastText(t), /3d6: \d \+ \d \+ \d = \d+/);
+  assertMatch(lastText(t), /Кубиков 3: \d \+ \d \+ \d = \d+/);
   await say(t, A, "айди", reply(B));
   assertMatch(lastText(t), /id602/);
   await say(t, A, "праздники");
@@ -259,7 +259,7 @@ Deno.test("погода и курс (подменённый интернет)", 
   await say(t, A, "погода Казань");
   assertMatch(lastText(t), /Казань, Россия[\s\S]*снег[\s\S]*-3°[\s\S]*-8°[\s\S]*4\.2 м\/с/);
   await say(t, A, "курс");
-  assertMatch(lastText(t), /USD: 80\.50 ₽ ▼ 0\.50[\s\S]*EUR: 90\.00 ₽ ▲ 1\.00/);
+  assertMatch(lastText(t), /Доллар: 80\.50 ₽ ▼ 0\.50[\s\S]*Евро: 90\.00 ₽ ▲ 1\.00/);
   t.bot.chat.extra.fetchFn = () => Promise.reject(new Error("сеть"));
   await say(t, A, "погода Москва");
   assertMatch(lastText(t), /не отвечает/);
@@ -283,7 +283,7 @@ Deno.test("автозаметки и почта между беседами", as
   assertEquals(await t.bot.remindSweep(), 0, "следующая - через час");
   // почта
   await say(t, A, "письмо беседе 31 привет");
-  assertMatch(lastText(t), /с таким номером у бота нет/);
+  assertMatch(lastText(t), /с таким номером я не знаю/);
   await say(t, ADMIN, "всем привет", {}, CHAT2);
   await say(t, ADMIN, "почта выкл");
   await say(t, A, "письмо беседе 31 привет");
@@ -327,7 +327,7 @@ Deno.test("кнопки беседы внизу экрана: callback, без �
   await say(t, ADMIN, "кнопки");
   assertEquals(kbPayloads(t.vk.last()).length, 4);
   await t.press(B, { a: "ck", k: "me" }, CHAT);
-  assertMatch(lastText(t), /📇 Игрок602[^]*\[id602/);
+  assertMatch(lastText(t), /📇 \[id602\|Игрок602\][^]*\[id602/);
   await t.press(B, { a: "ck", k: "menu" }, CHAT);
   assertMatch(lastText(t), /Меню беседы/);
   // старая клавиатура с настройками у обычного участника заменяется игровой
@@ -342,9 +342,9 @@ Deno.test("кнопки беседы внизу экрана: callback, без �
 Deno.test("обращение по имени: «Эль, …»", async () => {
   const t = await makeBot();
   await say(t, A, "Эль, моя стата");
-  assertMatch(lastText(t), /📇 Игрок601[^]*\[id601/);
+  assertMatch(lastText(t), /📇 \[id601\|Игрок601\][^]*\[id601/);
   await say(t, A, "эль кубики 2d6");
-  assertMatch(lastText(t), /2d6:/);
+  assertMatch(lastText(t), /Кубиков 2:/);
   await say(t, A, "Летописец: правила");
   assertMatch(lastText(t), /Правила/);
   await say(t, A, "Эль");

@@ -6,7 +6,7 @@ import { GameError } from "./engine.ts";
 import { plural } from "./foes.ts";
 import type { Ask } from "./packs.ts";
 import type { ChatExt, Store } from "./store.ts";
-import { btn, inline, type Payload, type VkApi } from "./vk.ts";
+import { btn, inline, type Payload, type VkApi, daysG } from "./vk.ts";
 
 export const NP_ACT = { t: "сказать админам", m: "мут до решения", k: "исключить" };
 /** calls - по 100 соседей в каждом; few - меньше заходов не хватает для оценки; wall - ширина «стены», дней; mute - мут до решения, минут;
@@ -66,7 +66,7 @@ export class NewPage {
       await this.c.extra.setExt(x.peer, { np: d ? { d, a } : null });
     }
     const np = (await this.c.extra.ext(x.peer)).np;
-    return { text: np ? `🆕 Новые страницы: моложе ${np.d} дн., ${NP_ACT[np.a]}.\n\nВозраст примерный. Кого пригласил админ, не проверяю.\nВыключить: «новые страницы выкл».` : "🆕 Новые страницы не проверяю.\n\nВключить: «новые страницы 30 мут». Вместо «мут» можно «кик» или «сказать».", note: true };
+    return { text: np ? `🆕 Новые страницы: моложе ${daysG(np.d)}, ${NP_ACT[np.a]}.\n\nВозраст примерный. Кого пригласил админ, не проверяю.\nВыключить: «новые страницы выкл».` : "🆕 Новые страницы не проверяю.\n\nВключить: «новые страницы 30 мут». Вместо «мут» можно «кик» или «сказать».", note: true };
   }
   private kb = (who: number) => inline([[btn.cb("✅ Пустить", { a: "pk", m: this.id, k: "y", i: who }, "positive"), btn.cb("👢 Исключить", { a: "pk", m: this.id, k: "n", i: who }, "negative")]]);
 
@@ -105,7 +105,7 @@ export class NewPage {
   }
   async press(u: number, peer: number, p: Payload): Promise<View> {
     const who = Number(p.i);
-    if ((p.k !== "y" && p.k !== "n") || !who) throw new GameError("Кнопка устарела.");
+    if ((p.k !== "y" && p.k !== "n") || !who) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     await this.c.need(peer, u, "kick");
     if ((await this.st.chatMember(peer, who)).ext?.npk) return { text: "", snack: "Здесь уже решили" };
     if (p.k === "n") {

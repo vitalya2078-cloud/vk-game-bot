@@ -8,7 +8,7 @@ import { WB } from "./meta.ts";
 import { type Ask, MEDALS, type Pack } from "./packs.ts";
 import { mskDay } from "./progress.ts";
 import type { Store } from "./store.ts";
-import { btn, fmt, inline, type Payload } from "./vk.ts";
+import { btn, fmt, inline, type Payload, tag } from "./vk.ts";
 import { bossDef, hitsOf, NY_BOSS, nyGate, nyGateLine, nyShut } from "./world.ts";
 
 const H = 3_600_000, MSK = 3 * H;
@@ -76,7 +76,7 @@ export class Snow implements Pack {
     const t = await this.st.tblGet<SnowState>(peer, "snow"), l = t ? this.order(t.state).slice(0, 10) : [];
     if (!l.length) return { text: "❄ Снежки\n\nСегодня ещё никто не бросал. Ответьте на любое сообщение словом «снежок».\n\nВ десять вечера назову самого меткого.", priv: true };
     const n = await this.c.names(l.map(([u]) => Number(u)));
-    return { text: ["❄ Снежки сегодня", "", ...l.map(([u, x], i) => `${MEDALS(i)} ${n.get(Number(u))}: ${x[1]} из ${x[0]}`), "", "Итог в десять вечера."].join("\n"), priv: true };
+    return { text: ["❄ Снежки сегодня", "", ...l.map(([u, x], i) => `${MEDALS(i)} ${tag(n, Number(u))}: ${x[1]} из ${x[0]}`), "", "Итог в десять вечера."].join("\n"), priv: true };
   }
 
   /** Итог дня. Пара случайных бросков итога не стоит: молчим. */
@@ -130,7 +130,7 @@ export class NewYearBoss implements Pack {
     return {
       text: [
         `${d.emoji} ${b.name}`, d.about, "", `❤ ${"▰".repeat(full)}${"▱".repeat(10 - full)} ${pct}%`, ...(gate ? [nyGateLine(gate)] : []), `⏳ Уйдёт через ${Math.floor(left / 24 / H)} д ${Math.floor(left / H) % 24} ч`, "",
-        `⚔ Урон нашей беседы: ${fmt(t.state.n)}`, ...(k ? [`👥 Бойцов отсюда: ${k}`, "", ...top.map(([u, x], i) => `${MEDALS(i)} ${n.get(Number(u))}: ${fmt(x)}`)] : []), "",
+        `⚔ Урон нашей беседы: ${fmt(t.state.n)}`, ...(k ? [`👥 Бойцов отсюда: ${k}`, "", ...top.map(([u, x], i) => `${MEDALS(i)} ${tag(n, Number(u))}: ${fmt(x)}`)] : []), "",
         ...(last ? [last, ""] : []), `Его бьют все беседы и вся игра сразу. У каждого героя ${hitsOf(b.key)} атак.`, "Одолеем: участникам титул «Хранитель Полуночи».",
       ].join("\n"),
       kb: inline([[btn.cb(`⚔ Ударить (−${WB.energy} ⚡)`, { a: "pk", m: this.id, k: "hit", c: t.id }, "negative")]]), photo: this.pic(d.img), card: `ny:${t.id}`, until: Date.parse(t.until),
@@ -184,7 +184,7 @@ export class NewYearBoss implements Pack {
       await this.post(t.peer_id, {
         text: [
           `${bossDef(b.key).emoji} ${b.name} ${byName(b.name, b.killed ? "повержен" : "ушёл")}!`, "", `⚔ Наша беседа нанесла ${fmt(t.state.n)} урона`, `🏆 Место среди бесед: ${i + 1} из ${rows.length}`, "",
-          ...top.map(([u, d], k) => `${MEDALS(k)} ${n.get(Number(u))}: ${fmt(d)}`), "", b.killed ? "Награды ждут героев в личке: «босс»." : "За участие положена небольшая награда, в личке: «босс».",
+          ...top.map(([u, d], k) => `${MEDALS(k)} ${tag(n, Number(u))}: ${fmt(d)}`), "", b.killed ? "Награды ждут героев в личке: «босс»." : "За участие положена небольшая награда, в личке: «босс».",
         ].join("\n"), fresh: true,
       }).catch((e) => console.error("ny end", t.peer_id, e));
     }

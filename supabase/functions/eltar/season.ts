@@ -10,7 +10,7 @@ import { STAGES, stageOf } from "./gifts.ts";
 import { SWEAR_RE } from "./meta.ts";
 import { mskDay } from "./progress.ts";
 import type { Store } from "./store.ts";
-import { btn, fmt, inline } from "./vk.ts";
+import { btn, fmt, inline, tag } from "./vk.ts";
 
 const DAY = 86_400_000, MSK = 3 * 3_600_000;
 export const TREE = { gift: 50, perToy: 10, candy: 10, stages: [0, 10, 30, 60, 100], names: ["Ёлочка из леса", "Первые огоньки", "Нарядная ёлка", "Пышная ёлка", "Ёлка всем на зависть"] };
@@ -87,7 +87,7 @@ export class Season {
     return {
       text: [
         "🎄 Ёлка беседы", "", `${TREE.names[st]}`, `🎀 Игрушек: ${s.n}${next ? `, до следующего наряда: ${next - s.n}` : ""}`, `👥 Украшали: ${Object.keys(s.u).length}`,
-        ...(s.l.length ? ["", "Последние игрушки:", ...s.l.map((x) => `${x.e} ${n.get(x.u) ?? "Участник"}`)] : []), "",
+        ...(s.l.length ? ["", "Последние игрушки:", ...s.l.map((x) => `${x.e} ${tag(n, x.u)}`)] : []), "",
         s.g ? `🍬 Каждый день до 10 января с ёлки можно снять конфету: +${TREE.candy} 🎇` : `🎁 В полночь на 1 января под ёлкой будут подарки: ${TREE.gift} искр и ещё по ${TREE.perToy} за каждую вашу игрушку. ${days > 1 ? `Осталось дней: ${days}.` : "Уже совсем скоро!"}`,
         ...(note ? ["", note] : []),
       ].join("\n"),
@@ -174,7 +174,7 @@ export class Season {
     const [r, s, pair, q, title] = await Promise.all([st.weekReport(peer, w.from, w.to), st.weekSaga(peer, w.from, w.to), st.bondList(peer, null, 1), st.quoteGet(peer), this.d.title(peer)]);
     if (!r.msgs) return { kb: weekTabs("np", cur), text: "📰 Газете пока не о чем писать: на этой неделе тихо." };
     const p = pair[0], ids = [...r.top.map((t) => t.u), ...(p ? [Number(p.a), Number(p.b)] : []), ...(q ? [q.who] : [])], n = await this.d.chat.names([...new Set(ids)]);
-    const nm = (id: number) => n.get(id) ?? "Участник";
+    const nm = (id: number) => tag(n, id);
     const to = mskDay(Date.parse(w.to) - DAY), dates = `с ${dmy(w.from).slice(0, 5)} по ${dmy(to).slice(0, 5)}`;
     const top = r.top[0], heads: { h: string; t: string }[] = [
       ...(top ? [{ h: "Голос недели", t: `${nm(top.u)}: ${fmt(top.n)} сообщений. Редакция пробовала вставить слово, но не успела.` }] : []),
@@ -203,7 +203,7 @@ export class Season {
     const [r, s, pair, q, title, aw, rep] = await Promise.all([st.weekReport(peer, from, to), st.weekSaga(peer, from, to), st.bondList(peer, null, 1), st.quoteGet(peer), this.d.title(peer), st.awardTop(peer, `${from}T00:00:00Z`), st.chatTop(peer, "rep", 1)]);
     if (!r.msgs) return { text: "🎆 Итоги года подводить пока не по чему: сообщений ещё нет." };
     const p = pair[0], best = rep[0], n = await this.d.chat.names([...new Set([...r.top.map((t) => t.u), ...(p ? [Number(p.a), Number(p.b)] : []), ...(q ? [q.who] : []), ...(best ? [best.user_id] : [])])]);
-    const nm = (id: number) => n.get(id) ?? "Участник", top = r.top[0];
+    const nm = (id: number) => tag(n, id), top = r.top[0];
     const heads: { h: string; t: string }[] = [
       { h: "Голос года", t: `${nm(top.u)}: ${fmt(top.n)} сообщений.${r.top[1] ? ` Следом ${r.top.slice(1).map((t) => `${nm(t.u)} (${fmt(t.n)})`).join(" и ")}.` : ""}` },
       ...(p && Number(p.xp) > 0 ? [{ h: p.love ? "Пара года" : "Дружба года", t: `${nm(Number(p.a))} и ${nm(Number(p.b))}. ${STAGES[stageOf(Number(p.xp))][p.love ? 2 : 1]}.` }] : []),

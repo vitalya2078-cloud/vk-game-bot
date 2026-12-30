@@ -82,7 +82,7 @@ export class ChatSetup {
     }
     if (k === "fine") return this.d.panel(u, peer, "fine");
     const m = MODES[k as Mode];
-    if (!m) throw new GameError("Кнопка устарела.");
+    if (!m) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     await this.d.chat.need(peer, u, "settings");
     await this.press(u, peer, k);
     return {
@@ -148,7 +148,7 @@ export class ChatSetup {
       return { text: k === "raid" ? "👹 Набег начался. Загляните в беседу и зовите остальных!" : "⌨ Кнопки внизу беседы убраны. Вернуть: напишите там «Эль, кнопки».", fresh: true };
     }
     const m = MODES[k as Mode];
-    if (!m) throw new GameError("Кнопка устарела.");
+    if (!m) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     await this.allow(peer, u, k === "fun");
     const on = (x: boolean) => (x ? "on" : "off");
     for (const [key, v] of [["antilink", m.mod], ["antiflood", m.mod], ["antibots", m.mod], ["antimat", k === "ord"]] as const) await this.d.store.chatSet(peer, key, on(v));

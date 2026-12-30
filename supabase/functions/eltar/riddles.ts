@@ -176,7 +176,7 @@ export function riddleAnswer(p: Player, day: number, i: number, now: number): So
   const r = p.data.rdl = riddleNow(p, now), z = puzzleOf(r.d);
   if (day !== r.d) throw new GameError("Это вчерашняя загадка. Сегодня уже новая.");
   if (r.r !== undefined) throw new GameError("Вы уже ответили. Новая загадка будет завтра.");
-  if (!z.opts[i] || r.w.includes(i)) throw new GameError("Кнопка устарела.");
+  if (!z.opts[i] || r.w.includes(i)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   const out: Solved = { ok: i === z.ans, over: true, stars: 0, gold: 0, xp: 0, gems: 0 };
   if (!out.ok) {
     r.w.push(i);

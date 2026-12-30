@@ -184,7 +184,7 @@ export class Uyut {
     };
   }
   async serve(u: number, d: string, n: number): Promise<View> {
-    if (!Object.hasOwn(DISHES, d)) throw new GameError("Кнопка устарела.");
+    if (!Object.hasOwn(DISHES, d)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const { p, r, ach } = await this.c.mutate(u, (p) => {
       const r = serveGuest(p, d as Dish, n, this.c.now());
       return { ...r, pc: r.ok ? postcard(p, 0.12, this.c.rng) : null };

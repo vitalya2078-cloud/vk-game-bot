@@ -49,7 +49,7 @@ export const fedToday = (s: PetState, day: string) => (s.f?.d === day ? Object.v
 /** Покормить. Угадал - растёт быстрее. */
 export function petFeed(r: PetRow, u: number, food: number, day: string): { ok: boolean; up: boolean; left: number } {
   const s = r.state;
-  if (!FOODS[food]) throw new GameError("Кнопка устарела.");
+  if (!FOODS[food]) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   if (s.f?.d !== day) s.f = { d: day, u: {} };
   const n = s.f.u[u] ?? 0;
   if (n >= CP.perDay) throw new GameError("Из ваших рук сегодня уже не ест. Пусть покормят друзья!");

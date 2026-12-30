@@ -4,7 +4,7 @@ import type { ChatModule } from "./chat.ts";
 import { GameError } from "./engine.ts";
 import type { Ask, Pack } from "./packs.ts";
 import type { Store } from "./store.ts";
-import { btn, inline, type Payload } from "./vk.ts";
+import { btn, inline, type Payload, tag, daysN } from "./vk.ts";
 
 const DAY = 86_400_000;
 /** Сколько искр стоит продлить брак на срок беседы. */
@@ -56,14 +56,14 @@ export class Weddings implements Pack {
     return null;
   }
   async press(u: number, peer: number, p: Payload): Promise<View> {
-    if (p.k !== "off") throw new GameError("Кнопка устарела.");
+    if (p.k !== "off") throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     await this.c.need(peer, u, "settings");
     const a = Number(p.i), b = Number(p.n);
     if ((await this.st.chatMember(peer, a)).partner !== b) return { text: "", snack: "Они уже не в браке" };
     const r = await this.st.divorce(peer, a);
     await this.st.loveOff(peer, a).catch((e) => console.error("love", e));
     this.c.log(peer, u, a, "unwed", `с id${b}`);
-    return { text: `💔 Админ развёл пару: ${await this.c.link(a)} и ${await this.c.link(b)}. Брак продлился ${r.days} дн.` };
+    return { text: `💔 Админ развёл пару: ${await this.c.link(a)} и ${await this.c.link(b)}. Брак продлился ${daysN(r.days)}.` };
   }
   private async check(peer: number, u: number, [a, b]: [number, number]): Promise<void> {
     for (const [x, y] of [[a, b], [b, a]]) {
@@ -91,7 +91,7 @@ export class Weddings implements Pack {
   /** Строки для «браки». */
   async today(peer: number): Promise<string[]> {
     const l = (await this.st.extList(peer, "dw", 200)).filter((x) => x.v?.u && x.user_id < Number(x.v.u) && this.live(Number(x.v.at))).slice(0, 10), n = await this.c.names(l.flatMap((x) => [x.user_id, Number(x.v.u)]));
-    return l.length ? ["", "🎩 Понарошку на сутки:", ...l.map((x) => `• ${n.get(x.user_id)} и ${n.get(Number(x.v.u))}`)] : [];
+    return l.length ? ["", "🎩 Понарошку на сутки:", ...l.map((x) => `• ${tag(n, x.user_id)} и ${tag(n, Number(x.v.u))}`)] : [];
   }
 
   // ---------------- срок ----------------

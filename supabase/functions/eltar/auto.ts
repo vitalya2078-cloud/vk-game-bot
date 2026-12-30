@@ -305,7 +305,7 @@ export class AutoModule {
     if (mode === "count" && (!Number.isInteger(value) || value < 1 || value > AUTO.maxFights)) throw new GameError(`Число боёв: от 1 до ${AUTO.maxFights}.`);
     if (mode === "time" && !AUTO.minutes.includes(value)) throw new GameError("Выберите время кнопкой.");
     const me = await this.c.store.getPlayer(u);
-    if (!me) throw new GameError("Сначала создайте героя - напишите «начать».");
+    if (!me) throw new GameError("Сначала нужен герой: напишите мне «начать», это минута.");
     if (me.banned) throw new GameError("Ваш герой заблокирован.");
     this.check(me, locId);
     const r = await this.c.store.autoBattleStart({

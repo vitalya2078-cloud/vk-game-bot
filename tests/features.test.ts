@@ -352,7 +352,7 @@ Deno.test("рынок: выставить, купить с комиссией, �
   assertEquals(back.data.inv[0].name, a.name);
   // подделка цены
   await t.press(U, { a: "slp", i: back.data.inv[0].id, m: 1000 });
-  assertMatch(snackOf(t), /Неверная цена/);
+  assertMatch(snackOf(t), /Такая цена не подойдёт/);
   await t.db.close();
 });
 

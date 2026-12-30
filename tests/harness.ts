@@ -5,6 +5,14 @@ import { Bot } from "../supabase/functions/eltar/bot.ts";
 import { sqlRpc, Store } from "../supabase/functions/eltar/store.ts";
 import type { VkApi } from "../supabase/functions/eltar/vk.ts";
 
+/** Ссылки из format_data - обратно в «[id5|Имя]»: так их проще сверять. Как текст ушёл в ВК - в поле shown. */
+export function linked(text: string, f: any): string {
+  for (const x of [...(f.items ?? [])].filter((x: any) => x.type === "url").sort((a: any, b: any) => b.offset - a.offset)) {
+    text = `${text.slice(0, x.offset)}[${x.url.replace(/^https:\/\/vk\.ru\/(?=(?:id|club|public)\d+$)/, "")}|${text.slice(x.offset, x.offset + x.length)}]${text.slice(x.offset + x.length)}`;
+  }
+  return text;
+}
+
 export class FakeVk implements VkApi {
   /** как настоящий клиент: нажатие в личке - один execute */
   pack = true;
@@ -38,6 +46,7 @@ export class FakeVk implements VkApi {
 
   call<T = any>(method: string, params: Record<string, unknown>): Promise<T> {
     this.requests++;
+    if (params.format_data) params = { ...params, message: linked(String(params.message ?? ""), params.format_data), shown: params.message };
     if (method === "execute") return this.run(String(params.code)) as Promise<T>;
     // одно сообщение многим записываем как отдельное каждому: так его проще проверять
     const to = method === "messages.send" && params.peer_ids ? String(params.peer_ids).split(",").map(Number) : [];

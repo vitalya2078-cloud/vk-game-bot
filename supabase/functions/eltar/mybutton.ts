@@ -37,7 +37,7 @@ export function mbSet(p: Player, owner: boolean, k: string): string {
     if (!owner) throw new GameError("Такая кнопка есть только у хозяина Эльтара.");
   } else {
     const x = lowKeys().get(k);
-    if (!x) throw new GameError("Кнопка устарела.");
+    if (!x) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     if (lockOf(p, x.a)) throw new GameError("Это откроется позже.");
   }
   p.data.mb = k;

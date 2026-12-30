@@ -14,7 +14,7 @@ import { ASSOC, BATTLE, DARE, DAYQ, GREET, NEVER, STORY, TRUTH } from "./salonte
 import { mskDay, mskHour } from "./progress.ts";
 import { dayNo, seedRng } from "./riddles.ts";
 import type { Store } from "./store.ts";
-import { btn, Button, inline } from "./vk.ts";
+import { btn, Button, inline, tag } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import type { Draft } from "./whisper.ts";
 import { WORDS } from "./words.ts";
@@ -215,7 +215,7 @@ export class Party {
     if (s.g === "st") {
       const names = await this.d.names([...new Set(s.l!.map((x) => x.u))]), last = s.l!.at(-1);
       return {
-        ...base, text: [...pre, PT_TITLE.st, "", [STORY[s.i], ...s.l!.map((x) => x.t)].join(" "), "", ...(last ? [`Последняя фраза: ${names.get(last.u)}`] : []), `Фраз: ${s.l!.length} из ${PT.phrases}`, "", "Продолжайте: начните сообщение с двух точек.", ".. и тут вошёл кот"].join("\n"),
+        ...base, text: [...pre, PT_TITLE.st, "", [STORY[s.i], ...s.l!.map((x) => x.t)].join(" "), "", ...(last ? [`Последняя фраза: ${tag(names, last.u)}`] : []), `Фраз: ${s.l!.length} из ${PT.phrases}`, "", "Продолжайте: начните сообщение с двух точек.", ".. и тут вошёл кот"].join("\n"),
         kb: inline([[this.b("🏁 Конец сказки", "end", undefined, t.id)]]),
       };
     }
@@ -226,7 +226,7 @@ export class Party {
         kb: inline([[...(last.u ? [this.b("🤨 Не верю", "no", "primary", t.id)] : []), end]]),
       };
     }
-    const names = await this.d.names(Object.keys(s.v).map(Number)), team = (k: number) => Object.keys(s.v).filter((u) => s.v[u] === k).map((u) => names.get(Number(u)));
+    const names = await this.d.names(Object.keys(s.v).map(Number)), team = (k: number) => Object.keys(s.v).filter((u) => s.v[u] === k).map((u) => tag(names, Number(u)));
     if (!s.on) {
       return {
         ...base, text: [...pre, PT_TITLE.tq, "", "Выбирайте команду. Нужен хотя бы один человек с каждой стороны.", "", `🔴 Красные: ${team(0).join(", ") || "пока никого"}`, `🔵 Синие: ${team(1).join(", ") || "пока никого"}`].join("\n"),
@@ -248,7 +248,7 @@ export class Party {
       return [a.length === b.length ? `🤝 ${x} и ${y}: поровну, по ${a.length}` : `🏆 ${a.length > b.length ? x : y}: ${Math.max(a.length, b.length)} против ${Math.min(a.length, b.length)}`, ""];
     }
     const n = await this.d.names(a.slice(0, 10));
-    return [`🙊 «${NEVER[s.i]}»`, a.length ? `🙋 Было: ${a.slice(0, 10).map((u) => n.get(u)).join(", ")}` : "🙅 Ни у кого не было. Подозрительно.", ""];
+    return [`🙊 «${NEVER[s.i]}»`, a.length ? `🙋 Было: ${a.slice(0, 10).map((u) => tag(n, u)).join(", ")}` : "🙅 Ни у кого не было. Подозрительно.", ""];
   }
   private step(s: PartyState, n: number): void {
     s.x = [...s.x, s.i].slice(-Math.floor(n * 0.8));
@@ -364,7 +364,7 @@ export class Party {
     const pre = [...r.r.pre];
     if (r.r.win) {
       const pay = await this.d.pay(u, peer);
-      pre[0] = `🎉 ${(await this.d.names([u])).get(u)} угадывает: ${pre[0]}${pay.startsWith("+") ? ` ${pay}` : ""}`;
+      pre[0] = `🎉 ${await this.link(u)} угадывает: ${pre[0]}${pay.startsWith("+") ? ` ${pay}` : ""}`;
       pre.push("");
     }
     return { ...(await this.view(r.t, pre)), fresh: true };
@@ -388,7 +388,7 @@ export class Party {
     else {
       const top = Object.entries(s.s ?? {}).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 10), n = await this.d.names(top.map((x) => Number(x[0])));
       out.push(`${PT_TITLE[s.g]}: итог`, "", ...(s.g === "fm" ? [`Последним был «${own(FILMS[s.i].a[0])}».`, ""] : [`Слов в цепочке: ${s.l!.length}`, ""]));
-      out.push(...(top.length ? top.map(([u, k], i) => `${i ? "▫" : "🥇"} ${n.get(Number(u))}: ${k}`) : ["Счёт не открыт."]));
+      out.push(...(top.length ? top.map(([u, k], i) => `${i ? "▫" : "🥇"} ${tag(n, Number(u))}: ${k}`) : ["Счёт не открыт."]));
     }
     return { text: out.join("\n"), kb: inline([[this.b("▶ Ещё раз", `g_${s.g}`, "positive"), this.b("🎉 Другая", "menu")]]), fresh: true };
   }
@@ -405,7 +405,7 @@ export class Party {
     const s = t.state, n = await this.d.names([s.o, ...s.m]), base = { card: `santa:${t.id}`, until: Math.min(Date.parse(t.until), this.d.now() + HOUR) };
     if (!s.to) {
       return {
-        ...base, text: ["🎅 Тайный Санта", "", "Каждый получит тайного друга: ему и готовите подарок или тёплые слова.", "", `🎁 Участвуют: ${s.m.length}`, ...s.m.slice(0, 30).map((u) => `▫ ${n.get(u)}`), "", `Жеребьёвку проводит ${n.get(s.o)}, когда соберутся все. Нужно от ${PT.santaMin} человек.`].join("\n"),
+        ...base, text: ["🎅 Тайный Санта", "", "Каждый получит тайного друга: ему и готовите подарок или тёплые слова.", "", `🎁 Участвуют: ${s.m.length}`, ...s.m.slice(0, 30).map((u) => `▫ ${tag(n, u)}`), "", `Жеребьёвку проводит ${tag(n, s.o)}, когда соберутся все. Нужно от ${PT.santaMin} человек.`].join("\n"),
         kb: inline([[this.b("🎁 Участвую", "sj", "positive", t.id), this.b("🎲 Жребий", "sd", "primary", t.id)], [this.b("🏁 Отменить", "sx", undefined, t.id)]]),
       };
     }
@@ -509,7 +509,7 @@ export class Party {
     if (!s.to) return { text: "🎅 Тайный Санта отменён. Собрать заново: «Эль, санта».", fresh: true };
     const parts = ["🎅 Маски сняты! Кто кому дарил:\n"];
     for (const u of s.m) {
-      const l = `🎁 ${n.get(u)} → ${n.get(s.to[u])}${s.w?.[u] ? `\n      «${own(s.w[u])}»` : ""}`;
+      const l = `🎁 ${tag(n, u)} → ${tag(n, s.to[u])}${s.w?.[u] ? `\n      «${own(s.w[u])}»` : ""}`;
       if (parts[parts.length - 1].length + l.length > 3500) parts.push(l); // большой беседе хватит и двух сообщений, но не одного
       else parts[parts.length - 1] += `\n${l}`;
     }
@@ -575,7 +575,7 @@ export class Party {
     return { ...(await this.meetView(t)), fresh: true, ...(t.started ? {} : { snack: "Сбор уже назначен" }) };
   }
   private async meetView(t: TableRow<MeetState>, pre: string[] = []): Promise<View> {
-    const s = t.state, n = await this.d.names(Object.keys(s.v).map(Number)), by = (k: number) => Object.keys(s.v).filter((u) => s.v[u] === k).map((u) => n.get(Number(u)));
+    const s = t.state, n = await this.d.names(Object.keys(s.v).map(Number)), by = (k: number) => Object.keys(s.v).filter((u) => s.v[u] === k).map((u) => tag(n, Number(u)));
     return {
       card: `meet:${t.id}`, until: Math.min(s.at, this.d.now() + 3 * HOUR),
       text: [...pre, `📅 Сбор: ${s.t}`, `🕒 ${when(s.at)}`, "", ...[["✅ Идут", 0], ["🤔 Думают", 1], ["❌ Не смогут", 2]].map(([l, k]) => `${l}: ${by(k as number).join(", ") || "пока никого"}`), "", ...(s.r ? [] : ["Напомню за полчаса."])].join("\n").trimEnd(),
@@ -625,7 +625,7 @@ export class Party {
   /** Строки званий за неделю; пусто - наградить некого. */
   async titleLines(peer: number, from: string, to: string): Promise<string[]> {
     const r = await this.d.store.weekTitles(peer, from, to), n = await this.d.names([...new Set(Object.values(r).filter((x) => x).map((x) => x!.u))]);
-    const l = (k: keyof typeof r, t: string, f: (n: number) => string) => r[k] ? [`${t}: ${n.get(r[k]!.u)}`, `      ${f(r[k]!.n)}`] : [];
+    const l = (k: keyof typeof r, t: string, f: (n: number) => string) => r[k] ? [`${t}: ${tag(n, r[k]!.u)}`, `      ${f(r[k]!.n)}`] : [];
     const msg = (k: number) => many(k, "сообщение", "сообщения", "сообщений");
     return [
       ...l("msgs", "🗣 Голос недели", msg), ...l("days", "💛 Душа беседы", (k) => `${many(k, "день", "дня", "дней")} из семи`), ...l("night", "🦉 Сова", (k) => `${msg(k)} после полуночи`),

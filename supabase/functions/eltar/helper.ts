@@ -127,6 +127,6 @@ export class Helpers {
       await this.d.store.askDone(id, u, null);
       return { text: `✖ Вопрос №${id} закрыт без ответа.` };
     }
-    throw new GameError("Кнопка устарела.");
+    throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   }
 }

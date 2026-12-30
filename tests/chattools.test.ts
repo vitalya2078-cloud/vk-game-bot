@@ -59,7 +59,7 @@ Deno.test("бан на срок с причиной: банлист, причи�
   const t = await makeBot();
   t.vk.chatAdmins = [ADMIN];
   await say(t, ADMIN, "бан 1д спам рекламой", reply(C));
-  assertMatch(lastText(t), /забанен в беседе на 1 дн\. и исключён[\s\S]*Причина: спам рекламой/);
+  assertMatch(lastText(t), /забанен в беседе на 1 день и исключён[\s\S]*Причина: спам рекламой/);
   await say(t, ADMIN, "бан троллинг", reply(D));
   assertMatch(lastText(t), /навсегда/);
   await say(t, ADMIN, "банлист");
@@ -186,7 +186,7 @@ Deno.test("порядок: удалить, чистка, закреп, ссыл�
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, 0, "молча");
   await say(t, ADMIN, "чистка 5", { conversation_message_id: 300 });
   assertEquals(t.vk.last("messages.delete").cmids, "295,296,297,298,299,300");
-  assertMatch(lastText(t), /последние 5/);
+  assertMatch(lastText(t), /сообщений: 5/);
   await say(t, ADMIN, "закреп", reply(B, 42));
   assertEquals(t.vk.last("messages.pin").conversation_message_id, 42);
   await say(t, ADMIN, "открепить");
@@ -280,7 +280,7 @@ Deno.test("участники из ВК: онлайн, созыв, массов�
   await say(t, ADMIN, "ранг 1", reply(C));
   await say(t, ADMIN, "кик молчунов 30");
   m = t.vk.out().filter((x) => x.peer_id === ADMIN).at(-1)!;
-  assertMatch(m.message, /Молчат дольше 30 дн\.: 1/);
+  assertMatch(m.message, /Молчат дольше 30 дней: 1/);
   t.vk.reset();
   await t.press(ADMIN, kbPayloads(m).find((p) => p.a === "mk")!, CHAT);
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.removeChatUser").map((c) => c.params.member_id), [B]);

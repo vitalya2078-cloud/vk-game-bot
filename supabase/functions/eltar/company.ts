@@ -5,7 +5,7 @@ import { GameError, Rng } from "./engine.ts";
 import type { TableRow } from "./chatlife.ts";
 import { chatWord, dayNo } from "./riddles.ts";
 import type { Store } from "./store.ts";
-import { btn, Button, inline } from "./vk.ts";
+import { btn, Button, inline, tag } from "./vk.ts";
 import type { View } from "./bot.ts";
 
 const MIN = 60_000;
@@ -121,7 +121,7 @@ export class Company {
       if (t.state.g === "gs" && t.state.h! < t.state.hs!.length) return { text: "", snack: "Рано сдаваться: есть ещё подсказки" };
       return (await this.end(t)) ?? { text: "", snack: "Эта игра уже закончилась" };
     }
-    if (x !== "v" && x !== "hint") throw new GameError("Кнопка устарела.");
+    if (x !== "v" && x !== "hint") throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const r = await this.d.turn<string>(peer, (s, t) => {
       if (t.id !== id || Date.parse(t.until) <= this.d.now()) return { r: "Эта игра уже закончилась", save: false };
       if (x === "hint") {
@@ -169,12 +169,12 @@ export class Company {
     } else if (s.g === "tf") {
       const [q, ok, why] = FACTS[s.i], good = Object.keys(s.v).filter((u) => s.v[u] === (ok ? 1 : 0)).map(Number), n = await this.d.names(good.slice(0, 10));
       lines.push(TITLE.tf, "", `💬 ${q}`, "", ok ? "✅ Это правда." : "❌ Это ложь.", `      ${why}`, "");
-      lines.push(...(good.length ? [`🎯 Угадали: ${good.length} из ${Object.keys(s.v).length}`, ...good.slice(0, 10).map((u) => `▫ ${n.get(u)}`)] : ["Никто не угадал."]));
+      lines.push(...(good.length ? [`🎯 Угадали: ${good.length} из ${Object.keys(s.v).length}`, ...good.slice(0, 10).map((u) => `▫ ${tag(n, u)}`)] : ["Никто не угадал."]));
     } else {
       lines.push(TITLE.gs, "", `Ответ: ${s.w}`, "");
       if (s.win) {
         const pay = await this.d.pay(s.win, t.peer_id);
-        lines.push(`🏆 Угадывает ${(await this.d.names([s.win])).get(s.win)}!`, ...(pay.startsWith("+") ? [`      ${pay}`] : []));
+        lines.push(`🏆 Угадывает ${tag(await this.d.names([s.win]), s.win)}!`, ...(pay.startsWith("+") ? [`      ${pay}`] : []));
       } else lines.push("В этот раз никто не догадался.");
     }
     return { text: lines.join("\n"), kb: inline([[this.b("▶ Ещё раз", s.g, "positive"), this.b("🎉 Другая", "menu")]]), fresh: true };

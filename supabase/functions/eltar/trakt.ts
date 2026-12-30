@@ -99,7 +99,7 @@ export function sgSpot(p: Player, now: number): { weak: number; hard: number; ti
 export function sgHit(p: Player, spot: number, hold: boolean, now: number, rng: Rng): { pts: number; k: "weak" | "hard" | "mid" } {
   if (p.level < SG.level) throw new GameError(`На стены пускают с ${SG.level} уровня.`);
   if (!p.guild_id) throw new GameError("За замок бьются гильдии. Сначала вступите в одну из них.");
-  if (!SPOTS[spot]) throw new GameError("Кнопка устарела.");
+  if (!SPOTS[spot]) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   if (!sgOpen(now)) throw new GameError("Осада идёт в субботу и воскресенье.");
   if (!sgLeft(p, now)) throw new GameError("На сегодня силы кончились. Гильдия ещё держится!");
   if (p.data.battle) throw new GameError("Сначала закончите бой.");
@@ -172,7 +172,7 @@ export const pfLeft = (p: Player, now: number) => (free(p) ? PF.perDay : Math.ma
 export const goodPriceOf = (level: number) => Math.round(questReward(level).gold * PF.base);
 const have = (p: Player, k: Good) => p.data.gd?.[k] ?? 0;
 const good = (k: unknown): Good => {
-  if (!GOODS.includes(k as Good)) throw new GameError("Кнопка устарела.");
+  if (!GOODS.includes(k as Good)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   return k as Good;
 };
 
@@ -308,7 +308,7 @@ export class Trakt {
 
   private async send(u: number, i: number, o?: number): Promise<View> {
     const r = ROUTES[i], now = this.c.now();
-    if (!r) throw new GameError("Кнопка устарела.");
+    if (!r) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const { p } = await this.c.mutate(u, (q) => {
       if (q.gold < routeGold(q.level, r).cost) throw new GameError("Не хватает золота на товар.");
       cvSpend(q, "n", now);
@@ -591,7 +591,7 @@ export class Trakt {
       case "rmS": return this.store(p, o);
       case "rmB": {
         const k = good(x.k), v = Number(x.v), n = have(p, k);
-        if (!(v > 0)) throw new GameError("Кнопка устарела.");
+        if (!(v > 0)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
         if (n >= PF.carry) throw new GameError("Больше не унести. Сначала потратьте.");
         const r = await this.c.store.gdBuy(u, k, v);
         if (!r.left) await this.tell(await this.canTell([r.seller]), `🏪 Ваш товар раскупили: ${CRAFTS[k].ie} ${CRAFTS[k].it}.\nЗа последний: +${fmt(r.pay)} 🪙.`);
@@ -601,7 +601,7 @@ export class Trakt {
         const k = good(x.k), v = Math.floor(Number(x.v)), n = Math.floor(Number(x.n));
         if (!x.v) return this.lay(p, k, o);
         // цену присылает кнопка: держим её в разумных пределах
-        if (!(v > 0) || v > 1e7 || !(n > 0)) throw new GameError("Кнопка устарела.");
+        if (!(v > 0) || v > 1e7 || !(n > 0)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
         await this.c.store.gdPut(u, k, n, v, PF.lots);
         return { ...(await this.store(await again(), o, [`🏷 На прилавке: ${CRAFTS[k].ie} ${n} по ${fmt(v)} 🪙`])), snack: "Товар на прилавке" };
       }

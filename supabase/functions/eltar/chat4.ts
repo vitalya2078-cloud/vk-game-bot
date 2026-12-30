@@ -368,7 +368,7 @@ export class ChatPanel {
       const told = await this.report(u, peer).catch((e) => (console.error("panel report", e), false));
       return { text: told ? "✅ Готово. Итог отправил в беседу." : "🏠 Настройки закрыты.", kb: HIDE_KB, exit: true };
     }
-    if (!ChatPanel.isKey(key)) throw new GameError("Кнопка устарела.");
+    if (!ChatPanel.isKey(key)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     return this.bind(await this.act(u, peer, key), peer);
   }
 
@@ -385,13 +385,13 @@ export class ChatPanel {
     if (key === "ch") return this.check(peer);
     if (key.startsWith("cf:")) {
       const id = key.slice(3), l = id === "all" ? checkMiss(c0) : CHECKS.includes(id) ? [id] : [];
-      if (!l.length && id !== "all") throw new GameError("Кнопка устарела.");
+      if (!l.length && id !== "all") throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       for (const x of l) if (!optOn(OPTS[x], await this.store.chat(peer))) await this.setOpt(u, peer, x, OPTS[x].def!);
       return this.check(peer, l.length ? `✅ Включено: ${l.map((x) => OPTS[x].n.toLowerCase()).join(", ")}` : "");
     }
     if (key.startsWith("p:")) {
       const p = PRESETS[key.slice(2)];
-      if (!p) throw new GameError("Кнопка устарела.");
+      if (!p) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       let c = c0;
       for (const [id, v] of Object.entries(p.set)) if (!OPTS[id].is(c, v)) c = await this.setOpt(u, peer, id, v);
       return this.short(peer, u, "set", [`${p.b}: включено`, "", ...p.what.map((w) => `• ${w}`), "", "Поправить мелочи: «🎛 Точная настройка».", "Всё верно: «✅ Готово».", ...(c.bot_admin ? [] : ["", "⚠ Удалять и исключать смогу, когда назначите меня администратором."])].join("\n"));
@@ -399,19 +399,19 @@ export class ChatPanel {
     if (OLD[key]) return this.flip(u, peer, OLD[key]);
     if (key.startsWith("o:")) {
       const id = key.slice(2), o = OPTS[id];
-      if (!o) throw new GameError("Кнопка устарела.");
+      if (!o) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       return o.v.length > 2 || o.always ? this.optPage(id, c0) : this.flip(u, peer, id);
     }
     if (key.startsWith("v:")) {
       const [, id, v] = key.split(":"), o = OPTS[id];
-      if (!o?.v.some(([x]) => x === v)) throw new GameError("Кнопка устарела.");
+      if (!o?.v.some(([x]) => x === v)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       const c = o.is(c0, v) && !o.many ? c0 : await this.setOpt(u, peer, id, v);
       return o.many ? this.optPage(id, c) : { text: this.done(o, c), kb: this.secKb(o.s, c) };
     }
     if (key === "w+" || key === "w-") return this.short(peer, u, "s:pun", `⚙ ${(await this.c.settingsToggle(u, peer, key)).snack}`);
     if (key === "kb") return this.optPage("kb", c0);
     if (key.startsWith("kb:")) {
-      if (!["four", "all", "off"].includes(key.slice(3))) throw new GameError("Кнопка устарела.");
+      if (!["four", "all", "off"].includes(key.slice(3))) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       const c = await this.setOpt(u, peer, "kb", key.slice(3));
       return { text: this.done(OPTS.kb, c), kb: this.secKb("fun", c) };
     }
@@ -435,7 +435,7 @@ export class ChatPanel {
     if (key.startsWith("rk:")) {
       const [, id, k] = key.split(":");
       const R = rolesOf(c0.ext)[id];
-      if (!R || !ROLE_KEYS.includes(k)) throw new GameError("Кнопка устарела.");
+      if (!R || !ROLE_KEYS.includes(k)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       await this.c.need(peer, u, "ranks");
       if ((c0.access?.[k] ?? ACCESS[k].d) > me.rank) throw new GameError("Это право выше вашего ранга.");
       const has = new Set(roleKeys(id, c0.ext?.roles)), on = !has.has(k);
@@ -469,7 +469,7 @@ export class ChatPanel {
         return { text: "🎭 Напишите название следующим сообщением. Можно со значком впереди:\n🎧 Диджей\n\nЖду 5 минут. Передумали: «отмена».", kb: persistent([[this.k("✖ Отмена", id ? `rl:${id}` : "rl", "negative")]]) };
       }
       const inp = INPUTS[what];
-      if (!inp) throw new GameError("Кнопка устарела.");
+      if (!inp) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       await this.setInput(u, { peer, k: what, at: Date.now() });
       return {
         text: `${inp.ask}\nЖду 5 минут. Передумали: «отмена».`,
@@ -478,7 +478,7 @@ export class ChatPanel {
     }
     if (key.startsWith("a:")) {
       const acKey = key.slice(2);
-      if (!ACCESS[acKey]) throw new GameError("Кнопка устарела.");
+      if (!ACCESS[acKey]) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       await this.c.need(peer, u, "ranks");
       const c = await this.store.chat(peer);
       const acc = c.access ?? {};
@@ -495,7 +495,7 @@ export class ChatPanel {
       const c = await this.store.chat(peer);
       return { text: r?.text || "Готово.", kb: this.moreKb(c, u) };
     }
-    throw new GameError("Кнопка устарела.");
+    throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   }
 
   /** Текст в личке, которого ждёт пульт после «✏ Приветствие», «➕ Слово» и т. п. null - не ждём. */

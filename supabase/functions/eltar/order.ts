@@ -10,7 +10,7 @@ import { plural } from "./foes.ts";
 import { renderChart } from "./images.ts";
 import { mskDay } from "./progress.ts";
 import { type ChatExt, DbError, type Store } from "./store.ts";
-import { fmt } from "./vk.ts";
+import { fmt, tag, daysN } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 
 export const ORDER = { jobs: 10, limits: 20, jobMin: 60, fewMax: 1000 };
@@ -88,7 +88,7 @@ export class Order {
     return r < 0 ? `⏳ «${key}»: на сегодня ваши ${l.n} ${plural(l.n!, "раз", "раза", "раз")} кончились. Завтра снова можно.` : `⏳ «${key}» можно вызывать раз в ${this.gap(l.g!)}. Ещё ${r < 60 ? `${r} мин` : `${Math.ceil(r / 60)} ч`}.`;
   }
   private gap(min: number): string {
-    return min % 1440 === 0 ? `${min / 1440} дн.` : min % 60 === 0 ? `${min / 60} ч` : `${min} мин`;
+    return min % 1440 === 0 ? daysN(min / 1440) : min % 60 === 0 ? `${min / 60} ч` : `${min} мин`;
   }
 
   /** Своё имя и знак команд беседы. null - обращения нет. */
@@ -245,7 +245,7 @@ export class Order {
     if (on) lb[k] = 1;
     else delete lb[k];
     await this.c.extra.setExt(peer, { lb: Object.keys(lb).length ? lb : null });
-    return { text: `${on ? "🚫 Под запретом" : "✅ Снова можно"}: ${LINKS[k].name}.${on ? "\nСообщения участников с ними буду удалять, модерации это не касается." : ""}${on && !me.botAdmin ? "\n⚠ Сделайте бота администратором, иначе он не сможет удалять." : ""}\n\nВесь список: «запреты ссылок».` };
+    return { text: `${on ? "🚫 Под запретом" : "✅ Снова можно"}: ${LINKS[k].name}.${on ? "\nСообщения участников с ними буду удалять, модерации это не касается." : ""}${on && !me.botAdmin ? "\n⚠ Дайте мне права администратора, иначе не смогу удалять." : ""}\n\nВесь список: «запреты ссылок».` };
   }
   private async links(peer: number): Promise<View> {
     const c = await this.store.chat(peer), lb = (await this.c.extra.ext(peer)).lb ?? {};
@@ -306,7 +306,7 @@ export class Order {
       if (j.every < 720) throw new GameError("Созыв по часам не чаще раза в 12 часов, иначе люди отключат уведомления.");
     }
     const id = await this.put(peer, u, j.cmd, j.next, j.every);
-    return { text: `🗓 Записал: «${j.cmd}», ${human(j.every)}.\nПервый раз: ${msk(j.next)} (МСК).\n\nНомер ${id}, убрать: «-расписание ${id}».` };
+    return { text: `🗓 Записал: «${j.cmd}», ${human(j.every)}.\nПервый раз: ${msk(j.next)} по Москве.\n\nНомер ${id}, убрать: «-расписание ${id}».` };
   }
   private async timer(peer: number, u: number, arg: string): Promise<View> {
     const w = arg ? parseWhen(arg, this.c.clock()) : null;
@@ -316,7 +316,7 @@ export class Order {
     this.check(w.body);
     if (/^созыв/i.test(w.body)) await this.c.need(peer, u, "call");
     const id = await this.put(peer, u, w.body, w.at, null);
-    return { text: `⏲ «${w.body}» запустится ${msk(w.at)} (МСК).\n\nПередумали? «-расписание ${id}».` };
+    return { text: `⏲ «${w.body}» запустится ${msk(w.at)} по Москве.\n\nПередумали? «-расписание ${id}».` };
   }
   private async jobs(peer: number): Promise<View> {
     const l = await this.store.jobs(peer);
@@ -329,7 +329,7 @@ export class Order {
   }
   private async jobDel(peer: number, u: number, id: string | undefined): Promise<View> {
     await this.c.need(peer, u, "settings");
-    if (!/^\d{1,12}$/.test(id ?? "")) throw new GameError("Укажите номер: «-расписание 12». Список: «расписание».");
+    if (!/^\d{1,12}$/.test(id ?? "")) throw new GameError("Напишите номер: «-расписание 12». Список: «расписание».");
     await this.store.jobDel(peer, Number(id)).catch((e) => {
       throw e instanceof DbError && e.code === "NOT_FOUND" ? new GameError("Такого номера в расписании нет.") : e;
     });
@@ -342,7 +342,7 @@ export class Order {
     const l = await this.store.charTop(peer, days, 10), n = await this.c.names(l.map((x) => x.u)), when = days === 1 ? "сегодня" : days === 7 ? "за неделю" : "за месяц";
     return {
       text: l.length
-        ? [`✍ Кто сколько написал ${when}`, "", ...l.flatMap((x, i) => [`${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${n.get(x.u) ?? "Участник"}`, `      ${fmt(x.n)} ${plural(x.n, "символ", "символа", "символов")}, в среднем ${Math.round(x.n / Math.max(1, x.m))} на сообщение`]), "", "Ещё: «символы сегодня», «символы месяц»."].join("\n")
+        ? [`✍ Кто сколько написал ${when}`, "", ...l.flatMap((x, i) => [`${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${tag(n, x.u)}`, `      ${fmt(x.n)} ${plural(x.n, "символ", "символа", "символов")}, в среднем ${Math.round(x.n / Math.max(1, x.m))} на сообщение`]), "", "Ещё: «символы сегодня», «символы месяц»."].join("\n")
         : `✍ Символы ${when} ещё не набрались. Считаю с последнего обновления.`,
       priv: true,
     };
@@ -358,7 +358,7 @@ export class Order {
     const now = this.c.clock();
     await this.c.extra.setExt(peer, { onl: new Date(now).toISOString() });
     const l = await this.store.onlineGet(peer, now);
-    if (l.length < 2) return { text: "🟢 Начинаю считать, сколько людей в сети. Замер раз в час, первый график будет через пару часов.\n\nЕсли бот не администратор беседы, людей он не видит." };
+    if (l.length < 2) return { text: "🟢 Начинаю считать, сколько людей в сети. Замер раз в час, первый график будет через пару часов.\n\nБез прав администратора я не вижу, кто в сети." };
     const top = [...l].sort((a, b) => b.n - a.n)[0], hour = (t: string) => `${String(new Date(Date.parse(t) + 3 * 3_600_000).getUTCHours()).padStart(2, "0")}:00`;
     const photo = await this.c.upload(peer, await renderChart(l.map((x) => ({ day: "", msgs: x.n, label: hour(x.at).slice(0, 2) })), "Кто в сети по часам, МСК")).catch((e) => (console.error("online chart", e), undefined));
     return { text: `🟢 В сети за сутки\n\n📈 Больше всего: ${top.n} в ${hour(top.at)}\n📊 В среднем: ${Math.round(l.reduce((a, x) => a + x.n, 0) / l.length)}`, photo };

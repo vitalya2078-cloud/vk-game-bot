@@ -36,7 +36,7 @@ Deno.test("биржа: главный экран объясняет, заявк�
   await tap(A, "q", { n: 50 });
   assertMatch(last().message, /Шаг 2 из 2\. Почём/);
   const o = await tap(A, "o", { p: 5 });
-  assertMatch(last().message, /Заявка в стакане[\s\S]*Продаю: 50 🎇 по 5 💰/);
+  assertMatch(last().message, /Заявка ждёт на бирже[\s\S]*Продаю: 50 🎇 по 5 💰/);
   await t.press(A, o, X); // второе нажатие подряд ничего не меняет
   assertEquals(await has(A), [250, 0]);
   // покупатель: сразу по лучшей цене
@@ -81,7 +81,7 @@ Deno.test("биржа: стакан общий на все беседы, луч�
 Deno.test("биржа: отказы понятны, в личке ведёт в беседу, разговору не мешает, выключается вместе с кронами", async () => {
   const { t, say, has, last } = await start();
   assertMatch(await say(B, "продать 5 искр по 6"), /Не хватает искр: в этой беседе у вас 0/);
-  assertMatch(await say(B, "купить 100 искр по 20"), /Заявка в стакане/);
+  assertMatch(await say(B, "купить 100 искр по 20"), /Заявка ждёт на бирже/);
   assertMatch(await say(B, "купить 101 искру по 5"), /осталось 100 🎇/);
   assertMatch(await say(B, "купить 5 искр по 21"), /от 1 до 20/);
   assertMatch(await say(B, "купить 500 искр по 5"), /от 1 до 200/);
@@ -110,11 +110,11 @@ Deno.test("биржа беседы: свои заявки видят тольк�
   await say(A, "биржа"); await tap(A, "p", { c: 1 });
   assertMatch(last().message, /🏡 Биржа беседы\n\nМеняются только люди этой беседы/);
   await tap(A, "t", { s: "s", c: 1 }); await tap(A, "q", { n: 10, c: 1 }); await tap(A, "o", { p: 3, c: 1 });
-  assertMatch(last().message, /Заявка в стакане\n🏡 Биржа беседы/);
+  assertMatch(last().message, /Заявка ждёт на бирже\n🏡 Биржа беседы/);
   assertMatch(await say(C, "стакан беседы", Y), /Продают искры:\nпока нет/);
   assertMatch(await say(C, "стакан заявок", Y), /Продают искры:\nпока нет/);
-  assertMatch(await say(C, "купить 10 искр по 5 в беседе", Y), /Заявка в стакане/); // своя беседа, чужая заявка не видна
-  assertMatch(await say(C, "купить 10 искр по 4", Y), /Заявка в стакане/);
+  assertMatch(await say(C, "купить 10 искр по 5 в беседе", Y), /Заявка ждёт на бирже/); // своя беседа, чужая заявка не видна
+  assertMatch(await say(C, "купить 10 искр по 4", Y), /Заявка ждёт на бирже/);
   assertMatch(await say(C, "мои заявки", Y), /1\. 🏡 Покупаю 10 🎇 по 5 💰\n2\. 🌍 Покупаю 10 🎇 по 4/);
   assertMatch(await say(B, "стакан беседы"), /🔸 по 3 💰 × 10 🎇/);
   assertMatch(await say(B, "купить 10 искр по 5 в беседе"), /Куплено: 10 🎇 за 30 💰/);

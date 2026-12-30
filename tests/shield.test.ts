@@ -43,13 +43,13 @@ Deno.test("варны: срок, причины, сгорание, снять н
   const t = await start();
   await say(t, A, "лимит варнов 5");
   await say(t, A, "варн 7д ругань", B);
-  assertMatch(out(t).message, /варн 1\/5, сгорит через 7 дн\.\.[\s\S]*ругань|варн 1\/5, сгорит через 7 дн\.[\s\S]*ругань/);
+  assertMatch(out(t).message, /варн 1\/5, сгорит через 7 дней\.[\s\S]*ругань/);
   await say(t, A, "срок варнов 2д");
   await say(t, A, "варн спам", B);
   await say(t, A, "срок варнов выкл");
   await say(t, A, "варн флуд", B);
   await say(t, A, "варны", B);
-  assertMatch(out(t).message, /3\/5[\s\S]*1\. ругань\n.*сгорит[\s\S]*2\. спам\n.*сгорит[\s\S]*3\. флуд\n[^\n]*Игрок811$/);
+  assertMatch(out(t).message, /3\/5[\s\S]*1\. ругань\n.*сгорит[\s\S]*2\. спам\n.*сгорит[\s\S]*3\. флуд\n[^\n]*\[id811\|Игрок811\]$/);
   await t.db.query("update eltar.chat_warns set until = now() - interval '1 minute' where reason = 'спам'");
   await t.bot.tick();
   assertEquals((await mem(t, B)).warns, 2);
@@ -155,7 +155,7 @@ Deno.test("союз: общий бан, модераторы, беседа бе�
   assertMatch(out(t).message, /для модераторов союза/);
   await say(t, A, "Эль, союз модер", C);
   await say(t, C, "Эль, союз бан 3д спам", B);
-  assertMatch(out(t).message, /в бане союза «Северный Свет» на 3 дн\.[\s\S]*спам[\s\S]*общими банами: 1/);
+  assertMatch(out(t).message, /в бане союза «Северный Свет» на 3 дня[\s\S]*спам[\s\S]*общими банами: 1/);
   assertEquals([(await mem(t, B)).banned, (await mem(t, B, CHAT2)).banned], [true, false]);
   await say(t, A, "Эль, союз баны вкл", undefined, { peer_id: CHAT2 });
   await t.msg(B, "", { peer_id: CHAT2, action: { type: "chat_invite_user_by_link", member_id: B } });

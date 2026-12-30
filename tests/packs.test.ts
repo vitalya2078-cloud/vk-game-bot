@@ -40,9 +40,9 @@ Deno.test("кто привёл: приглашения, топ зазывал и
   await say(t, C, "кто пригласил", B);
   assertMatch(last(t), /не знаю[\s\S]*Приглашений от этого участника: 1/);
   await say(t, C, "кого пригласил", A);
-  assertMatch(last(t), /приглашённых 2, в беседе 1[\s\S]*🚪 Игрок22/);
+  assertMatch(last(t), /приглашённых 2, в беседе 1[\s\S]*🚪 \[id22\|Игрок22\]/);
   await say(t, C, "топ зазывал");
-  assertMatch(last(t), /🥇 Игрок10: 2, остались 1\n🥈 Игрок11: 1/);
+  assertMatch(last(t), /🥇 \[id10\|Игрок10\]: 2, остались 1\n🥈 \[id11\|Игрок11\]: 1/);
   await say(t, C, "топ зазывал ерунда");
   assertMatch(last(t), /Не понял срок/);
   tidy(t);
@@ -69,7 +69,7 @@ Deno.test("топы: голосовые, стикеры, кружки и мат;
   await say(t, B, "", undefined, { attachments: [{ type: "sticker" }] });
   await say(t, B, "", undefined, { attachments: [{ type: "video_message" }] });
   await say(t, C, "ну бля");
-  for (const [w, re] of [["топ голосовых", /Игрок10: 3 голосовых/], ["топ стикеров год", /Игрок11: 1 стикер/], ["топ кружков год", /Игрок11: 1 кружок/], ["топ мата год", /Игрок12: 1 сообщение/], ["топ сообщений год", /Игрок10: 4 сообщения/], ["топ стикеров 01.12.2020", /Пока никого/]] as [string, RegExp][]) {
+  for (const [w, re] of [["топ голосовых", /Игрок10\]: 3 голосовых/], ["топ стикеров год", /Игрок11\]: 1 стикер/], ["топ кружков год", /Игрок11\]: 1 кружок/], ["топ мата год", /Игрок12\]: 1 сообщение/], ["топ сообщений год", /Игрок10\]: 4 сообщения/], ["топ стикеров 01.12.2020", /Пока никого/]] as [string, RegExp][]) {
     await say(t, C, w);
     assertMatch(last(t), re, w);
   }
@@ -86,7 +86,7 @@ Deno.test("вышедшие: ранги и браки снимаются пос�
   t.vk.members = [{ id: A }, { id: C }];
   await t.db.exec(`update eltar.chat_members set role = 2 where user_id in (${A}, ${B}); insert into eltar.marriages (peer_id, a, b) values (${CHAT}, ${A}, ${B})`);
   await say(t, ADMIN, "снять ранги вышедших");
-  assertMatch(last(t), /Игрок11, ранг 2/);
+  assertMatch(last(t), /\[id11\|Игрок11\], ранг 2/);
   assertNotMatch(last(t), /Игрок10/);
   const p = btns(t, "rank");
   await t.press(C, p, CHAT);
@@ -145,7 +145,7 @@ Deno.test("совместимость не зависит от порядка; �
   t.advance(5 * 3_600_000);
   await say(t, A, "улучшить член");
   await say(t, B, "топ членов");
-  assertMatch(last(t), /🥇 Игрок10: \d+ см/);
+  assertMatch(last(t), /🥇 \[id10\|Игрок10\]: \d+ см/);
   await say(t, A, "сбросить член");
   assertEquals((await t.store.chatMember(CHAT, A)).ext?.pn, undefined);
   await say(t, B, "рп 18 без меня");

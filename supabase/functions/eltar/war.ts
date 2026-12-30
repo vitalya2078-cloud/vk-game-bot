@@ -127,7 +127,7 @@ export function serve(p: Player, pts: number): number {
   return n;
 }
 export function join(p: Player, k: number, now: number): void {
-  if (!SIDES[k]) throw new GameError("Кнопка устарела.");
+  if (!SIDES[k]) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   if (p.level < WAR.level) throw new GameError(`Стороны берут с ${WAR.level} уровня.`);
   const f = p.data.fc;
   if (f?.k === k) throw new GameError("Вы уже на этой стороне.");
@@ -144,7 +144,7 @@ export const WAR_SHOP: Record<string, { b: string; t: string; cost: number; day:
 };
 export function warBuy(p: Player, id: string, rng: Rng): string {
   const f = p.data.fc, x = WAR_SHOP[id];
-  if (!f || !x) throw new GameError("Кнопка устарела.");
+  if (!f || !x) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   if (rankOf(f.p) < x.rank) throw new GameError(`Нужно звание «${RANKS[x.rank].n}».`);
   if ((f.s?.[id] ?? 0) >= x.day) throw new GameError("На сегодня всё раскупили. Завтра привезут ещё.");
   if (f.m < x.cost) throw new GameError(`Не хватает доблести: нужно ${x.cost}, у вас ${f.m}.`);

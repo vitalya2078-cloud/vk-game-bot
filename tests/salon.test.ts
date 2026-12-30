@@ -51,7 +51,7 @@ Deno.test("правда, никогда не, батл, фильм", async () =>
   assertEquals(snack(t), "Сначала ответьте сами");
   await go(A, "v", 0);
   await go(B, "v", 1);
-  assertMatch(await go(B, "nq"), /🙋 Было: Игрок971/);
+  assertMatch(await go(B, "nq"), /🙋 Было: \[id971\|Игрок971\]/);
   assert((await st()).state.i !== NEVER.indexOf(q));
   await say(A, "Эль, батл");
   assertMatch(last(t).message, /Я никогда не/, "сначала закончим эту");
@@ -72,7 +72,7 @@ Deno.test("правда, никогда не, батл, фильм", async () =>
   await go(B, "hint");
   assertMatch(last(t).message, /начинается на/);
   assertMatch(await go(A, "nq"), /Это был «/);
-  assertMatch(await go(A, "end"), /🥇 Игрок972: 1/);
+  assertMatch(await go(A, "end"), /🥇 \[id972\|Игрок972\]: 1/);
   assert(!(await t.bot.chat.extra.ext(CHAT)).pg);
   await t.db.close();
 });
@@ -145,7 +145,7 @@ Deno.test("Санта, розыгрыш, сбор", async () => {
   const at = new Date(t.now() + 2 * HOUR + 3 * HOUR), hm = `${String(at.getUTCHours()).padStart(2, "0")}:${String(at.getUTCMinutes()).padStart(2, "0")}`;
   assertMatch(await say(A, `Эль, сбор ${hm} идём в кино`), /Сбор: идём в кино/);
   await go(B, "mv", 0, "meet"); await go(C, "mv", 2, "meet");
-  assertMatch(last(t).message, /Не смогут: Игрок973/);
+  assertMatch(last(t).message, /Не смогут: \[id973\|Игрок973\]/);
   await go(B, "mx", undefined, "meet");
   assertMatch(snack(t), /кто собирал/);
   t.advance(95 * 60_000);
@@ -163,7 +163,7 @@ Deno.test("цитаты, звания, серия, дни рождения, во
   assertMatch(await say(B, "цитата", { reply_message: { from_id: A, text: "Я не опоздал, это вы рано" } }), /уже записана/);
   assertMatch(await say(A, "цитата", { reply_message: { from_id: A, text: "Себя любимого" } }), /Себя не цитируют/);
   assertMatch(await say(C, "Эль, цитаты"), /Цитаты беседы[\s\S]*1 из 1/);
-  assertMatch(await say(C, "Эль, звания"), /Голос недели[\s\S]*Мастер слова: Игрок971/);
+  assertMatch(await say(C, "Эль, звания"), /Голос недели[\s\S]*Мастер слова: \[id971\|Игрок971\]/);
   assertMatch(await say(C, "Эль, серия"), /Дней подряд: 1[\s\S]*засчитан/);
   // серия через дни: дыра рвёт
   await t.db.exec(`insert into eltar.chat_activity (peer_id, user_id, day, msgs) select ${CHAT}, u, ((now() at time zone 'UTC') + interval '3 hours')::date - d, 1 from unnest(array[${A}, ${B}]) u, unnest(array[1,2,4,5,6,7]) d`);
@@ -217,6 +217,6 @@ Deno.test("розыгрыш честный, поздравления выклю�
   for (const n of [1, 2, 3]) await t.db.exec(`insert into eltar.chat_activity (peer_id, user_id, day, msgs, night) values (${CHAT}, ${C}, '${day(n)}', 20, 6) on conflict (peer_id, day, user_id) do nothing`);
   t.advance(mon - t.now());
   await t.bot.tick();
-  assert(said(t).some((x) => /Звания недели[\s\S]*Голос недели: Игрок973[\s\S]*Сова: Игрок973/.test(x.message)));
+  assert(said(t).some((x) => /Звания недели[\s\S]*Голос недели: \[id973\|Игрок973\][\s\S]*Сова: \[id973\|Игрок973\]/.test(x.message)));
   await t.db.close();
 });

@@ -198,7 +198,7 @@ export class Dosug {
       case "gv": return this.duels.view(u, p, code, [], q.y === undefined ? -1 : Math.min(4, Math.max(0, Number(q.y))));
       case "gm1": return this.duels.move(u, p, code, i);
       case "gq": return this.duels.answer(u, p, code, n, Number(q.j));
-      default: throw new GameError("Кнопка устарела.");
+      default: throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     }
   }
 
@@ -292,7 +292,7 @@ export class Dosug {
   private async bigAnswer(u: number, p: Player | null, w: number, i: number): Promise<View> {
     const now = this.c.now(), c = BIG[w % BIG.length], day = (new Date(now + 3 * HOUR).getUTCDay() + 6) % 7;
     if (w !== weekId(now) || day === 6) return this.big(u, ["Это дело уже закрыто.", ""]);
-    if (!c.who[i]) throw new GameError("Кнопка устарела.");
+    if (!c.who[i]) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const { r } = await this.edit(u, (m) => {
       if (m.bc?.w === w) return "was";
       m.bc = { w, a: i, d: day };
@@ -319,7 +319,7 @@ export class Dosug {
     };
   }
   private async mood(u: number, i: number): Promise<View> {
-    if (!(i >= 0 && i < 5)) throw new GameError("Кнопка устарела.");
+    if (!(i >= 0 && i < 5)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const day = mskDay(this.c.now());
     await this.edit(u, (m) => {
       const di = m.di ??= {};
@@ -399,7 +399,7 @@ export class Dosug {
     };
   }
   private async letterAsk(u: number, i: number): Promise<View> {
-    if (!TERMS[i]) throw new GameError("Кнопка устарела.");
+    if (!TERMS[i]) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     await this.wait(u, "ls", i);
     return { text: `⏳ ${TERMS[i][0]}. Напишите письмо одним сообщением, до ${DS.letter} знаков.\n\nО чём вы сейчас думаете? Чего ждёте? Что хочется напомнить?`, kb: inline([[this.b("✖ Отмена", "ls")]]) };
   }
@@ -512,7 +512,7 @@ export class Dosug {
     return this.sagaPage(u, p, [], m.sg);
   }
   private async sagaRing(u: number, ch: number): Promise<View> {
-    if (!(ch > 2 && ch <= EPIC_CH.length)) throw new GameError("Кнопка устарела.");
+    if (!(ch > 2 && ch <= EPIC_CH.length)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     if (ch <= epicOpen(this.c.now())) return this.sagaPage(u, null);
     await this.edit(u, (m) => { delete m.sg?.q; });
     await this.c.store.meRing(u, EPIC_OPEN[ch - 1]);
@@ -520,7 +520,7 @@ export class Dosug {
   }
   private async sagaPhoto(u: number, p: Player | null, peer: number, k: number): Promise<View> {
     const e = EPIC_ENDS[k];
-    if (!e || !(await this.me(u)).sg?.ends.includes(e[0])) throw new GameError("Кнопка устарела.");
+    if (!e || !(await this.me(u)).sg?.ends.includes(e[0])) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     return this.photo(peer, { head: e[0], sub: `Сага «${EPIC_NAME}»`, art: "fishing", color: 0xe9c478ff, foot: p?.name ?? await this.c.name(u) }, await this.link(p, "saga"), "А как закончится у тебя?");
   }
   /** Владельцу: где читают и где бросают. */
@@ -585,7 +585,7 @@ export class Dosug {
   }
   /** Мастера: сначала берём кроны, не вышло - build вернёт. */
   private async hands(u: number, i: number, n: number, c: number): Promise<View> {
-    if (!Number.isInteger(c) || c < HANDS || c > 100_000) return { text: "", snack: "Кнопка устарела." };
+    if (!Number.isInteger(c) || c < HANDS || c > 100_000) return { text: "", snack: "Эта кнопка уже не работает. Откройте экран заново." };
     await this.c.crowns(u, -c);
     return this.build(u, i, n, c);
   }
@@ -622,7 +622,7 @@ export class Dosug {
     };
   }
   private async babyNew(u: number, k: string): Promise<View> {
-    if (!Object.hasOwn(BABIES, k)) throw new GameError("Кнопка устарела.");
+    if (!Object.hasOwn(BABIES, k)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     await this.edit(u, (m) => {
       m.bb ??= { k, n: BABIES[k].n, f: 0, p: 0, l: 0, w: 0 };
       m.w = { k: "bn", t: this.c.now() };
@@ -674,13 +674,13 @@ export class Dosug {
   }
   private async yearPhoto(p: Player | null, peer: number): Promise<View> {
     const y = this.year();
-    if (!p || !y) throw new GameError("Кнопка устарела.");
+    if (!p || !y) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const c = p.data.c ?? {}, sub = [`Побед: ${fmt(c.kills ?? 0)}`, `боссов: ${fmt(c.bosses ?? 0)}`, ...(c.riddle ? [`загадок: ${fmt(c.riddle)}`] : [])].join(", ");
     return this.photo(peer, { head: `Мой ${y} год в Эльтаре`, sub, art: `cls_${p.cls}`, color: 0xe9c478ff, foot: `${p.name}, ${p.level} уровень` }, await this.link(p, "itogi"), "А как прошёл твой год?");
   }
   private async quizPhoto(u: number, p: Player | null, peer: number, id: string, k: number): Promise<View> {
     const q = QUIZZES.find((x) => x.id === id), r = q?.r[k];
-    if (!q || !r) throw new GameError("Кнопка устарела.");
+    if (!q || !r) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     return this.photo(peer, { head: r[1], sub: `Тест «${q.n}»`, art: QUIZ_ART[id][k], color: 0xe9c478ff, foot: p?.name ?? await this.c.name(u) }, await this.link(p, `test_${id}`), "А ты кто?");
   }
   private async photo(peer: number, card: VictoryCard, link: string, ask: string): Promise<View> {

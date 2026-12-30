@@ -34,7 +34,7 @@ export class Treasury {
     if (to === u) throw new GameError("Себе переводить не нужно 🙂");
     if (!Number.isInteger(amount) || amount < GOLD_SEND.min) throw new GameError(`Сколько перевести? Не меньше ${GOLD_SEND.min} 🪙. Пример: «перевести 12 500».`);
     const me = await this.c.store.getPlayer(u);
-    if (!me) throw new GameError("Сначала создайте героя - напишите «начать».");
+    if (!me) throw new GameError("Сначала нужен герой: напишите мне «начать», это минута.");
     const friend = await this.c.store.getPlayer(to);
     if (!friend) throw new GameError("У этого игрока ещё нет героя.");
     if (friend.banned) throw new GameError("Этот герой заблокирован.");
@@ -76,7 +76,7 @@ export class Treasury {
     const { me, friend, fee, limit } = await this.check(u, to, amount);
     // метка живёт сутки (отметки о нажатиях база хранит 3 дня - старую кнопку повторно не нажать)
     const born = parseInt(key.split(".")[0] ?? "", 36) * 1000;
-    if (!key.includes(".") || !(born > 0) || this.c.now() - born > 86_400_000) throw new GameError("Кнопка устарела. Напишите перевод заново.");
+    if (!key.includes(".") || !(born > 0) || this.c.now() - born > 86_400_000) throw new GameError("Эта кнопка уже не работает. Напишите перевод заново.");
     if (!(await this.c.store.claimEvent(`gs:${u}:${key}`))) throw new GameError("Этот перевод уже выполнен.");
     const r = await this.c.store.goldSend(u, to, amount, fee, limit);
     if (!r.ok) {

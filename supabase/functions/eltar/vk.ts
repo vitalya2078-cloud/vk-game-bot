@@ -238,3 +238,12 @@ export function bar(value: number, max: number, len = 10): string {
 export function fmt(n: number): string {
   return Math.round(n).toLocaleString("ru-RU").replace(/\u00a0/g, " ");
 }
+
+/** Человек в тексте всегда ссылкой: нажал и попал на страницу. n - имена от chat.names(). */
+export const tag = (n: ReadonlyMap<number, string>, id: number | string | null | undefined): string =>
+  !id ? "кто-то" : `[id${id}|${(n.get(Number(id)) ?? "участник").replace(/[\[\]|]/g, "")}]`;
+const form = (n: number, a: string, b: string, c: string) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c;
+/** «1 день», «2 дня», «5 дней». */
+export const daysN = (n: number): string => `${n} ${form(n, "день", "дня", "дней")}`;
+/** «дольше 1 дня», «моложе 30 дней». */
+export const daysG = (n: number): string => `${n} ${form(n, "дня", "дней", "дней")}`;

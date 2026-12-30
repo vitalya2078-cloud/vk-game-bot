@@ -126,7 +126,7 @@ export function startTrip(p: Player, id: string, g: string, h: number, now: numb
   petOf(p, id);
   const goal = TRIP_GOALS[g as TripGoal];
   if (!goal) throw new GameError("Неизвестная цель похода.");
-  if (!TRIP.hours.includes(h)) throw new GameError("Неверный срок.");
+  if (!TRIP.hours.includes(h)) throw new GameError("Такого срока нет. Выберите из предложенных.");
   if (petAway(p.data, id)) throw new GameError("Этот питомец уже в пути.");
   if (tripsOf(p.data).length >= tripSlots(p)) throw new GameError("Все места в пути заняты. Дождитесь возвращения.");
   if (petLevel(p.data, id) < goal.min) throw new GameError(`${goal.name}: нужен питомец ${goal.min} уровня.`);

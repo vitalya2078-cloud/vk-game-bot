@@ -98,7 +98,7 @@ export class Build {
   }
 
   async give(u: number, k: Kind, n: number, o?: number): Promise<View> {
-    if (!KIND[k] || !KIND[k].steps.includes(n)) throw new GameError("Кнопка устарела.");
+    if (!KIND[k] || !KIND[k].steps.includes(n)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     await this.state(u);
     await this.c.mutate(u, (p) => {
       if (stock(p, k) < n) throw new GameError(`Не хватает: ${KIND[k].e} ${fmt(stock(p, k))} из ${fmt(n)}.`);

@@ -104,7 +104,7 @@ export class Gifts {
     // ответ на «давай встречаться»
     if (this.now() - Number(p.d) * 1000 > ASK_MS) throw new GameError("Это было давно. Спросите ещё раз: «встречаться».");
     const from = Number(p.f);
-    if (!from || from === u) throw new GameError("Кнопка устарела.");
+    if (!from || from === u) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     if (p.a === "gfN") return { text: `💔 ${await this.c.link(u)} пока хочет остаться друзьями с ${await this.c.link(from, "ins")}.`, snack: "Ответ передан" };
     await this.love(peer, from, u);
     return {

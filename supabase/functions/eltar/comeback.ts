@@ -3,7 +3,7 @@
 import { BALANCE } from "./content.ts";
 import { Player, WELCOME } from "./engine.ts";
 import { questReward } from "./progress.ts";
-import { btn, fmt, inline, Keyboard } from "./vk.ts";
+import { btn, fmt, inline, Keyboard, daysN } from "./vk.ts";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 export const COMEBACK = {
@@ -72,7 +72,7 @@ export function welcomeLines(p: Player, now: number, news: string[]): string[] {
   if (left <= 0) return [];
   return [
     ...(left > WELCOME.days * DAY - HOUR && news.length ? ["📜 Что было без вас:", "", ...news, ""] : []),
-    `🔥 С возвращением! Ещё ${left >= DAY ? `${Math.ceil(left / DAY)} дн.` : `${Math.ceil(left / HOUR)} ч`}:`, `      опыт ${pc(m.xp)}, золото ${pc(m.gold)}, атака ${pc(m.atk)}`, "",
+    `🔥 С возвращением! Ещё ${left >= DAY ? daysN(Math.ceil(left / DAY)) : `${Math.ceil(left / HOUR)} ч`}:`, `      опыт ${pc(m.xp)}, золото ${pc(m.gold)}, атака ${pc(m.atk)}`, "",
   ];
 }
 

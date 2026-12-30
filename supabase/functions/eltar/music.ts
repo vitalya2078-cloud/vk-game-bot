@@ -79,7 +79,7 @@ export class Music implements Pack {
     if (p.k === "l") return this.page(chat, Number(p.i) || 0, String(p.q ?? ""));
     if (p.k === "put") {
       const raw = await this.st.kvGet(`song:${u}`), l = raw ? JSON.parse(raw) as Song[] : [];
-      if (!l.length || chat) throw new GameError("Кнопка устарела. Пришлите песню ещё раз.");
+      if (!l.length || chat) throw new GameError("Эта кнопка уже не работает. Пришлите песню ещё раз.");
       await this.st.kvSet(`song:${u}`, "");
       let n = 0;
       for (const s of l) if (await this.st.songAdd(0, s.att, s.title, u, MAX_ALL)) n++;
@@ -90,7 +90,7 @@ export class Music implements Pack {
       if (!(await this.st.songDel(Number(p.i), chat, u, adm, u === await this.owner()))) throw new GameError("Убрать может тот, кто принёс песню. Песни беседы убирает ещё и модератор.");
       return { text: "🗑 Песня снята с полки.", kb: inline([[btn.cb("🎵 Другая", { a: "pk", m: this.id, k: "n" }, "primary")]]) };
     }
-    throw new GameError("Кнопка устарела.");
+    throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   }
 
   /** Сами треки: что можно - вложением, остальное пересылкой сообщения, где песня лежит. */

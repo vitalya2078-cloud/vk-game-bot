@@ -149,7 +149,7 @@ export class Durak {
 
   async press(peer: number, u: number, p: Payload): Promise<View> {
     const kind = String(p.k), x = String(p.x), gone: View = { text: "", snack: "Эта партия уже закончилась" };
-    if (!/^dk\d+$/.test(kind)) throw new GameError("Кнопка устарела.");
+    if (!/^dk\d+$/.test(kind)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     for (let i = 0; i < 5; i++) {
       const r = await this.store.tblGet<DurakState>(peer, kind);
       if (!r || r.id !== Number(p.i)) return gone;

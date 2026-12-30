@@ -46,7 +46,7 @@ export class SkillBook {
   async take(u: number, i: number, o?: number): Promise<View> {
     const { p } = await this.c.mutate(u, (p) => {
       if (p.data.battle) throw new GameError("Сначала закончите бой.");
-      if (!Number.isInteger(i) || i < 0 || i >= SKILL.open.length) throw new GameError("Кнопка устарела.");
+      if (!Number.isInteger(i) || i < 0 || i >= SKILL.open.length) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       if (!takeSkill(p, i)) throw new GameError(`Это умение откроется с ${SKILL.open[i]} уровня.`);
     });
     return { ...this.view(p, o), snack: loadout(p)[0] === i ? `${nameOf(p, i)}: теперь главное` : `${nameOf(p, i)}: взято в бой` };

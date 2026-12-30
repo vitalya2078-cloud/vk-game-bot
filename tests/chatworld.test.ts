@@ -47,7 +47,7 @@ Deno.test("мир: всем беседам без союза, пауза, вык
   await say(t, U, "мир вашему дому", C1);
   assertEquals(t.vk.sent().length, 0, "обычный разговор");
   await say(t, U, "Эль, мир", C1);
-  assertMatch(last(t), /наш номер 91[\s\S]*92\. Замок[\s\S]*93\. Порт/);
+  assertMatch(last(t), /под номером 91[\s\S]*92\. Замок[\s\S]*93\. Порт/);
   await say(t, ADMIN, "Эль, почта блок 91", C3);
   await say(t, U, "Эль, мир Привет всем!", C1);
   assertMatch(to(t, C2).at(-1)!.message, /^🌍 Игрок2002, «Таверна» \(№91\)\n\nПривет всем!$/);
@@ -167,12 +167,12 @@ Deno.test("состязание: очки игр, итоги по расписа
   await t.store.bankEvent(C1, 5000, "2026-01-01", t.now());
   await say(t, ADMIN, "казна застава 5000", C1); // купленный опыт очков не даёт
   await say(t, U, "ивент", C1);
-  assertMatch(last(t), /🥇 Замок: 12 очк\.\n🥈 Таверна: 3 очк\./);
+  assertMatch(last(t), /🥇 Замок: 12\n🥈 Таверна: 3/);
   assertEquals(await t.bot.uevents.sweep(), 0);
   t.advance(24 * 3_600_000 + 1000);
   t.vk.reset();
   assertEquals(await t.bot.uevents.sweep(), 1);
-  assertMatch(to(t, C1).at(-1)!.message, /завершено![\s\S]*Замок: 12 очк\.\n +\+2.000 🪙 в казну/);
+  assertMatch(to(t, C1).at(-1)!.message, /завершено![\s\S]*Замок: 12 очков\n +\+2.000 🪙 в казну/);
   assertEquals([(await bank(t, C1))[0], (await bank(t, C2))[0]], [0, 2000]);
   assertEquals(await t.bot.uevents.sweep(), 0);
   // меню союза: казна, ивент, мир

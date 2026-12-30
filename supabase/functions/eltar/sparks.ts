@@ -101,7 +101,7 @@ export class Sparks {
       // только искры и уровень, без всего профиля (весь профиль - «моя стата», «профиль»)
       const who = t ?? u, s = await this.db.sparkGet(peer, who, mskDay(this.now()));
       const head = [
-        `🎇 Искры ${(await this.c.names([who], "gen", true)).get(who)}: ${fmt(s.n)}`,
+        `🎇 Искры ${await this.c.link(who, "gen", true)}: ${fmt(s.n)}`,
         `💬 Сегодня за сообщения: ${fmt(s.got)} из ${SPARK.perDay}`,
         `${levelLine(s.xp)}, ${s.place}-е место в беседе`,
         ...(who === u && LEVELS[levelOf(s.xp) + 1] ? [`📈 До «${LEVELS[levelOf(s.xp) + 1][2]}» сообщений: ${fmt(LEVELS[levelOf(s.xp) + 1][0] - s.xp)}`] : []),
@@ -206,7 +206,7 @@ export class Sparks {
     if (p.a === "isM") return this.c.hub.card(peer, Number(p.w) || u, u);
     if (p.a === "isT") return this.top(peer);
     const kind = String(p.k), x = String(p.x);
-    if (!/^bet\d+$/.test(kind)) throw new GameError("Кнопка устарела.");
+    if (!/^bet\d+$/.test(kind)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     for (let i = 0; i < 5; i++) {
       const r = await this.db.tblGet<Bet>(peer, kind);
       if (!r || r.id !== Number(p.i)) throw new GameError("Этот спор уже закончен.");
@@ -218,7 +218,7 @@ export class Sparks {
           await this.db.sparkAdd(peer, s.a, s.n);
           return { text: `🤝 Спор «${own(s.t)}» не состоялся. Искры вернулись.` };
         }
-        if (x !== "y") throw new GameError("Кнопка устарела.");
+        if (x !== "y") throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
         if (u === s.a) throw new GameError("Спорить с собой бесполезно: выиграете и проиграете сразу.");
         if (s.b && u !== -s.b) throw new GameError("Вызов бросили не вам.");
         if ((await this.db.sparkAdd(peer, u, -s.n)) === null) throw new GameError(`Не хватает искр: нужно ${s.n}.`);
@@ -230,7 +230,7 @@ export class Sparks {
         }
         return { ...(await this.betView(r)), snack: "Спор принят!" };
       }
-      if (!["a", "b", "0"].includes(x)) throw new GameError("Кнопка устарела.");
+      if (!["a", "b", "0"].includes(x)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       const mine = u === s.a || u === s.b, v = s.v ?? {}, split = v[s.a] && v[s.b!] && v[s.a] !== v[s.b!];
       if (!mine && !(split && (await this.c.perms(peer, u)).rank >= 1)) throw new GameError(split ? "Рассудить может модератор беседы." : "Решают сами спорщики.");
       if (mine) s.v = { ...v, [u]: x as "a" };

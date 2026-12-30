@@ -1,5 +1,6 @@
 // Ивенты союза бесед: нашествие (общий враг на все беседы) и состязание (чья беседа наиграет больше за сутки).
 
+import { plural } from "./foes.ts";
 import { byName } from "./foes.ts";
 import { CHAT_PEER, ChatModule } from "./chat.ts";
 import { ChatGames, KINDS, MOBS, raidDamage, wait } from "./chatgames.ts";
@@ -59,7 +60,7 @@ export class UnionEvents {
     if (e) {
       return {
         priv: true,
-        text: [`🏁 Состязание союза «${e.name}»`, `⏳ Осталось: ${this.left(e)}`, "", ...(await this.table(e, " очк.")), "", "Очки дают игры беседы: набег, охота, клад."].join("\n"),
+        text: [`🏁 Состязание союза «${e.name}»`, `⏳ Осталось: ${this.left(e)}`, "", ...(await this.table(e, "")), "", "Очки дают игры беседы: набег, охота, клад."].join("\n"),
       };
     }
     const un = await this.d.store.unionInfo(peer);
@@ -132,7 +133,7 @@ export class UnionEvents {
   }
 
   async hit(u: number, peer: number, id: number, kind: number): Promise<View> {
-    if (![0, 1, 2].includes(kind)) throw new GameError("Кнопка устарела.");
+    if (![0, 1, 2].includes(kind)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const me = await this.d.store.getPlayer(u);
     if (me?.banned) throw new GameError("Ваш герой заблокирован.");
     const e = await this.d.store.uevHit({
@@ -232,7 +233,7 @@ export class UnionEvents {
           const lines = [`🏁 Состязание союза «${e.name}» завершено!`, ""];
           for (const [i, c] of e.chats.entries()) {
             const n = c.pts >= UEV.race.min ? UEV.race.prizes[i] : 0;
-            lines.push(`${MEDAL[i] ?? "▫"} ${ChatModule.safeTitle(c.title)}: ${fmt(c.pts)} очк.`, ...(n ? [`      ${await this.prize(c.peer_id, "race", n)}`] : []));
+            lines.push(`${MEDAL[i] ?? "▫"} ${ChatModule.safeTitle(c.title)}: ${fmt(c.pts)} ${plural(c.pts, "очко", "очка", "очков")}`, ...(n ? [`      ${await this.prize(c.peer_id, "race", n)}`] : []));
           }
           text = lines.join("\n");
         }

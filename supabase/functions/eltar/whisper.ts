@@ -156,7 +156,7 @@ export class Whispers {
 
   private async inChat(u: number, peer: number, p: Payload, x: string): Promise<View> {
     const kind = String(p.k);
-    if (!/^whi[a-z0-9]+$/.test(kind)) throw new GameError("Кнопка устарела.");
+    if (!/^whi[a-z0-9]+$/.test(kind)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     for (let i = 0; i < 5; i++) {
       const r = await this.d.store.tblGet<Note>(peer, kind);
       if (!r || r.id !== Number(p.i)) return { text: "", snack: "Эта записка уже в архиве" };
@@ -172,7 +172,7 @@ export class Whispers {
         return { text: "🚩 Записку убрали по жалобе.", snack: "Записка убрана" };
       }
       const id = s.o?.[Number(x.slice(1))];
-      if (x[0] !== "o" || !id) throw new GameError("Кнопка устарела.");
+      if (x[0] !== "o" || !id) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       if (u === s.u) return { text: "", snack: "Тсс, себя не выдавайте!" };
       if (s.g?.includes(u)) return { text: "", snack: "Попытка у каждого одна" };
       s.g = [...(s.g ?? []), u];

@@ -93,14 +93,14 @@ export class Duels {
     };
   }
   pick(k: LinkKind): View {
-    if (!Object.hasOwn(LK_TITLE, k)) throw new GameError("Кнопка устарела.");
+    if (!Object.hasOwn(LK_TITLE, k)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     return {
       text: [LK_TITLE[k], "", ...(k === "ttt" ? ["Поставьте три знака в ряд раньше соперника."] : k === "sea" ? ["У каждого три корабля: на три, две и одну клетку. Стоят сами, друг друга не касаются.", "Попали: стреляете ещё раз."] : ["Вы ответите на семь вопросов, потом друг ответит на те же. Подглядывать нечестно, но мы не узнаем."]), "", "С кем сыграем?"].join("\n"),
       kb: inline([[this.b("👥 С другом", "gn", { k }, "positive")], ...(k === "quiz" ? [] : [[this.b("📜 С Летописцем", "gn", { k, z: 1 }, "primary")]]), [this.back()]]),
     };
   }
   async create(u: number, p: Player | null, k: LinkKind, bot: boolean): Promise<View> {
-    if (!Object.hasOwn(LK_TITLE, k) || (bot && k === "quiz")) throw new GameError("Кнопка устарела.");
+    if (!Object.hasOwn(LK_TITLE, k) || (bot && k === "quiz")) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const r = this.c.rng, st: LinkState = { k, an: await this.c.name(u), t: 0, ...(bot ? { bot: true, bn: "Летописец" } : {}) };
     if (k === "ttt") st.bd = ".........";
     if (k === "sea") Object.assign(st, { f: [seaField(r), seaField(r)], h: [".".repeat(N * N), ".".repeat(N * N)] });
@@ -194,7 +194,7 @@ export class Duels {
         }
       } else if (!done && !x.hit) s.t = 1 - me;
       pre.push("");
-    } else throw new GameError("Кнопка устарела.");
+    } else throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     if (!(await this.c.store.linkSave(code, g.version, g.b, s, done))) return { ...(await this.view(u, p, code)), snack: "Ход уже сделан" };
     const foe = me ? g.a : g.b;
     // сопернику пишем, только когда ход перешёл к нему или партия окончена

@@ -17,7 +17,7 @@ import { mskDay } from "./progress.ts";
 import { BANK } from "./quizbank.ts";
 import { parseChoice, pool, PRICES, priceOf, topicOf, TOPICS } from "./quizcat.ts";
 import type { Store } from "./store.ts";
-import { btn, type Button, inline, type Payload } from "./vk.ts";
+import { btn, type Button, inline, type Payload, tag } from "./vk.ts";
 
 /** last - сколько прошлых вопросов помним; hints - сколько подсказок, каждая открывает одну букву и приходит сама раз в QUIZ_SECONDS; give - через сколько секунд сдаться может любой; daily - верных ответов с наградой в день */
 export const VQ = { miss: 8, last: 120, hints: 5, give: 30, daily: 20 };
@@ -96,7 +96,7 @@ export class ChatQuiz implements Pack {
     if (!t || t.id !== Number(p.c)) return { text: "", snack: "Этот вопрос уже закрыт" };
     if (p.k === "hint") return this.hint(t);
     if (p.k === "give") return this.give(u, t);
-    throw new GameError("Кнопка устарела.");
+    throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   }
 
   private b(label: string, k: string, c = 0, color?: Button["color"], extra: Payload = {}): Button {
@@ -114,7 +114,7 @@ export class ChatQuiz implements Pack {
   }
 
   // ---------- командами: красные против синих ----------
-  private teamLine = (n: string, ids: number[], names: Map<number, string>) => `${n}: ${ids.length ? ids.map((u) => names.get(u)).join(", ") : "пока никого"}`;
+  private teamLine = (n: string, ids: number[], names: Map<number, string>) => `${n}: ${ids.length ? ids.map((u) => tag(names, u)).join(", ") : "пока никого"}`;
   /** Сбор команд или счёт, если игра уже идёт. */
   private async lobby(peer: number, fresh = true): Promise<View> {
     const t = (await this.c.extra.ext(peer)).vqt ?? { r: [], b: [], s: { r: 0, b: 0 } };

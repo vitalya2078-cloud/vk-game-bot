@@ -70,8 +70,8 @@ Deno.test("шаблон: сохранить, посмотреть, постав�
 
   await press(A, { a: "tpl", k: "a", s: id, x: some, c: Y });
   assertEquals([(await t.store.chat(Y)).antimat, (await t.store.chat(Y)).warn_limit], [false, 5], "снятое не трогаем, остальное ставим");
-  assertMatch(await press(A, { a: "tpl", k: "a", s: id, g: "d", c: Y }), /устарела/);
-  assertMatch(await press(A, { a: "tpl", k: "p", s: id, x: "0", h: "zz", c: Y }), /устарела/);
+  assertMatch(await press(A, { a: "tpl", k: "a", s: id, g: "d", c: Y }), /уже не работает/);
+  assertMatch(await press(A, { a: "tpl", k: "p", s: id, x: "0", h: "zz", c: Y }), /уже не работает/);
 
   // правила уже есть: не предлагаем
   await t.store.chatSet(Y, "rules", "Свои");

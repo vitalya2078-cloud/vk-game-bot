@@ -9,7 +9,7 @@ import { mskDay } from "./progress.ts";
 import { goldLimit } from "./treasury.ts";
 import type { Store } from "./store.ts";
 import type { UnionModule } from "./union.ts";
-import { fmt } from "./vk.ts";
+import { fmt, tag } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 
 export type Res = "gold" | "herb" | "ore";
@@ -64,7 +64,7 @@ export class ChatBank {
         `🌿 Травы: ${fmt(b.herb)}`,
         `⛏ Руда: ${fmt(b.ore)}`,
         ...(b.log.length ? ["", "Последнее:", ...b.log.map((l) =>
-          `${l.kind === "put" || l.kind === "got" || l.kind === "event" || l.kind === "land" ? "+" : "−"}${fmt(l.n)} ${ICON[l.res]} ${KIND[l.kind] ?? l.kind}${l.other ? ` ${l.other - CHAT_PEER}` : ""}${names.has(l.user_id) ? `, ${names.get(l.user_id)}` : ""}`)] : []),
+          `${l.kind === "put" || l.kind === "got" || l.kind === "event" || l.kind === "land" ? "+" : "−"}${fmt(l.n)} ${ICON[l.res]} ${KIND[l.kind] ?? l.kind}${l.other ? ` ${l.other - CHAT_PEER}` : ""}${names.has(l.user_id) ? `, ${tag(names, l.user_id)}` : ""}`)] : []),
         "",
         "Всем:",
         "• казна положить 500 (или 20 руды, 10 трав)",
@@ -99,7 +99,7 @@ export class ChatBank {
     const to = CHAT_PEER + Number(m[1]);
     if (to === peer) throw new GameError("Это наша беседа 🙂");
     const c = await this.d.store.worldChat(to);
-    if (!c) throw new GameError("Беседы с таким номером у бота нет. Номера: «мир».");
+    if (!c) throw new GameError("Беседы с таким номером я не знаю. Номера: «мир».");
     const day = mskDay(this.d.now()), now = this.d.now();
     if (!(await this.d.store.bankSend(peer, to, u, r.res, r.n, day, now))) throw new GameError(`В казне нет ${fmt(r.n)} ${ICON[r.res]}. Сколько есть: «казна».`);
     const sum = `${fmt(r.n)} ${ICON[r.res]}`;
@@ -107,7 +107,7 @@ export class ChatBank {
     if (said === null) {
       // бота в той беседе уже нет: возвращаем
       await this.d.store.bankSend(to, peer, u, r.res, r.n, day, now);
-      throw new GameError("Бота в той беседе больше нет. Всё вернулось в казну.");
+      throw new GameError("Меня в той беседе больше нет. Всё вернулось в казну.");
     }
     return { text: `🎁 Казна передала ${sum} беседе «${await this.d.union.titleOf(to)}».` };
   }

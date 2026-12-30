@@ -224,7 +224,7 @@ export class Mir {
     };
   }
   private async hire(u: number, id: MercId, o?: number): Promise<View> {
-    if (!Object.hasOwn(MERCS, id)) throw new GameError("Кнопка устарела.");
+    if (!Object.hasOwn(MERCS, id)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const now = this.c.now();
     const { p } = await this.c.mutate(u, (q) => {
       if (q.level < SQ.level) throw new GameError(`Наёмники идут за героями с ${SQ.level} уровня.`);
@@ -365,7 +365,7 @@ export class Mir {
   /** «сообщество vk.com/имя»: выставить группу или вступить. */
   async clubJoin(u: number, arg: string): Promise<View> {
     const me = await this.c.store.getPlayer(u);
-    if (!me) throw new GameError("Сначала создайте героя - напишите «начать».");
+    if (!me) throw new GameError("Сначала нужен герой: напишите мне «начать», это минута.");
     if (me.level < CU.level) throw new GameError(`Под знамя встают с ${CU.level} уровня.`);
     const key = clubArg(arg);
     if (!key) throw new GameError("Не узнаю группу. Пример: «сообщество vk.com/имя».");
@@ -500,7 +500,7 @@ export class Mir {
       if (!(await this.c.store.claimEvent(`vzt:${num}:${u}:${mskDay(now)}`))) throw new GameError("Сегодня вы уже отвечали на этот вызов.");
       goal = foe.data.vz?.w === weekId(now) ? foe.data.vz.b : undefined;
     } else {
-      if (!me) throw new GameError("Кнопка устарела.");
+      if (!me) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       await this.c.mutate(u, (q) => {
         if (vzLeft(q, now) <= 0) throw new GameError("На сегодня дракон устал. Приходите завтра.");
         vzNow(q, now).n++;

@@ -29,7 +29,7 @@ Deno.test("поиск: слова, фразы, опечатки, пустое; �
     t.advance(6000);
     await t.press(A, f.a);
     const ans = t.vk.calls.find((c) => c.method === "messages.sendMessageEventAnswer")!.params;
-    assert(!String(ans.event_data ?? "").includes("устарела"), f.b);
+    assert(!String(ans.event_data ?? "").includes("уже не работает"), f.b);
   }
   await t.msg(A, "где бы мне продать меч");
   assertMatch(lastAny(t).message, /Вот что нашлось[\s\S]*Сумка/);

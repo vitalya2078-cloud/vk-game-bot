@@ -367,7 +367,7 @@ Deno.test("настройки кнопками: только модерация,
   assertEquals((await t.store.chat(CHAT)).warn_limit, 4);
   await say(t, U, "мут 15м реклама", { reply_message: { from_id: V } });
   await say(t, U, "журнал");
-  assertMatch(lastMsg(t), /мут\n\s+👤 Игрок1002 \(Игрок1001\)\n\s+📝 15 мин реклама/);
+  assertMatch(lastMsg(t), /мут\n\s+👤 \[id1002\|Игрок1002\] \(\[id1001\|Игрок1001\]\)\n\s+📝 15 мин реклама/);
   await t.db.close();
 });
 

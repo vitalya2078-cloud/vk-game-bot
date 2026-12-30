@@ -11,7 +11,7 @@ import { SWEAR_RE } from "./meta.ts";
 import { book18Btn } from "./help.ts";
 import { closest } from "./nav.ts";
 import type { RpRow } from "./store.ts";
-import { btn, inline, type Payload } from "./vk.ts";
+import { btn, inline, type Payload, tag } from "./vk.ts";
 import { RP_GROUPS, RP_HOT } from "./rptext.ts";
 import { RP_MORE, RP_MORE_HOT } from "./rptext2.ts";
 import { RP_ALSO, RP_CALM, RP_HARSH, RP_SAME, RP_THIRD, RP_THIRD_HOT } from "./rptext3.ts";
@@ -386,7 +386,7 @@ export class RolePlay {
       const t = await store.rpTop(peer);
       if (!t.n) return { text: "🏆 На этой неделе РП-действий ещё не было. Начните: «рп обнять» ответом." };
       const n = await this.c.names([...t.who, ...t.got].map((x) => x.id).concat(t.pairs.flatMap((x) => [x.a, x.b])));
-      const nm = (id: number) => n.get(id) ?? `id${id}`, med = ["🥇", "🥈", "🥉"], place = (i: number) => med[i] ?? "▫";
+      const nm = (id: number) => tag(n, id), med = ["🥇", "🥈", "🥉"], place = (i: number) => med[i] ?? "▫";
       return {
         text: [
           `🏆 РП-неделя беседы: ${t.n}`, "", "🎭 Чаще всего:", ...t.acts.filter((x) => open(x.act)).slice(0, 5).map((x) => `${show(x.act)} ${x.act}: ${x.n}`),
@@ -412,7 +412,7 @@ export class RolePlay {
       if (!l.length) return { text: `🔢 Между вами с ${await this.c.link(id, "ins")} пока ничего не было.`, note: true };
       const side = (a: number, b: number) => {
         const x = l.filter((r) => r.a === a);
-        return x.length ? ["", `${n.get(a)} → ${n.get(b)}: ${x.reduce((s, r) => s + r.n, 0)}`, ...x.slice(0, 7).map((r) => `${show(r.act)} ${r.act}: ${r.n}`)] : [];
+        return x.length ? ["", `${tag(n, a)} → ${tag(n, b)}: ${x.reduce((s, r) => s + r.n, 0)}`, ...x.slice(0, 7).map((r) => `${show(r.act)} ${r.act}: ${r.n}`)] : [];
       };
       return { text: ["🔢 Кто кого сколько раз", ...side(u, id), ...side(id, u)].join("\n"), plain: true };
     }

@@ -119,7 +119,7 @@ export class Person {
       if (!t) throw new GameError("Ответьте на сообщение участника: «снять награду 2».");
       await this.c.need(peer, u, "award");
       const n = r[0].endsWith("все награды") ? -1 : Number(r[1] ?? 0);
-      if (!n) throw new GameError("Укажите номер награды из списка «награды».");
+      if (!n) throw new GameError("Напишите номер награды из списка «награды».");
       await this.st.awardPut(peer, t, null, n, this.now()).catch((e) => this.fail(e, { NOT_FOUND: "Награды с таким номером нет." }));
       return { text: n < 0 ? `🏅 С ${await this.c.link(t, "gen")} сняты все награды.` : `🏅 С ${await this.c.link(t, "gen")} снята награда №${n}.` };
     }
@@ -155,7 +155,7 @@ export class Person {
     if (p.a === "awV") return this.awards(peer, who);
     if (p.a === "bkO") return this.mark(peer, Number(p.n));
     if (p.a === "bkV") return this.marks(peer, p.w === 0 ? 0 : who, Number(p.f) || 0);
-    throw new GameError("Кнопка устарела.");
+    throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   }
 
   /** Право есть, и тот, кого трогаем, ниже рангом. */
@@ -236,7 +236,7 @@ export class Person {
     const x = await this.st.markGet(peer, n);
     if (!x) throw new GameError("Такой закладки нет. Весь список: «закладки».");
     return {
-      text: [`🔖 ${x.n}. ${x.t}`, ...(x.b ? ["", x.b] : []), "", `${(await this.c.names([x.u])).get(x.u)}, ${date(x.at)}`].join("\n"),
+      text: [`🔖 ${x.n}. ${x.t}`, ...(x.b ? ["", x.b] : []), "", `${await this.c.link(x.u)}, ${date(x.at)}`].join("\n"),
       ...(x.att ? { photo: x.att } : { priv: true }), kb: inline([[btn.cb("🔖 Все закладки", { a: "bkV", w: 0 })]]),
     };
   }

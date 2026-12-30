@@ -6,7 +6,7 @@ import { GameError, type Player, type Rng } from "./engine.ts";
 import { mskDay } from "./progress.ts";
 import { ruled } from "./rich.ts";
 import type { Store } from "./store.ts";
-import { btn, type Button, fmt, inline } from "./vk.ts";
+import { btn, type Button, fmt, inline, tag } from "./vk.ts";
 
 const { D } = d;
 /** Слова лички. С героем «бонус», «банк», «лавка», «рынок» остаются за игрой. */
@@ -118,7 +118,7 @@ export class Delo {
       case "job": return this.jobs(u);
       case "jobS": {
         const j = d.JOBS.find((i) => i.k === k);
-        if (!j) throw new GameError("Кнопка устарела.");
+        if (!j) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
         await this.edit(u, (p) => { if ((p.data.n ?? 0) < j.need) throw new GameError(`${j.n}: нужно смен ${j.need}, у вас ${p.data.n ?? 0}.`); p.data.job = k; });
         return this.jobs(u, [`${j.e} Теперь вы ${j.n.toLowerCase()}.`, ""]);
       }
@@ -164,7 +164,7 @@ export class Delo {
       case "pat": return this.patron(u);
       case "patG": { const { p, r } = await this.edit(u, (p) => d.patron(p)); return this.patron(u, [`🏛 Город благодарит вас: ${fmt(r)} 💰 пошли на доброе дело.`, `Даров всего: ${p.data.pat}`, ""]); }
       case "top": return this.top(0, u);
-      default: throw new GameError("Кнопка устарела.");
+      default: throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     }
   }
 
@@ -256,7 +256,7 @@ export class Delo {
   }
   private async bizOne(u: number, k: string, pre: string[] = []): Promise<View> {
     const x = d.BIZ.find((i) => i.k === k), p = await this.get(u), b = p.data.b?.[k];
-    if (!x) throw new GameError("Кнопка устарела.");
+    if (!x) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const up = b && b.s < D.stages ? d.stageCost(x, b.s) : 0;
     return {
       text: [
@@ -277,7 +277,7 @@ export class Delo {
   }
   private async propOne(u: number, k: string, pre: string[] = []): Promise<View> {
     const x = d.PROPS.find((i) => i.k === k), p = await this.get(u), y = p.data.pr?.[k], now = this.c.now();
-    if (!x) throw new GameError("Кнопка устарела.");
+    if (!x) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const fix = y && y.w < 100 && y.t === undefined ? d.repairCost(p.data, x, now) : 0;
     const lv = y?.l ?? 0, up = x.up && y && y.t === undefined && lv < d.D.levels ? d.levelCost(x, lv) : 0;
     const what = x.go ? `Поездка: ${x.go.h} ч, около ${fmt(d.tripPay(x, y?.l))} 💰` : x.rent ? `Жильцы платят ${per(x.rent)}, деньги приходят в кассу бизнеса` : `Доход фермы, бизнеса и жильцов больше на ${Math.round(x.all! * 100)}%`;
@@ -318,7 +318,7 @@ export class Delo {
     };
   }
   private async lotPut(u: number, k: string, z: number): Promise<View> {
-    if (![80, 100, 150].includes(z) || !d.THINGS[k]) throw new GameError("Кнопка устарела.");
+    if (![80, 100, 150].includes(z) || !d.THINGS[k]) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     if ((await this.c.store.bzLots(-u, this.c.now(), D.lots, 0)).length >= D.lots) throw new GameError(`На базаре уже ${D.lots} ваших вещей. Больше не поместится.`);
     const price = Math.round(d.THINGS[k].v * z / 100);
     await this.edit(u, (p) => { if (!d.have(p.data, k)) throw new GameError("Такой вещи у вас нет."); d.give(p.data, k, -1); }, () => ({ item: k, price, until: new Date(this.c.now() + D.lotMs).toISOString() }));
@@ -381,7 +381,7 @@ export class Delo {
   }
   private async askPut(u: number, k: string, z: number): Promise<View> {
     const x = d.THINGS[k], now = this.c.now();
-    if (!x || x.use || ![100, 130, 170].includes(z)) throw new GameError("Кнопка устарела.");
+    if (!x || x.use || ![100, 130, 170].includes(z)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     if (!(await this.c.store.bzGet(u))) await this.edit(u, () => {});
     const price = Math.round(x.v * z / 100), r = await this.c.store.bzAsk(u, k, price, now + D.lotMs, D.asks, now);
     if (!r.ok) throw new GameError(r.why === "max" ? `У вас уже ${D.asks} заявки. Снимите одну из них.` : `Не хватает крон: нужно ${fmt(price)} 💰, у вас ${fmt(Number(r.cash))}.`);
@@ -434,7 +434,7 @@ export class Delo {
   }
   private async top(peer: number, u: number): Promise<View> {
     const l = await this.c.store.bzTop(peer, 10), n = await this.c.names(l.map((x) => x.u)), in10 = l.some((x) => x.u === u);
-    const nm = (id: number) => (n.get(id) ?? "Кто-то").replace(/[\[\]|]/g, "");
+    const nm = (id: number) => tag(n, id);
     return {
       text: [peer ? "💰 Богачи беседы" : "💰 Богачи Эльтара", "", ...(l.length ? l.flatMap((x, i) => { const [, e, t] = d.titleOf(x.w); return [`${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${nm(x.u)}${x.u === u ? " (вы)" : ""}`, `      ${e} ${t}, ${fmt(x.w)} 💰`]; }) : ["Пока никого. Первое место свободно!"]), ...(!peer && l.length && !in10 ? ["", `Ваше место: ${fmt(await this.c.store.bzPlace(u))}`] : []), "", "Считаю кроны и всё, что на них куплено."].join("\n"),
       ...(peer ? { priv: true } : { kb: inline([back]) }),
@@ -498,7 +498,7 @@ export class Delo {
       }
       case "top": return this.top(peer, u);
       case "art": return this.artel(peer, u);
-      default: throw new GameError("Кнопка устарела.");
+      default: throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     }
   }
   private async pay(u: number, to: number | null, n: number): Promise<View> {
@@ -516,7 +516,7 @@ export class Delo {
       text: [
         "⚒ Артель беседы", "", `Уровень: ${l} из ${D.artel.length}`, `Смены здесь дороже на ${Math.round(l * D.artelBonus * 100)}%`, next ? `Общий вклад: ${fmt(Number(a.sum))} из ${fmt(next)} 💰` : `Общий вклад: ${fmt(Number(a.sum))} 💰`, "",
         ...(a.done ? ["✅ Заказ недели выполнен, новый в понедельник", "🔥 До тех пор смены и улов здесь богаче на 10%"] : [ `📋 Заказ недели: ${Math.min(a.n, goal)} из ${goal} смен`]), ...(a.done ? [] : [`      каждому от ${D.orderMin} смен: +${d.orderPay(l)} 💰`]), `Ваших смен: ${a.my}`,
-        ...(a.top.length ? ["", "Больше всех вложили:", ...a.top.map((x, i) => `${["🥇", "🥈", "🥉"][i]} ${(n.get(x.u) ?? "Кто-то").replace(/[\[\]|]/g, "")}: ${fmt(Number(x.n))}`)] : []), "", "Помочь: «на смену» или «артель вложить 100»",
+        ...(a.top.length ? ["", "Больше всех вложили:", ...a.top.map((x, i) => `${["🥇", "🥈", "🥉"][i]} ${tag(n, x.u)}: ${fmt(Number(x.n))}`)] : []), "", "Помочь: «на смену» или «артель вложить 100»",
       ].join("\n"), priv: true,
     };
   }

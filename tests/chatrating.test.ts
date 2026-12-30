@@ -31,8 +31,8 @@ Deno.test("рейтинг бесед: очки, места, названия б�
   assertEquals(m.peer_id, C2);
   assertMatch(m.message, /Рейтинг бесед за 7 дней/);
   // C1: 9 сообщений + 3×50 + 1×100 = 259; C2: 3 (с самой командой) + 3×50 = 153
-  assertMatch(m.message, /🥇 Клан Волков all\n\s+⭐ 259 очк\.\s+💬 9\s+👥 3\s+⚔ 1/);
-  assertMatch(m.message, /🥈 Таверна ⬅\n\s+⭐ 154 очк\.\s+💬 4\s+👥 3\s+⚔ 0/);
+  assertMatch(m.message, /🥇 Клан Волков all\n\s+⭐ 259\s+💬 9\s+👥 3\s+⚔ 1/);
+  assertMatch(m.message, /🥈 Таверна ⬅\n\s+⭐ 154\s+💬 4\s+👥 3\s+⚔ 0/);
   assert(!/\[id|@all|https/.test(m.message), "без разметки, упоминаний и ссылок");
   assertMatch(m.message, /Эта беседа: 2 место из 2/);
 

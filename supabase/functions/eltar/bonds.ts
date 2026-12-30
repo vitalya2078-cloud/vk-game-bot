@@ -156,7 +156,7 @@ export class Bonds {
     if (fresh && !(await this.tell(to, `👬 ${who(me)} зовёт вас в поход вдвоём!\n\n⚡ Энергия: ${DUO.energy}\nПриглашение действует ${DUO.hours} часов.`,
       [[btn.cb("⚔ Идём!", { a: "duY", t: u }, "positive"), btn.cb("❌ Не сейчас", { a: "duN", t: u })]]))) {
       await this.c.mutate(to, (p) => { delete p.data.duoIn?.[u]; }, true).catch(() => {});
-      throw new GameError(`${he.name} закрыл сообщения от бота, позвать не выйдет.`);
+      throw new GameError(`${he.name} закрыл мне личные сообщения, позвать не выйдет.`);
     }
     return { ...(await this.duo(me, [fresh ? `📨 Приглашение отправлено: ${he.name}` : `📨 ${he.name} уже получил приглашение`])), snack: "Ждём ответа" };
   }
@@ -243,7 +243,7 @@ export class Bonds {
     if (u === to) throw new GameError("Себя учить не выйдет.");
     humanOnly(to);
     const [me, he] = await Promise.all([this.c.store.getPlayer(u), this.c.store.getPlayer(to)]);
-    if (!me) throw new GameError("Сначала создайте героя - напишите «начать».");
+    if (!me) throw new GameError("Сначала нужен герой: напишите мне «начать», это минута.");
     if (!he || he.banned) throw new GameError("У этого игрока нет героя.");
     if (me.data.men) throw new GameError("Наставник у вас уже был.");
     if (me.level >= MENTOR.below || me.data.rb) throw new GameError(`В ученики берут до ${MENTOR.below} уровня.`);
@@ -372,7 +372,7 @@ export class Bonds {
   async kid(u: number, raw: string): Promise<View> {
     const name = raw.trim().replace(/\s+/g, " ");
     const p = await this.c.store.getPlayer(u);
-    if (!p) throw new GameError("Сначала создайте героя - напишите «начать».");
+    if (!p) throw new GameError("Сначала нужен герой: напишите мне «начать», это минута.");
     if (!name) throw new GameError("Как назовёте? «ребёнок Мирослава».");
     if (!/^[\p{L}][\p{L} -]{1,14}$/u.test(name) || SWEAR_RE.test(name)) throw new GameError("Имя: 2-15 букв, без знаков.");
     const f = await this.c.store.familyKid(u, name, famNeed(FAMILY.kid), this.c.now());

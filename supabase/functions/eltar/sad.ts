@@ -94,7 +94,7 @@ export class Sad {
     };
   }
   async offer(u: number, p: Player, give: string, want: string, from: number): Promise<View> {
-    if ((give && !flowerOf(give)) || (want && !flowerOf(want)) || (give && give === want)) throw new GameError("Кнопка устарела.");
+    if ((give && !flowerOf(give)) || (want && !flowerOf(want)) || (give && give === want)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     if (give && want) {
       await this.c.store.swapPut(u, give, want, this.c.now());
       return this.swaps((await this.c.store.getPlayer(u))!, ["✅ Предложение на доске. Откликнутся - напишу.", ""]);
@@ -108,7 +108,7 @@ export class Sad {
     };
   }
   async take(u: number, owner: number, give: string, want: string): Promise<View> {
-    if (!flowerOf(give) || !flowerOf(want)) throw new GameError("Кнопка устарела.");
+    if (!flowerOf(give) || !flowerOf(want)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     await this.c.store.swapTake(u, owner, give, want);
     const p = (await this.c.store.getPlayer(u))!;
     await this.c.sendView(owner, {

@@ -8,7 +8,7 @@ import { addXp, free, GameError, Player, Rng } from "./engine.ts";
 import type { AchDef } from "./meta.ts";
 import { mskDay, questReward } from "./progress.ts";
 import type { ChatRow, Store } from "./store.ts";
-import { bar, btn, Button, fmt, inline } from "./vk.ts";
+import { bar, btn, Button, fmt, inline, tag } from "./vk.ts";
 import type { View } from "./bot.ts";
 
 /** first, more - сколько обычных ударов здоровья приносят врагу первый защитник и каждый следующий; cap - скольких считаем; late - в последние секунды не растёт */
@@ -141,7 +141,7 @@ export class ChatGames {
       case "dig": return this.dig(peer);
       case "fort": return this.fort(peer);
       case "prey": return this.prey(peer);
-      default: throw new GameError("Кнопка устарела.");
+      default: throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     }
   }
 
@@ -195,7 +195,7 @@ export class ChatGames {
         `⏳ Осталось: ${wait(left)}`,
         ...(note ? ["", note] : []),
         "",
-        ...(top.length ? ["🛡 Защитники:", ...top.map((h, i) => `${i + 1}. ${names.get(h.u)}: ${fmt(h.dmg)}`), ...(r.hits.length > 5 ? [`и ещё ${r.hits.length - 5}`] : [])]
+        ...(top.length ? ["🛡 Защитники:", ...top.map((h, i) => `${i + 1}. ${tag(names, h.u)}: ${fmt(h.dmg)}`), ...(r.hits.length > 5 ? [`и ещё ${r.hits.length - 5}`] : [])]
           : ["Одно из трёх врага точно не берёт. Из двух других угадайте слабое место.", "Верные удары подряд от разных людей складываются в цепь: урон растёт.", "Чем больше защитников, тем крепче враг. Справятся и один, и десять.", `Между своими ударами ждать ${RAID.cdSec} секунд.`]),
       ].join("\n"),
       kb: inline([KINDS.map((k, i) => btn.cb(`${k.e} ${k.n}`, { a: "rh", i: r.id, w: i }, r.shut ? (r.shut.includes(i) ? "secondary" : r.shut.length > 1 ? "positive" : "primary") : i === r.weak ? "positive" : "secondary"))]),
@@ -219,7 +219,7 @@ export class ChatGames {
   }
 
   async raidHit(u: number, peer: number, id: number, kind: number): Promise<View> {
-    if (![0, 1, 2].includes(kind)) throw new GameError("Кнопка устарела.");
+    if (![0, 1, 2].includes(kind)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const me = await this.d.store.getPlayer(u);
     if (me?.banned) throw new GameError("Ваш герой заблокирован.");
     const tower = (await this.base(peer)).b.tower ?? 0, force = raidForce(me), start = RAID.first * RAID.recruit;
@@ -276,14 +276,14 @@ export class ChatGames {
   /** Итог проигранного набега. Зависит только от самого набега: повторный показ ничего не меняет. */
   private async raidLost(r: RaidRow): Promise<View> {
     const m = MOBS[r.mob % MOBS.length], at = new Date(Date.parse(r.ends_at) + RAID.gapMin * MIN + 3 * 60 * MIN).toISOString().slice(11, 16);
-    const kb = inline([[this.b("hunt", "positive"), this.b("dig", "primary")]]), next = `Следующий набег можно звать с ${at} (МСК).`;
+    const kb = inline([[this.b("hunt", "positive"), this.b("dig", "primary")]]), next = `Следующий набег можно звать с ${at} по Москве.`;
     if (!r.hits.length) return { text: [`🌫 ${m.e} ${m.n}: набег прошёл мимо.`, "", next].join("\n"), kb };
     const top = r.hits.slice(0, 10), n = await this.names(top.map((h) => h.u));
     return {
       text: [
         `🌫 Набег окончен. ${m.e} ${m.n} на этот раз ${byName(m.n, "ушёл")}.`,
         `${r.hp * 4 <= r.max_hp ? "Не хватило совсем чуть-чуть" : "Не хватило"}: ${fmt(r.hp)} из ${fmt(r.max_hp)} ❤`, "",
-        "🛡 Кто бил:", ...top.map((h, i) => `${i + 1}. ${n.get(h.u)}: ${fmt(h.dmg)}`), ...(r.hits.length > 10 ? [`и ещё ${r.hits.length - 10}`] : []), "",
+        "🛡 Кто бил:", ...top.map((h, i) => `${i + 1}. ${tag(n, h.u)}: ${fmt(h.dmg)}`), ...(r.hits.length > 10 ? [`и ещё ${r.hits.length - 10}`] : []), "",
         `🎇 За смелость каждому, кто бил: искра беседы, а героям ещё и немного золота (до ${RAID.daily} раз в день).`, next,
       ].join("\n"), kb,
     };
@@ -320,7 +320,7 @@ export class ChatGames {
         if (!(e instanceof GameError)) console.error("raid reward", h.u, e);
         return "награда не дошла";
       });
-      if (i < 15) lines.push(`${["🥇", "🥈", "🥉"][i] ?? "▫"} ${names.get(h.u)}: урон ${fmt(h.dmg)}`, `      ${got}`);
+      if (i < 15) lines.push(`${["🥇", "🥈", "🥉"][i] ?? "▫"} ${tag(names, h.u)}: урон ${fmt(h.dmg)}`, `      ${got}`);
     }
     const sp = solo ? WIN.solo : WIN.raid;
     await Promise.all(r.hits.slice(0, 50).map((h) => winSparks(this.d.store, peer, h.u, sp, this.d.now())));
@@ -362,7 +362,7 @@ export class ChatGames {
         r.gold ? `🪙 Скупщик даёт: ${fmt(r.gold)}` : "🎭 Сверх дневной нормы: охота ради рекорда",
         "",
         // скрытого из топов в списке нет: пока охотился только он, лучшей добычи ещё не бывает
-        ...(!top[0] ? [] : [top[0].u === u ? "🏆 Это лучшая добыча дня!" : `🏆 Лучшая добыча дня: ${names.get(top[0].u)}, ${fmt(top[0].kg)} кг`]),
+        ...(!top[0] ? [] : [top[0].u === u ? "🏆 Это лучшая добыча дня!" : `🏆 Лучшая добыча дня: ${tag(names, top[0].u)}, ${fmt(top[0].kg)} кг`]),
         "Кто добудет крупнее?",
         ...(free(p) ? [] : [`Осталось охот сегодня: ${Math.max(0, r.left)}`]),
         ...fort,
@@ -393,7 +393,7 @@ export class ChatGames {
     const top = await this.d.store.huntAdd(peer, mskDay(this.d.now()), 0, "", 0);
     const names = await this.names(top.map((t) => t.u));
     return {
-      text: ["🏆 Добыча дня", "", ...(top.length ? top.map((t, i) => `${["🥇", "🥈", "🥉"][i] ?? "▫"} ${names.get(t.u)}\n      ${t.prey}, ${fmt(t.kg)} кг`) : ["Сегодня ещё никто не охотился."]),
+      text: ["🏆 Добыча дня", "", ...(top.length ? top.map((t, i) => `${["🥇", "🥈", "🥉"][i] ?? "▫"} ${tag(names, t.u)}\n      ${t.prey}, ${fmt(t.kg)} кг`) : ["Сегодня ещё никто не охотился."]),
         "", "Лучший за день получит золото и камень перемен. Приз приходит с первой охотой следующего дня. Нужны хотя бы двое."].join("\n"),
       kb: inline([[this.b("hunt", "positive")]]),
       fresh: true,
@@ -509,7 +509,7 @@ export class ChatGames {
         `👹 Набегов отбито: ${fmt(c.raids_won ?? 0)}`,
         "",
         "🛡 Защитники недели:",
-        ...(top.length ? top.map((t, i) => `${i + 1}. ${names.get(t.u)}: ${fmt(t.dmg)}`) : ["пока никого"]),
+        ...(top.length ? top.map((t, i) => `${i + 1}. ${tag(names, t.u)}: ${fmt(t.dmg)}`) : ["пока никого"]),
         "",
         "Застава растёт от общих дел:",
         `• отбитый набег: +${RAID.fort}`,

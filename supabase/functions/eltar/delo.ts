@@ -115,7 +115,7 @@ export interface Me {
 export interface Purse { cash: number; data: Me }
 
 // ---------------- чистые правила ----------------
-const by = <T extends { k: string }>(l: T[], k: string): T => { const x = l.find((i) => i.k === k); if (!x) throw new GameError("Кнопка устарела."); return x; };
+const by = <T extends { k: string }>(l: T[], k: string): T => { const x = l.find((i) => i.k === k); if (!x) throw new GameError("Эта кнопка уже не работает. Откройте экран заново."); return x; };
 export const have = (m: Me, k: string): number => m.it?.[k] ?? 0;
 export const give = (m: Me, k: string, n = 1): void => { const i = m.it ??= {}; i[k] = (i[k] ?? 0) + n; if (i[k] <= 0) delete i[k]; };
 export const setDone = (m: Me, s: number): boolean => RARE.filter((x) => x.set === s).every((x) => have(m, x.k) > 0);
@@ -289,7 +289,7 @@ export const tripPay = (x: Prop, l = 0): number => Math.round((x.go?.pay ?? 0) *
 export const levelCost = (x: Prop, l: number): number => Math.round(x.cost * D.levelCost * (l + 1) / 100) * 100;
 export function upgrade(p: Purse, k: string): { x: Prop; l: number } {
   const x = by(PROPS, k), y = p.data.pr?.[k], l = y?.l ?? 0;
-  if (!y || !x.up) throw new GameError("Кнопка устарела.");
+  if (!y || !x.up) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   if (y.t !== undefined) throw new GameError("Сначала дождитесь возвращения.");
   if (l >= D.levels) throw new GameError("Лучше уже некуда.");
   spend(p, levelCost(x, l));
@@ -298,7 +298,7 @@ export function upgrade(p: Purse, k: string): { x: Prop; l: number } {
 }
 export function trip(p: Purse, k: string, now: number): Prop {
   const x = by(PROPS, k), y = p.data.pr?.[k];
-  if (!y || !x.go) throw new GameError("Кнопка устарела.");
+  if (!y || !x.go) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   if (y.t !== undefined) throw new GameError(y.t > now ? `Ещё в пути. Вернётся через ${span(y.t - now)}` : "Уже вернулись, встречайте.");
   if (y.w <= D.wornOut) throw new GameError(`${x.n}: пора чинить, иначе не доедет.`);
   y.t = now + x.go.h * HOUR;

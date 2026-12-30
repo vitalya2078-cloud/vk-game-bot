@@ -7,7 +7,7 @@ import { type Ask, MEDALS, type Pack } from "./packs.ts";
 import { mskDay } from "./progress.ts";
 import { rpFind } from "./rp.ts";
 import type { MemberExt, Store } from "./store.ts";
-import { btn, fmt, inline, type Payload } from "./vk.ts";
+import { btn, fmt, inline, type Payload, tag } from "./vk.ts";
 
 const DAY = 86_400_000;
 /** С этого дня считаем голосовые, стикеры, кружки и мат. */
@@ -118,7 +118,7 @@ export class Guests implements Pack {
     if (r) return this.fence(peer, u, !/^(?:можно|трогайте)/.test(r[1]), r[2] ?? "", to && to !== u ? to : null);
     if (/^(?:кто меня закрыл|кто запретил меня|у кого я в запретах)$/.test(t)) {
       const l = (await this.st.extList(peer, "nt", 200)).filter((x) => x.v?.u?.includes(u)).map((x) => x.user_id), n = await this.c.names(l);
-      return { text: l.length ? ["🙅 Вас просили не трогать лично:", "", ...l.slice(0, 25).map((x) => `• ${n.get(x)}`), "", "Обижаться не стоит: у каждого свои причины."].join("\n") : "🤗 Лично вам никто ничего не запрещал.", note: true };
+      return { text: l.length ? ["🙅 Вас просили не трогать лично:", "", ...l.slice(0, 25).map((x) => `• ${tag(n, x)}`), "", "Обижаться не стоит: у каждого свои причины."].join("\n") : "🤗 Лично вам никто ничего не запрещал.", note: true };
     }
     // --- совместимость ---
     if (/^(?:совместимость|насколько мы подходим|подходим ли мы)$/.test(t)) {
@@ -138,7 +138,7 @@ export class Guests implements Pack {
 
   async press(u: number, peer: number, p: Payload): Promise<View> {
     if (p.k === "rank" || p.k === "wed") return this.gone(peer, u, p.k, true);
-    throw new GameError("Кнопка устарела.");
+    throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   }
 
   // ---------------- кто привёл ----------------
@@ -157,7 +157,7 @@ export class Guests implements Pack {
     if (!l.length) return { text: `🤝 ${await this.c.link(who)}: приглашённых пока нет.`, note: true };
     return {
       text: [`🤝 ${await this.c.link(who)}: приглашённых ${l.length}, в беседе ${here}`, "",
-        ...l.slice(0, 25).map((x) => `${x.left ? "🚪" : "•"} ${n.get(x.id)}${x.at ? `, ${ru(mskDay(Date.parse(x.at)))}` : ""}`), ...(l.length > 25 ? [`и ещё ${l.length - 25}`] : []), ...(here < l.length ? ["", "🚪 уже не с нами"] : [])].join("\n"), note: true,
+        ...l.slice(0, 25).map((x) => `${x.left ? "🚪" : "•"} ${tag(n, x.id)}${x.at ? `, ${ru(mskDay(Date.parse(x.at)))}` : ""}`), ...(l.length > 25 ? [`и ещё ${l.length - 25}`] : []), ...(here < l.length ? ["", "🚪 уже не с нами"] : [])].join("\n"), note: true,
     };
   }
   private async inviters(peer: number, s: string): Promise<View> {
@@ -165,7 +165,7 @@ export class Guests implements Pack {
     if (!p) throw new GameError("Не понял срок. Можно так: «топ зазывал неделя», «топ зазывал месяц».");
     const l = await this.st.inviters(peer, s && p.from > "2020-01-01" ? new Date(Date.parse(`${p.from}T00:00:00+03:00`)).toISOString() : null, 10), n = await this.c.names(l.map((x) => x.id));
     return {
-      text: l.length ? [`🤝 Кто зовёт друзей, ${p.label}`, "", ...l.map((x, i) => `${MEDALS(i)} ${n.get(x.id)}: ${x.n}${x.here < x.n ? `, остались ${x.here}` : ""}`)].join("\n")
+      text: l.length ? [`🤝 Кто зовёт друзей, ${p.label}`, "", ...l.map((x, i) => `${MEDALS(i)} ${tag(n, x.id)}: ${x.n}${x.here < x.n ? `, остались ${x.here}` : ""}`)].join("\n")
         : `🤝 ${p.label[0].toUpperCase()}${p.label.slice(1)} никого не приглашали. Считаю тех, кого добавили в беседу сами участники, а не ссылка.`,
       priv: true,
     };
@@ -177,7 +177,7 @@ export class Guests implements Pack {
     const l = await this.st.kindTop(peer, k, p.from, p.to, 10), n = await this.c.names(l.map((x) => x.id)), x = KINDS[k];
     const early = k !== "msgs" && p.from < KINDS_FROM ? ["", `Веду этот счёт с ${ru(KINDS_FROM)}.`] : [];
     return {
-      text: [`${x.t}, ${p.label}`, "", ...(l.length ? l.map((r, i) => `${MEDALS(i)} ${n.get(r.id)}: ${fmt(r.n)} ${plural(r.n, ...x.one)}`) : ["Пока никого."]), ...early].join("\n"), priv: true,
+      text: [`${x.t}, ${p.label}`, "", ...(l.length ? l.map((r, i) => `${MEDALS(i)} ${tag(n, r.id)}: ${fmt(r.n)} ${plural(r.n, ...x.one)}`) : ["Пока никого."]), ...early].join("\n"), priv: true,
     };
   }
 
@@ -189,7 +189,7 @@ export class Guests implements Pack {
     if (!here.length) throw new GameError("Чтобы видеть, кто в беседе, мне нужны права администратора.");
     const l = await this.st.goneFix(peer, here, kind, go), n = await this.c.names(l.flatMap((x) => [x.a, x.b ?? 0]));
     if (!l.length) return { text: kind === "rank" ? "🎖 У вышедших рангов и ролей нет." : "💍 Все пары на месте, разводить некого." };
-    const rows = l.slice(0, 20).map((x) => kind === "rank" ? `• ${n.get(x.a)}${x.n ? `, ранг ${x.n}` : ", роль"}` : `• ${n.get(x.a)} и ${n.get(x.b!)}`), more = l.length > 20 ? [`и ещё ${l.length - 20}`] : [];
+    const rows = l.slice(0, 20).map((x) => kind === "rank" ? `• ${tag(n, x.a)}${x.n ? `, ранг ${x.n}` : ", роль"}` : `• ${tag(n, x.a)} и ${tag(n, x.b!)}`), more = l.length > 20 ? [`и ещё ${l.length - 20}`] : [];
     if (go) {
       this.c.log(peer, u, 0, kind === "rank" ? "unmoder" : "clean", kind === "rank" ? `вышедшие: ${l.length}` : `браки вышедших: ${l.length}`);
       return { text: [kind === "rank" ? `🎖 Ранги и роли вышедших сняты: ${l.length}` : `💔 Браки с вышедшими закончены: ${l.length}`, "", ...rows, ...more].join("\n") };
@@ -234,7 +234,7 @@ export class Guests implements Pack {
     return {
       text: [
         "🙅 Ваши запреты", "",
-        ...(nt?.all ? ["Вас не трогает никто: ни РП, ни цитаты, ни награды."] : []), ...(nt?.u?.length ? ["Кому нельзя:", ...nt.u.map((x) => `• ${n.get(x)}`)] : []), ...(nt?.w?.length ? ["Что нельзя:", ...nt.w.map((x) => `• ${x}`)] : []),
+        ...(nt?.all ? ["Вас не трогает никто: ни РП, ни цитаты, ни награды."] : []), ...(nt?.u?.length ? ["Кому нельзя:", ...nt.u.map((x) => `• ${tag(n, x)}`)] : []), ...(nt?.w?.length ? ["Что нельзя:", ...nt.w.map((x) => `• ${x}`)] : []),
         ...(nt ? ["", "Снять всё: «можно трогать меня»"] : ["Пока ни одного."]),
         "", "Как запретить:", "• «не трогать меня»: никому и ничего", "• то же ответом: одному человеку", "• «не трогать меня укусить»: одно действие", "• «не трогать меня цитаты» или «награды»",
       ].join("\n"), priv: true,
@@ -247,7 +247,7 @@ export class Guests implements Pack {
     if ((await this.c.extra.ext(peer)).rp18 === false) return { text: "🔞 Шутки 18+ в этой беседе выключены.", note: true };
     if (op === "топ") {
       const l = (await this.st.extList(peer, "pn", 200)).map((x) => ({ id: x.user_id, n: Number(x.v?.n ?? 0) })).sort((a, b) => b.n - a.n).slice(0, 10), n = await this.c.names(l.map((x) => x.id));
-      return { text: ["📏 Линейка беседы", "", ...(l.length ? l.map((x, i) => `${MEDALS(i)} ${n.get(x.id)}: ${x.n} см`) : ["Пока никто не мерился. «улучшить член» начнёт счёт."])].join("\n"), note: true };
+      return { text: ["📏 Линейка беседы", "", ...(l.length ? l.map((x, i) => `${MEDALS(i)} ${tag(n, x.id)}: ${x.n} см`) : ["Пока никто не мерился. «улучшить член» начнёт счёт."])].join("\n"), note: true };
     }
     const e = (await this.st.chatMember(peer, u)).ext ?? {};
     if (e.no18) return { text: "🙅 Вы просили не звать вас в шутки 18+. Вернуться: «рп 18 со мной».", note: true };
@@ -277,7 +277,7 @@ export class Guests implements Pack {
     if ((await this.c.extra.ext(peer)).rp18 === false) return { text: "🔞 Шутки 18+ в этой беседе выключены.", note: true };
     if (op === "топ") {
       const l = (await this.st.extList(peer, "br", 200)).map((x) => ({ id: x.user_id, n: Number(x.v?.n ?? 0) })).sort((a, b) => b.n - a.n).slice(0, 10), n = await this.c.names(l.map((x) => x.id));
-      return { text: ["🍈 Топ груди", "", ...(l.length ? l.map((x, i) => `${MEDALS(i)} ${n.get(x.id)}: ${x.n} размер`) : ["Пока пусто. «увеличить грудь» начнёт счёт."])].join("\n"), note: true };
+      return { text: ["🍈 Топ груди", "", ...(l.length ? l.map((x, i) => `${MEDALS(i)} ${tag(n, x.id)}: ${x.n} размер`) : ["Пока пусто. «увеличить грудь» начнёт счёт."])].join("\n"), note: true };
     }
     const e = (await this.st.chatMember(peer, u)).ext ?? {}, cur = e.br;
     if (e.no18) return { text: "🙅 Вы просили не звать вас в шутки 18+. Вернуться: «рп 18 со мной».", note: true };

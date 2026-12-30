@@ -12,7 +12,7 @@ import { CALM, calmXp, isCalm } from "./calm.ts";
 import { isOpen } from "./levels.ts";
 import { deed, deedLine } from "./energy.ts";
 import { givePet, mskDay, questProgress, questReward } from "./progress.ts";
-import { btn, Button, fmt, inline } from "./vk.ts";
+import { btn, Button, fmt, inline, daysN } from "./vk.ts";
 import type { View } from "./bot.ts";
 
 const MIN = 60_000, DAY = 1440 * MIN;
@@ -149,7 +149,7 @@ export function collectHome(p: Player, now: number): { herb: number; ore: number
 /** Налог за неделю: уровень героя и комнаты. */
 export const homeTax = (p: Player) => questReward(p.level).gold * roomSum(p.data);
 /** Долгий срок: дни, а меньше суток - часы. */
-const days = (ms: number) => ms >= DAY ? `${Math.ceil(ms / DAY)} дн.` : span(ms);
+const days = (ms: number) => ms >= DAY ? daysN(Math.ceil(ms / DAY)) : span(ms);
 export const taxOpen = (p: Player) => taxNeeded(p.data, p.level);
 /** Можно ли платить сейчас: вперёд - не больше чем на две недели. */
 export const taxDue = (p: Player, now: number) => taxOpen(p) && (p.data.home?.tx?.e ?? 0) - now <= HOME_TAX.days * DAY;
@@ -313,7 +313,7 @@ export class Life {
   }
 
   async pull(u: number, x: string, o?: number): Promise<View> {
-    if (!Object.hasOwn(PULLS, x)) throw new GameError("Кнопка устарела.");
+    if (!Object.hasOwn(PULLS, x)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const { p, r, ach } = await this.c.mutate(u, (p) => {
       const r = pullRod(p, x as Pull, this.c.rng, this.c.now());
       return { ...r, en: r.ok ? deed(p, "f", this.c.now()) : 0 };
@@ -396,7 +396,7 @@ export class Life {
 
   /** Одна комната: что даёт, что даст дальше и сколько стоит. */
   room(p: Player, r: string, o?: number): View {
-    if (!Object.hasOwn(ROOMS, r)) throw new GameError("Кнопка устарела.");
+    if (!Object.hasOwn(ROOMS, r)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const k = r as Room, R = ROOMS[k], d = p.data, l = roomLevel(d, k), c = roomCost(l + 1), b = d.home?.b;
     const lines = [`${R.e} ${R.name}${l ? `, ур. ${l}` : ""}`, "", l ? `Сейчас: ${R.gives(l)}` : "Ещё не построено"];
     let go: Button | null = null;

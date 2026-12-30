@@ -103,7 +103,7 @@ export class Halls implements Pack {
     };
   }
   private async lobby(u: number, peer: number, id: number, k: string): Promise<View> {
-    if (k !== "in" && k !== "go") throw new GameError("Кнопка устарела.");
+    if (k !== "in" && k !== "go") throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const r = await this.turn<ChairState, string>(peer, "chair", id, (s) => {
       if (s.ph !== "l") return { r: "Уже начали. Следующая игра ваша!", save: false };
       if (k === "in") {

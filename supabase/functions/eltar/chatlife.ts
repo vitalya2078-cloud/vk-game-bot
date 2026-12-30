@@ -23,7 +23,7 @@ import { SWEAR_RE } from "./meta.ts";
 import { mskDay, mskHour, questReward } from "./progress.ts";
 import type { Store } from "./store.ts";
 import type { UnionModule } from "./union.ts";
-import { bar, btn, Button, fmt, inline, Keyboard } from "./vk.ts";
+import { bar, btn, Button, fmt, inline, Keyboard, tag } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import { CITIES, CITIES_MORE, WORDS } from "./words.ts";
 
@@ -363,7 +363,7 @@ export class ChatLife {
       const B = BUILDS[k], l = buildLevel(c.build, k), x = buildCost(l + 1);
       lines.push(`${B.e} ${B.name}${l ? `, ур. ${l}` : ""}`, `      ${B.gives(l || 1)}`);
       if (l >= BUILD_MAX) lines.push("      лучше некуда");
-      else if (f < x.fort) lines.push(`      🔒 ур. ${l + 1} с ${x.fort} уровня заставы`);
+      else if (f < x.fort) lines.push(`      🔒 откроется, когда застава дорастёт до ${x.fort} уровня`);
       else {
         lines.push(`      ${l ? "улучшить" : "построить"}: ${fmt(x.gold)} 🪙, ${x.ore} ⛏`);
         btns.push(btn.cb(`${B.e} Ур. ${l + 1}`, { a: "bld", k }, bank.gold >= x.gold && bank.ore >= x.ore ? "positive" : "secondary"));
@@ -374,7 +374,7 @@ export class ChatLife {
   }
 
   private async build(u: number, peer: number, k: BuildKey): Promise<View> {
-    if (!BUILDS[k]) throw new GameError("Кнопка устарела.");
+    if (!BUILDS[k]) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     await this.d.chat.need(peer, u, "bank");
     const l = buildLevel((await this.d.store.chat(peer)).build, k);
     if (l >= BUILD_MAX) throw new GameError("Лучше уже некуда.");
@@ -404,7 +404,7 @@ export class ChatLife {
       text: [
         s.m === "c" ? "🏙 Города" : "🔤 Слова", "",
         `💬 ${s.last[0].toUpperCase()}${s.last.slice(1)}`, `👉 Вам на букву «${s.l.toUpperCase()}»`, "",
-        ...(top.length ? ["🏆 Счёт:", ...top.map(([u, k], i) => `${MEDAL[i] ?? "▫"} ${n.get(Number(u))}: ${k}`), ""] : []),
+        ...(top.length ? ["🏆 Счёт:", ...top.map(([u, k], i) => `${MEDAL[i] ?? "▫"} ${tag(n, Number(u))}: ${k}`), ""] : []),
         `Игра закончится через ${WORD.idle} минут тишины.`,
       ].join("\n"),
       kb: inline([[btn.cb("🏁 Закончить", { a: "wd", x: "end" })]]),
@@ -466,7 +466,7 @@ export class ChatLife {
     const prize = top.length >= WORD.players;
     const lines = [`🏁 Игра «${s.m === "c" ? "Города" : "Слова"}» закончена!`, `Названо: ${total}`, ""];
     for (const [i, q] of top.slice(0, 5).entries()) {
-      lines.push(`${MEDAL[i] ?? "▫"} ${names.get(q.u)}: ${q.n}`);
+      lines.push(`${MEDAL[i] ?? "▫"} ${tag(names, q.u)}: ${q.n}`);
       if (prize && i < 3 && q.n >= WORD.min) lines.push(`      ${await this.pay(q.u, "w", WORD.daily, WORD.prize[i], t.peer_id)}`);
     }
     if (!top.length) lines.push("Никто не успел ответить.");
@@ -543,7 +543,7 @@ export class ChatLife {
   }
   /** Кнопка «Лучше …»: закончить идущую игру с итогом и сразу начать другую. */
   private async swap(u: number, peer: number, kind: string, id: number, next: string): Promise<View> {
-    if (!Object.hasOwn(GAMES, next)) throw new GameError("Кнопка устарела.");
+    if (!Object.hasOwn(GAMES, next)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     if ((await this.d.chat.extra.prepare(peer, GAMES[next].w)).off) return { text: "", snack: "Эту игру в беседе отключили" };
     const t = await this.d.store.tblGet<unknown>(peer, kind), g = t && t.id === id ? liveGame(t, this.d.now()) : null;
     if (t && g) {
@@ -736,7 +736,7 @@ export class ChatLife {
     const me = await this.d.store.getPlayer(u);
     if (!me) return { text: "", snack: "Сначала создайте героя в личке сообщества" };
     if (me.banned) throw new GameError("Ваш герой заблокирован.");
-    if (!LANDS[land]) throw new GameError("Кнопка устарела.");
+    if (!LANDS[land]) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const now = this.d.now(), L = LANDS[land];
     await this.d.store.chat(peer);
     const r = await this.d.store.landHit({
@@ -781,10 +781,10 @@ export class ChatLife {
       text: [
         cur ? "📅 Неделя беседы, пока так" : "📅 Итоги недели", `С ${dm(w.from)} по ${dm(mskDay(Date.parse(w.to) - DAY))}`, "",
         `💬 Сообщений: ${fmt(r.msgs)}${!cur && r.prev ? ` (${diff >= 0 ? "+" : "−"}${Math.abs(diff)}%)` : ""}`, `👥 Участников писали: ${r.users}`, "",
-        ...(r.top.length ? ["🗣 Самые общительные:", ...r.top.map((t, i) => `${MEDAL[i]} ${n.get(t.u)}: ${fmt(t.n)}`), ""] : []),
+        ...(r.top.length ? ["🗣 Самые общительные:", ...r.top.map((t, i) => `${MEDAL[i]} ${tag(n, t.u)}: ${fmt(t.n)}`), ""] : []),
         "🎮 В играх:", `👹 Набегов отбито: ${r.raids}`, `🗺 Кладов найдено: ${r.digs}`, `🏴 Земель у нас: ${r.lands}`, `🏰 Застава: ${fortLevel(r.fort).lvl} уровень`,
-        ...(r.def ? ["", `🛡 Лучший защитник: ${n.get(r.def.u)}`, `      урон ${fmt(r.def.n)}`] : []),
-        ...(r.hunt ? ["", `🏹 Лучший охотник: ${n.get(r.hunt.u)}`, `      ${r.hunt.prey}, ${fmt(r.hunt.kg)} кг`] : []),
+        ...(r.def ? ["", `🛡 Лучший защитник: ${tag(n, r.def.u)}`, `      урон ${fmt(r.def.n)}`] : []),
+        ...(r.hunt ? ["", `🏹 Лучший охотник: ${tag(n, r.hunt.u)}`, `      ${r.hunt.prey}, ${fmt(r.hunt.kg)} кг`] : []),
       ].join("\n"),
       kb: weekTabs("wk", cur),
     };
@@ -798,7 +798,7 @@ export class ChatLife {
     if (!r.msgs && !r.raids && !r.digs) return { kb: weekTabs("saga", cur), text: "📜 Летописец сидит с сухим пером: на этой неделе ещё ничего не случилось.\n\nСобирайте набег, кормите питомца, спорьте. Он всё запишет." };
     const data = { ...s, pet: { n: pet.state.n, w: pet.state.w, l: pet.state.l, lvl: pet.lvl } }, n = await this.names(sagaIds(r, data));
     return {
-      text: chronicle(title, r, data, (u) => n.get(u) ?? "Участник", weekId(this.d.now()) - (cur ? 0 : 1) + peer),
+      text: chronicle(title, r, data, (u) => tag(n, u), weekId(this.d.now()) - (cur ? 0 : 1) + peer),
       kb: weekTabs("saga", cur),
     };
   }

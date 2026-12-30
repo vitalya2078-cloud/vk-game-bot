@@ -102,7 +102,7 @@ export function taleGo(p: Player, id: string, from: string, i: number, now: numb
   const t = taleOf(id), s = p.data.tls;
   if (!t || !s?.at[id]) throw new GameError("Сначала откройте историю.");
   const o = t.at[from]?.o?.[i];
-  if (s.at[id] !== from || !o) throw new GameError("Кнопка устарела: эта страница уже перевёрнута.");
+  if (s.at[id] !== from || !o) throw new GameError("Эта страница уже перевёрнута.");
   s.at[id] = o[1];
   const end = t.at[o[1]].end;
   if (!end) return null;

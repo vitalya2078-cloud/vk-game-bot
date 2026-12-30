@@ -144,7 +144,7 @@ export class Features {
 
   async titleByNumber(u: number, n: number, o?: number): Promise<View> {
     const p = await this.c.store.getPlayer(u);
-    if (!p) throw new GameError("Сначала создайте героя - напишите «начать».");
+    if (!p) throw new GameError("Сначала нужен герой: напишите мне «начать», это минута.");
     const t = availableTitles(p)[n - 1];
     if (!t) return this.titles(p, o, ["Такого номера нет."]);
     return this.setTitle(u, t[0], o);
@@ -300,7 +300,7 @@ export class Features {
   }
 
   async arenaFight(u: number, target: number, k: number, o?: number): Promise<View> {
-    if (!STANCES[k]) throw new GameError("Кнопка устарела.");
+    if (!STANCES[k]) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     if (target === u) throw new GameError("С собой не сразиться.");
     const foe = await this.c.store.getPlayer(target);
     if (!foe || foe.banned || foe.level < ARENA.minLevel) throw new GameError("Этот соперник недоступен.");
@@ -631,7 +631,7 @@ export class Features {
   }
 
   async sellList(u: number, itemId: number, mult: number, o?: number): Promise<View> {
-    if (![2, 4, 8, 15, 30].includes(mult)) throw new GameError("Неверная цена.");
+    if (![2, 4, 8, 15, 30].includes(mult)) throw new GameError("Такая цена не подойдёт. Нужно целое число больше нуля.");
     const p0 = await this.c.store.getPlayer(u);
     const it = p0?.data.inv.find((x) => x.id === itemId);
     if (!p0 || !it) throw new GameError("Этой вещи уже нет в сумке.");

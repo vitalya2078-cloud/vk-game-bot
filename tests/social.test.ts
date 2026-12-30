@@ -36,7 +36,7 @@ Deno.test("лс по ID: письмо с переносами строк, кно
   await t.msg(A, `лс ${await num(t, A)} эхо`);
   assertMatch(lastTo(t, A).message, /Себе писать не нужно/);
   await t.msg(A, "лс 999 кто тут");
-  assertMatch(lastTo(t, A).message, /Игрок не найден|ещё нет героя/);
+  assertMatch(lastTo(t, A).message, /Не нашёл такого игрока|ещё нет героя/);
   await t.db.close();
 });
 

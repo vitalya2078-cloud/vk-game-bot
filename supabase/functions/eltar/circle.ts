@@ -6,7 +6,7 @@ import { SWEAR_RE } from "./meta.ts";
 import { plural } from "./foes.ts";
 import type { TableRow } from "./chatlife.ts";
 import { DbError, type Store } from "./store.ts";
-import { btn, fmt, inline, type Payload } from "./vk.ts";
+import { btn, fmt, inline, type Payload, tag } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 
 const MOVES = [{ b: "🗡 Выпад", n: "выпад" }, { b: "🛡 Блок", n: "блок" }, { b: "🤺 Финт", n: "финт" }];
@@ -68,7 +68,7 @@ export class Circle {
     if (!c) return { ...(await this.list(peer)), kb: undefined };
     const n = await this.c.names(c.who), all = (await this.store.circles(peer)), place = all.findIndex((x) => x.id === c.id) + 1;
     return {
-      text: [`⛺ Кружок «${c.name}»`, `${place}-е место в беседе, сообщений за неделю ${fmt(all[place - 1]?.msgs ?? 0)}`, "", ...c.who.map((x) => `${x === c.owner ? "👑" : "▫"} ${n.get(x) ?? "Участник"}`), "",
+      text: [`⛺ Кружок «${c.name}»`, `${place}-е место в беседе, сообщений за неделю ${fmt(all[place - 1]?.msgs ?? 0)}`, "", ...c.who.map((x) => `${x === c.owner ? "👑" : "▫"} ${tag(n, x)}`), "",
         "«кружок созыв текст»: позвать только своих", "«кружок выйти»", ...(c.owner === u ? ["«кружок выгнать» ответом", "«кружок распустить»"] : [])].join("\n"),
       kb: inline([[btn.cb("🏆 Все кружки", { a: "crl" })]]), priv: true,
     };
@@ -158,7 +158,7 @@ export class Circle {
   }
   private async duel(peer: number, u: number, p: Payload): Promise<View> {
     const kind = String(p.k), x = String(p.x);
-    if (!/^pd\d+$/.test(kind)) throw new GameError("Кнопка устарела.");
+    if (!/^pd\d+$/.test(kind)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     for (let i = 0; i < 5; i++) {
       const r = await this.store.tblGet<DuelState>(peer, kind);
       if (!r || r.id !== Number(p.i)) return { text: "", snack: "Эта дуэль уже закончилась" };
@@ -181,7 +181,7 @@ export class Circle {
         continue;
       }
       const k = Number(x);
-      if (!MOVES[k]) throw new GameError("Кнопка устарела.");
+      if (!MOVES[k]) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       if (s.v[u] !== undefined) return { text: "", snack: "Вы уже выбрали, ждём соперника" };
       s.v[u] = k;
       const [a, b] = s.p.map((id) => s.v[id]);

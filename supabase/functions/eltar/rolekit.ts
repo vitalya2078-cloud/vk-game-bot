@@ -84,7 +84,7 @@ export class RoleKit {
 
   private group(id: string, x: Payload): View {
     const g = KITS.find((k) => k.id === id);
-    if (!g) throw new GameError("Кнопка устарела.");
+    if (!g) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const l = g.l.map(([b, n], i) => this.b(`${b} ${n}`, `n:${id}:${i}`, x)), rows: Button[][] = [];
     for (let i = 0; i < l.length; i += 2) rows.push(l.slice(i, i + 2));
     return {
@@ -173,7 +173,7 @@ export class RoleKit {
     if (k === "g") return this.group(a, x);
     if (k === "n") {
       const y = KITS.find((g) => g.id === a)?.l[Number(i)];
-      if (!y) throw new GameError("Кнопка устарела.");
+      if (!y) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       return this.make(peer, u, Number(p.t) || 0, { b: y[0], n: y[1] }, null, Number(p.c) || undefined);
     }
     if (k === "rm") return { text: `🗑 Роль «${await this.remove(peer, u, id)}» удалена.` };
@@ -182,7 +182,7 @@ export class RoleKit {
     if (k === "pk") return this.card(peer, id, x, "Права роли", true);
     if (k === "ok") return this.card(peer, id, x, "Роль готова", false);
     if (k === "s") {
-      if (!SETS[a]) throw new GameError("Кнопка устарела.");
+      if (!SETS[a]) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       const want = split(SETS[a][1]), keys = want.filter((y) => this.can(me, y));
       if (want.length && !keys.length) throw new GameError("Эти права выше вашего ранга.");
       await this.c.extra.setExt(peer, { roles: { ...(ext?.roles ?? {}), [id]: keys } });
@@ -195,6 +195,6 @@ export class RoleKit {
       if (p.f) return { text: `↩ Отменено. Роли «${await this.remove(peer, u, id)}» больше нет.` };
       return this.c.person.setRole(peer, u, Number(p.t), r.n, false);
     }
-    throw new GameError("Кнопка устарела.");
+    throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   }
 }

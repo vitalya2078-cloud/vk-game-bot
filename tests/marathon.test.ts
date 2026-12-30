@@ -131,7 +131,7 @@ Deno.test("свадьбы: на день, свести, развести, зап
   await say(t, C, "свадьба на день", A);
   assertMatch(last(t), /уже женат понарошку/);
   await say(t, A, "браки");
-  assertMatch(last(t), /пока нет пар[\s\S]*Игрок10 и Игрок11/);
+  assertMatch(last(t), /пока нет пар[\s\S]*\[id10\|Игрок10\] и \[id11\|Игрок11\]/);
   await say(t, A, "свести [id12|C] [id13|D]");
   assertEquals((await t.store.marriages(CHAT)).length, 0);
   await say(t, D, "не трогать меня");
@@ -152,7 +152,7 @@ Deno.test("свадьбы: на день, свести, развести, зап
   assertNotMatch(last(t), /понарошку/i);
   await say(t, A, "не трогать меня", B);
   await say(t, B, "кто меня закрыл");
-  assertMatch(last(t), /• Игрок10/);
+  assertMatch(last(t), /• \[id10\|Игрок10\]/);
   await say(t, C, "кто меня закрыл");
   assertMatch(last(t), /никто ничего не запрещал/);
   tidy(t); await t.db.close();
@@ -201,7 +201,7 @@ Deno.test("уровень беседы, витрина, шутки 18+", async (
   assert(big > 130 && big < 200, String(big));
   await say(t, A, "увеличить грудь"); assertMatch(last(t), /Теперь \d размер/);
   await say(t, A, "увеличить грудь"); assertMatch(last(t), /Зелье ещё действует/);
-  await say(t, B, "топ груди"); assertMatch(last(t), /🥇 Игрок10/);
+  await say(t, B, "топ груди"); assertMatch(last(t), /🥇 \[id10\|Игрок10\]/);
   await say(t, A, "сбросить грудь"); await say(t, B, "топ груди"); assertMatch(last(t), /Пока пусто/);
   await say(t, A, "обрезание"); assertMatch(last(t), /нечего/);
   await say(t, A, "улучшить член"); await say(t, A, "обрезание"); assertMatch(last(t), /стало 0/);

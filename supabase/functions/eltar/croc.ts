@@ -5,7 +5,7 @@ import type { ChatModule } from "./chat.ts";
 import type { TableRow } from "./chatlife.ts";
 import { GameError, Rng } from "./engine.ts";
 import type { Store } from "./store.ts";
-import { btn, Button, inline } from "./vk.ts";
+import { btn, Button, inline, tag } from "./vk.ts";
 import type { View } from "./bot.ts";
 
 const MIN = 60_000;
@@ -50,8 +50,8 @@ export class Croc {
     return {
       card: `croc:${t.id}`, until: Date.parse(t.until),
       text: [
-        ...pre, "🐊 Крокодил", "", `🎤 Объясняет: ${n.get(s.l)}`, "", "Ведущий смотрит слово кнопкой ниже и объясняет его, не называя. Остальные пишут догадки прямо в беседу.",
-        ...(top.length ? ["", "Счёт:", ...top.map(([u, k]) => `▫ ${n.get(Number(u))}: ${k}`)] : []),
+        ...pre, "🐊 Крокодил", "", `🎤 Объясняет: ${tag(n, s.l)}`, "", "Ведущий смотрит слово кнопкой ниже и объясняет его, не называя. Остальные пишут догадки прямо в беседу.",
+        ...(top.length ? ["", "Счёт:", ...top.map(([u, k]) => `▫ ${tag(n, Number(u))}: ${k}`)] : []),
       ].join("\n"),
       kb: inline([[this.b("👁 Слово", "cw", t.id, "positive"), this.b("🔄 Другое", "cn", t.id)], [this.b("🎤 Я ведущий", "cl", t.id, "primary"), this.b("🏁 Конец", "ce", t.id)]]),
     };
@@ -74,7 +74,7 @@ export class Croc {
         this.next(s, u);
         return { r: `Ваше слово: ${s.w}`, until };
       }
-      if (x !== "ce") throw new GameError("Кнопка устарела.");
+      if (x !== "ce") throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       if (s.l !== u && !(String(u) in s.s)) return { r: "Закончить могут ведущий и те, кто угадывал", save: false };
       return { r: "", done: true };
     });
@@ -100,7 +100,7 @@ export class Croc {
     });
     if (!r?.saved || !r.r) return null;
     if (r.r.own) return { ...(await this.view(r.t, [`🙊 Ведущий проговорился: «${own(r.r.w)}». Слово новое!`, ""])), fresh: true };
-    const pay = await this.d.pay(u, peer), n = (await this.d.names([u])).get(u);
+    const pay = await this.d.pay(u, peer), n = tag(await this.d.names([u]), u);
     return { ...(await this.view(r.t, [`🎉 ${n} угадывает: «${own(r.r.w)}»!${pay.startsWith("+") ? ` ${pay}` : ""}`, ""])), fresh: true };
   }
 
@@ -113,7 +113,7 @@ export class Croc {
     await this.d.drop(t.peer_id, `croc:${t.id}`);
     const top = Object.entries(t.state.s).sort((a, b) => b[1] - a[1]).slice(0, 10), n = await this.d.names(top.map((x) => Number(x[0])));
     return {
-      text: ["🐊 Крокодил окончен", "", `Последнее слово: ${t.state.w}`, "", ...(top.length ? ["🏆 Счёт:", ...top.map(([u, k], i) => `${i ? "▫" : "🥇"} ${n.get(Number(u))}: ${k}`)] : ["Никто ничего не угадал. Бывает."])].join("\n"),
+      text: ["🐊 Крокодил окончен", "", `Последнее слово: ${t.state.w}`, "", ...(top.length ? ["🏆 Счёт:", ...top.map(([u, k], i) => `${i ? "▫" : "🥇"} ${tag(n, Number(u))}: ${k}`)] : ["Никто ничего не угадал. Бывает."])].join("\n"),
       kb: inline([[this.b("▶ Ещё раз", "croc", 0, "positive"), this.b("🎉 Другая", "menu", 0)]]), fresh: true,
     };
   }

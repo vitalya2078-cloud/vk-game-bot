@@ -67,7 +67,7 @@ export class Exchange implements Pack {
       case "x": return this.drop(u, peer, mk, n);
       case "h": return Promise.resolve(this.about(mk));
     }
-    throw new GameError("Кнопка устарела.");
+    throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   }
 
   private b(l: string, k: string, color?: "primary" | "positive" | "negative", e: Record<string, string | number> = {}): Button {
@@ -190,7 +190,7 @@ export class Exchange implements Pack {
     const done = r.done ?? 0, sum = r.sum ?? 0, rest = r.rest ?? 0, bt = this.at(mk);
     return {
       text: [
-        done ? "🤝 Обмен прошёл!" : "🧾 Заявка в стакане", NAME(mk), "",
+        done ? "🤝 Обмен прошёл!" : "🧾 Заявка ждёт на бирже", NAME(mk), "",
         ...(done ? [s === "b" ? `Куплено: ${fmt(done)} 🎇 за ${fmt(sum)} 💰` : `Продано: ${fmt(done)} 🎇 за ${fmt(sum)} 💰`] : []),
         ...(rest ? [`${s === "b" ? "Покупаю" : "Продаю"}: ${fmt(rest)} 🎇 по ${fmt(price)} 💰`, "", "Подойдёт кому-то цена, обмен пройдёт сам. Если мне можно писать вам в личку, сразу сообщу.", "Передумали? «Мои заявки»."] : []),
       ].join("\n"),

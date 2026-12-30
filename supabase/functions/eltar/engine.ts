@@ -2009,7 +2009,7 @@ function trialNextWave(p: Player, rng: Rng, bonus: number): string[] {
 export function takeBoon(p: Player, id: string): Battle {
   const b = p.data.battle;
   if (!b?.gf) throw new GameError("Дар уже выбран.");
-  if (!b.gf.includes(id)) throw new GameError("Кнопка устарела.");
+  if (!b.gf.includes(id)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   b.bn = [...(b.bn ?? []), id];
   delete b.gf;
   const x = boonOf(id)!;
@@ -2145,7 +2145,7 @@ export function forgeTo(p: Player, slot: Slot, to: number, limit: number, rng: R
   const from = p.data.eq[slot]?.up ?? 0, it0 = p.data.eq[slot];
   if (!it0) throw new GameError("В этом слоте ничего не надето.");
   if (!FORGE_RUN.targets.includes(to) || to <= from) throw new GameError("Вещь уже заточена не слабее.");
-  if (!(limit > 0)) throw new GameError("Кнопка устарела.");
+  if (!(limit > 0)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   let spent = 0, hits = 0, top = from;
   while (it0.up < to && hits < FORGE_RUN.max) {
     const c = forgeCost(it0).gold;
@@ -2289,7 +2289,7 @@ export function craftGear(p: Player, slot: Slot, rng: Rng, kind?: Kind, set?: st
 export function startGather(p: Player, kind: GatherKind, hoursIdx: number, now: number): void {
   if (p.data.gather) throw new GameError("Вы уже на промысле - заберите добычу.");
   const h = GATHER_HOURS[hoursIdx];
-  if (h === undefined) throw new GameError("Неверный срок.");
+  if (h === undefined) throw new GameError("Такого срока нет. Выберите из предложенных.");
   p.data.gather = { kind, start: now, end: now + Math.round(h * (1 - horseGather(p.data)) * 60) * MIN, h };
 }
 

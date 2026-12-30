@@ -75,7 +75,7 @@ export class Auction {
   }
 
   private async bid(u: number, id: number, n: number): Promise<View> {
-    if (!(n > 0)) throw new GameError("Неверная ставка.");
+    if (!(n > 0)) throw new GameError("Такой ставки нет. Выберите сумму ещё раз.");
     const r = await this.c.store.aucBid(u, id, Math.floor(n), this.c.now());
     const p = (await this.c.store.getPlayer(u))!;
     if (!r.ok) {

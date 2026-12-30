@@ -157,7 +157,7 @@ export class Offers implements Pack {
       return { text: "", snack: "Спасибо, проверим." };
     }
     if (u !== await this.owner() || peer !== u) throw new GameError("Эта кнопка только для владельца бота.");
-    if (p.k !== "y" && p.k !== "n") throw new GameError("Кнопка устарела.");
+    if (p.k !== "y" && p.k !== "n") throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     return { text: await this.judge(i, p.k === "y") };
   }
 

@@ -1,8 +1,9 @@
 // Оформление текста ВК (format_data): название экрана и заголовки частей - жирным, советы и речь - курсивом.
 // Правила одни на все экраны, сами тексты без разметки. Смещения - в знаках UTF-16, как длина строки в JS.
 
-export interface Mark { type: "bold" | "italic"; offset: number; length: number }
-export const RICH_MAX = 20;
+export interface Mark { type: "bold" | "italic" | "url"; offset: number; length: number; url?: string }
+/** Больше выделений в одном сообщении не ставим (40 ВК принял проверкой 30.12.2026). */
+export const RICH_MAX = 40;
 /** Черта между разделами экрана. Строка под ней - заголовок раздела, как после пустой. */
 export const RULE = "━━━━━━ ✦ ━━━━━━";
 /** Разделы через черту, пустые пропускаем. */
@@ -32,16 +33,37 @@ export function marks(text: string): Mark[] {
     else if (alone && (lines[i - 1] === RULE || s.endsWith(":") || !ICON.test(next) || /: | - |^❤/.test(next))) add("bold");
     at += s.length + 1;
   });
-  // после ссылки на человека ВК считает знаки иначе, и жирный уезжает на чужие слова: выделяем только до неё
-  const m = text.search(/\[(?:id|club|public|https?:)[^\]|]*\|/), end = m < 0 ? Infinity : m;
-  return out.flatMap((x) => {
-    const length = Math.min(x.length, end - x.offset), left = text.slice(x.offset, x.offset + Math.max(0, length)).trimEnd();
-    return x.offset + x.length <= end ? [x] : /\p{L}/u.test(left) ? [{ ...x, length: left.length }] : [];
-  }).slice(0, RICH_MAX);
+  return out.slice(0, RICH_MAX);
 }
 
-/** Поле для messages.send и messages.edit; нечего выделять - пусто. */
-export function rich(text: string): { format_data?: { version: number; items: Mark[] } } {
-  const items = marks(text);
-  return items.length ? { format_data: { version: 1, items } } : {};
+const MARKUP = /\[((?:id|club|public)\d+|https?:\/\/[^\]|\s]+)\|([^\]\n]+)\]/g;
+const URL_RE = /(?<![\p{L}\p{N}@./])(?:https?:\/\/[^\s«»]+|(?:vk\.(?:ru|com|me|cc)|eltar\.gitverse\.site)(?:\/[^\s«»]*)?)/gu;
+
+/**
+ * Оформление сообщения: заменяет message и добавляет format_data.
+ * Ссылки «[id5|Аня]» уходят полем оформления, а в тексте остаётся одно имя: рядом с разметкой ВК считает знаки
+ * по-своему, и жирный уезжал на чужие слова. Любая ссылка - жирным. titles = false - выделяем только ссылки.
+ */
+export function rich(text: string, titles = true): { message?: string; format_data?: { version: number; items: Mark[] } } {
+  const urls: Mark[] = [];
+  let shown = "", from = 0;
+  for (const m of text.matchAll(MARKUP)) {
+    shown += text.slice(from, m.index);
+    urls.push({ type: "url", offset: shown.length, length: m[2].length, url: m[1].startsWith("http") ? m[1] : `https://vk.ru/${m[1]}` });
+    shown += m[2];
+    from = m.index! + m[0].length;
+  }
+  shown += text.slice(from);
+  // ссылок больше, чем влезает: пусть остаются разметкой ВК, работать они важнее, чем быть жирными
+  if (urls.length > RICH_MAX) return {};
+  const heads = titles ? marks(shown) : [], bold: Mark[] = [];
+  const inside = (o: number, l: number) => heads.some((h) => h.type === "bold" && h.offset <= o && o + l <= h.offset + h.length);
+  for (const u of urls) if (!inside(u.offset, u.length)) bold.push({ type: "bold", offset: u.offset, length: u.length });
+  for (const m of shown.matchAll(URL_RE)) {
+    const length = m[0].replace(/[.,;:!?)]+$/, "").length;
+    if (!inside(m.index!, length) && !urls.some((u) => u.offset <= m.index! && m.index! < u.offset + u.length)) bold.push({ type: "bold", offset: m.index!, length });
+  }
+  // место кончается - сначала уступают заголовки, потом жирный у ссылок; сами ссылки остаются всегда
+  const items = [...urls, ...bold, ...heads].slice(0, RICH_MAX).sort((a, b) => a.offset - b.offset);
+  return items.length ? { ...(urls.length ? { message: shown } : {}), format_data: { version: 1, items } } : {};
 }

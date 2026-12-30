@@ -24,7 +24,7 @@ export interface RaceState { by: number; r: Rider[]; bets: { u: number; i: numbe
 
 export const raceBank = (s: RaceState) => s.bets.reduce((a, b) => a + b.n, 0);
 export function raceJoin(s: RaceState, p: Player, k: number): void {
-  if (!STYLES[k]) throw new GameError("Кнопка устарела.");
+  if (!STYLES[k]) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   const me = s.r.find((x) => x.u === p.id);
   if (me) {
     me.k = k;

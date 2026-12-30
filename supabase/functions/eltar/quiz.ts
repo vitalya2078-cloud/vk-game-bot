@@ -139,7 +139,7 @@ export class Quizzes {
   }
   async quiz(u: number, p: Player | null, id: string, s: string): Promise<View> {
     const q = quizOf(id);
-    if (!q || !okay(s, q.q.length, 3)) throw new GameError("Кнопка устарела.");
+    if (!q || !okay(s, q.q.length, 3)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     if (s.length < q.q.length) {
       const x = q.q[s.length];
       return { text: [`${q.e} ${q.n}`, `Вопрос ${s.length + 1} из ${q.q.length}`, "", x.t].join("\n"), kb: inline(x.o.map(([l], i) => [this.b(l, { a: "qzQ", t: id, s: s + i }, "primary")])) };
@@ -166,7 +166,7 @@ export class Quizzes {
     if (k && !own) throw new GameError("Эта ссылка уже не работает. Попросите друга прислать новую.");
     if (own?.u === u) return this.mine(p, k);
     const z = own?.z ?? (z0 === undefined || !(z0 >= 0 && z0 < 3) ? dayNo(this.c.now()) % 3 : Math.floor(z0)), list = pairSet(z);
-    if (!okay(s, MATCH, 1)) throw new GameError("Кнопка устарела.");
+    if (!okay(s, MATCH, 1)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const seen = own ? await this.c.store.kvGet(`mt:${k}:${u}`) : null;
     if (s.length < MATCH && !seen) {
       const x = list[s.length];

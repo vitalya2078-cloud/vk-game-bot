@@ -56,7 +56,7 @@ Deno.test("сюжет: тысячи прохождений без тупиков
 Deno.test("правила: старая кнопка не прыгает, закрытая глава не читается, возврат помнит решения", () => {
   const s = epicNew();
   assertThrows(() => epicGo(s, "1inn", 0, LATE), Error, "перевёрнута");
-  assertThrows(() => epicGo(s, "1s", 77, LATE), Error, "устарела");
+  assertThrows(() => epicGo(s, "1s", 77, LATE), Error, "уже не работает");
   assertEquals([epicOpen(Date.UTC(2026, 11, 24)), epicOpen(EPIC_OPEN[2]), epicOpen(LATE)], [2, 3, 5]);
   assertThrows(() => epicBack(s, 3), Error, "не дошли");
   Object.assign(s, { at: "1ways", f: ["key"], v: { r: 2 } });

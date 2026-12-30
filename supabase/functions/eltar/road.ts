@@ -107,7 +107,7 @@ export function roadChoose(p: Player, k: number, x: number, rng: Rng): { lines: 
     if (trustStep(p, sc.who) > was) got.push(`🤝 Доверие выросло: с этим героем проверки легче на ${ROAD.trust}%`);
   };
   if (x === 3) {
-    if (!sc.help) throw new GameError("Кнопка устарела.");
+    if (!sc.help) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     if (p.data.potions.small < 1) throw new GameError("Нужно малое зелье, а в сумке пусто.");
     p.data.potions.small--;
     lines.push(sc.help.ok);

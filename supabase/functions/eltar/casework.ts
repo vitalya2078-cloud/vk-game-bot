@@ -5,7 +5,7 @@ import type { TableRow } from "./chatlife.ts";
 import { GameError, Rng } from "./engine.ts";
 import { casePuzzle, Puzzle } from "./riddles.ts";
 import type { Store } from "./store.ts";
-import { btn, Button, inline } from "./vk.ts";
+import { btn, Button, inline, tag } from "./vk.ts";
 import type { View } from "./bot.ts";
 
 const MIN = 60_000;
@@ -78,7 +78,7 @@ export class Casework {
         s.t = this.d.now();
         return { r: "Нашлась ещё одна улика!" };
       }
-      if (x !== "kv") throw new GameError("Кнопка устарела.");
+      if (x !== "kv") throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       if (!z.opts[k] || s.w.includes(k)) return { r: "Кнопка устарела", save: false };
       if (s.v[me] === k) return { r: "Ваш голос уже здесь", save: false };
       s.v[me] = k;
@@ -106,7 +106,7 @@ export class Casework {
       text: [
         "🕵 Общее дело", "", win ? `🎉 Дело раскрыто! Вор: ${z.opts[z.ans]}.` : s.w.length > 1 ? `🌫 Вор улизнул. Врёт в этом деле ${z.opts[z.ans]}.` : `🌫 ${why} Врёт здесь ${z.opts[z.ans]}.`, "",
         "Кто что говорил:", ...z.opts.map((_, i) => `${i === z.ans ? "🤥" : "▫"} ${clueText(z, i)}`),
-        ...(pays.length ? ["", "🔎 Сыщики:", ...pays.map(([u, g]) => `▫ ${n.get(u)}${g.startsWith("+") ? `: ${g}` : ""}`)] : []),
+        ...(pays.length ? ["", "🔎 Сыщики:", ...pays.map(([u, g]) => `▫ ${tag(n, u)}${g.startsWith("+") ? `: ${g}` : ""}`)] : []),
       ].join("\n"),
       kb: inline([[this.b("▶ Новое дело", "case", 0, "positive"), this.b("🎉 Другая", "menu", 0)]]), fresh: true,
     };

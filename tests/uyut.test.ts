@@ -253,7 +253,7 @@ Deno.test("общее дело: улики личные, у вора больш�
   assertMatch(last(t).message, /Не виноват/);
   await go(A, v(z.ans));
   await go(C, v(z.ans));
-  assertMatch(last(t).message, /Дело раскрыто![\s\S]*Аня: \+/);
+  assertMatch(last(t).message, /Дело раскрыто![\s\S]*Аня\]: \+/);
   assertEquals(await t.store.tblGet(CHAT, "case"), null);
   // брошенное дело закрывает расписание
   t.advance(3000);

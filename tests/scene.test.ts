@@ -37,17 +37,17 @@ Deno.test("сцена: выбор места, роли, очередь, собы
   await say(t, A, "проверка"); await say(t, A, "роль личности в истории");
   assertEquals(shown(t).filter((c) => /сцен/i.test(String(c.params.message))).length, 0); // без сцены это разговор
   await say(t, A, "сцена");
-  assertMatch(last(t), /8\. 🕯[\s\S]*👆 Кнопки для: Игрок10$/);
+  assertMatch(last(t), /8\. 🕯[\s\S]*👆 Кнопки для: \[id10\|Игрок10\]$/);
   await t.press(B, btn(t, "new"), CHAT);
   assertMatch(snack(t), /не ваша кнопка/);
   assertEquals(await st(t), undefined);
   await t.press(A, btn(t, "new"), CHAT);
-  assertMatch(last(t), /На сцене:\n🎭 Игрок10, /);
+  assertMatch(last(t), /На сцене:\n🎭 \[id10\|Игрок10\], /);
   assertNotMatch(last(t), /Кнопки для/); // общая карточка
   await t.press(A, btn(t, "go"), CHAT);
   assertMatch(snack(t), /ещё один участник/);
   await say(t, B, "роль хромой рыбак");
-  assertMatch(last(t), /Игрок11, хромой рыбак/);
+  assertMatch(last(t), /\[id11\|Игрок11\], хромой рыбак/);
   await t.press(C, btn(t, "in"), CHAT);
   assertEquals((await st(t))!.p.length, 3);
   assertEquals(new Set((await st(t))!.p.map((x) => x.r)).size, 3);
@@ -59,7 +59,7 @@ Deno.test("сцена: выбор места, роли, очередь, собы
   await say(t, B, "ребят, я на пять минут"); // обычный разговор
   assertEquals(shown(t).length, n);
   await say(t, B, "*врывается в зал и роняет поднос");
-  assertMatch(last(t), /Сейчас пишет Игрок10/);
+  assertMatch(last(t), /Сейчас пишет \[id10\|Игрок10/);
   await say(t, A, "*ага");
   assertMatch(last(t), /коротко/);
   await say(t, A, "*поднимает кубок и ждёт, когда все замолчат");
@@ -111,7 +111,7 @@ Deno.test("меню игр нажимает только вызвавший, н�
   const t = await make();
   await say(t, A, "Эль, компания");
   const menu = last(t), who = shown(t).flatMap((c) => kbPayloads(c.params)).find((p) => p.a === "cf" && p.o === A);
-  assertMatch(menu, /Игры для компании[\s\S]*👆 Кнопки для: Игрок10$/);
+  assertMatch(menu, /Игры для компании[\s\S]*👆 Кнопки для: \[id10\|Игрок10\]$/);
   assert(who);
   const cmid = t.vk.cmid;
   await t.press(B, who, CHAT, cmid);
@@ -122,6 +122,6 @@ Deno.test("меню игр нажимает только вызвавший, н�
   assertNotMatch(last(t), /Кнопки для/);
   assert(kbPayloads(c.params).every((p) => p.o === undefined));
   await say(t, A, "Эль, звания");
-  assertMatch(last(t), /Звания недели[\s\S]*Кнопки для: Игрок10/);
+  assertMatch(last(t), /Звания недели[\s\S]*Кнопки для: \[id10\|Игрок10\]/);
   await t.db.close();
 });

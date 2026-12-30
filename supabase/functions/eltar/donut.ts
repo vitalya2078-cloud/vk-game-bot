@@ -315,7 +315,7 @@ export class Donut {
     if (friend.banned) throw new GameError("Этот герой заблокирован.");
     const now = this.c.now();
     const me = await this.c.store.getPlayer(u);
-    if (!me) throw new GameError("Сначала создайте героя - напишите «начать».");
+    if (!me) throw new GameError("Сначала нужен герой: напишите мне «начать», это минута.");
     let gift: PassTier["gift"] | undefined;
     if (gems === undefined) {
       gift = (await this.c.mutate(u, (p) => takeGift(p, now))).r;
@@ -369,7 +369,7 @@ export class Donut {
       return null;
     });
     const p = await this.c.store.getPlayer(u);
-    if (!p) throw new GameError("Сначала создайте героя - напишите «начать».");
+    if (!p) throw new GameError("Сначала нужен герой: напишите мне «начать», это минута.");
     const now = this.c.now();
     const cur = passOf(p, now);
     const gid = await this.c.groupId().catch(() => 0);
@@ -401,7 +401,7 @@ export class Donut {
   /** Один уровень пропуска целиком. */
   async tier(u: number, n: number, o?: number): Promise<View> {
     const t = PASS.find((x) => x.t === n), p = await this.c.store.getPlayer(u);
-    if (!t) throw new GameError("Кнопка устарела.");
+    if (!t) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const gid = await this.c.groupId().catch(() => 0), mine = !!p && passOf(p, this.c.now())?.t === t.t;
     return {
       text: [

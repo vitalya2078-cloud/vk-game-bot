@@ -382,7 +382,7 @@ export class Templates {
     await this.c.need(peer, u, "settings");
     if (k === "l") return this.list(peer, u);
     if (k === "n") return this.save(peer, u, "");
-    if (p.g || p.h && p.h !== HASH) throw new GameError("Кнопка устарела. Откройте шаблон ещё раз: «мои шаблоны».");
+    if (p.g || p.h && p.h !== HASH) throw new GameError("Эта кнопка уже не работает. Откройте шаблон ещё раз: «мои шаблоны».");
     if (k === "p") return this.preview(peer, u, s, skip);
     if (k === "i") return this.pick(peer, u, s, skip, Number(p.i));
     if (k === "a") return this.apply(peer, u, s, skip);
@@ -412,6 +412,6 @@ export class Templates {
       if (!t) throw new GameError("Такого шаблона уже нет.");
       return { text: `🗑 Шаблон «${t.name}» удалён.`, kb: inline([[this.b("📋 Мои шаблоны", "l", peer)]]), priv: true };
     }
-    throw new GameError("Кнопка устарела.");
+    throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   }
 }

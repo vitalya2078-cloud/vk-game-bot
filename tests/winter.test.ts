@@ -184,7 +184,7 @@ Deno.test("Интересы: слова анкеты, список для себ
   await t.msg(B, "Эль, анкета Боря, смотрю сериалы, рыбалка", { peer_id: CHAT });
   await t.msg(C, "Эль, анкета Вика, рыбачу и пеку", { peer_id: CHAT });
   await t.msg(A, "Эль, общие интересы", { peer_id: CHAT });
-  assertMatch(last(t), new RegExp(`Кино и сериалы\\n\\s+Игрок${B}`));
+  assertMatch(last(t), new RegExp(`Кино и сериалы\\n\\s+\\[id${B}\\|Игрок${B}`));
   const w = await t.bot.chat.pals!.week(CHAT, 5);
   assertMatch(w!.text, /Кино и сериалы/); assertMatch(w!.text, /Рыбалка/);
   await t.msg(B, "Эль, знакомства выкл", { peer_id: CHAT });

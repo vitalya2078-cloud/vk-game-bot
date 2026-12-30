@@ -8,7 +8,7 @@ import {
 import { mskDay, questReward } from "./progress.ts";
 import { span } from "./life.ts";
 import { leagueLine, lgAdd } from "./trakt.ts";
-import { btn, Button, fmt, inline, Payload } from "./vk.ts";
+import { btn, Button, fmt, inline, Payload, daysN } from "./vk.ts";
 import type { Ctx } from "./features.ts";
 import type { View } from "./bot.ts";
 
@@ -139,7 +139,7 @@ export class Stable {
     return {
       text: [
         ...head, `${b.e} ${b.name}`, "",
-        h.hg ? "🌿 Голодна: не возит и не бегает" : `🌿 Сыта ещё ${h.fd - now >= DAY ? `${Math.floor((h.fd - now) / DAY)} дн.` : span(h.fd - now)}`,
+        h.hg ? "🌿 Голодна: не возит и не бегает" : `🌿 Сыта ещё ${h.fd - now >= DAY ? daysN(Math.floor((h.fd - now) / DAY)) : span(h.fd - now)}`,
         `🧲 Выездов: ${h.n} из ${max}${h.n < max && !h.hg ? `, +1 через ${span(h.t + STABLE.regenH * H - now)}` : ""}`,
         h.on ? "🐎 Под седлом: в бой поедете верхом" : "🚶 Отдыхает: в бой пойдёте пешком", "",
         "Бой верхом тратит выезд вместо ⚡:",

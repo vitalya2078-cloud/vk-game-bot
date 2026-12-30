@@ -146,7 +146,7 @@ export class Social {
     if (to === u) throw new GameError("С собой дружить проще всего 🙂");
     const friend = await this.other(to);
     const me = await this.c.store.getPlayer(u);
-    if (!me) throw new GameError("Сначала создайте героя - напишите «начать».");
+    if (!me) throw new GameError("Сначала нужен герой: напишите мне «начать», это минута.");
     if (me.data.fr?.includes(to)) return { text: `🤝 ${who(friend)} уже у вас в друзьях.` };
     // встречная заявка - сразу дружба
     if (me.data.frIn?.includes(to)) return this.accept(u, to);
@@ -225,7 +225,7 @@ export class Social {
   /** Экран «Друзья»: список, заявки с кнопками, подсказки. */
   async list(u: number): Promise<View> {
     const me = await this.c.store.getPlayer(u);
-    if (!me) throw new GameError("Сначала создайте героя - напишите «начать».");
+    if (!me) throw new GameError("Сначала нужен герой: напишите мне «начать», это минута.");
     const load = async (ids: number[]) => (await Promise.all(ids.map((id) => this.c.store.getPlayer(id).catch(() => null)))).filter((x): x is Player => !!x);
     const friends = (await load(me.data.fr ?? [])).sort((a, b) => b.level - a.level);
     const incoming = await load((me.data.frIn ?? []).slice(-3));

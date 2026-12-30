@@ -123,7 +123,7 @@ export class Raskol {
     };
   }
   private async decide(u: number, id: number, x: number, o?: number): Promise<View> {
-    if (x !== 1 && x !== 2) throw new GameError("Кнопка устарела.");
+    if (x !== 1 && x !== 2) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const { p, r } = await this.c.mutate(u, (p) => {
       if (!isShore(id) || !p.data.bk?.[SHORE[id - 11].boss.key]) throw new GameError("Эта глава ещё впереди.");
       if (p.data.sh?.c?.[id]) return false;
@@ -211,7 +211,7 @@ export class Raskol {
   }
   private async joinSide(u: number, k: number, ok: boolean, o?: number): Promise<View> {
     const s = SIDES[k];
-    if (!s) throw new GameError("Кнопка устарела.");
+    if (!s) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     if (!ok) return { text: `${s.e} ${s.n}\n\n${s.about}\n\nДать клятву до конца эпохи?`, kb: inline([[this.b("✋ Клянусь", { a: "fcJ", k, ok: 1 }, o, "positive"), this.b("◀ Подумать", { a: "fc" }, o)]]) };
     const { p } = await this.c.mutate(u, (p) => join(p, k, this.c.now()));
     return { ...(await this.side(p, o, [`${s.e} Клятва дана. Добро пожаловать, ${p.name}!`])), snack: "Клятва дана" };
@@ -315,7 +315,7 @@ export class Raskol {
   /** Вылазка: дуэль с героем той стороны, что сильнее всех мешает. */
   private async strike(u: number, i: number, k: number, o?: number): Promise<View> {
     const now = this.c.now();
-    if (!WAR_LANDS[i] || !STANCES[k]) throw new GameError("Кнопка устарела.");
+    if (!WAR_LANDS[i] || !STANCES[k]) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     if (!battleOn(now)) throw new GameError(`Битва идёт каждый вечер с ${WAR.from}:00 до ${WAR.to}:00 по Москве.`);
     const me = await this.c.store.getPlayer(u), f = me?.data.fc;
     if (!me || !f) throw new GameError("Сначала выберите сторону.");
@@ -364,7 +364,7 @@ export class Raskol {
     };
   }
   async setRole(u: number, r: Role): Promise<Player> {
-    if (!ROLES[r]) throw new GameError("Кнопка устарела.");
+    if (!ROLES[r]) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     return (await this.c.mutate(u, (p) => { p.data.rr = r; })).p;
   }
   /** Добрать отряд странниками: сначала те роли, которых не хватает. */

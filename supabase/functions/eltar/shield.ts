@@ -1,5 +1,6 @@
 // Охрана беседы: антирейд, варны со сроком, общие баны союза, чистка сообщений одного человека, тихий режим.
 
+import { tag } from "./vk.ts";
 import { ChatModule, humanMinutes, parseDuration } from "./chat.ts";
 import { GameError } from "./engine.ts";
 import { mskDay } from "./progress.ts";
@@ -199,7 +200,7 @@ export class Shield {
     }
     if (n < RAID.min || n > RAID.max) throw new GameError(`Входов за минуту: от ${RAID.min} до ${RAID.max}.`);
     await this.c.extra.setExt(peer, { raid: n });
-    return { text: `🚨 Антирейд включён: ${n} входов за минуту закроют беседу на ${RAID.lockMin} минут. Кого позвали модераторы, не считаю.${me.botAdmin ? "" : "\n⚠ Сделайте бота администратором, иначе он не сможет исключать."}` };
+    return { text: `🚨 Антирейд включён: ${n} входов за минуту закроют беседу на ${RAID.lockMin} минут. Кого позвали модераторы, не считаю.${me.botAdmin ? "" : "\n⚠ Дайте мне права администратора, иначе не смогу исключать."}` };
   }
 
   private async quiet(peer: number, u: number, arg: string): Promise<View> {
@@ -231,7 +232,7 @@ export class Shield {
         ...(list.length ? [""] : []),
         ...list.flatMap((x, i) => [
           `${i + 1}. ${x.why ?? "без причины"}`,
-          `      ${day(x.at)}${x.by ? `, выдал ${n.get(x.by) ?? "модератор"}` : ""}${x.until ? `, сгорит ${day(x.until)}` : ""}`,
+          `      ${day(x.at)}${x.by ? `, выдал ${tag(n, x.by)}` : ""}${x.until ? `, сгорит ${day(x.until)}` : ""}`,
         ]),
       ].join("\n"),
     };
@@ -248,7 +249,7 @@ export class Shield {
     if (!me.botAdmin) throw new GameError("Удалять сообщения я смогу, когда стану администратором беседы.");
     if (target > 0 && target !== u) await this.stronger(peer, me.rank, target);
     const last = m.conversation_message_id;
-    if (!last) throw new GameError("Не вижу номер сообщения, попробуйте ещё раз.");
+    if (!last) throw new GameError("Не вижу, какое сообщение убирать. Попробуйте ещё раз.");
     const ids: number[] = [];
     for (let from = last; from > Math.max(0, last - LOOK); from -= 100) {
       const part = Array.from({ length: Math.min(100, from) }, (_, i) => from - i);
@@ -282,7 +283,7 @@ export class Shield {
     if (k === "баны" && (a0 === "вкл" || a0 === "выкл")) {
       const me = await this.c.need(peer, u, "union");
       await this.c.extra.setExt(peer, { ub: a0 === "вкл" ? "1" : null });
-      return { text: a0 === "вкл" ? `🌐 Общие баны союза действуют и здесь: кого забанят модераторы союза, сюда не войдёт.${me.botAdmin ? "" : "\n⚠ Сделайте бота администратором, иначе он не сможет исключать."}` : "🌐 Общие баны союза здесь больше не действуют." };
+      return { text: a0 === "вкл" ? `🌐 Общие баны союза действуют и здесь: кого забанят модераторы союза, сюда не войдёт.${me.botAdmin ? "" : "\n⚠ Дайте мне права администратора, иначе не смогу исключать."}` : "🌐 Общие баны союза здесь больше не действуют." };
     }
     if (k === "баны") {
       await this.c.need(peer, u, "log");

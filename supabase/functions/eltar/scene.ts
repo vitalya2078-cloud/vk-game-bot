@@ -10,7 +10,7 @@ import { SWEAR_RE } from "./meta.ts";
 import type { Ask, Pack } from "./packs.ts";
 import { ANY_EV, PLACES } from "./places.ts";
 import type { Store } from "./store.ts";
-import { btn, inline, type Payload } from "./vk.ts";
+import { btn, inline, type Payload, tag } from "./vk.ts";
 
 const H = 3_600_000;
 /** lobby - сколько ждём начала, часов; wait - на пост, часов; post - самый короткий пост; log - сколько постов помним и по сколько знаков; paid - с какого поста искры */
@@ -44,7 +44,7 @@ export class Scene implements Pack {
   async command(x: Ask): Promise<View | null> {
     if (!x.inChat) return null;
     const { t, peer, u } = x;
-    if (/^(?:проверка|роль|выйти из сцены)(?: |$)/.test(t) && !(await this.c.extra.ext(peer)).sc) return null; // без сцены это обычные слова
+    if (/^(?:проверка|роль|выйти из сцены)(?: |$)/.test(t) && !(await this.c.extra.ext(peer)).sc) return t === "выйти из сцены" ? { text: "🎬 Сцены сейчас нет. Начать: «сцена».", note: true } : null; // без сцены это обычные слова
     if (t === "сцена" || t === "сцены") {
       const s = await this.get(peer);
       return s ? { ...(await this.view(s)), fresh: true } : this.menu(u);
@@ -81,7 +81,7 @@ export class Scene implements Pack {
     if (p.k === "skip") return this.skip(u, peer);
     if (p.k === "stop") return this.stop(u, peer);
     if (p.k === "how") return Promise.resolve({ text: this.rules(), priv: true });
-    throw new GameError("Кнопка устарела.");
+    throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   }
 
   private menu(u: number): View {
@@ -214,7 +214,7 @@ export class Scene implements Pack {
     await this.drop(peer, `scene:${t.id}`);
     if (stars.length > 1) for (const x of stars) await winSparks(this.st, peer, x.u, WIN.game, this.now());
     return {
-      text: [...(pre ? [pre, ""] : []), `🎬 Занавес: ${s.t}`, "", ...(n ? [`Постов: ${n}`, `Кругов: ${s.c}`, "", ...on.sort((a, b) => b.n - a.n).map((x) => `🎭 ${names.get(x.u) ?? "Участник"}, ${x.r}: ${x.n}`), ...(stars.length > 1 ? ["", `Кто написал ${SC.paid} поста и больше, получает искры 🎇`] : [])] : ["Сцена закрыта, так и не начавшись."])].join("\n"), fresh: true,
+      text: [...(pre ? [pre, ""] : []), `🎬 Занавес: ${s.t}`, "", ...(n ? [`Постов: ${n}`, `Кругов: ${s.c}`, "", ...on.sort((a, b) => b.n - a.n).map((x) => `🎭 ${tag(names, x.u)}, ${x.r}: ${x.n}`), ...(stars.length > 1 ? ["", `Кто написал ${SC.paid} поста и больше, получает искры 🎇`] : [])] : ["Сцена закрыта, так и не начавшись."])].join("\n"), fresh: true,
     };
   }
   private async recap(peer: number): Promise<View> {
@@ -238,7 +238,7 @@ export class Scene implements Pack {
     if (!s.on) {
       const n = await this.c.names(s.p.map((x) => x.u));
       return {
-        ...base, text: [...pre, `${s.e} Сцена: ${s.t}`, ...(s.about ? ["", s.about] : []), "", "На сцене:", ...s.p.map((x) => `🎭 ${n.get(x.u) ?? "Участник"}, ${x.r}`), "", "Своя роль: «роль хромой рыбак»."].join("\n"),
+        ...base, text: [...pre, `${s.e} Сцена: ${s.t}`, ...(s.about ? ["", s.about] : []), "", "На сцене:", ...s.p.map((x) => `🎭 ${tag(n, x.u)}, ${x.r}`), "", "Своя роль: «роль хромой рыбак»."].join("\n"),
         kb: inline([[b("🎭 Войти", "in", "positive"), b("▶ Начать", "go")], [b("📖 Как играть", "how"), b("⏹ Закрыть", "stop")]]),
       };
     }
@@ -254,7 +254,7 @@ export class Scene implements Pack {
     const s0 = now.state;
     if (!s0.on || !s0.p.some((x) => x.u === u)) return false;
     if (s0.p[s0.k].u !== u) {
-      const who = (await this.c.names([s0.p[s0.k].u])).get(s0.p[s0.k].u) ?? "другой участник";
+      const who = await this.c.link(s0.p[s0.k].u);
       await this.note(u, peer, `✋ Сейчас пишет ${who}. Ваш ход впереди.`);
       return true;
     }

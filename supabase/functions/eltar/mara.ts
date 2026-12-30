@@ -10,7 +10,7 @@ import { type Ask, MEDALS, type Pack } from "./packs.ts";
 import { mskDay } from "./progress.ts";
 import { BANK } from "./quizbank.ts";
 import type { Store } from "./store.ts";
-import { btn, inline, type Payload } from "./vk.ts";
+import { btn, inline, type Payload, tag } from "./vk.ts";
 
 const SEC = 1000, DAY = 86_400_000;
 /** step - через сколько подсказка; hints - сколько подсказок; quiet - сколько вопросов без ответа, и стоп; max - вопросов в марафоне */
@@ -42,7 +42,7 @@ export class Marathon implements Pack {
     if (!x.inChat) return null;
     const { t, peer, u } = x;
     if (/^(?:марафон|викторина нон-?стоп|квиз марафон)$/.test(t)) return this.start(u, peer);
-    if (/^(?:стоп|марафон стоп|стоп марафон)$/.test(t)) return (await this.c.extra.ext(peer)).mr ? this.stop(u, peer) : null;
+    if (/^(?:стоп|марафон стоп|стоп марафон)$/.test(t)) return (await this.c.extra.ext(peer)).mr ? this.stop(u, peer) : t === "стоп" ? null : { text: "🏃 Марафон сейчас не идёт. Начать: «марафон».", note: true };
     const r = t.match(/^топ марафона(?: (?:за )?(день|сегодня|недел[юя]|месяц|год|все время))?$/);
     if (r) return this.top(peer, r[1] ?? "неделя");
     return null;
@@ -51,7 +51,7 @@ export class Marathon implements Pack {
     if (p.k === "go") return this.start(u, peer);
     if (p.k === "stop") return this.stop(u, peer);
     if (p.k === "top") return this.top(peer, String(p.d ?? "неделя"));
-    throw new GameError("Кнопка устарела.");
+    throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   }
   private async start(u: number, peer: number): Promise<View> {
     if (!(await this.c.extra.ext(peer)).mra && !(await this.c.need(peer, u, "settings").then(() => true, () => false))) {
@@ -167,7 +167,7 @@ export class Marathon implements Pack {
   }
   private async lead(s: MaraState): Promise<string[]> {
     const l = Object.entries(s.s).sort((a, b) => b[1] - a[1]).slice(0, 3), n = await this.c.names(l.map(([u]) => Number(u)));
-    return l.length > 1 ? l.map(([u, p], i) => `${MEDALS(i)} ${n.get(Number(u))}: ${p}`) : [];
+    return l.length > 1 ? l.map(([u, p], i) => `${MEDALS(i)} ${tag(n, Number(u))}: ${p}`) : [];
   }
 
   // ---------------- конец ----------------
@@ -190,7 +190,7 @@ export class Marathon implements Pack {
     for (const [i, x] of l.slice(0, 10).entries()) {
       // искры за марафон, а не за одиночную прогулку по вопросам
       const sp = l.length > 1 && i < MARA.prize ? await winSparks(this.st, t.peer_id, x.u, WIN.game, this.now()) : 0;
-      rows.push(`${MEDALS(i)} ${n.get(x.u)}: ${x.p}${sp ? `, +${sp} 🎇` : ""}`);
+      rows.push(`${MEDALS(i)} ${tag(n, x.u)}: ${x.p}${sp ? `, +${sp} 🎇` : ""}`);
     }
     return {
       text: ["🏁 Итог марафона", ...pre, "", ...(rows.length ? rows : ["Очков никто не взял."])].join("\n"),
@@ -202,7 +202,7 @@ export class Marathon implements Pack {
     const r = await this.st.maraTop(peer, days ? mskDay(this.now() - (days - 1) * DAY) : "2020-01-01"), n = await this.c.names(r.top.map((x) => x.id));
     const name = days === 1 ? "за сегодня" : days === 7 ? "за неделю" : days === 30 ? "за 30 дней" : days === 365 ? "за год" : "за всё время";
     return {
-      text: [`🏆 Топ марафона ${name}`, "", ...(r.top.length ? r.top.map((x, i) => `${MEDALS(i)} ${n.get(x.id)}: ${x.pts} ${plural(x.pts, "очко", "очка", "очков")}, верных ${x.n}`) : ["Пока пусто. Начать: «марафон»."]), ...(r.place && r.of > 1 ? ["", `Беседа на ${r.place} месте из ${r.of}`] : [])].join("\n"),
+      text: [`🏆 Топ марафона ${name}`, "", ...(r.top.length ? r.top.map((x, i) => `${MEDALS(i)} ${tag(n, x.id)}: ${x.pts} ${plural(x.pts, "очко", "очка", "очков")}, верных ${x.n}`) : ["Пока пусто. Начать: «марафон»."]), ...(r.place && r.of > 1 ? ["", `Беседа на ${r.place} месте из ${r.of}`] : [])].join("\n"),
       kb: inline([(["день", "неделя", "месяц"] as const).map((x) => btn.cb(x[0].toUpperCase() + x.slice(1), { a: "pk", m: this.id, k: "top", d: x }, (/^нед/.test(d) ? "неделя" : d === "сегодня" ? "день" : d) === x ? "primary" : "secondary"))]), priv: true,
     };
   }

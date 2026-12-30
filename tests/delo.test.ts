@@ -121,7 +121,7 @@ Deno.test("вещи и базар: купить, продать скупщику
   assertMatch(await k.go(A, "it", { k: "amber" }), /Берег/);
   await k.go(A, "itS", { k: "amber" });
   assertEquals(await k.cash(A), 1075);
-  assertMatch(await k.go(A, "itL", { k: "amber", n: 999 }), /устарела/);
+  assertMatch(await k.go(A, "itL", { k: "amber", n: 999 }), /уже не работает/);
   assertMatch(await k.go(A, "itL", { k: "amber", n: 100 }), /на базаре за 150/);
   assertMatch(await k.go(A, "itL", { k: "amber", n: 100 }), /нет/);
   assertEquals((await t.store.bzLots(B, t.now(), 9, 0)).length, 1);
@@ -193,7 +193,7 @@ Deno.test("заявки: кроны в залоге, вещь отдают од�
   assertMatch(await k.go(A, "askP", { k: "amber", n: 130 }), /Заявка висит/);
   assertEquals(await k.cash(A), 805);
   assertMatch(await k.go(A, "askP", { k: "pearl", n: 100 }), /Не хватает крон/);
-  assertMatch(await k.go(A, "askP", { k: "glove", n: 100 }), /устарела/);
+  assertMatch(await k.go(A, "askP", { k: "glove", n: 100 }), /уже не работает/);
   assertMatch(await k.go(B, "ask"), /Янтарь.*195.*есть у вас/);
   assertMatch(await k.go(B, "it", { k: "amber" }), /ищут и дают 195/);
   const [a] = await t.store.bzAsks(B, null, t.now(), 9, 0);

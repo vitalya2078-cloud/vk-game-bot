@@ -372,7 +372,7 @@ export function webApi(d: ApiDeps): (req: Request) => Promise<Response> {
     let x: { p: Payload } | { text: string };
     if (b.op === "press") {
       const p = payloadOf(b.p);
-      if (!p) throw new ApiError("bad", "Кнопка устарела.");
+      if (!p) throw new ApiError("bad", "Эта кнопка уже не работает. Откройте экран заново.");
       if (!webAllowed(p)) throw new ApiError("bad", WEB.only);
       x = { p };
     } else if (b.op === "say") {

@@ -161,6 +161,8 @@ export interface View {
   text: string;
   /** без жирного и курсива */
   plain?: boolean;
+  /** ВК не принял оформление: шлём как есть */
+  raw?: true;
   /** какой экран показан, если открыт словом, а не кнопкой */
   at?: Payload;
   kb?: Keyboard;
@@ -367,7 +369,7 @@ const ERRORS: Record<string, string> = {
   UNION_CODE: "Код не подошёл: он одноразовый и живёт сутки. Попросите новый у главной беседы.",
   UNION_FULL: "В союзе уже 20 бесед, больше нельзя.",
   UNION_OWNER: "Это может только главная беседа союза.",
-  BAD_AMOUNT: "Неверная сумма.",
+  BAD_AMOUNT: "Такая сумма не подойдёт. Нужно целое число больше нуля.",
   SELF: "Себя не выгнать - можно только покинуть гильдию.",
   BANNED: "Ваш герой заблокирован.",
   CYCLE: "Нельзя: этот игрок сам в вашей цепочке приглашённых.",
@@ -395,7 +397,7 @@ const ERRORS: Record<string, string> = {
   BUILD_FULL: "Этого уже хватает, несите другое.",
   BUILD_CAP: "Вы дали всё, что можно одному: остальное за другими героями.",
   WB_LIMIT: "Все ваши атаки по этому боссу сделаны. Дальше бьют остальные.",
-  NO_PLAYER: "Игрок не найден.",
+  NO_PLAYER: "Не нашёл такого игрока.",
   BN_CALM: "За этим героем сейчас не охотятся: награду только что забрали. Попробуйте завтра.",
   BN_GONE: "Эту награду уже забрали.",
   CL_NONE: "Эта группа ещё не выставлена. Напишите: «сообщество vk.com/имя».",
@@ -980,16 +982,6 @@ export class Bot {
       await this.send(peer, { text: await this.chat.panel.all(peer) });
       return "итог отправлен";
     }
-    if (cmd === "!жирный") { // временная проба: как ВК считает знаки рядом со ссылкой
-      const g = `[club${await this.chat.groupId()}|Эль]`, out: string[] = [], shown = (x: string) => x.replace(/\[[^\]|]*\|([^\]]*)\]/g, "$1");
-      for (const [name, text, word] of [["1", `Проба 1. ${g} пишет слово ЦЕЛЬ и дальше`, "ЦЕЛЬ"], ["2", `Проба 2. ${g} пишет слово ЦЕЛЬ и дальше`, "ЦЕЛЬ"], ["3", `Проба 3. Ссылка ${g} сама жирная`, g], ["4", `Проба 4. Ссылка ${g} сама жирная`, g]]) {
-        const seen = name === "2" || name === "4", t = seen ? shown(text) : text, w = seen ? shown(word) : word;
-        const r = await this.vk.call<{ conversation_message_id?: number }[]>("messages.send", { peer_ids: peer, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: 1, format_data: { version: 1, items: [{ type: "bold", offset: t.indexOf(w), length: w.length }] } });
-        const got = await this.vk.call<{ items?: Record<string, unknown>[] }>("messages.getByConversationMessageId", { peer_id: peer, conversation_message_ids: String(r?.[0]?.conversation_message_id) });
-        out.push(JSON.stringify({ text: got.items?.[0]?.text, f: got.items?.[0]?.format_data }));
-      }
-      return out.join("\n");
-    }
     if (cmd.startsWith("!")) return "нет такого";
     if (cmd.startsWith("=")) {
       const [id, v] = cmd.slice(1).split(" "), o = OPTS[id], to = o?.v.find((x) => x[0] === v);
@@ -1418,7 +1410,7 @@ export class Bot {
     if (v.act) {
       const got = await this.aiDo(m, v.act);
       await v.save!(got.photo ? "картинка отправлена" : got.text);
-      v.text = got.bad ? `🧠 ${got.text}` : /^🖼 Готово$/.test(got.text) ? v.text : `${v.text}\n\n${got.text}`.slice(0, 4000);
+      v.text = got.bad ? `🧠 ${got.text}` : /^🖼 Держите$/.test(got.text) ? v.text : `${v.text}\n\n${got.text}`.slice(0, 4000);
       if (got.photo) v.photo = got.photo;
     }
     if (v.note) await this.personal(m.from_id, peer, v);
@@ -1606,7 +1598,7 @@ export class Bot {
     })) } as typeof v.kb;
     const who = new Set(kb.buttons.flat().map((b) => b.action as { type?: string; payload?: string }).filter((a) => a.type === "callback").map((a) => Number(JSON.parse(a.payload ?? "{}").o) || 0)), one = [...who][0];
     if (who.size !== 1 || !(one > 0) || v.text.includes(OWN_MARK)) return { ...v, kb };
-    return { ...v, kb, text: `${v.text}\n\n${OWN_MARK} ${(await this.chat.names([one])).get(one) ?? "вызвавшего"}` };
+    return { ...v, kb, text: `${v.text}\n\n${OWN_MARK} ${await this.chat.link(one)}` };
   }
   private async personal(u: number, chat: number, v: View, cmid?: number): Promise<void> {
     v = await this.owned(v, u);
@@ -1623,7 +1615,7 @@ export class Bot {
     } catch (e) {
       if (!REFUSED.test(String((e as Error)?.message))) throw e; // связь оборвалась: сообщение могло дойти, второе не шлём
       console.error("card show", e);
-      await this.send(chat, { ...v, plain: true });
+      await this.send(chat, { ...v, raw: true });
     }
   }
 
@@ -1680,7 +1672,7 @@ export class Bot {
     } else if (payload.o !== undefined && Number(payload.o) !== ev.user_id) {
       snack = "Это не ваша кнопка. Вызовите такое же сообщение сами 🙂";
     } else if (typeof payload.a !== "string") {
-      snack = "Кнопка устарела.";
+      snack = "Эта кнопка уже не работает. Откройте экран заново.";
     } else {
       try {
         if (!isChat(ev.peer_id) && payload.cp) throw new GameError("Меню беседы теперь в самой беседе: «Эль, меню».");
@@ -1728,8 +1720,8 @@ export class Bot {
       } else if (!r.ok) {
         console.error(`tap ${r.how} ${String(payload.a ?? "")}`, r.error);
         if (this.flooded(ev.peer_id, r.error)) return;
-        if (plain.fresh) await this.send(ev.peer_id, { ...plain, plain: true });
-        else await this.edit(ev.peer_id, now, { ...plain, plain: true });
+        if (plain.fresh) await this.send(ev.peer_id, { ...plain, raw: true });
+        else await this.edit(ev.peer_id, now, { ...plain, raw: true });
       } else if (r.how === "send" && cmid) this.relocate(ev.peer_id, [cmid, now], r.cmid, plain.fresh && !moves);
     } else if (!isChat(ev.peer_id)) {
       view = this.dress(view.at ?? payload, await this.polish(ev.user_id, view.at ?? payload, view));
@@ -2053,7 +2045,7 @@ export class Bot {
   /** 🎁 Забрать всё готовое. Каждая награда - своё действие: не вышла одна, остальные придут. */
   private async collect(u: number): Promise<View> {
     const was = await this.store.getPlayer(u);
-    if (!was) throw new GameError("Сначала создайте героя - напишите «начать».");
+    if (!was) throw new GameError("Сначала нужен герой: напишите мне «начать», это минута.");
     if (was.data.battle) throw new GameError("Сначала закончите бой.");
     const names: string[] = [], lead: View[] = [];
     const list = prizes(await this.deals(was)).filter(([a]) => a !== "rw");
@@ -2298,7 +2290,7 @@ export class Bot {
       if (target && target !== u) return this.publicProfile(target, isChat(peer) ? u : undefined, isChat(peer) ? null : await this.store.getPlayer(u));
       if (!target && restRaw) {
         if (talk) return { text: "" };
-        throw new GameError("Игрок не найден. Профиль: «профиль 12» (игровой ID), «профиль @ник» или ответом на сообщение.");
+        throw new GameError("Не нашёл такого игрока. Профиль: «профиль 12» (игровой ID), «профиль @ник» или ответом на сообщение.");
       }
     }
 
@@ -2367,7 +2359,7 @@ export class Bot {
         "разблок": "«разблок 12» - снова получать письма от игрока с ID 12",
         "удалить": "«удалить друга 12»",
       };
-      if (!target) throw new GameError(`Игрок не найден. Пример: ${examples[clean]}. ID - в профиле игрока.`);
+      if (!target) throw new GameError(`Не нашёл такого игрока. Пример: ${examples[clean]}. ID - в профиле игрока.`);
       if (clean === "дружить" || clean === "друг") return this.social.request(u, target);
       if (clean === "блок" || clean === "разблок") return this.social.block(u, target, clean === "блок");
       if (clean === "удалить") return this.social.remove(u, target);
@@ -2383,7 +2375,7 @@ export class Bot {
     }
     if (clean === "наставник" && rest.length && !inChat) {
       const target = await this.resolveTarget(m, restRaw);
-      if (!target) throw new GameError("Игрок не найден. Пример: «наставник 12», где 12 - ID героя.");
+      if (!target) throw new GameError("Не нашёл такого игрока. Пример: «наставник 12», где 12 - ID героя.");
       return this.bonds.ask(u, target);
     }
     if (inChat && addressed && !rest.length && BOND_WORDS[clean] === "fam") return this.bonds.familyPress(u, "fam");
@@ -2528,7 +2520,7 @@ export class Bot {
     if (a === "ap" || a === "apy" || a === "why" || a === "ag") return this.chat.warden.press(u, peer, p);
     if (a === "ck" && !inChat) {
       // пульт настроек беседы в личке админа
-      if (!isChat(Number(p.c))) throw new GameError("Кнопка устарела.");
+      if (!isChat(Number(p.c))) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       const v = await this.chat.panel.press(u, Number(p.c), String(p.k ?? ""));
       const me = v.exit ? await this.store.getPlayer(u) : null;
       return { ...v, ...(me ? { kb: this.mainKeyboard(me) } : {}), fresh: true };
@@ -2637,7 +2629,7 @@ export class Bot {
       // одноразовая метка: двойное нажатие или старая кнопка не подарят второй раз
       const key = String(p.k ?? "");
       const born = parseInt(key.split(".")[0] ?? "", 36) * 1000;
-      if (!key.includes(".") || !(born > 0) || this.now() - born > 86_400_000) throw new GameError("Кнопка устарела. Напишите подарок заново.");
+      if (!key.includes(".") || !(born > 0) || this.now() - born > 86_400_000) throw new GameError("Эта кнопка уже не работает. Напишите подарок заново.");
       if (!(await this.store.claimEvent(`gg:${u}:${key}`))) throw new GameError("Этот подарок уже отправлен.");
       return this.donut.giftFriend(u, Number(p.t), Number(p.n));
     }
@@ -2910,7 +2902,7 @@ export class Bot {
       case "npN": return { text: `💬 «${refusal(Number(p.t), this.rng)}»`, kb: NO_KB };
       case "npY": { // в поход со странником: сперва знакомство, потом дорога
         const t = Number(p.t);
-        if (!isNpc(t)) throw new GameError("Кнопка устарела.");
+        if (!isNpc(t)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
         if (!player.data.fr?.includes(t)) await this.social.request(u, t);
         return (await this.bonds.route(u, player, "duA", { t }))!;
       }
@@ -2940,7 +2932,7 @@ export class Bot {
       case "bdL": return this.build.list(Number(p.pg ?? 0), o);
       default:
         if (PET_ROUTES.has(a)) return this.petsUi.route(u, player, a, p, o);
-        return (await this.hall.route(u, player, a, p)) ?? (await this.life.route(u, player, a, p, o)) ?? (await this.stable.route(u, player, a, p, o)) ?? (await this.trakt.route(u, player, a, p, o)) ?? (await this.mir.route(u, player, a, p, o)) ?? (await this.raskol.route(u, player, a, p, o)) ?? (await this.saga.route(u, player, a, p, o)) ?? (await this.bonds.route(u, player, a, p)) ?? (await this.auction.route(u, player, a, p)) ?? (await this.eco.route(u, player, a, p, o)) ?? (await this.casino.route(u, player, a, p, o)) ?? { text: "", snack: "Кнопка устарела." };
+        return (await this.hall.route(u, player, a, p)) ?? (await this.life.route(u, player, a, p, o)) ?? (await this.stable.route(u, player, a, p, o)) ?? (await this.trakt.route(u, player, a, p, o)) ?? (await this.mir.route(u, player, a, p, o)) ?? (await this.raskol.route(u, player, a, p, o)) ?? (await this.saga.route(u, player, a, p, o)) ?? (await this.bonds.route(u, player, a, p)) ?? (await this.auction.route(u, player, a, p)) ?? (await this.eco.route(u, player, a, p, o)) ?? (await this.casino.route(u, player, a, p, o)) ?? { text: "", snack: "Эта кнопка уже не работает. Откройте экран заново." };
     }
   }
 
@@ -2959,7 +2951,7 @@ export class Bot {
     const fate = await this.mir.fate();
     for (let i = 0; i < 4; i++) {
       const p = await this.store.getPlayer(id, true);
-      if (!p) throw new GameError("Сначала создайте героя - напишите «начать».");
+      if (!p) throw new GameError("Сначала нужен герой: напишите мне «начать», это минута.");
       if (p.banned) throw new GameError("Ваш герой заблокирован.");
       const now = this.now();
       Mir.sync(p, fate);
@@ -3810,7 +3802,7 @@ export class Bot {
     if (k === "dun" || k === "tour" || k === "prd") return { ...(await this.party.open(u, peer, k === "tour" ? "tour" : k === "prd" ? "raid" : "dungeon")), fresh: true };
     // команды беседы: списки правятся на месте под меню, события приходят отдельным сообщением
     const cmd = ChatModule.MENU_CMD[k];
-    if (!cmd) throw new GameError("Кнопка устарела.");
+    if (!cmd) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const wait = await this.chat.order.blocked(peer, u, cmd.text);
     if (wait) return { text: "", snack: wait.slice(0, 90) };
     const r = await this.chat.command({ from_id: u, peer_id: peer, text: cmd.text } as IncomingMessage, cmd.text);
@@ -4347,7 +4339,7 @@ export class Bot {
     if (to === u) throw new GameError("Себе дарить не нужно 🙂");
     humanOnly(to);
     const me = await this.store.getPlayer(u);
-    if (!me) throw new GameError("Сначала создайте героя - напишите «начать».");
+    if (!me) throw new GameError("Сначала нужен герой: напишите мне «начать», это минута.");
     const friend = await this.store.getPlayer(to);
     if (!friend) throw new GameError("У этого игрока ещё нет героя.");
     if (friend.banned) throw new GameError("Этот герой заблокирован.");
@@ -4961,7 +4953,7 @@ export class Bot {
       if (!name && inChat) name = (await this.store.guildByPeer(peer))?.name ?? "";
       name = name.replace(/^[«"]|[»"]$/g, "").trim();
       if (!name) {
-        if (inChat) throw new GameError("Укажите название или номер: «гильдия вступить Название».");
+        if (inChat) throw new GameError("Напишите название или номер: «гильдия вступить Название».");
         return this.hall.list(p);
       }
       const num = name.match(/^(?:№|#)?\s*(\d{1,9})$/);
@@ -5007,7 +4999,7 @@ export class Bot {
   }
 
   private async guildDonate(u: number, amount: number, o?: number): Promise<View> {
-    if (amount !== 100 && amount !== 1000) throw new GameError("Неверная сумма.");
+    if (amount !== 100 && amount !== 1000) throw new GameError("Такая сумма не подойдёт. Нужно целое число больше нуля.");
     const r = await this.store.guildDonate(u, amount);
     const p = (await this.store.getPlayer(u))!;
     return { ...(await this.guildView(p, o)), snack: `Казна: ${fmt(r.treasury)} 🪙` };
@@ -5218,7 +5210,7 @@ export class Bot {
       console.error("duel invite", e);
       await this.store.duelCancel(d.id, u).catch(() => {});
       await this.mutate(u, (p) => { if (p.data.dl && p.data.dl.n > 0) p.data.dl.n--; }).catch(() => {});
-      throw new GameError("Вызов не дошёл: игрок закрыл сообщения от бота.");
+      throw new GameError("Вызов не дошёл: игрок закрыл мне личные сообщения.");
     }
     return {
       text: [
@@ -5744,7 +5736,7 @@ export class Bot {
     const rest = preSent && v.pre && v.text.startsWith(v.pre) ? v.text.slice(v.pre.length).trim() : v.text;
     base.message = rest.replaceAll(OWN, "").slice(0, 4000);
     await this.vk.call("messages.send", {
-      ...base, random_id: base.random_id + 7, ...(v.plain ? {} : rich(base.message)), ...(v.fwd ? { forward: JSON.stringify({ peer_id: v.fwd.peer, conversation_message_ids: v.fwd.ids }) } : {}),
+      ...base, random_id: base.random_id + 7, ...(v.raw ? {} : rich(base.message, !v.plain)), ...(v.fwd ? { forward: JSON.stringify({ peer_id: v.fwd.peer, conversation_message_ids: v.fwd.ids }) } : {}),
       ...(v.photo ? { attachment: v.photo } : {}),
       ...(v.kb ? { keyboard: v.kb } : {}),
     }).catch((e) => {
@@ -5773,11 +5765,11 @@ export class Bot {
     for (const id of from) this.moved.set(`${peer}:${id}`, to);
   }
 
-  /** Текст с оформлением; plain - без него (ВК не принял первую попытку). */
+  /** Текст с оформлением; plain - выделяем только ссылки, raw - совсем без него (ВК не принял первую попытку). */
   private called = (peer: number, s: string) => (isChat(peer) && this.strict ? callText(s, peer) : s);
   private text(peer: number, v: View): Record<string, unknown> {
     const message = spaced(this.called(peer, v.text)).slice(0, 4000);
-    return { message, ...(v.plain ? {} : rich(message)) };
+    return { message, ...(v.raw ? {} : rich(message, !v.plain)) };
   }
   /** Сообщение в личку: peer_ids, чтобы ВК вернул его номер в диалоге. */
   private message(peer: number, v: View): Record<string, unknown> {
@@ -5818,7 +5810,7 @@ export class Bot {
     } catch (e) {
       console.error("edit failed, sending new", e);
       if (this.flooded(peer, e)) return;
-      await this.send(peer, { ...v, plain: true });
+      await this.send(peer, { ...v, raw: true });
     }
   }
 }

@@ -77,7 +77,7 @@ Deno.test("беседа: команды без имени работают, по
   assertMatch((await say(t, ADMIN, "размут Анна"))[0], /снова может писать/);
   assertMatch((await say(t, ADMIN, "варн 7д спам", A))[0], /варн 1\/3, сгорит через 7 дн[\s\S]*спам/);
   assertMatch((await say(t, ADMIN, "мут Анна Речная 1ч"))[0], /id10[\s\S]*в муте на 1 ч/);
-  assertMatch((await say(t, ADMIN, "мут Пётр 1ч"))[0], /Укажите участника/);
+  assertMatch((await say(t, ADMIN, "мут Пётр 1ч"))[0], /Кого\? Ответьте/);
   assertEquals(await say(t, ADMIN, "бан слава богу"), [], "Слава в беседе есть, но это не команда");
   assertEquals(await say(t, ADMIN, "кик россия"), []);
   assertMatch((await say(t, ADMIN, "бан\nнадоел", B))[0], /забанен[\s\S]*Причина: надоел/);

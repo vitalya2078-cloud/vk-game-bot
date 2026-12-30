@@ -4,12 +4,13 @@
 // привязка событий в личку, «не оповещать», позвать, крестики-нолики, дни рождения, значки,
 // погода, курс, праздники, айди, автозаметки и почта между беседами.
 
+import { rich } from "./rich.ts";
 import { byName } from "./call.ts";
 import { isChat } from "./peers.ts";
 import { mskDay as mskDate } from "./progress.ts";
 import { GameError, Rng } from "./engine.ts";
 import { ChatExt, DbError, Store, Ttt } from "./store.ts";
-import { btn, fmt, inline, VkApi } from "./vk.ts";
+import { btn, fmt, inline, VkApi, tag, daysN } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import { ACTION_NAME, CHAT_PEER, ChatModule, humanMinutes, parseDuration, publicLink } from "./chat.ts";
 import { ACCESS, ACCESS_ALIAS, msk, norm, plain, rankName } from "./chat2.ts";
@@ -198,12 +199,12 @@ export class ChatExtra {
     const title = ChatModule.safeTitle(chat.title);
     const text = [
       `🛡 Беседа «${title}»: ${what}`,
-      ...(target ? [`👤 ${n.get(target) ?? `id${target}`} (id${target})`] : []),
-      `🖋 ${actor ? n.get(actor) ?? `id${actor}` : "Летописец"}`,
+      ...(target ? [`👤 ${tag(n, target)}`] : []),
+      `🖋 ${actor ? tag(n, actor) : "Летописец"}`,
       ...(detail ? [`📝 ${detail}`] : []),
     ].join("\n");
     for (const id of to) {
-      await this.vk.call("messages.send", { peer_id: id, random_id: Math.floor(Math.random() * 2e9), message: text, disable_mentions: 1, keyboard: JSON.stringify(inline([[btn.cb("🔕 Не присылать такое", { a: "lq", c: peer, k: action })]])) })
+      await this.vk.call("messages.send", { peer_id: id, random_id: Math.floor(Math.random() * 2e9), message: text, ...rich(text), disable_mentions: 1, keyboard: JSON.stringify(inline([[btn.cb("🔕 Не присылать такое", { a: "lq", c: peer, k: action })]])) })
         .catch((e) => console.error("relay", e));
     }
   }
@@ -213,7 +214,7 @@ export class ChatExtra {
     const ext = await this.ext(peer), title = ChatModule.safeTitle((await this.store.chat(peer)).title);
     if (!ext.linked?.includes(u)) return { text: `🔕 События беседы «${title}» и так не приходят вам в личку.` };
     const name = ACTION_NAME[action], was = (ext.lq?.[u] ?? []).filter((x) => x !== action);
-    if (!name) throw new GameError("Кнопка устарела.");
+    if (!name) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const mine = off ? [...was, action] : was, all = { ...ext.lq };
     if (mine.length) all[u] = mine;
     else delete all[u];
@@ -247,7 +248,7 @@ export class ChatExtra {
     if (dice) {
       const n = Math.max(1, Math.min(10, Number(dice[1] ?? 1) || 1)), f = Math.max(2, Math.min(1000, Number(dice[2] ?? 6) || 6));
       const r = Array.from({ length: n }, () => 1 + Math.floor(this.rng() * f));
-      return { text: `🎲 ${n}d${f}: ${r.join(" + ")}${n > 1 ? ` = ${r.reduce((x, y) => x + y, 0)}` : ""}` };
+      return { text: `🎲 ${n === 1 ? "Выпало" : `Кубиков ${n}`}${f === 6 ? "" : `, граней ${f}`}: ${r.join(" + ")}${n > 1 ? ` = ${r.reduce((x, y) => x + y, 0)}` : ""}` };
     }
     if (w0 === "погода") return this.weather(rest(1));
     if (/^(?:крипта|криптовалюта|курс (?:крипты|криптовалют|криптовалюты|биткоина|биткойна|btc|ton|eth))$/.test(lower)) return this.crypto();
@@ -338,8 +339,8 @@ export class ChatExtra {
       this.c.log(peer, u, target, w0 === "разрешить" ? "allow" : "deny", ACCESS[key].name);
       return {
         text: w0 === "разрешить"
-          ? `🔓 ${await this.c.link(target, "dat")} отдельно разрешено: ${ACCESS[key].what}.`
-          : `🔒 ${await this.c.link(target, "dat")} отдельно запрещено: ${ACCESS[key].what}.`,
+          ? `🔓 ${await this.c.link(target, "dat")} теперь можно: ${ACCESS[key].what}.`
+          : `🔒 ${await this.c.link(target, "dat")} теперь нельзя: ${ACCESS[key].what}.`,
       };
     }
     if (w0 === "доступы" && words.length <= 1 + mentions(text).length) {
@@ -372,7 +373,7 @@ export class ChatExtra {
       } else if (!off.delete(cmd)) throw new GameError("Эта команда и так включена. Список: «отключенные команды».");
       await this.setExt(peer, { off: off.size ? [...off] : null });
       this.c.log(peer, u, 0, w0 === "отключить" ? "cmdoff" : "cmdon", cmd);
-      return { text: w0 === "отключить" ? `🚫 Команда «${cmd}» отключена: бот будет молчать на неё.` : `✅ Команда «${cmd}» снова работает.` };
+      return { text: w0 === "отключить" ? `🚫 Команда «${cmd}» отключена, отвечать на неё не буду.` : `✅ Команда «${cmd}» снова работает.` };
     }
     if (w01 === "отключенные команды" || w01 === "отключённые команды") {
       const off = (await this.ext(peer)).off ?? [];
@@ -417,7 +418,7 @@ export class ChatExtra {
       this.c.log(peer, u, 0, w0 === "запретить" ? "wordban" : "wordok", w);
       return {
         text: w0 === "запретить"
-          ? `🚫 «${w}» под запретом${exact ? " (целым словом)" : ""}: такие сообщения участников бот удалит.${me.botAdmin ? "" : "\n⚠ Сделайте бота администратором, иначе он не сможет удалять."}`
+          ? `🚫 «${w}» под запретом${exact ? " (целым словом)" : ""}: такие сообщения участников буду удалять.${me.botAdmin ? "" : "\n⚠ Дайте мне права администратора, иначе не смогу удалять."}`
           : `✅ «${w}» снова можно писать.`,
       };
     }
@@ -436,7 +437,7 @@ export class ChatExtra {
       const until = new Date(Date.now() + (d ?? 3650 * 1440) * 60_000).toISOString();
       await this.store.memberExt(peer, target, { ignore_until: until });
       this.c.log(peer, u, target, "ignore", d ? humanMinutes(d) : "навсегда");
-      return { text: `🙈 Летописец не слушает ${await this.c.link(target, "acc")} ${d ? `${humanMinutes(d)}` : "до отмены"}: его команды бот пропускает.` };
+      return { text: `🙈 Не слушаю ${await this.c.link(target, "acc")} ${d ? `${humanMinutes(d)}` : "до отмены"}: его команды пропускаю.` };
     }
     if (w01 === "снять игнор") {
       if (!target) throw new GameError("С кого? Ответьте на сообщение: «снять игнор».");
@@ -447,7 +448,7 @@ export class ChatExtra {
     }
     if (w0 === "игнорлист" && words.length === 1) {
       await this.c.need(peer, u, "log");
-      return this.extListView(peer, "ignore_until", "🙈 Бот не слушает", (v) => (Date.parse(v) - Date.now() > 3000 * 86_400_000 ? "до отмены" : `до ${msk(v)}`),
+      return this.extListView(peer, "ignore_until", "🙈 Кого не слушаю", (v) => (Date.parse(v) - Date.now() > 3000 * 86_400_000 ? "до отмены" : `до ${msk(v)}`),
         (v) => Date.parse(v) > Date.now());
     }
 
@@ -477,7 +478,7 @@ export class ChatExtra {
       const n = await this.store.chatClear(peer, k.k, me.rank);
       this.c.calls.forget(peer);
       this.c.log(peer, u, 0, "clear", `${k.what}: ${n}`);
-      return { text: `🧽 Очищено (${k.what}): ${n}.${k.k === "nicks" || k.k === "ranks" ? " Ранги не ниже вашего не тронуты." : ""}` };
+      return { text: `🧽 Убрал ${k.what}: ${n}.${k.k === "nicks" || k.k === "ranks" ? " Ранги не ниже вашего не тронуты." : ""}` };
     }
 
     // --- оповещения ---
@@ -563,7 +564,7 @@ export class ChatExtra {
     // --- случайный участник в сети ---
     if (w01 === "выбери онлайн" || w01 === "кто онлайн?") {
       const list = await this.c.tools.members(peer).catch(() => null);
-      if (!list) throw new GameError("Чтобы видеть участников, сделайте бота администратором беседы.");
+      if (!list) throw new GameError("Чтобы видеть, кто в беседе, мне нужны права администратора.");
       const on = list.filter((x) => x.id > 0 && x.online);
       if (!on.length) return { text: "🟢 Сейчас в сети никого." };
       const x = on[Math.floor(this.rng() * on.length)];
@@ -615,10 +616,10 @@ export class ChatExtra {
 
   private async topDays(peer: number, days: number): Promise<View> {
     const rows = await this.store.chatTopPeriod(peer, days, 10);
-    if (!rows.length) return { text: `💬 За ${days} дн. в беседе тихо.` };
+    if (!rows.length) return { text: `💬 За ${daysN(days)} в беседе тихо.` };
     const n = await this.c.names(rows.map((r) => r.user_id));
     const medal = (i: number) => ["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`;
-    return { text: [`💬 Самые активные за ${days} дн.`, "", ...rows.map((r, i) => `${medal(i)} [id${r.user_id}|${n.get(r.user_id)}] - ${fmt(r.msgs)} сообщ.`)].join("\n") };
+    return { text: [`💬 Самые активные за ${daysN(days)}`, "", ...rows.map((r, i) => `${medal(i)} [id${r.user_id}|${n.get(r.user_id)}] - ${fmt(r.msgs)} 💬`)].join("\n") };
   }
 
   private async userDays(peer: number, who: number, days: number): Promise<View> {
@@ -626,7 +627,7 @@ export class ChatExtra {
     const share = r.total ? Math.round((r.msgs / r.total) * 1000) / 10 : 0;
     return {
       text: [
-        `📇 ${await this.c.link(who)} за ${days} дн.`,
+        `📇 ${await this.c.link(who)} за ${daysN(days)}`,
         `💬 Сообщений: ${fmt(r.msgs)}${r.msgs ? ` (#${r.place} в беседе)` : ""}`,
         `📅 Дней с сообщениями: ${r.days} из ${days}`,
         `📊 Доля в беседе: ${share}%`,
@@ -646,7 +647,7 @@ export class ChatExtra {
   private async randomPunish(peer: number, u: number, what: string, args: string[]): Promise<View> {
     const key = what === "мут" ? "mute" : what === "кик" ? "kick" : "warn";
     const me = await this.c.need(peer, u, key);
-    if (key === "kick" && !me.botAdmin) throw new GameError("Чтобы исключать, сделайте бота администратором беседы.");
+    if (key === "kick" && !me.botAdmin) throw new GameError("Чтобы исключать, мне нужны права администратора беседы.");
     let pick = 0;
     // в маленькой беседе жребий часто падает на одних и тех же: повторы не в счёт
     const seen = new Set([u]);
@@ -748,7 +749,7 @@ export class ChatExtra {
     return {
       text: ["🎂 Ближайшие дни рождения", "", ...list.map((r) => {
         const v = String(r.v);
-        return `${r.d === 0 ? "🎉" : "•"} [id${r.user_id}|${n.get(r.user_id)}] - ${v.slice(3)}.${v.slice(0, 2)}${r.d === 0 ? " - сегодня!" : r.d === 1 ? " - завтра" : `, через ${r.d} дн.`}`;
+        return `${r.d === 0 ? "🎉" : "•"} [id${r.user_id}|${n.get(r.user_id)}] - ${v.slice(3)}.${v.slice(0, 2)}${r.d === 0 ? " - сегодня!" : r.d === 1 ? " - завтра" : `, через ${daysN(r.d)}`}`;
       }), "", "Записать свой: «мой др 12.05»."].join("\n"),
     };
   }
@@ -839,15 +840,15 @@ export class ChatExtra {
     if (this.rates && Date.now() - this.rates.ts < 30 * 60_000) return { text: this.rates.text };
     try {
       const d = await this.getJson("https://www.cbr-xml-daily.ru/daily_json.js");
-      const line = (code: string, emoji: string) => {
+      const line = (code: string, emoji: string, name: string) => {
         const v = d?.Valute?.[code];
         if (!v) return null;
         const per = Number(v.Nominal) || 1;
         const val = Number(v.Value) / per, prev = Number(v.Previous) / per;
         const diff = val - prev;
-        return `${emoji} ${code}: ${val.toFixed(2)} ₽ ${diff >= 0 ? "▲" : "▼"} ${Math.abs(diff).toFixed(2)}`;
+        return `${emoji} ${name}: ${val.toFixed(2)} ₽ ${diff >= 0 ? "▲" : "▼"} ${Math.abs(diff).toFixed(2)}`;
       };
-      const lines = [line("USD", "💵"), line("EUR", "💶"), line("CNY", "💴"), line("KZT", "🇰🇿"), line("BYN", "🇧🇾")].filter(Boolean);
+      const lines = [line("USD", "💵", "Доллар"), line("EUR", "💶", "Евро"), line("CNY", "💴", "Юань"), line("KZT", "🇰🇿", "Тенге"), line("BYN", "🇧🇾", "Белорусский рубль")].filter(Boolean);
       if (!lines.length) throw new Error("пусто");
       const date = d?.Date ? new Date(d.Date).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" }) : "";
       const text = ["💱 Курс ЦБ РФ" + (date ? ` на ${date}` : ""), "", ...lines].join("\n");
@@ -872,7 +873,7 @@ export class ChatExtra {
         HOLIDAYS[today] ? `Сегодня: ${HOLIDAYS[today].join(", ")}` : "Сегодня в календаре Летописца праздника нет. Но это повод придумать свой!",
         "",
         "Скоро:",
-        ...next.map((x) => `• ${fmtDay(x.k)} - ${HOLIDAYS[x.k].join(", ")} (через ${x.d} дн.)`),
+        ...next.map((x) => `• ${fmtDay(x.k)} - ${HOLIDAYS[x.k].join(", ")} (через ${daysN(x.d)})`),
       ].join("\n"),
     };
   }
@@ -902,7 +903,7 @@ export class ChatExtra {
     await this.c.freshTitles(list);
     return {
       text: [
-        `📮 Почта беседы: ${ext.letters !== false ? "открыта" : "закрыта"} (наш номер ${peer - CHAT_PEER})`,
+        `📮 Почта беседы: ${ext.letters !== false ? "открыта" : "закрыта"} (номер вашей беседы ${peer - CHAT_PEER})`,
         "",
         ...(list.length ? ["Открытые беседы:", ...list.map((x) => `• ${x.peer_id - CHAT_PEER} - ${ChatModule.safeTitle(x.title)}`)] : ["Других бесед с открытой почтой пока нет."]),
         "",

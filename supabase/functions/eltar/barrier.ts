@@ -94,7 +94,7 @@ export class Barrier implements Pack {
     }
     if (p.k === "w") {
       const z = zOf(p);
-      if (!z) throw new GameError("Кнопка устарела.");
+      if (!z) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       return this.call(peer, u, Number(p.x), z).then(async (v) => (await this.drop(peer, `u:${u}`).catch((e) => console.error("duel menu", e)), v));
     }
     if (p.k === "b") return this.stake(peer, u, Number(p.i), p.x ? 1 : 0, Number(p.n) || 0);
@@ -119,7 +119,7 @@ export class Barrier implements Pack {
   }
   private async call(peer: number, u: number, to: number, z: Prize, again = false): Promise<View> {
     this.other(u, to);
-    if (!(to > 0)) throw new GameError("Кнопка устарела.");
+    if (!(to > 0)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     if (z.k === "s") {
       if (!Number.isInteger(z.n) || z.n! < GUN.min || z.n! > GUN.max) throw new GameError(`Искр в приз: от ${GUN.min} до ${GUN.max} с каждого.`);
       const have = (await this.st.sparkGet(peer, u, mskDay(this.now()))).n;
@@ -230,7 +230,7 @@ export class Barrier implements Pack {
       if (!s.a[foe]) return { text: "", snack: "Соперник ещё не целится, сбивать нечего" };
       if (this.rng() * 100 < GUN.push) s.a[foe] = 0, s.l = [this.say(PUSH, a, b)];
       else s.l = [this.say(DULL, a, b)];
-    } else throw new GameError("Кнопка устарела.");
+    } else throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     s.t = foe;
     s.n++;
     if (s.n === GUN.late) s.l.push("🌅 Светает. Теперь с каждым кругом попасть всё легче.");
@@ -250,7 +250,7 @@ export class Barrier implements Pack {
     }
   }
   private async stake(peer: number, u: number, id: number, on: 0 | 1, n: number): Promise<View> {
-    if (!FANS.sums.includes(n)) throw new GameError("Кнопка устарела.");
+    if (!FANS.sums.includes(n)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     for (let i = 0; i < 6; i++) {
       const r = await this.st.tblGet<GunState>(peer, "gun");
       if (!r || r.id !== id || r.state.ph !== "b") return { text: "", snack: "Ставки уже закрыты" };

@@ -3,6 +3,7 @@
 // Вне союза - все беседы, где стоит бот: «мир текст» и «письмо беседе N текст».
 // Модерация, баны и игры у каждой беседы остаются своими.
 
+import { rich } from "./rich.ts";
 import { CHAT_PEER, ChatModule } from "./chat.ts";
 import { plain } from "./chat2.ts";
 import { wordHit } from "./chat3.ts";
@@ -128,7 +129,7 @@ export class UnionModule {
     return {
       priv: true,
       text: [
-        `🌍 Все беседы Эльтара (наш номер ${peer - CHAT_PEER})`,
+        `🌍 Все беседы Эльтара (ваша под номером ${peer - CHAT_PEER})`,
         "",
         ...(list.length ? list.map((c) => `• ${c.peer_id - CHAT_PEER}. ${ChatModule.safeTitle(c.title)}`) : ["Других живых бесед пока нет."]),
         "",
@@ -181,7 +182,7 @@ export class UnionModule {
     await this.pace(peer, m.from_id, UNION.letterSec, UNION.chatSec);
     const n = peer - CHAT_PEER;
     if (!(await this.spread(null, m, [c], `✉ Письмо из беседы «${ChatModule.safeTitle(me.title)}» (№${n})\nот ${await this.name(m.from_id)}\n\n${text}\n\nОтветить: «ответ текст» ответом на это сообщение.`))) {
-      throw new GameError("Письмо не дошло: возможно, бота убрали из той беседы.");
+      throw new GameError("Письмо не дошло: возможно, меня убрали из той беседы.");
     }
     return { text: `✉ Письмо отправлено в беседу №${num}.`, priv: true };
   }
@@ -201,7 +202,7 @@ export class UnionModule {
   /** Чужая беседа, которая принимает наши сообщения. */
   private async other(peer: number, to: number): Promise<WorldChat> {
     const c = await this.d.store.worldChat(to);
-    if (!c) throw new GameError("Беседы с таким номером у бота нет. Номера: «мир».");
+    if (!c) throw new GameError("Беседы с таким номером я не знаю. Номера: «мир».");
     if (!c.open) throw new GameError("У той беседы почта закрыта.");
     if (c.block.includes(peer - CHAT_PEER)) throw new GameError("Та беседа не принимает наши письма.");
     return c;
@@ -258,7 +259,7 @@ export class UnionModule {
     let link = "";
     if (on) {
       link = await this.d.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 }).then((r) => String(r.link)).catch(() => {
-        throw new GameError("ВК не выдал ссылку: сделайте бота администратором беседы.");
+        throw new GameError("Не могу взять ссылку: дайте мне права администратора беседы.");
       });
     }
     await this.d.store.unionSet(peer, "link", link);
@@ -271,7 +272,7 @@ export class UnionModule {
   async post(peer: number, message: string, extra: Record<string, unknown> = {}): Promise<number | null> {
     try {
       const r = await this.d.vk.call<any>("messages.send", {
-        peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), message: message.replaceAll("\u2060", "").slice(0, 4000),
+        peer_ids: String(peer), random_id: Math.floor(Math.random() * 2_000_000_000), message: message.replaceAll("\u2060", "").slice(0, 4000), ...rich(message.replaceAll("\u2060", "").slice(0, 4000), false),
         disable_mentions: 1, dont_parse_links: 1, ...extra,
       });
       const x = Array.isArray(r) ? r[0] : null;
@@ -389,7 +390,7 @@ export class UnionModule {
     await this.pace(m.peer_id, m.from_id, UNION.chatSec);
     const msg = `↩ ${await this.name(m.from_id)}, «${await this.titleOf(m.peer_id)}»\n\n${text}`;
     const at = src.cmid ? { forward: { peer_id: src.peer, conversation_message_ids: [src.cmid], is_reply: 1 } } : undefined;
-    if (!(await this.spread(un, m, [c], msg, at, msg))) throw new GameError("Ответ не дошёл: возможно, бота убрали из той беседы.");
+    if (!(await this.spread(un, m, [c], msg, at, msg))) throw new GameError("Ответ не дошёл: возможно, меня убрали из той беседы.");
     return { text: "↩ Ответ отправлен.", priv: true };
   }
 }

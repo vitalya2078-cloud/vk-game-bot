@@ -59,7 +59,7 @@ export class Warden {
     if (s === "ban") await this.st.banSet(peer, target, true, 0, why || "варны", by);
     if (out) {
       const ok = await this.c.kick(peer, target).then(() => true).catch(() => false);
-      tail = ok ? (s === "ban" ? " и получает бан" : " и исключён из беседы") : ". Исключить не вышло: сделайте бота администратором";
+      tail = ok ? (s === "ban" ? " и получает бан" : " и исключён из беседы") : ". Исключить не могу: дайте мне права администратора";
     } else if (Number(s)) {
       await this.st.mute(peer, target, Number(s));
       tail = `, мут на ${humanMinutes(Number(s))}`;
@@ -221,7 +221,7 @@ export class Warden {
   /** Два админа нажали разом: решает первый. */
   private deciding = new Set<string>();
   private async ageAnswer(u: number, peer: number, who: number, yes: boolean, n = ""): Promise<View> {
-    if (!isChat(peer)) throw new GameError("Кнопка устарела.");
+    if (!isChat(peer)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     await this.c.need(peer, u, "kick");
     const k = `${peer}:${who}`, done = { text: `🎙 ${await this.c.link(who)}: здесь уже решили.` };
     if (this.deciding.has(k)) return done;
@@ -234,7 +234,7 @@ export class Warden {
       const ok = await this.c.kick(peer, who).then(() => true).catch(() => false);
       if (ok) this.c.log(peer, u, who, "kick", "возраст");
       else await this.st.memberExt(peer, who, { av }); // не вышло: решение ещё впереди
-      return { text: ok ? `👢 ${await this.c.link(who)}: исключение по возрасту.` : "Исключить не вышло: сделайте бота администратором." };
+      return { text: ok ? `👢 ${await this.c.link(who)}: исключение по возрасту.` : "Исключить не могу: дайте мне права администратора." };
     } finally {
       this.deciding.delete(k);
     }
@@ -372,9 +372,9 @@ export class Warden {
   }
 
   private async whyAnswer(u: number, peer: number, k: string): Promise<View> {
-    if (!WHY[k]) throw new GameError("Кнопка устарела.");
+    if (!WHY[k]) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const x = await this.c.extra.ext(peer);
-    if (x.inv && x.inv !== u) throw new GameError("Кнопка устарела.");
+    if (x.inv && x.inv !== u) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     const o = await this.owner();
     if (o && o !== u) await this.send(o, { text: `📮 Бота убрали из беседы${await this.title(peer)} №${peer - CHAT_PEER}.\nПричина: ${WHY[k]}.` }).catch(() => {});
     return { text: `Спасибо, учту: ${WHY[k]}.\n\nЗахотите вернуть: настройки и награды беседы сохранились.${k === "many" ? "\nЛишнее убирается: «Эль, настройки», раздел «Общение»." : ""}` };

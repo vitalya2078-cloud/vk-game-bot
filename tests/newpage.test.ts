@@ -85,7 +85,7 @@ Deno.test("команда: свой срок и действие", async () => {
   assertEquals(await np(), undefined);
   await t.msg(ADMIN, "новые страницы 14 кик", { peer_id: CHAT });
   assertEquals(await np(), { d: 14, a: "k" });
-  assertMatch(last(t), /моложе 14 дн\., исключить/);
+  assertMatch(last(t), /моложе 14 дней, исключить/);
   await t.msg(ADMIN, "новые страницы выкл", { peer_id: CHAT });
   assertEquals(await np(), undefined);
   await t.db.close();

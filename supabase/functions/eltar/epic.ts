@@ -64,7 +64,7 @@ export function epicGo(s: EpicState, from: string, i: number, now: number): { no
   const p = EPIC[from];
   if (s.at !== from || !p) throw new GameError("Эта страница уже перевёрнута.");
   if (chOf(from) > epicOpen(now)) throw new GameError("Эта глава ещё не вышла.");
-  if (!epicOptions(s).some((o) => o[0] === i)) throw new GameError("Кнопка устарела.");
+  if (!epicOptions(s).some((o) => o[0] === i)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   const o = p.o?.[i], notes = epicApply(s, o?.[2]);
   let to = o ? o[1] : p.go!.find((g) => epicTest(s, g[0]))![1];
   const skip = EPIC[to].o && EPIC[to].go?.find((g) => epicTest(s, g[0]));

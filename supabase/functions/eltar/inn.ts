@@ -55,7 +55,7 @@ export function lack(p: Player, d: Dish): string {
 export interface Served { ok: boolean; gold: number; xp: number; who: string; want: Dish }
 export function serveGuest(p: Player, d: Dish, n: number, now: number): Served {
   const s = innNow(p, now), x = DISHES[d];
-  if (!x || n !== s.n) throw new GameError("Кнопка устарела: у стойки уже другой гость.");
+  if (!x || n !== s.n) throw new GameError("У стойки уже другой гость.");
   if (s.c <= 0) throw new GameError("В зале пока пусто. Гости подойдут позже.");
   const no = lack(p, d);
   if (no) throw new GameError(`Не хватает припасов: ${no}.`);
@@ -75,7 +75,7 @@ export function serveGuest(p: Player, d: Dish, n: number, now: number): Served {
 export function decorate(p: Player, l: number, now: number): string {
   const s = innNow(p, now), next = DECOR[s.l + 1];
   if (!next) throw new GameError("Зал уже лучше некуда.");
-  if (l !== s.l + 1) throw new GameError("Кнопка устарела.");
+  if (l !== s.l + 1) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
   if (p.gold < next.gold) throw new GameError(`Не хватает золота: нужно ${next.gold} 🪙, у вас ${p.gold}.`);
   p.gold -= next.gold;
   p.data.inn = { ...s, l };

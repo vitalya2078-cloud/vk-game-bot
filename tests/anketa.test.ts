@@ -5,7 +5,7 @@ import { fame, pageSince } from "../supabase/functions/eltar/vkage.ts";
 import { makeBot } from "./harness.ts";
 
 const C = 2_000_000_079;
-const bold = (t: string) => (rich(t).format_data?.items ?? []).map((m) => t.slice(m.offset, m.offset + m.length));
+const bold = (t: string) => { const r = rich(t), s = r.message ?? t; return (r.format_data?.items ?? []).filter((m) => m.type === "bold").map((m) => s.slice(m.offset, m.offset + m.length)); };
 
 Deno.test("анкета: всё о человеке одним экраном, пустого не показываем, пол и город можно скрыть", async () => {
   const t = await makeBot({ named: true, seed: 3 }), call = t.vk.call.bind(t.vk);
@@ -20,10 +20,10 @@ Deno.test("анкета: всё о человеке одним экраном, �
   let s = await say(7001, "анкета", re);
   assertMatch(s, /^📜 Игрок7002 Лунный\n━━━━━━ ✦ ━━━━━━\n🆔 Страница: vk\.ru\/id7002\n📅 Регистрация: примерно 2006 год\n🚹 Пол: мужской\n🏙 Город: Казань\n━━━━━━ ✦ ━━━━━━\n📊 Сообщения\nСегодня: 1\nНеделя: 1\nМесяц: 1\nВсего: 1\n━━━━━━ ✦ ━━━━━━\n⭐ Репутация: 0, «Новое лицо»\n━━━━━━ ✦ ━━━━━━\n📝 О себе\nПока ничего/);
   assert(!/Награды|Герой|Искры|\n\n\n/.test(s), "остальное в профиле");
-  assertEquals(bold(s), ["📜 Игрок7002 Лунный", "📊 Сообщения", "📝 О себе"]);
+  assertEquals(bold(s), ["📜 Игрок7002 Лунный", "vk.ru/id7002", "📊 Сообщения", "📝 О себе", "Игрок7001"]);
   const full = await say(7001, "профиль", re);
-  assertMatch(full, /^📇 Игрок7002\n[\s\S]*Казань\n━━━━━━ ✦ ━━━━━━\n💬 Активность\nСегодня: 1[\s\S]*\n━━━━━━ ✦ ━━━━━━\n🏡 В беседе\n[\s\S]*🔗 Страница: \[id7002\|/);
-  assertEquals(bold(full), ["📇 Игрок7002", "💬 Активность", "🏡 В беседе"]);
+  assertMatch(full, /^📇 \[id7002\|Игрок7002\]\n[\s\S]*Казань\n━━━━━━ ✦ ━━━━━━\n💬 Активность\nСегодня: 1[\s\S]*\n━━━━━━ ✦ ━━━━━━\n🏡 В беседе\n[\s\S]*🔗 Страница: \[id7002\|/);
+  assertEquals(bold(full), ["📇 Игрок7002", "💬 Активность", "🏡 В беседе", "Игрок7002", "Игрок7001"]);
   assert(!full.includes("\n\n━━━━━━ ✦ ━━━━━━") && !full.includes("━━━━━━ ✦ ━━━━━━\n━━━━━━ ✦ ━━━━━━"), "пустых разделов нет");
   await say(7002, "Эль, анкета Люблю море и гитару");
   s = await say(7001, "анкета", re);
@@ -41,9 +41,12 @@ Deno.test("анкета: всё о человеке одним экраном, �
 });
 
 Deno.test("жирный: после ссылки на человека ничего не выделяем", () => {
-  assertEquals(bold("📜 Анкета: [id561928124|Владимир]\n\nПока ничего\n\n💬 Активность\nСегодня: 2"), ["📜 Анкета:"]);
-  assertEquals(bold("📇 [id5|Аня]\n\nтекст"), []);
-  assertEquals(bold("📜 Заголовок\n\nпривет [id5|Аня]\n\n💬 Часть\nтекст"), ["📜 Заголовок"]);
+  assertEquals(bold("📜 Анкета: [id561928124|Владимир]\n\nПока ничего\n\n💬 Активность\nСегодня: 2"), ["📜 Анкета: Владимир", "💬 Активность"]);
+  assertEquals(bold("📇 [id5|Аня]\n\nтекст"), ["📇 Аня"]);
+  assertEquals(bold("Сайт: https://eltar.gitverse.site/a. И vk.ru/eltarhroniks, а mail@vk.com нет"), ["https://eltar.gitverse.site/a", "vk.ru/eltarhroniks"]);
+  assertEquals(rich("x".repeat(3) + "[id1|А] ".repeat(41)), {});
+  assertEquals(rich("[id1|А] ".repeat(30)).format_data!.items.filter((m) => m.type === "url").length, 30);
+  assertEquals(bold("📜 Заголовок\n\nпривет [id5|Аня]\n\n💬 Часть\nтекст"), ["📜 Заголовок", "Аня", "💬 Часть"]);
 });
 
 Deno.test("слово о человеке ответом на его сообщение работает и без «Эль», а разговор - нет", async () => {

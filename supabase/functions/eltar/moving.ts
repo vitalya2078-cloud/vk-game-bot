@@ -4,7 +4,7 @@ import { isChat } from "./peers.ts";
 import { CHAT_PEER, ChatModule } from "./chat.ts";
 import { GameError } from "./engine.ts";
 import type { MoveRow, Store } from "./store.ts";
-import { btn, inline, type VkApi } from "./vk.ts";
+import { btn, inline, type VkApi, tag, daysN } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 
 export type MoveKind = "ban" | "warn" | "rank" | "nick" | "rules" | "welcome" | "award";
@@ -210,7 +210,7 @@ export class Moving {
       if (!rows.length) return { text: "🚚 Наград не вижу. Перешлите сам ответ старого бота со списком наград: в нём должна остаться ссылка на человека." };
       const all = rows.reduce((s, x) => s + x.aw.length, 0);
       return {
-        text: [`🚚 🏅 Награды: ${all}, человек: ${rows.length}`, "", ...rows.slice(0, 10).flatMap((x) => [`${n.get(x.id) ?? `id${x.id}`}:`, ...x.aw.slice(0, 6).map((a) => `      ${a.n}${a.d > 1 ? `, степень ${a.d}` : ""}`), ...(x.aw.length > 6 ? [`      и ещё ${x.aw.length - 6}`] : [])]),
+        text: [`🚚 🏅 Награды: ${all}, человек: ${rows.length}`, "", ...rows.slice(0, 10).flatMap((x) => [`${tag(n, x.id)}:`, ...x.aw.slice(0, 6).map((a) => `      ${a.n}${a.d > 1 ? `, степень ${a.d}` : ""}`), ...(x.aw.length > 6 ? [`      и ещё ${x.aw.length - 6}`] : [])]),
           ...(rows.length > 10 ? [`и ещё ${rows.length - 10} чел.`] : []), ...(lost ? ["", `Не разобрал строк: ${lost}.`] : []), "", "Одинаковые названия второй раз не добавлю. После переноса будет кнопка отмены."].join("\n"), kb: yes,
       };
     }
@@ -235,9 +235,9 @@ export class Moving {
     await this.save(u, { peer, at: this.d.now(), kind, rows });
     const n = await this.d.chat.names(rows.slice(0, 15).map((x) => x.id));
     const c = await this.d.store.chat(peer);
-    const tail = (x: MoveRow) => kind === "ban" ? (x.min ? `, ещё ${Math.ceil(x.min / 1440)} дн.` : ", навсегда") : kind === "warn" ? `: ${Math.min(x.n!, c.warn_limit - 1)}` : kind === "rank" ? `: ранг ${x.n}` : `: ${x.nick}`;
+    const tail = (x: MoveRow) => kind === "ban" ? (x.min ? `, ещё ${daysN(Math.ceil(x.min / 1440))}` : ", навсегда") : kind === "warn" ? `: ${Math.min(x.n!, c.warn_limit - 1)}` : kind === "rank" ? `: ранг ${x.n}` : `: ${x.nick}`;
     return {
-      text: [`🚚 ${KIND[kind].t}, человек: ${rows.length}`, "", ...rows.slice(0, 15).map((x) => `• ${n.get(x.id) ?? `id${x.id}`}${tail(x)}`), ...(rows.length > 15 ? [`и ещё ${rows.length - 15}`] : []), ...(notes.length ? ["", ...notes] : []), "", "Всё верно?"].join("\n"),
+      text: [`🚚 ${KIND[kind].t}, человек: ${rows.length}`, "", ...rows.slice(0, 15).map((x) => `• ${tag(n, x.id)}${tail(x)}`), ...(rows.length > 15 ? [`и ещё ${rows.length - 15}`] : []), ...(notes.length ? ["", ...notes] : []), "", "Всё верно?"].join("\n"),
       kb: yes,
     };
   }
@@ -270,17 +270,17 @@ export class Moving {
       return { text: n ? `↩ Вернул как было: снял перенесённых наград ${n}.` : "↩ Уже отменено." };
     }
     const st = await this.load(u);
-    if (!st || st.peer !== peer) throw new GameError("Кнопка устарела. Начните заново: «переезд» в беседе.");
+    if (!st || st.peer !== peer) throw new GameError("Эта кнопка уже не работает. Начните заново: «переезд» в беседе.");
     if (k === "no") {
       await this.save(u, { peer, at: this.d.now() });
       return { text: "Не переношу. Можно переслать другое сообщение." };
     }
     if (k.startsWith("as:")) {
       const kind = k.slice(3) as MoveKind;
-      if (!KIND[kind] || !st.text) throw new GameError("Кнопка устарела.");
+      if (!KIND[kind] || !st.text) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
       return this.preview(u, peer, kind, st.text);
     }
-    if (k !== "yes" || !st.kind) throw new GameError("Кнопка устарела.");
+    if (k !== "yes" || !st.kind) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     await this.save(u, { peer, at: this.d.now() });
     if (st.kind === "award") {
       const mark = this.d.now().toString(36), n = await this.d.store.awardMove(peer, st.aw ?? [], u, mark);

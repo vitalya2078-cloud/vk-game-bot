@@ -207,7 +207,7 @@ Deno.test("набег: время вышло - та же карточка ста
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, 0, "новых сообщений нет");
   const e = t.vk.last("messages.edit");
   assertMatch(e.message, /Набег окончен[\s\S]*Не хватило: [\s\S]*Следующий набег можно звать с \d\d:\d\d/);
-  assertMatch(e.message, /🔰 Игрок703: \d+/);
+  assertMatch(e.message, /🔰 Игрок703\]: \d+/);
   assert(!kbPayloads(e).some((p) => p.a === "rh"), "бить больше нечем");
   const now = await get(t, A);
   assert(now.gold > gold);

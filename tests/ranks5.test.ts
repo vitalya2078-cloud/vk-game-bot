@@ -31,7 +31,7 @@ Deno.test("создатель пятый, админы ВК четвёртые; 
   await say(t, BOSS, "снять ранг", ADM);
   assertEquals(await rank(t, ADM), 0);
   await say(t, BOSS, "Эль, состав");
-  assertMatch(all(t), /создатель[\s\S]*Админы ВК без прав в боте/);
+  assertMatch(all(t), /создатель[\s\S]*Админы ВК без ранга у меня/);
   await t.db.close();
 });
 

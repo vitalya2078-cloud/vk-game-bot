@@ -608,7 +608,7 @@ Deno.test("игровые ID и публичные профили", async () => 
   assertMatch(t.vk.last().message, /📇[\s\S]*⚔ Герой/);
   // нет героя / не найден
   await t.msg(U, "профиль 99");
-  assertMatch(t.vk.last().message, /не найден/);
+  assertMatch(t.vk.last().message, /Не нашёл такого/);
   // в топе видны ID
   await t.msg(U, "топ");
   assertMatch(t.vk.last().message, /#1|#2/);

@@ -9,7 +9,7 @@ import { own } from "./call.ts";
 import { CAP_RE } from "./season.ts";
 import { GameError, Rng } from "./engine.ts";
 import { type ChatExt, ChatListRow, ChatPoll, DbError, Store } from "./store.ts";
-import { btn, Button, inline, VkApi } from "./vk.ts";
+import { btn, Button, inline, VkApi, tag, daysN, daysG, fmt } from "./vk.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import { CHAT_PEER, ChatModule, humanMinutes, parseDuration } from "./chat.ts";
 
@@ -187,24 +187,24 @@ export class ChatTools {
       if (!me.botAdmin) throw new GameError("Удалять сообщения я смогу, когда стану администратором беседы.");
       const n = Math.max(1, Math.min(100, parseInt(words[1] ?? "20", 10) || 20));
       const last = m.conversation_message_id;
-      if (!last) throw new GameError("Не вижу номер сообщения - попробуйте ещё раз.");
+      if (!last) throw new GameError("Не вижу, какое сообщение убирать. Попробуйте ещё раз.");
       const ids = Array.from({ length: n + 1 }, (_, i) => last - n + i).filter((x) => x > 0);
       await this.vk.call("messages.delete", { peer_id: peer, cmids: ids.join(","), delete_for_all: 1 }).catch((e) => console.error("clean", e));
       this.c.log(peer, u, 0, "clean", `${n}`);
-      return { text: `🧹 Убрал последние ${n} сообщ. (сообщения админов и старше суток ВК не даёт удалить).` };
+      return { text: `🧹 Убрал сообщений: ${n} (сообщения админов и старше суток ВК не даёт удалить).` };
     }
     if (w0 === "закреп" || w0 === "закрепить") {
       if (!reply?.conversation_message_id) throw new GameError("Ответьте на сообщение, которое закрепить: «закреп».");
       await this.c.need(peer, u, "pin");
       await this.vk.call("messages.pin", { peer_id: peer, conversation_message_id: reply.conversation_message_id }).catch(() => {
-        throw new GameError("ВК не дал закрепить: сделайте бота администратором беседы.");
+        throw new GameError("Не могу закрепить: дайте мне права администратора беседы.");
       });
       return { text: "📌 Закреплено." };
     }
     if ((w0 === "открепить" || w0 === "открепи") && words.length === 1) {
       await this.c.need(peer, u, "pin");
       await this.vk.call("messages.unpin", { peer_id: peer }).catch(() => {
-        throw new GameError("ВК не дал открепить: сделайте бота администратором беседы.");
+        throw new GameError("Не могу открепить: дайте мне права администратора беседы.");
       });
       return { text: "📌 Откреплено." };
     }
@@ -217,7 +217,7 @@ export class ChatTools {
       const title = plain(rest(1), 100);
       if (!title) throw new GameError("Напишите: «название Таверна у дороги».");
       await this.vk.call("messages.editChat", { chat_id: peer - CHAT_PEER, title }).catch(() => {
-        throw new GameError("ВК не дал сменить название: сделайте бота администратором беседы.");
+        throw new GameError("Не могу сменить название: дайте мне права администратора беседы.");
       });
       return { text: `✏ Новое название беседы: ${title}` };
     }
@@ -236,7 +236,7 @@ export class ChatTools {
       const what = bots
         ? (on ? "🤖 Антиботы включены: чужих ботов и сообщества, добавленных не модерацией, исключаю сразу." : "🤖 Антиботы выключены.")
         : (on ? "🚪 Автокик вышедших включён: кто вышел сам, вернётся только по приглашению." : "🚪 Автокик вышедших выключен.");
-      return { text: `${what}${on && !me.botAdmin ? "\n⚠ Сделайте бота администратором, иначе он не сможет исключать." : ""}` };
+      return { text: `${what}${on && !me.botAdmin ? "\n⚠ Дайте мне права администратора, иначе не смогу исключать." : ""}` };
     }
 
     // --- профиль ---
@@ -281,7 +281,7 @@ export class ChatTools {
         if (e instanceof DbError && e.code === "LIMIT") throw new GameError("В беседе уже 50 триггеров - удалите лишние: «-триггер фраза».");
         throw e;
       }
-      return { text: `🔁 Триггер сохранён: на «${word}» отвечаю «${answer.slice(0, 200)}».\n(Бот должен видеть все сообщения беседы.)` };
+      return { text: `🔁 Триггер сохранён: на «${word}» отвечаю «${answer.slice(0, 200)}».\nЧтобы я слышал такие слова, мне нужны права администратора.` };
     }
     if (w0 === "-триггер" || w01 === "удалить триггер") {
       await this.c.need(peer, u, "trig");
@@ -374,7 +374,7 @@ export class ChatTools {
     const chat = await this.store.chat(peer);
     const ids = [...new Set([...chat.admins, ...rows.map((r) => r.user_id)])];
     const roles = await this.c.person.roleLines(peer);
-    if (!ids.length && !roles.length) return { text: "🛡 Модерации бота пока нет. Ранги выдаёт админ беседы: «ранг 2» ответом на сообщение." };
+    if (!ids.length && !roles.length) return { text: "🛡 Помощников пока нет. Ранги выдаёт админ беседы: «ранг 2» ответом на сообщение." };
     const n = await this.c.names(ids);
     const lines = ["🛡 Состав модерации", ""];
     const rn = chat.ext?.rnames;
@@ -382,7 +382,7 @@ export class ChatTools {
     const rank = (id: number) => rankOf(chat, id, role.get(id) ?? 0, own.get(id));
     for (let r = 5; r >= 0; r--) {
       const list = ids.filter((id) => rank(id) === r);
-      if (list.length) lines.push(...(lines.length > 2 ? [""] : []), r ? `${RANK_EMOJI[r]} ${rankName(r, rn)}, ранг ${r}` : "👤 Админы ВК без прав в боте", ...list.map((id) => `      [id${id}|${n.get(id)}]${id === headOf(chat) ? ", создатель" : ""}`));
+      if (list.length) lines.push(...(lines.length > 2 ? [""] : []), r ? `${RANK_EMOJI[r]} ${rankName(r, rn)}, ранг ${r}` : "👤 Админы ВК без ранга у меня", ...list.map((id) => `      [id${id}|${n.get(id)}]${id === headOf(chat) ? ", создатель" : ""}`));
     }
     return { text: [...lines, ...roles, "", "Кто что может: «доступ» и «роли». Своё: «мои команды»."].join("\n") };
   }
@@ -438,13 +438,13 @@ export class ChatTools {
     const rows: ChatListRow[] = await this.store.chatList(peer, kind, days, 20);
     const head: Record<string, string> = {
       banned: "⛔ Банлист", muted: "🔇 Сейчас в муте", old: "🏛 Старожилы беседы", new: "🌱 Новички беседы",
-      silent: `🤐 Молчат дольше ${days} дн.`,
+      silent: `🤐 Молчат дольше ${daysG(days)}`,
     };
     if (!rows.length) {
       const empty: Record<string, string> = {
       left: "🚪 Вышедших, которых ещё не исключили, нет.", few: `💬 Меньше ${days} сообщений нет ни у кого (модерацию и вошедших за три дня не считаю).`,
-        banned: "⛔ Банлист пуст.", muted: "🔇 Никто не в муте.", old: "🏛 Бот ещё никого не запомнил.", new: "🌱 Бот ещё никого не запомнил.",
-        silent: `🤐 Все, кого знает бот, писали за последние ${days} дн.`,
+        banned: "⛔ Банлист пуст.", muted: "🔇 Никто не в муте.", old: "🏛 Я ещё никого не запомнил.", new: "🌱 Я ещё никого не запомнил.",
+        silent: `🤐 Все, кого я знаю, писали за последние ${daysN(days)}.`,
       };
       return { text: empty[kind] };
     }
@@ -452,11 +452,11 @@ export class ChatTools {
     const line = (r: ChatListRow, i: number) => {
       const who = `${i + 1}. [id${r.user_id}|${n.get(r.user_id)}]`;
       if (kind === "banned") {
-        return `${who}\n      ⏳ ${r.ban_until ? `до ${msk(r.ban_until)}` : "навсегда"}${r.ban_reason ? `\n      📝 ${r.ban_reason}` : ""}${r.ban_by ? `\n      🛡 ${n.get(r.ban_by)}` : ""}`;
+        return `${who}\n      ⏳ ${r.ban_until ? `до ${msk(r.ban_until)}` : "навсегда"}${r.ban_reason ? `\n      📝 ${r.ban_reason}` : ""}${r.ban_by ? `\n      🛡 ${tag(n, r.ban_by)}` : ""}`;
       }
       if (kind === "muted") return `${who} - до ${msk(r.muted_until!)}`;
       if (kind === "silent") return `${who} - ${r.last_msg_at ? `последнее: ${msk(r.last_msg_at).slice(0, 5)}` : "не писал"}`;
-      return `${who} - с ${r.first_seen ? msk(r.first_seen).slice(0, 5) : "?"}, ${r.msgs} сообщ.`;
+      return `${who} - с ${r.first_seen ? msk(r.first_seen).slice(0, 5) : "?"}, ${fmt(r.msgs)} 💬`;
     };
     return { text: [head[kind], "", ...rows.map(line)].join("\n") };
   }
@@ -471,7 +471,7 @@ export class ChatTools {
         "👥 Население беседы",
         "",
         ...(members ? [`🏠 Участников: ${members.filter((x) => x.id > 0).length}`, `🟢 Сейчас в сети: ${members.filter((x) => x.online).length}`] : []),
-        `📜 Бот знает: ${all.length}`,
+        `📜 Знаю в лицо: ${all.length}`,
         `💬 Писали сегодня: ${day}`,
         `📅 Писали за неделю: ${week}`,
       ].join("\n"),
@@ -513,7 +513,7 @@ export class ChatTools {
     try {
       list = await this.members(peer);
     } catch {
-      throw new GameError("Чтобы видеть участников, сделайте бота администратором беседы.");
+      throw new GameError("Чтобы видеть, кто в беседе, мне нужны права администратора.");
     }
     const on = list.filter((x) => x.id > 0 && x.online);
     if (!on.length) {
@@ -536,7 +536,7 @@ export class ChatTools {
     try {
       list = await this.members(peer);
     } catch {
-      throw new GameError("Чтобы звать модерацию, сделайте бота администратором беседы.");
+      throw new GameError("Чтобы звать модерацию, мне нужны права администратора беседы.");
     }
     const rank = new Set((await this.store.chatList(peer, "all", 0, 1000)).filter((r) => r.role > 0).map((r) => r.user_id));
     const ids = list.filter((x) => x.id > 0 && x.id !== u && !x.deact && (x.admin || rank.has(x.id)));
@@ -558,7 +558,7 @@ export class ChatTools {
     try {
       list = await this.members(peer);
     } catch {
-      throw new GameError("Чтобы созвать всех, сделайте бота администратором беседы.");
+      throw new GameError("Чтобы созвать всех, мне нужны права администратора беседы.");
     }
     const quiet = new Set((await this.store.extList(peer, "quiet", 1000)).map((r) => r.user_id));
     let ids = list.filter((x) => x.id > 0 && x.id !== u && !x.deact && !quiet.has(x.id));
@@ -588,7 +588,7 @@ export class ChatTools {
     try {
       list = await this.members(peer);
     } catch {
-      throw new GameError("Чтобы видеть участников, сделайте бота администратором беседы.");
+      throw new GameError("Чтобы видеть, кто в беседе, мне нужны права администратора.");
     }
     const users = list.filter((x) => x.id > 0 && !x.admin);
     if (kind === "dogs") return users.filter((x) => x.deact).slice(0, MASS_MAX);
@@ -625,15 +625,15 @@ export class ChatTools {
     const list = await this.massList(peer, kind, days);
     const empty: Record<string, string> = {
       left: "🚪 Вышедших, которых ещё не исключили, нет.", few: `💬 Меньше ${days} сообщений нет ни у кого (модерацию и вошедших за три дня не считаю).`,
-      dogs: "🐶 Удалённых и заблокированных страниц в беседе нет.", silent: `🤐 Нет тех, кто молчит дольше ${days} дн.`,
-      new: `🌱 За последние ${humanMinutes(days)} новых участников нет.`, inv: "🤝 Из приглашённых им в беседе никого нет (или бот этого не видел).",
+      dogs: "🐶 Удалённых и заблокированных страниц в беседе нет.", silent: `🤐 Нет тех, кто молчит дольше ${daysG(days)}.`,
+      new: `🌱 За последние ${humanMinutes(days)} новых участников нет.`, inv: "🤝 Из приглашённых им в беседе никого нет (или меня тогда не было).",
     };
     if (!list.length) return { text: empty[kind] };
     const ask: Record<string, string> = {
       left: `🚪 Вышли сами: ${list.length}. Исключить, чтобы вернуться можно было только по приглашению?`,
       few: `💬 Меньше ${days} сообщений: ${list.length} (модерацию и вошедших за три дня не трогаю). Исключить?`,
       dogs: `🐶 Найдено удалённых и заблокированных страниц: ${list.length}. Исключить?`,
-      silent: `🤐 Молчат дольше ${days} дн.: ${list.length} (модерацию и новичков не трогаю). Исключить?`,
+      silent: `🤐 Молчат дольше ${daysG(days)}: ${list.length} (модерацию и новичков не трогаю). Исключить?`,
       new: `🌱 Вошли за последние ${humanMinutes(days)}: ${list.length} (модерацию не трогаю). Исключить?`,
       inv: `🤝 Приглашённых ${await this.c.link(days, "ins")}: ${list.length} в беседе. Исключить?`,
     };
@@ -651,7 +651,7 @@ export class ChatTools {
     let n = 0;
     for (const x of list) if (await this.c.kick(peer, x.id).then(() => true).catch(() => false)) n++;
     if (k === "left") for (const x of list) await this.store.memberExt(peer, x.id, { left_at: null }).catch(() => {});
-    const what: Record<string, string> = { left: "вышедшие", few: `меньше ${days} сообщений`, dogs: "удалённые", silent: `молчуны ${days} дн.`, new: `новички за ${humanMinutes(days)}`, inv: `приглашённые id${days}` };
+    const what: Record<string, string> = { left: "вышедшие", few: `меньше ${days} сообщений`, dogs: "удалённые", silent: `молчуны ${daysN(days)}`, new: `новички за ${humanMinutes(days)}`, inv: `приглашённые id${days}` };
     this.c.log(peer, u, 0, "masskick", `${what[k]}: ${n}`);
     return { text: `👢 Исключено: ${n}${n < list.length ? ` из ${list.length}` : ""}.`, snack: `Исключено: ${n}` };
   }
@@ -664,7 +664,7 @@ export class ChatTools {
     if (w.at - Date.now() > 30 * 86_400_000) throw new GameError("Напоминаю не дальше чем на 30 дней вперёд.");
     try {
       const id = await this.store.remindAdd(peer, u, new Date(w.at), plain(w.body, 500));
-      return { text: `⏰ Напомню ${msk(w.at)} (МСК): «${own(plain(w.body, 500))}».\nНомер ${id}. Список: «напоминания».` };
+      return { text: `⏰ Напомню ${msk(w.at)} по Москве: «${own(plain(w.body, 500))}».\nНомер ${id}. Список: «напоминания».` };
     } catch (e) {
       if (e instanceof DbError && e.code === "LIMIT") throw new GameError("У вас уже 20 напоминаний - удалите лишние: «-напоминание номер».");
       throw e;
@@ -679,7 +679,7 @@ export class ChatTools {
 
   private async remindDel(peer: number, u: number, idRaw?: string): Promise<View> {
     const id = parseInt(idRaw ?? "", 10);
-    if (!(id > 0)) throw new GameError("Укажите номер: «-напоминание 12».");
+    if (!(id > 0)) throw new GameError("Напишите номер: «-напоминание 12».");
     try {
       await this.store.remindDel(peer, u, id);
     } catch (e) {
@@ -740,7 +740,7 @@ export class ChatTools {
         const kicked = await this.c.kick(peer, p.target).then(() => true).catch(() => false);
         this.c.log(peer, 0, p.target, "votekick", `за ${za}, против ${pr}`);
         const who = await this.c.link(p.target);
-        return { ...(await this.pollView(closed, kicked ? `👢 Беседа решила: ${who} исключён.` : `Беседа решила исключить ${who}, но бот не администратор.`)), snack: "Решение принято" };
+        return { ...(await this.pollView(closed, kicked ? `👢 Беседа решила: ${who} исключён.` : `Беседа решила исключить ${who}, но у меня нет прав администратора.`)), snack: "Решение принято" };
       }
     }
     return { ...(await this.pollView(p)), snack: voted ? "Голос учтён" : "Голос снят" };

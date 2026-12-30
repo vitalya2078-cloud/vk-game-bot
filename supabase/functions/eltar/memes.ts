@@ -303,7 +303,7 @@ export class Memes implements Pack {
     return text ? { ...v, text } : v;
   }
   private async out(peer: number, jpg: Uint8Array): Promise<View> {
-    return { text: "🖼 Готово", photo: await this.c.upload(peer, jpg), fresh: true };
+    return { text: "🖼 Держите", photo: await this.c.upload(peer, jpg), fresh: true };
   }
   private async spend(peer: number, u: number): Promise<void> {
     if ((await this.c.extra.ext(peer)).mem === false) throw new GameError("Картинки в этой беседе выключены.");

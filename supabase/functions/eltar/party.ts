@@ -273,7 +273,7 @@ export class PartyModule {
 
   async join(u: number, id: number): Promise<View> {
     const cur = await this.d.store.partyGet(id);
-    if (!cur) throw new GameError("Лобби не найдено.");
+    if (!cur) throw new GameError("Этого похода уже нет: собрали или отменили.");
     const p = await this.d.store.getPlayer(u);
     if (!p) throw new GameError("Сюда пускают только героев. Создать своего - минута: личка сообщества.");
     if (cur.kind === "tour" && p.gold < cur.fee) throw new GameError(`Не хватает на взнос: ${fmt(cur.fee)} 🪙.`);
@@ -290,13 +290,13 @@ export class PartyModule {
 
   async leave(u: number, id: number): Promise<View> {
     const party = await this.d.store.partyLeave(id, u);
-    if (party.status !== "open") return { text: `🚪 Лобби закрыто: создатель вышел.`, snack: "Лобби закрыто" };
+    if (party.status !== "open") return { text: `🚪 Поход отменён: его создатель вышел.`, snack: "Лобби закрыто" };
     return { ...(await this.lobbyView(party)), snack: "Вы вышли" };
   }
 
   async start(u: number, id: number): Promise<View> {
     const cur = await this.d.store.partyGet(id);
-    if (!cur) throw new GameError("Лобби не найдено.");
+    if (!cur) throw new GameError("Этого похода уже нет: собрали или отменили.");
     const min = { dungeon: DUNGEON.min, tour: TOURNAMENT.min, raid: 1 }[cur.kind];
     const party = await this.d.store.partyStart(id, u, min);
     if (party.kind === "raid") return this.d.raid(party.members.map(Number));

@@ -17,7 +17,7 @@ import { mskDay } from "./progress.ts";
 import { treeYear } from "./season.ts";
 import { bingoCard, levelLine, levelOf, LEVELS } from "./sparks.ts";
 import type { Store } from "./store.ts";
-import { btn, fmt, inline } from "./vk.ts";
+import { btn, fmt, inline, daysN } from "./vk.ts";
 import { bdLine } from "./chat3.ts";
 import type { View } from "./bot.ts";
 
@@ -36,7 +36,7 @@ export class Hub {
     const date = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" }), cap = (x: string) => x[0].toUpperCase() + x.slice(1);
     const all = rolesOf(c.ext), roles = (e.rl ?? []).filter((r) => all[r]).map((r) => `${all[r].b} ${all[r].n}`);
     const pair: string[] = [];
-    if (m.partner) pair.push(`💍 В браке с ${await this.c.link(m.partner, "ins")}: ${Math.floor((this.now() - Date.parse(m.since!)) / 86_400_000)} дн.`);
+    if (m.partner) pair.push(`💍 В браке с ${await this.c.link(m.partner, "ins")}: ${daysN(Math.floor((this.now() - Date.parse(m.since!)) / 86_400_000))}`);
     const b = near[0], mate = b ? (Number(b.a) === who ? Number(b.b) : Number(b.a)) : 0;
     if (b && (Number(b.xp) || b.love)) {
       const love = !!b.love || mate === m.partner, st = STAGES[stageOf(Number(b.xp))][love ? 2 : 1];
@@ -48,10 +48,9 @@ export class Hub {
     const long = m.first_seen ? Math.max(0, Math.floor((this.now() - Date.parse(m.first_seen)) / 86_400_000)) : 0;
     const w = { w: who };
     return {
-      // ссылки на людей - в самом низу: жирный после ссылки ВК ставит не туда
       text: ruled([
         [
-          `📇 ${(await this.c.names([who], "nom", true)).get(who)}${e.badge ? ` ${e.badge}` : ""}`,
+          `📇 ${await this.c.link(who, "nom", true)}${e.badge ? ` ${e.badge}` : ""}`,
           `${RANK_EMOJI[rank]} ${cap(rankName(rank, c.ext?.rnames))}`, ...(roles.length ? [roles.join(", ")] : []),
           ...(e.ttl ? [`🎖 ${e.ttl}`] : []), ...(e.motto ? [`🪶 «${asIs(e.motto)}»`] : []),
         ],
@@ -87,7 +86,7 @@ export class Hub {
   async rep(peer: number, who: number): Promise<View> {
     const m = await this.st.cardOf(peer, who), r = m.rep ?? 0;
     return {
-      text: [`⭐ Репутация ${(await this.c.names([who], "gen", true)).get(who)}: ${r > 0 ? "+" : ""}${fmt(r)}`, "", "Плюс или минус - ответом на сообщение, до трёх за раз: «+++»."].join("\n"),
+      text: [`⭐ Репутация ${await this.c.link(who, "gen", true)}: ${r > 0 ? "+" : ""}${fmt(r)}`, "", "Плюс или минус - ответом на сообщение, до трёх за раз: «+++»."].join("\n"),
       priv: true,
     };
   }
@@ -99,7 +98,7 @@ export class Hub {
     const mute = !!m.muted_until && Date.parse(m.muted_until) > this.now(), w = { w: who };
     return {
       text: ruled([
-        [`📇 ${(await this.c.names([who], "nom", true)).get(who)}${e.badge ? ` ${e.badge}` : ""}`],
+        [`📇 ${await this.c.link(who, "nom", true)}${e.badge ? ` ${e.badge}` : ""}`],
         [`🏷 Ник: ${m.nick || "нет"}`, `${RANK_EMOJI[rank]} Должность: ${title}`, `🎭 Роль: ${roles.length ? roles.join(", ") : "нет"}`],
         [
           `${levelLine(s.xp)}, ${s.place}-е место`, `💬 Сообщений: ${fmt(m.msgs)}`, ...(m.rep ? [`⭐ Репутация: ${m.rep > 0 ? "+" : ""}${m.rep}`] : []),
