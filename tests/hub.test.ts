@@ -12,7 +12,7 @@ const near = async (t: T) => Number((await t.store.bondGet(CHAT, A, B))?.xp ?? 0
 Deno.test("профиль: «стата» и «искры» - один экран; «реп», «кто я» и «баланс» короткие", async () => {
   const t = await makeBot();
   await say(t, B, "привет всем");
-  for (const w of ["стата", "искры", "профиль"]) {
+  for (const w of ["моя стата", "искры", "профиль"]) {
     await say(t, B, w);
     assertMatch(out(t).message, /📇[\s\S]*Всего: \d+\n[\s\S]*🏡 В беседе\n[^\n]*место\n[\s\S]*🎇 Искры: 1\n/, w);
   }

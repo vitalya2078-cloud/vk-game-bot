@@ -122,12 +122,12 @@ Deno.test("запретные слова и игнор", async () => {
   await say(t, ADMIN, "игнор 1ч", reply(B));
   assertMatch(lastText(t), /не слушает/);
   t.vk.reset();
-  await say(t, B, "стата");
+  await say(t, B, "моя стата");
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, 0);
   await say(t, ADMIN, "игнорлист");
   assertMatch(lastText(t), /\[id602/);
   await say(t, ADMIN, "снять игнор", reply(B));
-  await say(t, B, "стата");
+  await say(t, B, "моя стата");
   assertMatch(lastText(t), /📇 Игрок602[^]*\[id602/);
   await t.db.close();
 });
@@ -232,7 +232,7 @@ Deno.test("дни рождения, значки, случай, айди, пра
   assertMatch(lastText(t), /\[id601[\s\S]*12\.05/);
   await say(t, ADMIN, "значок 🐉", reply(A));
   assertMatch(lastText(t), /🐉 \[id601[\s\S]*получает значок/);
-  await say(t, A, "стата");
+  await say(t, A, "моя стата");
   assertMatch(lastText(t), /📇 Игрок601 🐉[\s\S]*День рождения: 12\.05/);
   await say(t, A, "выбери от 5 до 5");
   assertMatch(lastText(t), /от 5 до 5: 5/);
@@ -341,7 +341,7 @@ Deno.test("кнопки беседы внизу экрана: callback, без �
 
 Deno.test("обращение по имени: «Эль, …»", async () => {
   const t = await makeBot();
-  await say(t, A, "Эль, стата");
+  await say(t, A, "Эль, моя стата");
   assertMatch(lastText(t), /📇 Игрок601[^]*\[id601/);
   await say(t, A, "эль кубики 2d6");
   assertMatch(lastText(t), /2d6:/);
@@ -400,7 +400,7 @@ Deno.test("пульт настроек на нижних кнопках: пер�
   await dm(ADMIN, "Добро пожаловать в таверну, {имя}!");
   assertMatch(lastText(t), /Приветствие сохранено/);
   assert(keys().some((x: any) => x.label === "👋 ✅"));
-  await say(t, ADMIN, "стата");
+  await say(t, ADMIN, "моя стата");
   assertMatch(lastText(t), /📇/, "после ввода бот снова слушает команды");
   await press(ADMIN, "del:welcome");
   assertMatch(lastText(t), /Приветствие выключено/);

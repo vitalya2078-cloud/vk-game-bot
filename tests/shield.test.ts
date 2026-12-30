@@ -173,7 +173,7 @@ Deno.test("тихий режим: отвечаем на имя и кнопки, 
   await say(t, A, "тихий режим вкл");
   const n = count(t);
   await say(t, A, "мут 1ч", B);
-  await say(t, A, "/стата");
+  await say(t, A, "/моя стата");
   await say(t, A, "!варн", B);
   await join(t, 930);
   assertEquals(count(t), n);

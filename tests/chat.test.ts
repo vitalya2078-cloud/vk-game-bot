@@ -81,7 +81,7 @@ Deno.test("браки: предложение кнопкой, ответ тол�
   assertMatch(lastText(t), /уже в браке/);
   await say(t, A, "браки");
   assertMatch(lastText(t), /Игрок601\] \+ \[id602/);
-  await say(t, B, "стата");
+  await say(t, B, "моя стата");
   assertMatch(lastText(t), /В браке с/);
   await say(t, B, "развод");
   assertMatch(lastText(t), /закончить брак\? Ваша пара/);
@@ -214,7 +214,7 @@ Deno.test("ролевые действия с падежами, развлече
   assertMatch(lastText(t), /сегодня дежурит - \[id60\d/);
   await say(t, C, "актив");
   assertMatch(lastText(t), /Самые активные/);
-  await say(t, A, "стата");
+  await say(t, A, "моя стата");
   assertMatch(lastText(t), /💬 Активность\nСегодня: \d+\nНеделя: \d+\nМесяц: \d+\nВсего: \d+/);
   await t.db.close();
 });

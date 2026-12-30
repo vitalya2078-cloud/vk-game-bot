@@ -61,7 +61,7 @@ Deno.test("«Эль, …» без такой команды: короткий о
   assertEquals(kbPayloads(r.last!).map((p) => p.a), ["cm", "hlp"]);
   assertEquals((await t.say(U, "Эль, ау")).here, []);
   assertEquals((await t.say(ADM, "Летописец, абракадабра")).here, [], "счёт общий на беседу");
-  assertMatch((await t.say(U, "Эль, стата")).here.join(), /📇/, "настоящие команды ждать не должны");
+  assertMatch((await t.say(U, "Эль, моя стата")).here.join(), /📇/, "настоящие команды ждать не должны");
   t.advance(3 * MIN);
   assertMatch((await t.say(U, "Эль, 😀")).here.join(), /^🧠/);
   assertMatch((await t.say(U, "Эль, привет")).here.join(), /^🧠/, "приветствия отвечают как прежде");
@@ -106,9 +106,9 @@ function breakDb(t: { store: unknown }, only?: RegExp): () => void {
 Deno.test("база упала: в беседе одно извинение на пару минут, болтовня без ответа, ошибок наружу нет", async () => {
   const t = await start(), back = breakDb(t);
   assertEquals((await t.say(U, "ну и денёк")).here, []);
-  assertMatch((await t.say(U, "Эль, стата")).here.join(), /уронил перо/);
-  for (const s of ["Эль, стата", "Эль, топ", "мут 5", "Эль, ау"]) assertEquals((await t.say(U, s)).here, [], s);
-  assertMatch((await t.say(U, "Эль, стата", { peer_id: C + 1 })).dm.join(), /уронил перо/, "у другой беседы свой счёт");
+  assertMatch((await t.say(U, "Эль, моя стата")).here.join(), /уронил перо/);
+  for (const s of ["Эль, моя стата", "Эль, топ", "мут 5", "Эль, ау"]) assertEquals((await t.say(U, s)).here, [], s);
+  assertMatch((await t.say(U, "Эль, моя стата", { peer_id: C + 1 })).dm.join(), /уронил перо/, "у другой беседы свой счёт");
   t.advance(3 * MIN);
   assertMatch((await t.say(ADM, "мут 5")).here.join(), /уронил перо/, "модератор узнаёт, что команда не прошла");
   // кнопка: всплывашка каждому, в чат ничего
@@ -124,13 +124,13 @@ Deno.test("база упала: в беседе одно извинение на
   }
   back();
   t.advance(3 * MIN);
-  assertMatch((await t.say(U, "Эль, стата")).here.join(), /📇/, "база вернулась, всё как прежде");
+  assertMatch((await t.say(U, "Эль, моя стата")).here.join(), /📇/, "база вернулась, всё как прежде");
   await t.db.close();
 });
 
 Deno.test("сбой только в карточках: ответ всё равно приходит, один раз", async () => {
   const t = await start(), back = breakDb(t, /^c_card/);
-  assertEquals((await t.say(U, "Эль, стата")).here.length, 1);
+  assertEquals((await t.say(U, "Эль, моя стата")).here.length, 1);
   assertEquals((await t.say(U, "Эль, игры")).here.length, 1);
   t.vk.reset();
   await t.press(U, { a: "cm", t: "fun" }, C, 77);
@@ -144,7 +144,7 @@ Deno.test("ВК не принял карточку или правку: тот �
   for (const [err, n] of [["VK 911: Keyboard format is invalid", 1], ["The operation timed out", 0]] as const) {
     const t = await start(), call = t.vk.call.bind(t.vk);
     t.vk.call = ((m: string, p: Record<string, unknown>) => m === "messages.edit" || (m === "messages.send" && p.peer_ids) ? Promise.reject(new Error(err)) : call(m, p)) as typeof t.vk.call;
-    const r = await t.say(U, "Эль, стата");
+    const r = await t.say(U, "Эль, моя стата");
     assertEquals(r.here.filter((x) => /📇/.test(x)).length, n, err);
     t.vk.reset();
     await t.press(U, { a: "cm", t: "fun" }, C, 77);
@@ -157,7 +157,7 @@ Deno.test("ВК не отвечает совсем: событие заканч�
   const t = await start();
   let n = 0;
   t.vk.call = (() => (n++, Promise.reject(new Error("VK 7: Permission to perform this action is denied")))) as typeof t.vk.call;
-  await t.msg(U, "Эль, стата", { peer_id: C, conversation_message_id: 500 });
+  await t.msg(U, "Эль, моя стата", { peer_id: C, conversation_message_id: 500 });
   await t.press(U, { a: "cm", t: "fun" }, C, 77);
   await t.msg(U, "меню");
   assert(n < 30, `${n}`);

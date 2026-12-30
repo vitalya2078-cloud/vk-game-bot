@@ -12,7 +12,7 @@ const say = (t: T, u: number, text: string, cmid: number) => t.msg(u, text, { pe
 const snack = (t: T) => String(t.vk.last("messages.sendMessageEventAnswer").event_data?.text ?? "");
 
 Deno.test("что считается личным", () => {
-  for (const w of ["стата", "стата 30", "Топ реп", "герой", "помощь", "команды", "погода Казань", "онлайн", "напомни 5м чай", "отключённые команды"]) assert(personalText(w), w);
+  for (const w of ["моя стата", "стата 30", "Топ реп", "герой", "помощь", "команды", "погода Казань", "онлайн", "напомни 5м чай", "отключённые команды"]) assert(personalText(w), w);
   for (const w of ["набег", "охота", "викторина", "мут 10м", "варн", "правила", "брак", "кто герой", "обнять", "созыв", "#устав"]) assert(!personalText(w), w);
 });
 
@@ -28,7 +28,7 @@ Deno.test("личное: одно сообщение на человека в б
   const e = t.vk.last("messages.edit");
   assertEquals(e.cmid, first);
   assert(kbPayloads(e).some((p) => p.a === "cm"), "есть возврат в меню");
-  await say(t, A, "Эль, стата", 2);
+  await say(t, A, "Эль, моя стата", 2);
   assertEquals(deleted(t), [String(first)], "прежний ответ убран");
   // чужое сообщение: второй участник получает своё, это не трогает
   const mine = t.vk.cmid;

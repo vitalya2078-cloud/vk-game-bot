@@ -243,7 +243,7 @@ Deno.test("антиботы, автокик вышедших, кто пригл�
   assertMatch(lastText(t), /получает награду «Лучший рассказчик»/);
   await say(t, A, "наградить Ещё", reply(D));
   assertMatch(lastText(t), /для администраторов/);
-  await say(t, D, "стата");
+  await say(t, D, "моя стата");
   assertMatch(lastText(t), /Прозвище: Гроза таверн[\s\S]*Люблю подземелья[\s\S]*Награды \(1\)\n🎗 Лучший рассказчик[\s\S]*По приглашению: \[id601/);
   await say(t, ADMIN, "снять награду 1", reply(D));
   await say(t, D, "награды");

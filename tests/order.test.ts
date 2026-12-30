@@ -171,7 +171,7 @@ Deno.test("символы, график человека, график онла�
   assertMatch(out(t).message, /Гроза таверн: \[id742/);
   await say(t, B, "девиз Ни дня без чая");
   await say(t, A, "присвоить звание Хранитель чата", B);
-  await say(t, B, "стата");
+  await say(t, B, "моя стата");
   assertMatch(out(t).message, /🎖 Хранитель чата\n🪶 «Ни дня без чая»/);
   await say(t, B, "девиз заходи на example.com");
   assertMatch(out(t).message, /без ругани и ссылок/);

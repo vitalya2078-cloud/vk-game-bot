@@ -61,7 +61,7 @@ Deno.test("слово о человеке ответом на его сообщ�
   assertMatch(await say(A, "Полка", re), /Подарки \[id7002\|/);
   assertMatch(await say(A, "Эль, полка", re), /Подарки \[id7002\|/);
   for (const w of ["мои подарки", "награды", "график", "отношения", "совместимость", "древо", "закладки", "айди", "статья дня"]) assertMatch(await say(A, w, re), /id7002/, w);
-  for (const w of ["карточка", "стата", "инфо"]) assertMatch(await say(A, w, re), /^📇 (?!.*7001)/, w);
+  for (const w of ["карточка", "моя стата", "инфо"]) assertMatch(await say(A, w, re), /^📇 (?!.*7001)/, w);
   assertMatch(await say(A, "прозвище карась", re), /id7002\|[^\]]*\] теперь зовётся «карась»/);
   assertMatch(await say(A, "погода", re), /отвечаю по имени/); // подсказка один раз
   for (const w of ["награды будут?", "график у меня жуткий", "полка упала", "погода", "профиль у тебя странный"]) assertEquals(await say(A, w, re), "", w);
