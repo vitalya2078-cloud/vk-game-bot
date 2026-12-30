@@ -41,6 +41,7 @@ import type { ChatExt, ChatRow } from "./store.ts";
 import { ChatMember, ChatRatingRow, Store } from "./store.ts";
 import { btn, Button, fmt, HIDE_KB, inline, type Keyboard, type Payload, persistent, VkApi, tag, daysN } from "./vk.ts";
 import { PhotoUploader, renderChart } from "./images.ts";
+import { stataCard } from "./letopis.ts";
 import { messageMarks, type Sparks } from "./sparks.ts";
 import type { IncomingMessage, View } from "./bot.ts";
 import { ACCESS, ChatTools, headOf, norm, RANK_EMOJI, rankName, rankOf } from "./chat2.ts";
@@ -1347,18 +1348,36 @@ export class ChatModule {
     };
   }
 
+  /** Название беседы, каким его знает бот; пусто - ещё не читали. */
+  async titleOf(peer: number): Promise<string> {
+    const t = (await this.store.chat(peer)).title;
+    return t ? ChatModule.safeTitle(t) : "";
+  }
+
   /** Рейтинг участников по сообщениям за сегодня или за неделю: десятка лучших и итоги по всем, кто писал. */
   private async topPeriod(peer: number, days: number): Promise<View> {
     const all = await this.store.chatTopPeriod(peer, days, 5000), rows = all.slice(0, 10);
     if (!rows.length) return { text: days === 1 ? "💬 Сегодня в беседе пока тихо." : "💬 За неделю в беседе пока тихо." };
     const n = await this.names(rows.map((r) => r.user_id));
     const medal = (i: number) => ["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`;
+    const total = all.reduce((a, r) => a + r.msgs, 0), day = (t: number) => new Date(t).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long" });
+    // картинка с настоящими числами; не вышла или ВК медлит - хватит и текста
+    const draw = async () => this.upload(peer, await stataCard({
+      chat: await this.titleOf(peer), when: days === 1 ? `Кто сколько написал сегодня, ${day(this.clock())}` : `Кто сколько написал с ${day(this.clock() - (days - 1) * 86_400_000)} по ${day(this.clock())}`,
+      rows: rows.slice(0, 6).map((r) => ({ name: n.get(r.user_id) ?? "", n: r.msgs })), people: all.length, total,
+    }));
+    let bell: ReturnType<typeof setTimeout> | undefined;
+    // писали один или двое - лист вышел бы пустым
+    const photo = rows.length < 3 ? undefined : await Promise.race([
+      draw().catch((e) => (console.error("stata card", e), undefined)),
+      new Promise<undefined>((ok) => { bell = setTimeout(() => (console.warn("stata card: долго"), ok(undefined)), 9_000); }),
+    ]).finally(() => clearTimeout(bell));
     return {
+      ...(photo ? { photo } : {}),
       text: [
         `🔥 АКТИВНОСТЬ БЕСЕДЫ ${days === 1 ? "ЗА СЕГОДНЯ" : "ЗА НЕДЕЛЮ"}:`, "",
-        ...rows.map((r, i) => `${medal(i)} [id${r.user_id}|${n.get(r.user_id)}] - ${fmt(r.msgs)} 💬`), "",
-        `👥 Писали ${days === 1 ? "сегодня" : "за неделю"}: ${fmt(all.length)}`,
-        `💬 Всего сообщений: ${fmt(all.reduce((a, r) => a + r.msgs, 0))}`,
+        ...rows.map((r, i) => `${medal(i)} [id${r.user_id}|${n.get(r.user_id)}] - ${fmt(r.msgs)} 💬`),
+        ...(photo ? [] : ["", `👥 Писали ${days === 1 ? "сегодня" : "за неделю"}: ${fmt(all.length)}`, `💬 Всего сообщений: ${fmt(total)}`]), // на картинке итоги уже есть
       ].join("\n"),
     };
   }

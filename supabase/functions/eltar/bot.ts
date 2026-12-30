@@ -1308,6 +1308,10 @@ export class Bot {
         else if (inChat && addressed && /^(?:позвать человека|позови человека|живой человек|оператор|поддержка|вопрос человеку)$/i.test(text)) view = { text: "🙋 Напишите мне в личку «позвать человека»: вопрос прочтёт человек и ответит там же.", kb: inline([[await this.dmLink()]]), note: true };
         else if (game) view = { ...(await this.playGame(m.from_id, m.peer_id, game)), fresh: true };
         else view = (inChat ? await this.chatNet(m, text, addressed) : (await this.helpers.command(m.from_id, text.toLowerCase().replace(/ё/g, "е").trim())) ?? (await this.plainWord(m, text)) ?? (await this.dosugText(m.from_id, text))) ?? (await this.chat.command(m, text)) ?? (unknown = true, await this.command(m, text, addressed, inChat && read.named && !read.comma));
+        if (inChat && read.named && !view.text && !view.snack && /^роль\s+\S/i.test(text)) {
+          view = { text: "🎭 Роль берут в сцене, а её сейчас нет.\nНачать: «сцена»", note: true };
+          unknown = false;
+        }
         // звали прямо, а команды такой нет: молчать невежливо, но и повторяться часто незачем
         if (inChat && unknown && !view.snack && (!view.text || (addressed && better(view.text, text))) && (addressed ? read.comma || /\?\s*$/.test(raw) || SUM.test(text) : await this.toEl(m, text) || await this.goesOn(m, raw)) && await this.chatTalk(m, text)) return;
         if (inChat && read.comma && unknown && !view.text && !view.snack) {

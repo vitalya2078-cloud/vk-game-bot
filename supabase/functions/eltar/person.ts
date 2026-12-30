@@ -142,7 +142,7 @@ export class Person {
     if (r) {
       const give = r[1] === "роль", x = (await this.st.chat(peer)).ext, id = findRole(rolesOf(x), r[2]);
       // без такой роли это фраза разговора, а во время «Сцены» - имя героя
-      if (give && !id && (x?.sc || r[2].includes(" "))) return null;
+      if (give && !id && (x?.sc || r[2].includes(" ") || !(t && t > 0))) return null;
       if (give && x?.sc && !(t && t > 0)) return null;
       return this.setRole(peer, u, t, r[2], give);
     }

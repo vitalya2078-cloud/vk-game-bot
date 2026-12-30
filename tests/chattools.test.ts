@@ -196,6 +196,14 @@ Deno.test("порядок: удалить, чистка, закреп, ссыл�
   await say(t, ADMIN, "Эль, название Таверна [id1|кто-то] у #дороги");
   assertEquals(t.vk.last("messages.editChat").title, "Таверна у дороги");
   assertEquals(t.vk.last("messages.editChat").chat_id, 20);
+  await say(t, ADMIN, "Эль, название чата Паб у пруда");
+  assertEquals(t.vk.last("messages.editChat").title, "Паб у пруда", "«чата» - не часть имени");
+  await say(t, ADMIN, "Эль, название беседы = Чатоград");
+  assertEquals(t.vk.last("messages.editChat").title, "Чатоград");
+  const was = t.vk.calls.filter((c) => c.method === "messages.editChat").length;
+  await say(t, ADMIN, "Эль, название чата");
+  assertMatch(lastText(t), /Название беседы: [\s\S]*Сменить: «название/);
+  assertEquals(t.vk.calls.filter((c) => c.method === "messages.editChat").length, was, "вопрос ничего не меняет");
   await t.db.close();
 });
 

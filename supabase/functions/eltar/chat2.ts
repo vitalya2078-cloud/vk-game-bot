@@ -213,8 +213,10 @@ export class ChatTools {
       return { text: `🔗 Приглашение в беседу:\n${await this.c.inviteLink(peer)}` };
     }
     if (w0 === "название" && words.length > 1) {
+      // «название чата Таверна»: слово «чата» - про что, а не само имя
+      const title = plain(rest(1).replace(/^(?:этого |нашего |этой |нашей )?(?:чата|беседы|группы|конфы)(?![\p{L}\p{N}])/iu, "").replace(/^\s*[=:]\s*/, ""), 100);
+      if (!title && words.length <= 3) return { text: `✏ Название беседы: ${(await this.c.titleOf(peer)) || "пока не вижу"}\nСменить: «название Таверна у дороги»` };
       await this.c.need(peer, u, "rename");
-      const title = plain(rest(1), 100);
       if (!title) throw new GameError("Напишите: «название Таверна у дороги».");
       await this.vk.call("messages.editChat", { chat_id: peer - CHAT_PEER, title }).catch(() => {
         throw new GameError("Не могу сменить название: дайте мне права администратора беседы.");

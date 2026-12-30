@@ -36,6 +36,10 @@ Deno.test("сцена: выбор места, роли, очередь, собы
   const t = await make();
   await say(t, A, "проверка"); await say(t, A, "роль личности в истории");
   assertEquals(shown(t).filter((c) => /сцен/i.test(String(c.params.message))).length, 0); // без сцены это разговор
+  await say(t, A, "Эль, роль хромой рыбак");
+  assertMatch(last(t), /Роль берут в сцене[\s\S]*«сцена»/);
+  await say(t, A, "Эль, роль рыбак");
+  assertMatch(last(t), /Роль берут в сцене/);
   await say(t, A, "сцена");
   assertMatch(last(t), /8\. 🕯[\s\S]*👆 Кнопки для: \[id10\|Игрок10\]$/);
   await t.press(B, btn(t, "new"), CHAT);

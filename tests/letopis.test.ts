@@ -1,0 +1,38 @@
+// Карточка «Стата беседы»: настоящие имена и числа, узорные буквы читаемы, без картинки остаётся полный текст.
+import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { makeBot } from "./harness.ts";
+import { legible, stataCard } from "../supabase/functions/eltar/letopis.ts";
+
+const CHAT = 2_000_000_077;
+/** Склад картинок берём из репозитория: в сеть тесты не ходят. */
+async function local<R>(fn: () => Promise<R>, fail = false): Promise<R> {
+  const old = globalThis.fetch;
+  globalThis.fetch = ((u: string | URL, o?: RequestInit) => {
+    const m = String(u).match(/eltar-media\/(.*)/);
+    return !m ? old(u, o) : Promise.resolve(fail ? new Response("", { status: 500 }) : new Response(Deno.readFileSync(new URL(`../assets/${m[1]}`, import.meta.url))));
+  }) as typeof fetch;
+  try { return await fn(); } finally { globalThis.fetch = old; }
+}
+
+Deno.test("стата: без склада картинок остаётся полный текст, с картинкой итоги на ней", async () => {
+  const t = await makeBot();
+  for (const u of [71, 72, 73]) await t.msg(u, "привет", { peer_id: CHAT });
+  await local(() => t.msg(71, "стата", { peer_id: CHAT }), true);
+  let m = t.vk.last().message as string;
+  assertMatch(m, /🔥 АКТИВНОСТЬ[\s\S]*Писали сегодня: 3[\s\S]*Всего сообщений: 4/);
+  assert(!t.vk.last().attachment);
+  await local(() => t.msg(71, "стата", { peer_id: CHAT }));
+  m = t.vk.last().message as string;
+  assertMatch(m, /🔥 АКТИВНОСТЬ[\s\S]*\[id72\|/);
+  assertMatch(String(t.vk.last().attachment), /^photo/);
+  assertEquals(/Всего сообщений/.test(m), false);
+  await t.db.close();
+});
+
+Deno.test("карточка: узорные буквы превращаются в обычные, один человек и длинные имена не ломают лист", async () => {
+  assertEquals([legible("𝐎𝐮𝐫 𝐖𝐨𝐫𝐥𝐝", "x"), legible("🤍🤍", "Наша беседа"), legible("愛", "Участник"), legible("Ёж Й", "x"), legible("Žhen'ka", "x"), legible("ᴋᴏᴛ", "x")], ["Our World", "Наша беседа", "Участник", "Ёж Й", "Zhen'ka", "kot"]);
+  await local(async () => {
+    const b = await stataCard({ chat: "А".repeat(80), when: "сегодня", rows: [{ name: "Очень длинное имя с фамилией и отчеством", n: 1_234_567 }], people: 1, total: 1_234_567 });
+    assert(b[0] === 0xff && b[1] === 0xd8 && b.length > 50_000);
+  });
+});
