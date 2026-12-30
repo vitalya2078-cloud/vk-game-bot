@@ -1336,7 +1336,7 @@ export class ChatModule {
     const n = await this.names(rows.map((r) => r.user_id));
     const medal = (i: number) => ["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`;
     return {
-      text: [by === "rep" ? "⭐ Топ репутации" : "💬 Самые активные", "", ...rows.map((r, i) =>
+      text: [by === "rep" ? "⭐ Топ репутации" : "💬 Самые активные за всё время", "", ...rows.map((r, i) =>
         `${medal(i)} [id${r.user_id}|${n.get(r.user_id)}] - ${by === "rep" ? `${r.rep > 0 ? "+" : ""}${r.rep}` : `${fmt(r.msgs)} сообщ.`}`)].join("\n"),
     };
   }

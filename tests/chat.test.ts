@@ -213,7 +213,7 @@ Deno.test("ролевые действия с падежами, развлече
   await say(t, B, "кто сегодня дежурит");
   assertMatch(lastText(t), /сегодня дежурит - \[id60\d/);
   await say(t, C, "актив");
-  assertMatch(lastText(t), /Самые активные/);
+  assertMatch(lastText(t), /Самые активные за всё время/);
   await say(t, A, "моя стата");
   assertMatch(lastText(t), /💬 Активность\nСегодня: \d+\nНеделя: \d+\nМесяц: \d+\nВсего: \d+/);
   await t.db.close();
