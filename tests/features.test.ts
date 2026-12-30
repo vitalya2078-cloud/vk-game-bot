@@ -2,6 +2,8 @@
 // мировой босс, арена, рынок, приглашения, беседы (викторина, пара дня, антимат, антифлуд), защита и админка.
 
 import { quizOf } from "../supabase/functions/eltar/chatquiz.ts";
+import { priceOf } from "../supabase/functions/eltar/quizcat.ts";
+import { QUIZ_GOLD } from "../supabase/functions/eltar/meta.ts";
 import { assert, assertEquals, assertMatch, assertRejects } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
 import { bump, newPlayerData, Player, stats, tick } from "../supabase/functions/eltar/engine.ts";
@@ -431,7 +433,7 @@ Deno.test("викторина в беседе: первый верный отв�
   await say(t, V, "не знаю");
   await say(t, U, ans.toUpperCase());
   assertMatch(lastMsg(t), /Верно!/);
-  assertMatch(lastMsg(t), /\+50 🪙/);
+  assertMatch(lastMsg(t), new RegExp(`\\+${QUIZ_GOLD * priceOf(q.rows[0].state.i) / 100} 🪙`), "золото по цене вопроса");
   const m = await t.store.chatMember(CHAT, U);
   assertEquals(m.rep, 1);
   t.vk.reset();
