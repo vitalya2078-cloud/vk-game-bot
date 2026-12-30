@@ -638,6 +638,7 @@ export class ChatModule {
     if (ex) return ex;
     const tool = await this.tools.command(m, text);
     if (tool) return tool;
+    if (w01 === "рейтинг беседы" && words.length === 2 && inChat) return { text: await this.placeToday(m.peer_id) };
     if (w01 === "рейтинг бесед" || w01 === "топ бесед" || w01 === "рейтинг беседы") {
       const days = /^(?:неделя|неделю|7)$/.test(words[2] ?? "") ? 7 : /^(?:месяц|30)$/.test(words[2] ?? "") ? 30 : 1;
       if (days === 1) return { text: await this.todayLines(10) };
@@ -1270,6 +1271,17 @@ export class ChatModule {
     }
     for (const r of need) if (got.has(r.peer_id)) r.title = got.get(r.peer_id)!;
     await this.store.chatTitles(need.map((r) => ({ peer_id: r.peer_id, title: got.get(r.peer_id) ?? "" }))).catch((e) => console.error("chatTitles", e));
+  }
+
+  /** «Рейтинг беседы»: только та беседа, где спросили, - её место за сегодня среди всех бесед и её цифры. */
+  async placeToday(peer: number): Promise<string> {
+    const [r, c] = await Promise.all([this.store.chatToday(100_000), this.store.chat(peer)]);
+    const x = r.list.find((y) => y.peer_id === peer);
+    if (x) await this.freshTitles([x]);
+    const head = `🏆 МЕСТО БЕСЕДЫ ЗА СЕГОДНЯ: ${ChatModule.safeTitle(x?.title ?? c.title)}`;
+    if (c.hidden) return `${head}\n\n🙈 Беседа скрыта из рейтинга. Вернуть: «настройки» → «🏆 Рейтинг».`;
+    if (!x) return `${head}\n\nСегодня здесь пока не писали, места ещё нет.`;
+    return [head, "", `📍 Место: ${fmt(x.place)} из ${fmt(r.chats)}`, `💬 Сообщений: ${fmt(x.msgs)}`, `🎇 Искр: ${fmt(x.sparks)}`, "", "Все беседы: «топ бесед»."].join("\n");
   }
 
   /** «Топ бесед»: за сегодня по Москве, место по сообщениям; искры беседы за сегодня место не меняют. */

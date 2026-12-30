@@ -62,6 +62,12 @@ Deno.test("рейтинг бесед: очки, места, названия б�
   const asked = t.vk.calls.filter((c) => c.method === "messages.getConversationsById" && Number(c.params.peer_ids?.split(",")[0]) > 2e9).length;
   await t.press(101, { a: "top", t: "chats" });
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.getConversationsById" && Number(c.params.peer_ids?.split(",")[0]) > 2e9).length, asked);
+  // «рейтинг беседы» - только эта беседа: место за сегодня и её цифры
+  await t.msg(103, "/рейтинг беседы", { peer_id: C1 });
+  const one = t.vk.last("messages.send").message as string;
+  assertMatch(one, /^🏆 МЕСТО БЕСЕДЫ ЗА СЕГОДНЯ: Клан Волков all\n\n📍 Место: 1 из \d+\n💬 Сообщений: \d+\n🎇 Искр: \d+\n/);
+  assert(!/Таверна/.test(one), "чужие беседы не показываем");
+
   // ссылка для топа: только админ, только ссылка ВК; название становится ссылкой, ниже «Перейти к беседе»
   await t.msg(102, "ссылка для топа https://vk.me/join/AbcDefGhij_12", { peer_id: C1 });
   assert(!/Готово/.test(t.vk.last("messages.send").message), "не админ - не меняет");
