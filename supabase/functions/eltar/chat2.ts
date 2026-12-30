@@ -87,7 +87,7 @@ export function plain(s: string, max: number): string {
 
 /** «30м текст», «2 ч текст», «в 18:30 текст», «завтра в 9:00 текст» → время и текст. */
 export function parseWhen(arg: string, now: number): { at: number; body: string } | null {
-  const a = arg.replace(/^через\s+/i, "").trim();
+  const a = arg.replace(/^через\s+/i, "").replace(/^(?:часик|час(?!\S))/i, "1 ч").replace(/^полчаса(?!\S)/i, "30 мин").replace(/^полтора часа(?!\S)/i, "90 мин").replace(/^(?:минуту|минутку)(?!\S)/i, "1 мин").trim();
   const tm = a.match(/^(завтра\s+)?в\s*(\d{1,2})[:.](\d{2})\s+([\s\S]+)$/i);
   if (tm) {
     const hh = Number(tm[2]), mm = Number(tm[3]);

@@ -92,6 +92,7 @@ import { Helpers, HELPER_OPS } from "./helper.ts";
 import { Pals } from "./pals.ts";
 import { NewYearBoss, Snow } from "./winter.ts";
 import { Pub } from "./pub.ts";
+import { solo } from "./solo.ts";
 import { NewPage } from "./newpage.ts";
 import { Barrier } from "./barrier.ts";
 import { Watch } from "./watch.ts";
@@ -1223,6 +1224,14 @@ export class Bot {
     // рядом другой чат-менеджер: отвечаем только на кнопки и когда зовут по имени
     if (inChat && !payload && !read.named && (await this.chat.extra.ext(m.peer_id).catch(() => ({} as ChatExt))).quiet) return;
     // команда целым сообщением работает и без «Эль»; ответом человеку - по прежним правилам
+    // «топ чатов», «мешок», «кинь кубик»: то же самое другими словами; своё слово беседы важнее
+    if (inChat && !payload && !m.reply_message && !m.fwd_messages?.length) {
+      const w = solo(text);
+      if (w && (await this.chat.extra.prepare(m.peer_id, text).catch(() => null))?.text === text) {
+        text = w;
+        if ((await this.chat.extra.ext(m.peer_id).catch(() => ({} as ChatExt))).loose !== false) addressed = true; // фраза длинная и ясная, имя не нужно
+      }
+    }
     if (inChat && !payload && !addressed && this.strict && lone(text) && !this.chat.target(m, text) && (await this.chat.extra.ext(m.peer_id).catch(() => ({} as ChatExt))).loose !== false) addressed = true;
 
     // «полка» сама по себе - книги, а ответом человеку - его полка подарков, как на кнопке в карточке

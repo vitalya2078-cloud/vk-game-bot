@@ -42,5 +42,6 @@ begin
     if exists (select 1 from pg_roles where rolname = 'service_role') then execute format('grant execute on function %s to service_role', f.sig); end if;
   end loop;
   if exists (select 1 from pg_roles where rolname = 'anon') then execute 'revoke all on chat_fun from anon, authenticated'; end if;
+  if exists (select 1 from pg_roles where rolname = 'service_role') then execute 'grant select, insert, update, delete on chat_fun to service_role'; end if;
 end $$;
 reset search_path;
