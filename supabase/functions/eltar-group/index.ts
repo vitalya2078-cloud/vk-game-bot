@@ -1,5 +1,5 @@
 // Ведение сообщества «Хроник Эльтара» от имени владельца: настройки, ссылки, адреса, модерация, обложка.
-// Ключ ВК - пользовательский токен владельца в секрете VK_USER_TOKEN. Его никогда не выводить, не писать в журнал и не возвращать.
+// Ключ ВК - пользовательский токен владельца в секрете Group. Его никогда не выводить, не писать в журнал и не возвращать.
 // Пускает по разовому ключу, как eltar-kod: в eltar.kv «grp_key» лежит «sha256(ключ) unix-время», дальше ключ бесполезен.
 // POST /eltar-group/<ключ>  JSON {calls: [{m: "groups.getSettings", p: {...}}, ...]}  -> {group_id, results: [{m, ok, r | code, msg}]}
 //   Вызов «cover» {m: "cover", p: {url}} - загрузить обложку с картинки из хранилища eltar-media этого проекта.
@@ -7,7 +7,8 @@
 import postgres from "npm:postgres@3.4.5";
 
 const GROUP_ID = 244347792; // vk.com/eltarhroniks, номер из eltar.kv gid:* (бот узнал его у ВК своим ключом)
-const RAW = (Deno.env.get("VK_USER_TOKEN") ?? "").trim();
+// ключ берётся только из секрета «Group» (решение владельца 30.12); прежний VK_USER_TOKEN больше не читается
+const RAW = (Deno.env.get("Group") ?? "").trim();
 // в секрет могли вставить всю ссылку после входа (…#access_token=…&expires_in=…): берём из неё только ключ
 const TOKEN = RAW.match(/access_token=([^&#\s]+)/)?.[1] ?? RAW;
 const EXPIRES = RAW.match(/expires_in=(\d+)/)?.[1] ?? "";
@@ -77,7 +78,7 @@ async function cover(p: Record<string, unknown>): Promise<unknown> {
 Deno.serve(async (req) => {
   const key = new URL(req.url).pathname.match(/\/eltar-group\/([^/]+)\/?$/)?.[1] ?? "";
   if (req.method !== "POST" || !(await allowed(key).catch(() => false))) return no(404);
-  if (!TOKEN) return Response.json({ error: "нет секрета VK_USER_TOKEN" }, { status: 500 });
+  if (!TOKEN) return Response.json({ error: "нет секрета Group" }, { status: 500 });
   const { calls } = await req.json().catch(() => ({})) as { calls?: { m: string; p?: Record<string, unknown> }[] };
   if (!Array.isArray(calls) || !calls.length || calls.length > 25) return no(400);
   const results = [];
