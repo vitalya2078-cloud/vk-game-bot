@@ -62,7 +62,7 @@ Deno.test("варны: срок, причины, сгорание, снять н
   await say(t, A, "снять все варны", B);
   assertEquals((await mem(t, B)).warns, 0);
   await say(t, B, "снять все варны", C);
-  assertMatch(out(t).message, /для администраторов/);
+  assertMatch(out(t).message, /для админов/);
   await t.db.close();
 });
 

@@ -86,7 +86,7 @@ Deno.test("отключение команд и алиасы", async () => {
   await say(t, A, "рулетка");
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, 0, "на отключённую команду бот молчит");
   await say(t, A, "отключить команду монетка");
-  assertMatch(lastText(t), /для администраторов/);
+  assertMatch(lastText(t), /для админов/);
   await say(t, ADMIN, "отключить команду включить команду");
   assertMatch(lastText(t), /отключить нельзя/);
   await say(t, ADMIN, "отключенные команды");
@@ -309,7 +309,7 @@ Deno.test("кнопки беседы внизу экрана: callback, без �
   const t = await makeBot();
   t.vk.chatAdmins = [ADMIN];
   await say(t, A, "кнопки");
-  assertMatch(lastText(t), /для администраторов/);
+  assertMatch(lastText(t), /для админов/);
   await say(t, ADMIN, "кнопки");
   const kb = JSON.parse(JSON.stringify(t.vk.last().keyboard));
   assertEquals(kb.inline, false);
@@ -363,7 +363,7 @@ Deno.test("пульт настроек на нижних кнопках: пер�
   const dm = (from: number, text: string) => t.msg(from, text);
   const keys = () => JSON.parse(JSON.stringify(t.vk.last().keyboard)).buttons.flat().map((b: any) => ({ label: b.action.label, k: JSON.parse(b.action.payload).k }));
   await press(A, "set");
-  assertMatch(snack(t), /для администраторов/);
+  assertMatch(snack(t), /для админов/);
   await say(t, ADMIN, "Эль, настройки");
   assertMatch(lastText(t), /отправил вам в личку/, "в беседе - только короткий ответ");
   assert(!t.vk.last().keyboard);
@@ -390,7 +390,7 @@ Deno.test("пульт настроек на нижних кнопках: пер�
   await press(ADMIN, "v:warns:4");
   t.vk.reset();
   await press(B, "t:antimat");
-  assertMatch(snack(t), /для администраторов/);
+  assertMatch(snack(t), /для админов/);
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.send").length, 0, "чужое нажатие - только подсказка");
   // тексты: «Задать» и следующее сообщение
   await press(ADMIN, "txt");

@@ -47,7 +47,7 @@ Deno.test("«Эль, защита», «права», «проверка»: ад�
     t.advance(5 * MIN);
     const no = await t.say(U, `Эль, ${w}`);
     assertEquals(no.dm, []);
-    assertMatch(no.here.join(), /только для администраторов/, w);
+    assertMatch(no.here.join(), /[Тт]олько для админов/, w);
     t.advance(5 * MIN);
   }
   await t.db.close();

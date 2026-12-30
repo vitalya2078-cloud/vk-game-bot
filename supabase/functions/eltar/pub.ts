@@ -12,12 +12,11 @@ type Kind = "beer" | "duck";
 
 /** Кружки считаем в десятых долях литра: дробей в базе нет. */
 const MUG = [
-  "🍺 {а} сдувает пену и пьёт за здоровье беседы: {л}.", "🍺 {а} садится у камина с кружкой: {л}.", "🍺 Трактирщик молча двигает кружку, {а} молча кивает: {л}.",
-  "🍺 {а} берёт кружку и воблу. Вобла подозрительно смотрит. Выпито {л}.", "🍺 {а} рассказывает байку и между делом осушает {л}.", "🍺 «За тех, кто в чате!» {а}: {л}.",
-  "🍺 {а} пробует тёмное, светлое и то, что без вывески: {л}.", "🍺 {а} спорит с бочкой, кто кого. Пока счёт {л}.", "🍺 Менестрель фальшивит, но с кружкой терпимо. {а}: {л}.",
+  "🍺 {а} сдувает пену: {л}", "🍺 {а} греется у камина: {л}", "🍺 {а} пьёт за беседу: {л}", "🍺 {а} берёт кружку и воблу: {л}", "🍺 «За тех, кто в чате!» {а}: {л}",
+  "🍺 {а} пробует тёмное: {л}", "🍺 {а} спорит с бочкой: {л}", "🍺 {а} травит байки: {л}",
 ];
-const KEG = ["🛢 Хозяин паба сегодня добрый и выкатывает бочонок! {а}: сразу {л}.", "🛢 {а} угадывает вес тролля на ярмарке. Приз: бочонок, {л}."];
-const SPILL = ["💦 Кот запрыгивает на стол, и кружка летит на пол. {а} остаётся с воблой.", "💦 {а} чокается слишком душевно. Всё на скатерти, ни глотка.", "💦 Кружка с дыркой! {а} мрачно смотрит на сапоги."];
+const KEG = ["🛢 {а} получает целый бочонок: {л}!", "🛢 Хозяин паба добрый, {а} пьёт из бочонка: {л}!"];
+const SPILL = ["💦 Кот уронил кружку, {а} остаётся с воблой", "💦 {а} чокается слишком душевно, всё на скатерти", "💦 Кружка с дыркой! {а} смотрит на сапоги"];
 
 /** k - ключ в базе, менять нельзя; w - как часто встречается. */
 export const DUCKS: { k: string; e: string; n: string; w: number; t: string }[] = [
@@ -70,10 +69,10 @@ export class Pub implements Pack {
   private async beer(peer: number, u: number, tap = false): Promise<View> {
     const luck = this.rng(), n = luck < 0.06 ? PUB.keg : luck < 0.13 ? 0 : 3 + Math.floor(this.rng() * 18);
     const r = await this.st.funGo(peer, u, "beer", n, null, PUB.beerMin, this.now());
-    if (r.wait) return this.later(`🍺 Вы свою уже выпили. Вам следующая через ${left(r.wait)}.`, tap);
+    if (r.wait) return this.later(`⏳ Следующая кружка через ${left(r.wait)}`, tap);
     const t = await this.st.funTop(peer, u, "beer", 1), text = this.one(n === PUB.keg ? KEG : n ? MUG : SPILL).replace("{а}", await this.c.link(u)).replace("{л}", litres(n));
     return {
-      text: [text, "", `📊 Всего в этой беседе: ${litres(r.n)}${t.place ? `, место ${t.place}` : ""}`, "⏳ Вам следующая через час, остальные могут пить сейчас"].join("\n"),
+      text: `${text}\nВсего ${litres(r.n)}${t.place ? `, ${t.place}-е место` : ""}`,
       open: true,
       kb: inline([[this.b("🍻 И мне!", "beer", true), this.b("🏆 Топ", "tb")]]),
     };
@@ -83,12 +82,12 @@ export class Pub implements Pack {
     let w = this.rng() * DUCKS.reduce((a, d) => a + d.w, 0);
     const d = DUCKS.find((x) => (w -= x.w) < 0) ?? DUCKS[0], n = d.w >= 18 ? 1 + Math.floor(this.rng() * 3) : 1;
     const r = await this.st.funGo(peer, u, "duck", n, d.k, PUB.duckMin, this.now());
-    if (r.wait) return this.later(`🦆 Вы уже кормили уток. Вам снова через ${left(r.wait)}.`, tap);
+    if (r.wait) return this.later(`⏳ Снова к пруду через ${left(r.wait)}`, tap);
     const kinds = DUCKS.filter((q) => r.x[q.k]).length, isNew = r.x[d.k] === n;
     return {
       text: [
-        `${d.e} ${await this.c.link(u)} бросает хлеб в пруд, и приплывает ${n > 1 ? `стайка: ${n}` : "гостья"}.`, "", `${d.n}: ${d.t}.${isNew ? " Новый вид!" : ""}`, "",
-        `📊 У вас ${ducks(r.n)}, видов ${kinds} из ${DUCKS.length}`, "⏳ Вам к пруду через 2 часа, остальные могут идти сейчас",
+        `${d.e} ${await this.c.link(u)}, к вам ${n > 1 ? "приплыли" : "приплыла"}: ${d.n}${n > 1 ? ` ×${n}` : ""}`,
+        ...(isNew ? [`Новый вид: ${d.t}`] : []), `Всего ${ducks(r.n)}, видов ${kinds} из ${DUCKS.length}`,
       ].join("\n"),
       open: true,
       kb: inline([[this.b("🦆 И мне!", "duck", true), this.b("🏆 Топ", "td")]]),

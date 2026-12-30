@@ -2477,7 +2477,7 @@ export class Bot {
     if (a === "cc" || (inChat && a === "help")) return chatCommands(String(p.t ?? "game"), Number(p.n) || 0);
     if (a === "rpl") return inChat ? this.chat.rp.view(peer, String(p.t ?? ""), Number(p.n) || 0) : rpView();
     if (/^gf[LRSTBYN]$/.test(String(a)) && inChat) return this.gifts.press(peer, u, p);
-    if (/^is[MTBS]$/.test(String(a)) && inChat) return this.sparks.press(peer, u, p);
+    if (/^is[MTBSH]$/.test(String(a)) && inChat) return this.sparks.press(peer, u, p);
     if (a === "wh") return this.whispers.press(u, peer, p);
     if (a === "whA" && inChat) return (await this.whispers.command({ from_id: u, peer_id: peer }, "записка"))!;
     if (a === "trV" && inChat) return { ...(await this.chatlife.season.tree(peer)), fresh: true };

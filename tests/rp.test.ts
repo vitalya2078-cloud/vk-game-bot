@@ -164,7 +164,7 @@ Deno.test("рп: свои команды - создание, права, фил�
   const t = await makeBot({ admins: [900], owner: 900 });
   t.vk.chatAdmins = [A];
   await say(t, B, "рп создать подкинуть = (кто) подкидывает (кого) до потолка");
-  assertMatch(last(t), /для администраторов/);
+  assertMatch(last(t), /для админов/);
   await say(t, A, "рп создать 🎈 Подкинуть = (кто) подкидывает (кого) до потолка. У (чей) шапка слетела, рад не рад");
   assertMatch(last(t), /Готово: «рп подкинуть»/);
   await say(t, B, "рп подкинуть за победу", reply(C));
@@ -179,7 +179,7 @@ Deno.test("рп: свои команды - создание, права, фил�
   await say(t, B, "рп создать сплясать = пляшет до утра");
   assertMatch(last(t), /Игрок602\] пляшет до утра/);
   await say(t, C, "рп удалить сплясать");
-  assertMatch(last(t), /для администраторов/);
+  assertMatch(last(t), /для админов/);
   await say(t, B, "рп удалить сплясать");
   assertMatch(last(t), /удалена/);
   for (const u of [B, B, C]) await say(t, u, "рп жалоба подкинуть");

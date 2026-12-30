@@ -11,9 +11,9 @@ Deno.test("паб: у каждого своя кружка раз в час, с�
   assertEquals([litres(0), litres(7), litres(10), litres(12345)], ["0 л", "0,7 л", "1 л", "1 234,5 л"].map((s) => s.replace(" 2", litres(12345)[1] + "2")));
   const t = await makeBot({ named: true, seed: 4 });
   await say(t, B, "всем привет");
-  assertMatch(await say(t, A, "пиво"), /Всего в этой беседе: [\d,]+ л/);
+  assertMatch(await say(t, A, "пиво"), /Всего [\d,]+ л/);
   const n = Number((await t.store.funTop(C, A, "beer", 5)).n);
-  assertMatch(await say(t, A, "пивко"), /Вам следующая через (?:1 ч|\d+ мин)/);
+  assertMatch(await say(t, A, "пивко"), /Следующая кружка через (?:1 ч|\d+ мин)/);
   assertEquals((await t.store.funTop(C, A, "beer", 5)).n, n);
   for (let i = 0; i < 40; i++) { t.advance(61 * MIN); await say(t, A, "пиво"); }
   const s = await t.store.funTop(C, A, "beer", 5);
@@ -23,7 +23,7 @@ Deno.test("паб: у каждого своя кружка раз в час, с�
   await t.press(B, p, C); // только что выпил A, а B может сразу
   assertMatch(String(t.vk.last().message), /id7102/);
   await t.press(B, p, C);
-  assertMatch(JSON.stringify(t.vk.last("messages.sendMessageEventAnswer")), /Вы свою уже выпили/);
+  assertMatch(JSON.stringify(t.vk.last("messages.sendMessageEventAnswer")), /Следующая кружка через/);
   assertMatch(await say(t, A, "мое пиво"), /Место в беседе: 1 из/);
   await t.db.query("insert into eltar.ghosts (id) values ($1)", [A]);
   assertNotMatch(await say(t, B, "топ пива"), /id7101/);
@@ -39,8 +39,8 @@ Deno.test("паб: у каждого своя кружка раз в час, с�
 Deno.test("пруд: уточка раз в два часа, виды собираются, свой пруд и топ", async () => {
   const t = await makeBot({ named: true, seed: 9 });
   assertMatch(await say(t, A, "уточки"), /Пока пусто/);
-  assertMatch(await say(t, A, "уточка"), /Новый вид!/);
-  assertMatch(await say(t, A, "кря"), /Вам снова через/);
+  assertMatch(await say(t, A, "уточка"), /Новый вид: /);
+  assertMatch(await say(t, A, "кря"), /Снова к пруду через/);
   for (let i = 0; i < 30; i++) { t.advance(121 * MIN); await say(t, A, "уточка"); }
   const s = await t.store.funTop(C, A, "duck", 5);
   assertEquals(Object.values(s.x).reduce((a, b) => a + b, 0), s.n);

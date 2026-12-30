@@ -37,7 +37,7 @@ Deno.test("союз: права, код одноразовый, список", a
   const t = await makeBot();
   t.vk.chatAdmins = [ADMIN];
   await say(t, U, "Эль, союз создать Тест", C1);
-  assertMatch(last(t), /для администраторов/);
+  assertMatch(last(t), /для админов/);
   await say(t, U, "Эль, эфир привет", C1);
   assertMatch(last(t), /не в союзе/);
   await say(t, ADMIN, "Эль, союз создать Северный ветер", C1);
@@ -84,14 +84,14 @@ Deno.test("эфир: всем беседам, пауза, выключение, 
   // объявление проходит и при выключенном эфире, но только от модерации
   t.advance(61_000);
   await say(t, U, "Эль, объявление Турнир", C1);
-  assertMatch(last(t), /для администраторов/);
+  assertMatch(last(t), /для админов/);
   await say(t, ADMIN, "Эль, объявление Турнир в 20:00 https://vk.me/x", C1);
   assertMatch(to(t, C2).at(-1)!.message, /Объявление союза «Северный ветер»[\s\S]*https:\/\/vk\.me\/x/);
   // эфир можно закрыть рангом
   await say(t, ADMIN, "Эль, доступ эфир 1", C1);
   t.advance(61_000);
   await say(t, U, "Эль, эфир ку", C1);
-  assertMatch(last(t), /для администраторов/);
+  assertMatch(last(t), /для админов/);
   await t.db.close();
 });
 
@@ -113,7 +113,7 @@ Deno.test("ответ возвращается к исходному сообщ�
   assertEquals(t.vk.sent().length, 0);
   t.advance(11_000);
   await say(t, U, "Эль, переслать", C1, { reply_message: { from_id: V, conversation_message_id: 55, text: "фото" } });
-  assertMatch(last(t), /для администраторов/);
+  assertMatch(last(t), /для админов/);
   await say(t, ADMIN, "Эль, переслать 82", C1, { reply_message: { from_id: V, conversation_message_id: 55, text: "фото" } });
   const f = to(t, C2).at(-1)!;
   assertEquals(f.forward, { peer_id: C1, conversation_message_ids: [55] });

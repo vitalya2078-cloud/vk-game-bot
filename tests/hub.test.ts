@@ -13,20 +13,20 @@ Deno.test("профиль: «моя стата» и «профиль» - оди�
   const t = await makeBot();
   await say(t, B, "привет всем");
   await say(t, B, "искры");
-  assertMatch(String(out(t).message), /^🎇 Искры [^\n]+: 1\n💬 Сегодня за сообщения: \d+ из 50\n[^\n]+, 1-е место в беседе\n[\s\S]*\n\n🎇 Откуда искры:/);
+  assertMatch(String(out(t).message), /^🎇 Искры [^\n]+: 1 \(сегодня \d+ из 50\)\n[^\n]+, 1-е место\n/);
   assert(!/Активность|Репутация/.test(String(out(t).message)), "искры - только искры");
   for (const w of ["моя стата", "профиль", "инфо"]) {
     await say(t, B, w);
-    assertMatch(out(t).message, /📇[\s\S]*Всего: \d+\n[\s\S]*🏡 В беседе\n[^\n]*место\n[\s\S]*🎇 Искры: 1\n/, w);
+    assertMatch(out(t).message, /📇[\s\S]*📊 Всего \d+\n[^\n]*место · 🎇 1\n/, w);
   }
   await say(t, B, "реп");
-  assertMatch(String(out(t).message), /^⭐ Репутация [^\n]+: 0\n/);
+  assertMatch(String(out(t).message), /^⭐ Репутация [^\n]+: 0(?:\n|$)/);
   assert(!/Активность|Искры/.test(String(out(t).message)), "реп - только репутация");
   await t.store.memberSet(CHAT, B, "nick", "Гроза");
   for (const w of ["Эль, я", "кто я"]) {
     await say(t, B, w);
     const s = String(out(t).message);
-    assertMatch(s, /📇 [^\n]*\n━[^\n]*\n🏷 Ник: Гроза\n[^\n]* Должность: [^\n]+\n🎭 Роль: нет\n━[^\n]*\n[^\n]*место\n💬 Сообщений: \d+/, w);
+    assertMatch(s, /^📇 [^\n]*\(«Гроза»\)\n[^\n]+\n[^\n]*место · 💬 \d+/, w);
     assert(!/Активность|Герой|О себе|Знакомы/.test(s), "только главное");
   }
   await say(t, B, "Эль, баланс");
@@ -36,7 +36,7 @@ Deno.test("профиль: «моя стата» и «профиль» - оди�
   await say(t, B, "я");
   assert(!t.vk.calls.slice(before).some((c) => c.method === "messages.send"), "просто «я» в разговоре не команда");
   await say(t, A, "искры", B);
-  assertMatch(out(t).message, /^🎇 Искры [^\n]+: 1\n/);
+  assertMatch(out(t).message, /^🎇 Искры [^\n]+: 1 \(/);
   assert(!out(t).message.includes("До «"), "подсказки только себе");
   await t.db.close();
 });

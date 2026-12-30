@@ -374,8 +374,8 @@ export class ChatModule {
     if (p.rank >= n || p.allow.includes(key)) return p;
     if (p.rank === 0) {
       if (!p.botAdmin) throw withKb(new GameError(`Сначала сделайте меня администратором беседы: без этого я не вижу, кто здесь админ.\n\n${RIGHTS_PATH}`), inline([[btn.cb("✅ Права выданы", { a: "su", k: "chk" }, "positive")]]));
-      if (key === "settings") throw withKb(new GameError("Настройки только для администраторов и модераторов беседы.\n\nВам открыты игры, карточка, подарки и РП. Что сейчас включено: «все настройки»."), inline([[btn.cb("📋 Меню", { a: "cm", t: "root" })]]));
-      throw new GameError("Эта команда только для администраторов и модераторов беседы.");
+      if (key === "settings") throw withKb(new GameError("🔒 Настройки только для админов.\nЧто сейчас включено: «все настройки»"), inline([[btn.cb("📋 Меню", { a: "cm", t: "root" })]]));
+      throw new GameError("🔒 Только для админов");
     }
     throw new GameError(`Нужен ранг ${n} (${rankName(n, p.rnames)}), у вас ${p.rank} (${rankName(p.rank, p.rnames)}).`);
   }

@@ -85,7 +85,7 @@ Deno.test("казна: вклад с лимитом, передача с воз�
   const p = (await t.store.getPlayer(U))!;
   assertEquals([p.gold, p.data.mats.ore], [7000, 20]);
   await say(t, U, "казна передать 92 100", C1);
-  assertMatch(last(t), /для администраторов/);
+  assertMatch(last(t), /для админов/);
   await say(t, ADMIN, "казна передать 92 9000", C1);
   assertMatch(last(t), /В казне нет/);
   await say(t, ADMIN, "казна передать 99 100", C1);
@@ -113,7 +113,7 @@ Deno.test("нашествие: приходит во все беседы, бью
   assertMatch(last(t), /не в союзе/);
   await unite(t);
   await say(t, U, "Эль, ивент нашествие", C1);
-  assertMatch(last(t), /для администраторов/);
+  assertMatch(last(t), /для админов/);
   await say(t, ADMIN, "Эль, ивент нашествие", C1);
   const card = to(t, C2).at(-1)!;
   assertMatch(card.message, /Нашествие на союз[\s\S]*Урон бесед/);

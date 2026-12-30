@@ -60,7 +60,7 @@ Deno.test("репутация: «+++» - три голоса, больше тр�
   for (let i = 0; i < 4; i++) await t.msg(A, "+++", under()); // 5 + 3 + 12 = 20, предел дня
   assertMatch(lastText(t), /: 16 \(/);
   await say(t, A, "реп", { peer_id: CHAT, reply_message: { from_id: B, conversation_message_id: ++id, text: "шутка" } });
-  assertMatch(lastText(t), /^⭐ Репутация .*: \+16/);
+  assertMatch(lastText(t), /^⭐ Репутация [^\n]*: 16$/);
   assertEquals(/Активность|Искры/.test(lastText(t)), false);
   await t.msg(A, "+", under());
   assertMatch(lastText(t), /На сегодня хватит/);
@@ -101,7 +101,7 @@ Deno.test("модерация: права, мут удаляет сообщен�
   const t = await makeBot();
   t.vk.chatAdmins = [ADMIN];
   await say(t, A, "мут 10м", reply(B));
-  assertMatch(lastText(t), /для администраторов/);
+  assertMatch(lastText(t), /для админов/);
   await say(t, ADMIN, "мут 30м флуд", reply(B));
   assertMatch(lastText(t), /в муте на 30 мин\.\nПричина: флуд/);
   t.vk.reset();
@@ -188,7 +188,7 @@ Deno.test("приветствие, правила, антиссылки, бот 
   await say(t, A, "правила");
   assertMatch(lastText(t), /Не спамить/);
   await say(t, A, "Эль, правила Можно всё");
-  assertMatch(lastText(t), /для администраторов/);
+  assertMatch(lastText(t), /для админов/);
   await say(t, ADMIN, "антиссылки вкл");
   t.vk.reset();
   await say(t, A, "го сюда https://example.com", { conversation_message_id: 77 });
@@ -215,7 +215,7 @@ Deno.test("ролевые действия с падежами, развлече
   await say(t, C, "актив");
   assertMatch(lastText(t), /Самые активные за всё время/);
   await say(t, A, "моя стата");
-  assertMatch(lastText(t), /💬 Активность\nСегодня: \d+\nНеделя: \d+\nМесяц: \d+\nВсего: \d+/);
+  assertMatch(lastText(t), /💬 Сегодня \d+, неделя \d+, месяц \d+\n📊 Всего \d+/);
   await t.db.close();
 });
 

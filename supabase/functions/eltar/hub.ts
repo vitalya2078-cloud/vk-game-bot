@@ -6,7 +6,7 @@ import { titleOf, worth } from "./delo.ts";
 import { own as asIs } from "./call.ts";
 import { ChatModule } from "./chat.ts";
 import { rankName, rankOf } from "./chat2.ts";
-import { alive, awardIcon, rolesOf } from "./person.ts";
+import { alive, rolesOf } from "./person.ts";
 import { ChatGames, fortLevel } from "./chatgames.ts";
 import { fedToday, petNew, petPic } from "./chatpet.ts";
 import { CLASSES } from "./content.ts";
@@ -15,7 +15,7 @@ import { weekId } from "./event.ts";
 import { STAGES, stageOf } from "./gifts.ts";
 import { mskDay } from "./progress.ts";
 import { treeYear } from "./season.ts";
-import { bingoCard, levelLine, levelOf, LEVELS } from "./sparks.ts";
+import { bingoCard, levelLine } from "./sparks.ts";
 import type { Store } from "./store.ts";
 import { btn, fmt, inline, daysN } from "./vk.ts";
 import { bdLine } from "./chat3.ts";
@@ -32,7 +32,7 @@ export class Hub {
     const [m, c, hero, s, near, cir, n, sum, bz, pg] = await this.st.together(() => Promise.all([
       this.st.cardOf(peer, who), this.st.chat(peer), this.st.getPlayer(who), this.st.sparkGet(peer, who, day), this.st.bondList(peer, who, 1), this.st.circleOf(peer, who), this.st.userCounts(peer, who), this.st.newcomer(who), this.st.bzGet(who), this.c.news.page(who),
     ]));
-    const rank = rankOf(c, who, m.role, m.ext?.ar), lvl = levelOf(s.xp), next = LEVELS[lvl + 1], e = m.ext ?? {}, own = who === me, hid = !!e.ah && !own; // анкету человек скрыл
+    const rank = rankOf(c, who, m.role, m.ext?.ar), e = m.ext ?? {}, own = who === me, hid = !!e.ah && !own; // анкету человек скрыл
     const date = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" }), cap = (x: string) => x[0].toUpperCase() + x.slice(1);
     const all = rolesOf(c.ext), roles = (e.rl ?? []).filter((r) => all[r]).map((r) => `${all[r].b} ${all[r].n}`);
     const pair: string[] = [];
@@ -56,21 +56,20 @@ export class Hub {
         ],
         [...(m.nick ? [`🏷 Прозвище: ${m.nick}`] : []), ...(hid ? [] : pg.lines), ...(e.bd && !hid ? [`🎂 День рождения: ${bdLine(e.bd, e.by, this.now())}`] : [])],
         m.about && !hid ? ["📝 О себе", ...solid(m.about)] : [],
-        ["💬 Активность", `Сегодня: ${fmt(n.d)}`, `Неделя: ${fmt(n.w)}`, `Месяц: ${fmt(n.m)}`, `Всего: ${fmt(m.msgs)}`, ...(sum.all > m.msgs ? [`Во всех беседах: ${fmt(sum.all)}`] : [])],
         [
-          "🏡 В беседе", `${levelLine(s.xp)}, ${s.place}-е место`, ...(own && next ? [`📈 До «${next[2]}» сообщений: ${fmt(next[0] - s.xp)}`] : []), `🎇 Искры: ${fmt(s.n)}`,
-          ...(m.rep || rep ? [`⭐ Репутация: ${m.rep > 0 ? "+" : ""}${m.rep}`] : []), ...(cir ? [`⛺ Кружок: ${cir.name}`] : []),
-          ...(m.warns ? [`⚠ Варны: ${m.warns}/${c.warn_limit}`] : []), ...(mute ? [`🔇 Мут до ${mute}`] : []), ...(e.immune ? [`🛡 Иммунитет до ранга ${e.immune}`] : []),
+          `💬 Сегодня ${fmt(n.d)}, неделя ${fmt(n.w)}, месяц ${fmt(n.m)}`, `📊 Всего ${fmt(m.msgs)}${sum.all > m.msgs ? `, во всех беседах ${fmt(sum.all)}` : ""}`,
+          [`${levelLine(s.xp)}, ${s.place}-е место`, `🎇 ${fmt(s.n)}`, ...(m.rep || rep ? [`⭐ ${m.rep}`] : [])].join(" · "),
+          ...(m.warns || mute || e.immune ? [[...(m.warns ? [`⚠ Варны: ${m.warns}/${c.warn_limit}`] : []), ...(mute ? [`🔇 Мут до ${mute}`] : []), ...(e.immune ? [`🛡 Иммунитет до ранга ${e.immune}`] : [])].join(" · ")] : []),
           ...(m.first_seen ? [`📅 С ${date(m.first_seen)}, ${long ? `${fmt(long)} ${plural(long, "день", "дня", "дней")}` : "первый день"}`] : []),
           ...(!own && m.last_msg_at ? [`🕒 Последнее сообщение: ${this.ago(m.last_msg_at)}`] : []),
         ],
-        top.length ? [`🏅 Награды (${top.length})`, ...top.slice(0, 5).map((a) => `${awardIcon(a)} ${a.n}`), ...(top.length > 5 ? ["Остальные: кнопка «Награды»"] : [])] : [],
         [
+          ...(top.length ? [`🏅 Награды (${top.length}): ${top.slice(0, 3).map((a) => a.n).join(", ")}${top.length > 3 ? "…" : ""}`] : []),
+          ...(cir ? [`⛺ Кружок: ${cir.name}`] : []),
           ...(hero ? [`⚔ Герой: ${CLASSES[hero.cls]?.emoji ?? ""} ${hero.name}, ${hero.level} ур.`] : []),
           ...(bz && c.ext?.dl !== false ? [`💼 ${titleOf(worth({ cash: Number(bz.cash), data: bz.data }))[2]}, ${fmt(Number(bz.cash))} 💰`] : []),
+          ...pair, ...(m.invited_by ? [`🤝 По приглашению: ${await this.c.link(m.invited_by)}`] : []),
         ],
-        pair,
-        [...(m.invited_by ? [`🤝 По приглашению: ${await this.c.link(m.invited_by)}`] : []), `🔗 Страница: ${await this.c.link(who)}`],
       ]),
       // w - хозяин карточки: его данные и откроются, кто бы ни нажал
       kb: inline([
@@ -86,7 +85,7 @@ export class Hub {
   async rep(peer: number, who: number): Promise<View> {
     const m = await this.st.cardOf(peer, who), r = m.rep ?? 0;
     return {
-      text: [`⭐ Репутация ${await this.c.link(who, "gen", true)}: ${r > 0 ? "+" : ""}${fmt(r)}`, "", "Плюс или минус - ответом на сообщение, до трёх за раз: «+++»."].join("\n"),
+      text: `⭐ Репутация ${await this.c.link(who, "gen", true)}: ${fmt(r)}`,
       priv: true,
     };
   }
@@ -97,14 +96,12 @@ export class Hub {
     const e = m.ext ?? {}, rank = rankOf(c, who, m.role, e.ar), all = rolesOf(c.ext), roles = (e.rl ?? []).filter((r) => all[r]).map((r) => `${all[r].b} ${all[r].n}`), title = rankName(rank, c.ext?.rnames);
     const mute = !!m.muted_until && Date.parse(m.muted_until) > this.now(), w = { w: who };
     return {
-      text: ruled([
-        [`📇 ${await this.c.link(who, "nom", true)}${e.badge ? ` ${e.badge}` : ""}`],
-        [`🏷 Ник: ${m.nick || "нет"}`, `${RANK_EMOJI[rank]} Должность: ${title}`, `🎭 Роль: ${roles.length ? roles.join(", ") : "нет"}`],
-        [
-          `${levelLine(s.xp)}, ${s.place}-е место`, `💬 Сообщений: ${fmt(m.msgs)}`, ...(m.rep ? [`⭐ Репутация: ${m.rep > 0 ? "+" : ""}${m.rep}`] : []),
-          ...(m.warns ? [`⚠ Варны: ${m.warns}/${c.warn_limit}`] : []), ...(mute ? ["🔇 Сейчас в муте"] : []),
-        ],
-      ]),
+      text: [
+        `📇 ${await this.c.link(who, "nom", true)}${e.badge ? ` ${e.badge}` : ""}${m.nick ? ` («${m.nick}»)` : ""}`,
+        [`${RANK_EMOJI[rank]} ${title[0].toUpperCase()}${title.slice(1)}`, ...roles].join(" · "),
+        [`${levelLine(s.xp)}, ${s.place}-е место`, `💬 ${fmt(m.msgs)}`, ...(m.rep ? [`⭐ ${m.rep}`] : [])].join(" · "),
+        ...(m.warns || mute ? [[...(m.warns ? [`⚠ Варны: ${m.warns}/${c.warn_limit}`] : []), ...(mute ? ["🔇 Сейчас в муте"] : [])].join(" · ")] : []),
+      ].join("\n"),
       kb: inline([[btn.cb("📇 Профиль", { a: "isM", ...w }, "primary"), btn.cb("📝 Анкета", { a: "anV", ...w })]]), priv: true,
     };
   }

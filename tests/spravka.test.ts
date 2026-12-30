@@ -45,7 +45,7 @@ Deno.test("«Эль, помощь мут» рассказывает о кома�
   await t.msg(B, "/помощь рп обнять", { peer_id: CHAT });
   assertMatch(last(), /рп обн»/);
   await t.msg(B, "Эль, помощь", { peer_id: CHAT });
-  assertMatch(last(), /Как обратиться/);
+  assertMatch(last(), /Меню с кнопками/);
   t.vk.reset();
   await t.msg(B, "помощь мут нужна срочно", { peer_id: CHAT });
   const re = { reply_message: { from_id: A, id: 5, conversation_message_id: 5, text: "ура", peer_id: CHAT } };

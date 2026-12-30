@@ -28,7 +28,7 @@ Deno.test("добавили без прав: путь в приветствии;
   assertEquals(got(t), 1);
   const kb = kbPayloads(to(t, CHAT).at(-1)!), all = kb.find((p) => p.k === "all")!;
   await t.press(B, all, CHAT, t.vk.cmid);
-  assertMatch(snack(t), /для администраторов/);
+  assertMatch(snack(t), /для админов/);
   assertEquals((await t.store.chat(CHAT)).antilink, false);
   await t.press(A, all, CHAT, t.vk.cmid);
   assertEquals((await t.store.chat(CHAT)).antilink, true);
@@ -86,7 +86,7 @@ Deno.test("отказы подсказывают; беседа без событ
   await t.press(A, chk, CHAT); assertMatch(snack(t), /Права есть/);
   assertEquals(got(t), 1);
   t.advance(20_000); await t.msg(B, "Эль, настройки", { peer_id: CHAT });
-  assertMatch(texts(t).at(-1)!, /Настройки только для администраторов[\s\S]*все настройки/);
+  assertMatch(texts(t).at(-1)!, /Настройки только для админов[\s\S]*все настройки/);
   assertEquals(texts(t).filter((x) => /Всем привет/.test(x)).length, 1);
   await t.db.close();
   const n = await makeBot({ start: Date.now() });

@@ -445,14 +445,14 @@ Deno.test("беседа: меню с вкладками - своё у каждо
   assert(kbPayloads(t.vk.last()).some((p) => p.a === "pj"), "лобби подземелья");
   // модерация: не админу - подсказка, админу - пульт в личку
   await t.press(V, { a: "cmA", t: "mod", k: "set" }, CHAT);
-  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /администратор/);
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /админ/);
   await t.press(U, { a: "cmA", t: "mod", k: "set" }, CHAT);
   assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data.text, /у вас в личке/);
   const dm = t.vk.calls.filter((c) => c.method === "messages.send" && c.params.peer_id === U).at(-1)!.params;
   assert(kbPayloads(dm).every((p) => p.a === "ck" && p.c === CHAT));
   // помощь в беседе - путеводитель, меню отдельно
   await t.msg(U, "/помощь", { peer_id: CHAT });
-  assertMatch(t.vk.last().message, /Как обратиться/);
+  assertMatch(t.vk.last().message, /Меню с кнопками/);
   // все вкладки: не больше 10 кнопок
   own = t.vk.cmid;
   for (const tab of ["act", "mar", "fun", "fun2", "game", "game2", "more", "root"]) {

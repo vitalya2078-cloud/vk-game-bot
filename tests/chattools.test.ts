@@ -65,7 +65,7 @@ Deno.test("бан на срок с причиной: банлист, причи�
   await say(t, ADMIN, "банлист");
   assertMatch(lastText(t), /Банлист[\s\S]*Игрок603[\s\S]*⏳ до [\s\S]*спам рекламой[\s\S]*Игрок604[\s\S]*навсегда/);
   await say(t, A, "банлист");
-  assertMatch(lastText(t), /для администраторов/);
+  assertMatch(lastText(t), /для админов/);
   await say(t, A, "причина", reply(C));
   assertMatch(lastText(t), /в бане[\s\S]*Причина: спам рекламой[\s\S]*Забанил: \[id501/);
   // срок вышел: бот не исключает при входе
@@ -84,7 +84,7 @@ Deno.test("триггеры и заметки", async () => {
   const t = await makeBot();
   t.vk.chatAdmins = [ADMIN];
   await say(t, A, "+триггер привет = йо");
-  assertMatch(lastText(t), /для администраторов/);
+  assertMatch(lastText(t), /для админов/);
   await say(t, ADMIN, "+триггер Привет  всем = Здравствуй, путник!");
   assertMatch(lastText(t), /Триггер сохранён: на «привет всем»/);
   await say(t, C, "привет всем");
@@ -179,7 +179,7 @@ Deno.test("порядок: удалить, чистка, закреп, ссыл�
   const t = await makeBot();
   t.vk.chatAdmins = [ADMIN];
   await say(t, A, "удалить", reply(B, 77));
-  assertMatch(lastText(t), /для администраторов/);
+  assertMatch(lastText(t), /для админов/);
   t.vk.reset();
   await say(t, ADMIN, "удалить", { ...reply(B, 77), conversation_message_id: 80 });
   assertEquals(t.vk.last("messages.delete").cmids, "77,80");
@@ -242,9 +242,9 @@ Deno.test("антиботы, автокик вышедших, кто пригл�
   await say(t, ADMIN, "наградить Лучший рассказчик", reply(D));
   assertMatch(lastText(t), /получает награду «Лучший рассказчик»/);
   await say(t, A, "наградить Ещё", reply(D));
-  assertMatch(lastText(t), /для администраторов/);
+  assertMatch(lastText(t), /для админов/);
   await say(t, D, "моя стата");
-  assertMatch(lastText(t), /Прозвище: Гроза таверн[\s\S]*Люблю подземелья[\s\S]*Награды \(1\)\n🎗 Лучший рассказчик[\s\S]*По приглашению: \[id601/);
+  assertMatch(lastText(t), /Прозвище: Гроза таверн[\s\S]*Люблю подземелья[\s\S]*🏅 Награды \(1\): Лучший рассказчик[\s\S]*По приглашению: \[id601/);
   await say(t, ADMIN, "снять награду 1", reply(D));
   await say(t, D, "награды");
   assertMatch(lastText(t), /пока нет наград/);

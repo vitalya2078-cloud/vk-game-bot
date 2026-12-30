@@ -79,7 +79,7 @@ export function messageMarks(m: IncomingMessage, raw: string, now: number): { sp
   };
 }
 
-/** «искры», «уровень»: к своей карточке - откуда искры берутся и куда идут. */
+/** Кнопка под «искрами»: откуда они берутся и куда идут. */
 const HOW = [
   "🎇 Откуда искры:", `• сообщения в беседе, до ${SPARK.perDay} в день`, `• игры, набеги и клад, до ${WIN.cap} в день`, `• ряд в «бинго»: +${SPARK.line} каждому, кто помог`, "",
   "На что потратить:", "• подарки: «подарить розу» ответом", "• спор: «спорим 50 завтра пойдёт снег»",
@@ -100,13 +100,15 @@ export class Sparks {
     if (/^(?:искры|мои искры|уровень|мой уровень)$/.test(low) || (["искры", "уровень"].includes(w0) && t)) {
       // только искры и уровень, без всего профиля (весь профиль - «моя стата», «профиль»)
       const who = t ?? u, s = await this.db.sparkGet(peer, who, mskDay(this.now()));
-      const head = [
-        `🎇 Искры ${await this.c.link(who, "gen", true)}: ${fmt(s.n)}`,
-        `💬 Сегодня за сообщения: ${fmt(s.got)} из ${SPARK.perDay}`,
-        `${levelLine(s.xp)}, ${s.place}-е место в беседе`,
-        ...(who === u && LEVELS[levelOf(s.xp) + 1] ? [`📈 До «${LEVELS[levelOf(s.xp) + 1][2]}» сообщений: ${fmt(LEVELS[levelOf(s.xp) + 1][0] - s.xp)}`] : []),
-      ].join("\n");
-      return { text: t && t !== u ? head : `${head}\n\n${HOW}`, priv: true };
+      const own = who === u, up = LEVELS[levelOf(s.xp) + 1];
+      return {
+        text: [
+          `🎇 Искры ${await this.c.link(who, "gen", true)}: ${fmt(s.n)} (сегодня ${fmt(s.got)} из ${SPARK.perDay})`,
+          `${levelLine(s.xp)}, ${s.place}-е место`,
+          ...(own && up ? [`📈 До «${up[2]}» сообщений: ${fmt(up[0] - s.xp)}`] : []),
+        ].join("\n"),
+        ...(own ? { kb: inline([[btn.cb("❓ Откуда и куда", { a: "isH" })]]) } : {}), priv: true,
+      };
     }
     if (/^(?:топ искр|топ уровней|уровни)$/.test(low)) return this.top(peer);
     if (/^(?:бинго|бинго недели)$/.test(low)) return this.bingo(peer);
@@ -205,6 +207,7 @@ export class Sparks {
     if (p.a === "isB") return this.bingo(peer);
     if (p.a === "isM") return this.c.hub.card(peer, Number(p.w) || u, u);
     if (p.a === "isT") return this.top(peer);
+    if (p.a === "isH") return { text: HOW, priv: true, fresh: true };
     const kind = String(p.k), x = String(p.x);
     if (!/^bet\d+$/.test(kind)) throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     for (let i = 0; i < 5; i++) {

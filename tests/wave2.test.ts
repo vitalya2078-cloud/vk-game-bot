@@ -352,7 +352,7 @@ Deno.test("настройки кнопками: только модерация,
   const t = await makeBot();
   t.vk.chatAdmins = [U];
   await say(t, V, "настройки");
-  assertMatch(lastMsg(t), /для администраторов/);
+  assertMatch(lastMsg(t), /для админов/);
   await say(t, U, "настройки");
   assertMatch(lastMsg(t), /отправил вам в личку/);
   const kb = kbPayloads(t.vk.calls.filter((c) => c.method === "messages.send" && c.params.peer_id === U).at(-1)!.params);

@@ -229,7 +229,7 @@ Deno.test("админ беседы: назначенного только что
   const say = (u: number, x: string) => t.msg(u, `Эль, ${x}`, { peer_id: CHAT });
   const to = (peer: number) => t.vk.out().filter((x) => x.peer_id === peer).at(-1)!.message;
   await say(B, "журнал");
-  assertMatch(to(CHAT), /для администраторов/);
+  assertMatch(to(CHAT), /для админов/);
   t.vk.chatAdmins = [A, B];
   const now = Date.now;
   Date.now = () => now() + 20_000;

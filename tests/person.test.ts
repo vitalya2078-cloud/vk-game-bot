@@ -21,7 +21,7 @@ Deno.test("карточка: кнопки жмёт только вызвавши
   await say(t, B, "Эль, о себе Чужой текст");
   await say(t, A, "Эль, профиль");
   const card = last(t), kb = kbPayloads(t.vk.last());
-  assertMatch(card, /📇 \[id601\|Игрок601\]\n[\s\S]*Участник[\s\S]*О себе\nПервая строка\nВторая строка[\s\S]*Сегодня: 2\nНеделя: 2\nМесяц: 2\nВсего: 2[\s\S]*📅 С /);
+  assertMatch(card, /📇 \[id601\|Игрок601\]\n[\s\S]*Участник[\s\S]*О себе\nПервая строка\nВторая строка[\s\S]*Сегодня 2, неделя 2, месяц 2\n📊 Всего 2[\s\S]*📅 С /);
   assert(!/Репутация|Последнее сообщение/.test(card));
   assertEquals(kb.map((x) => x.a), ["anV", "awV", "crm", "bkV", "gfR", "gfS"]);
   assert(kb.every((x) => Number(x.w) === A));
@@ -46,7 +46,7 @@ Deno.test("карточка: кнопки жмёт только вызвавши
   // длинная анкета видна в профиле целиком; снять может модерация
   await say(t, A, `Эль, о себе ${"слово ".repeat(150)}`);
   await say(t, A, "Эль, профиль");
-  assertMatch(last(t), /слово[\s\S]*💬 Активность/);
+  assertMatch(last(t), /слово[\s\S]*💬 Сегодня/);
   await say(t, B, "Эль, удалить описание", re(A));
   assertMatch(last(t), /ранг|админ|доступ/i);
   await say(t, ADMIN, "Эль, удалить описание", re(A));
@@ -73,7 +73,7 @@ Deno.test("награды: своё название, степень, срок, 
   await say(t, ADMIN, "Эль, снять награду 1", re(A));
   assertEquals((await t.store.chatMember(CHAT, A)).awards, []);
   await say(t, B, "Эль, наградить Я сам", re(A));
-  assertMatch(last(t), /доступ|ранг|администратор/i);
+  assertMatch(last(t), /доступ|ранг|админ/i);
   // ведущий: до четвёртой степени
   await say(t, ADMIN, "Эль, роль ведущий", re(B));
   assertMatch(last(t), /новая роль «Ведущий»/);
