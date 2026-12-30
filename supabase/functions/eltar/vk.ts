@@ -19,7 +19,7 @@ export class VkError extends Error {
 const RETRY = new Set([6, 10]);
 
 /** Сколько ждать ответа ВК, мс: первый раз, повтор, третий раз (только сообщения) и если повторять нельзя. */
-export const VK_WAIT = { first: 8_000, second: 12_000, third: 20_000, once: 25_000 };
+export const VK_WAIT = { first: 2_000, second: 12_000, third: 20_000, once: 25_000 };
 const TWICE = /^(?:messages\.(?:edit|delete|sendMessageEventAnswer|get\w+)|users\.get|groups\.(?:get\w*|isMember))$/;
 /**
  * Можно ли послать запрос второй раз, не зная, дошёл ли первый. Сообщение - только с random_id: второе с тем же номером ВК не отправит.
