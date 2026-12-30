@@ -1,5 +1,6 @@
 // Приложение бота: события ВК, расписания, настройка сообщества. Одинаково работает в Supabase (index.ts) и на своём сервере (server/main.ts).
 
+import { isChat } from "./peers.ts";
 import { blog } from "./blog.ts";
 import { lkApi } from "./lk.ts";
 import { silaApi } from "./energy.ts";
@@ -35,6 +36,19 @@ export interface AppOptions {
 }
 
 // deno-lint-ignore no-explicit-any
+/** Дольше этого - строка в журнал: ищем, что тормозит у людей. */
+const SLOW = 2500;
+let served = false;
+/** Что именно тормозило: вид события, код кнопки, беседа или личка. Ни текста, ни людей. */
+// deno-lint-ignore no-explicit-any
+export function slowName(body: any): string {
+  const o = body?.object ?? {}, m = o.message ?? o;
+  let p = o.payload;
+  if (typeof p === "string") try { p = JSON.parse(p); } catch { p = null; }
+  const key = typeof p?.a === "string" && /^[\w-]{1,8}$/.test(p.a) ? ` ${p.a}` : "";
+  return `${String(body?.type ?? "?").slice(0, 30)}${key}${m.peer_id ? isChat(Number(m.peer_id)) ? " chat" : " dm" : ""}`;
+}
+
 export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Response>; process: (body: any) => Promise<void>; bot: Bot; store: Store; vk: VkApi; groupId: () => Promise<number>; close: () => Promise<void> } {
   const VK_TOKEN = o.token;
   const ADMIN_IDS = env("ELTAR_ADMIN_IDS").split(",").map((s) => parseInt(s.trim(), 10)).filter((n) => n > 0);
@@ -433,7 +447,12 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
       return text(confirmation);
     }
 
-    const job = process(body).catch((e) => console.error("handler", e));
+    const began = Date.now(), cold = !served;
+    served = true;
+    const job = process(body).catch((e) => console.error("handler", e)).then(() => {
+      const ms = Date.now() - began;
+      if (ms > SLOW) console.warn(`slow ${ms}ms ${slowName(body)}${cold ? " cold" : ""}`);
+    });
     // Отвечаем ВК сразу, обработка идёт в фоне (иначе ВК может прислать событие повторно).
     // deno-lint-ignore no-explicit-any
     const rt = (globalThis as any).EdgeRuntime;

@@ -1,3 +1,4 @@
+import { slowName } from "../supabase/functions/eltar/app.ts";
 // Свой сервер: пачки запросов к ВК и очередь событий.
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { BatchVk } from "../supabase/functions/eltar/batch.ts";
@@ -59,4 +60,11 @@ Deno.test("события: одного игрока по очереди, раз
   assertEquals(log.length, 5);
   assert(log.indexOf("a1") < log.indexOf("a2") && log.indexOf("b1") < log.indexOf("a1"));
   assert(top <= 3);
+});
+
+Deno.test("журнал медленных ответов: только вид события и код кнопки, без текста и людей", () => {
+  assertEquals(slowName({ type: "message_new", object: { message: { peer_id: 2_000_000_001, from_id: 77, text: "секрет" } } }), "message_new chat");
+  assertEquals(slowName({ type: "message_event", object: { peer_id: 77, user_id: 77, payload: { a: "wbH", t: "секрет" } } }), "message_event wbH dm");
+  assertEquals(slowName({ type: "message_event", object: { peer_id: 77, payload: { a: "секретный текст" } } }), "message_event dm");
+  assertEquals(slowName(null), "?");
 });
