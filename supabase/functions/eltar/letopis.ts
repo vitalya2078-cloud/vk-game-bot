@@ -86,15 +86,17 @@ export async function stataCard(c: StataCard): Promise<Uint8Array> {
 }
 
 export interface RepCard { name: string; rep: number; rows: [string, string][] }
-/** Репутация человека: печать за каждый плюс, свободные места ждут следующих. */
+/** К какому числу идёт человек: к следующему десятку, а из минуса - к нулю. */
+export const repGoal = (rep: number): number => rep < 0 ? 0 : (Math.floor(rep / 10) + 1) * 10;
+/** Репутация человека: печать за каждый плюс нынешнего десятка, свободные места ждут следующих. Ровный десяток - ряд полон. */
 export async function repCard(c: RepCard): Promise<Uint8Array> {
   const [{ img, put }, seal, free] = await Promise.all([sheet("rep.jpg"), bg("pechat.png"), bg("mesto.png")]);
-  const n = Math.max(0, Math.min(10, c.rep)), cx = 421, cy = 420;
+  const n = c.rep > 0 ? (c.rep - 1) % 10 + 1 : 0, cx = 421, cy = 420;
   for (let i = 0; i < 10; i++) {
     const a = Math.PI * (0.92 - 0.84 * i / 9);
     img.composite(i < n ? seal : free, Math.round(cx + Math.cos(a) * 325 - 28), Math.round(cy - Math.sin(a) * 325 - 28));
   }
-  column(put, c.name, "Репутация в беседе", `${c.rep > 0 ? "+" : ""}${fmt(c.rep)}`, c.rows);
+  column(put, legible(c.name, "Участник"), "Репутация в беседе", `${c.rep > 0 ? "+" : ""}${fmt(c.rep)}`, c.rows);
   return await img.encodeJPEG(88);
 }
 

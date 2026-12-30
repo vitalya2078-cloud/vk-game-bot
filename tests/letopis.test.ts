@@ -1,7 +1,7 @@
 // Карточка «Стата беседы»: настоящие имена и числа, узорные буквы читаемы, без картинки остаётся полный текст.
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { makeBot } from "./harness.ts";
-import { legible, stataCard } from "../supabase/functions/eltar/letopis.ts";
+import { legible, repCard, repGoal, stataCard } from "../supabase/functions/eltar/letopis.ts";
 
 const CHAT = 2_000_000_077;
 /** Склад картинок берём из репозитория: в сеть тесты не ходят. */
@@ -57,5 +57,22 @@ Deno.test("имя не пришло из ВК: в топе номер стран
   const m = t.vk.last("messages.send").message as string;
   assertMatch(m, /\[id71\|id71\]/);
   assertEquals(m.includes("undefined"), false);
+  await t.db.close();
+});
+
+Deno.test("реп: короткий текст сразу, следом картинка; место как в «топ реп», скрытого в счёте нет", async () => {
+  assertEquals([-4, 0, 9, 10, 37].map(repGoal), [0, 10, 10, 20, 40]);
+  const t = await makeBot();
+  for (const u of [71, 72, 73]) await t.msg(u, "привет", { peer_id: CHAT });
+  await t.db.query("update eltar.chat_members set rep = case user_id when 71 then 5 when 72 then 9 else 50 end where peer_id = $1", [CHAT]);
+  await t.db.query("insert into eltar.ghosts (id) values (73) on conflict do nothing");
+  await t.db.query("insert into eltar.rep_votes (peer_id, giver, target, msg, delta) values ($1, 72, 71, 1, 2)", [CHAT]);
+  assertEquals(await t.store.repPlace(CHAT, 71), { place: 2, of: 2, week: 2 });
+  assertEquals((await t.store.repPlace(CHAT, 73)).place, null);
+  await local(() => t.msg(71, "реп", { peer_id: CHAT }));
+  const m = t.vk.last("messages.send");
+  assertMatch(m.message as string, /^⭐ Репутация .*: 5$/);
+  assert(!m.attachment);
+  assertMatch(String(t.vk.last("messages.edit").attachment), /^photo/);
   await t.db.close();
 });

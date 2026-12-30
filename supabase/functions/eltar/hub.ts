@@ -1,5 +1,6 @@
 // Одно целое: карточка участника, дом беседы, общие вкладки недели, искры за игры и привязанность за дела.
 
+import { repCard, repGoal } from "./letopis.ts";
 import { solid } from "./newcomer.ts";
 import { ruled } from "./rich.ts";
 import { titleOf, worth } from "./delo.ts";
@@ -83,8 +84,20 @@ export class Hub {
 
   /** «Реп»: только репутация человека, без остального профиля. */
   async rep(peer: number, who: number): Promise<View> {
-    const m = await this.st.cardOf(peer, who), r = m.rep ?? 0;
+    const m = await this.st.cardOf(peer, who), r = m.rep ?? 0, sign = (n: number) => `${n > 0 ? "+" : ""}${fmt(n)}`;
+    // картинка рисуется после ответа, поэтому и место узнаём тогда же
+    const draw = async () => {
+      const [p, n] = await Promise.all([this.st.repPlace(peer, who), this.c.names([who])]), goal = repGoal(r);
+      return this.c.upload(peer, await repCard({
+        name: n.get(who) ?? "", rep: r,
+        rows: [
+          p.place ? ["Место в беседе", `${fmt(p.place)} из ${fmt(p.of)}`] : ["Написано сообщений", fmt(m.msgs)],
+          [r < 0 ? "До нуля" : `До ${fmt(goal)}`, `ещё ${fmt(goal - r)}`], ["За неделю", sign(p.week)],
+        ],
+      }));
+    };
     return {
+      pic: draw,
       text: `⭐ Репутация ${await this.c.link(who, "gen", true)}: ${fmt(r)}`,
       priv: true,
     };
