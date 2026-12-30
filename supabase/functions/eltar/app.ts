@@ -397,6 +397,8 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
           return text(`живая обложка: ошибка - ${(e as Error).message}`, 500);
         }
       }
+      // только недостающие картинки: настройки сообщества не трогаем
+      if (url.searchParams.get("media") === "1") return text((await uploadMedia(vk, store)).join("\n"));
       if (url.searchParams.get("setup") === "1") {
         try {
           return text(await setup(url.searchParams.get("media") === "force"));

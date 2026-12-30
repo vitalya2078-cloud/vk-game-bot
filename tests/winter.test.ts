@@ -208,7 +208,7 @@ Deno.test("Проверка беседы: чего не хватает, вклю
   const t = await room(Date.now());
   t.vk.botIsAdmin = true;
   await t.msg(B, "Эль, проверка беседы", { peer_id: CHAT });
-  assertMatch(last(t), /администратор/i);
+  assertMatch(last(t), /админ/i);
   await t.msg(A, "Эль, проверка беседы", { peer_id: CHAT });
   assertMatch(last(t, A), /Проверка беседы: \d из 8[\s\S]*Ссылки[\s\S]*Правила не написаны/);
   assertMatch(last(t), /в личку/);

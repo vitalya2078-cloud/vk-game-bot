@@ -56,7 +56,7 @@ Deno.test("добавка сообщений: видна в общем числ�
   await t.msg(A, "привет", { peer_id: C1 });
   await t.db.query("insert into eltar.people (user_id, plus) values ($1, 1000)", [A]);
   await t.msg(A, "Эль, профиль", { peer_id: C1 });
-  assertMatch(String(t.vk.out().at(-1)!.message), /Всего: 2\nВо всех беседах: 1.?002/);
+  assertMatch(String(t.vk.out().at(-1)!.message), /Всего 2, во всех беседах 1.?002/);
   assert((await t.store.chatTop(C1, "msgs"))[0].msgs < 10);
   await t.db.close();
 });

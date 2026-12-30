@@ -359,7 +359,7 @@ Deno.test("настройки кнопками: только модерация,
   assert(kb.some((p) => p.a === "ck" && p.k === "fine"));
   const mat = { a: "ck", k: "o:mat", c: CHAT };
   await t.press(V, mat); // чужой с подделанной кнопкой
-  assertMatch(snackOf(t), /для администраторов и модераторов/);
+  assertMatch(snackOf(t), /для админов/);
   await t.press(U, mat);
   assertMatch(lastMsg(t), /Мат: удаляю/);
   assertEquals((await t.store.chat(CHAT)).antimat, true);

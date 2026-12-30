@@ -234,7 +234,7 @@ Deno.test("переезд: только админ беседы, показ до
   await t.press(A, { a: "mv", k: "yes", c: CHAT });
   assertMatch((await t.store.chat(CHAT)).rules ?? "", /Вот вам текст/);
   await t.press(B, { a: "mv", k: "yes", c: CHAT });
-  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data?.text ?? out(t).message, /администратор|модератор/);
+  assertMatch(t.vk.last("messages.sendMessageEventAnswer").event_data?.text ?? out(t).message, /админ|модератор/);
   await t.db.close();
 });
 

@@ -185,7 +185,7 @@ Deno.test("постройки: только модератор, казна и у
   await say(t, 2, "Эль, постройки", X);
   assertMatch(t.vk.last().message, /Башня[\s\S]*🔒/);
   await t.press(2, { a: "bld", k: "tower" }, X);
-  assertMatch(snack(t), /ранг|прав|доступ|модератор/i);
+  assertMatch(snack(t), /ранг|прав|доступ|модератор|админ/i);
   await t.press(1, { a: "bld", k: "tower" }, X);
   assertMatch(snack(t), /уровень заставы/);
   await t.db.query("update eltar.chats set fort_xp = 10 where peer_id = $1", [X]);

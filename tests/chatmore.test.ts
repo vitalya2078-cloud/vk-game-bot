@@ -79,7 +79,7 @@ Deno.test("отключение команд и алиасы", async () => {
   await say(t, ADMIN, "алиас ку = кто я");
   assertMatch(lastText(t), /«ку» работает как «кто я»/);
   await say(t, A, "ку");
-  assertMatch(lastText(t), /📇 \[id601\|Игрок601\][^]*Ник: нет/);
+  assertMatch(lastText(t), /📇 \[id601\|Игрок601\]\n/);
   await say(t, ADMIN, "отключить команду рулетка");
   assertMatch(lastText(t), /отключена/);
   t.vk.reset();

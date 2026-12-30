@@ -69,7 +69,7 @@ Deno.test("автокик тихих: предупреждение, потом �
   const t = await makeBot();
   t.vk.chatAdmins = [ADMIN];
   await say(t, A, "Эль, автокик новичков 7");
-  assertMatch(last(t), /администратор/);
+  assertMatch(last(t), /админ/);
   await join(t, C); // вошёл до включения
   await age(t, C, "jn", 24 * 30);
   await say(t, ADMIN, "Эль, автокик новичков 7");

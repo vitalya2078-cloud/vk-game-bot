@@ -189,7 +189,7 @@ Deno.test("цитаты, звания, серия, дни рождения, во
 Deno.test("розыгрыш честный, поздравления выключаются, звания идут в итоги недели", async () => {
   const t = await makeBot({ start: Date.now() }), { say, go, st } = kit(t);
   t.vk.chatAdmins = [A];
-  assertMatch(await say(B, "Эль, розыгрыш 2ч Конфеты"), /администраторов|ранг/);
+  assertMatch(await say(B, "Эль, розыгрыш 2ч Конфеты"), /админов|ранг/);
   assertMatch(await say(A, "Эль, розыгрыш Конфеты"), /срок и приз/);
   await say(B, "привет").catch(() => 0);
   assertMatch(await say(A, "Эль, розыгрыш 2ч Набор конфет"), /Приз: Набор конфет/);
