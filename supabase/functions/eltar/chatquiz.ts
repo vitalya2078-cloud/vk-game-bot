@@ -210,13 +210,14 @@ export class ChatQuiz implements Pack {
   }
 
   private view(t: TableRow<QuizState>, pre: string[] = []): View {
-    const s = t.state, n = hidden(s).length, more = s.h < VQ.hints && n > 1;
+    const s = t.state, n = hidden(s).length, more = s.h < VQ.hints && n > 1, wait = `⏱ ${more ? "Следующая буква" : "Покажу ответ"} через ${QUIZ_SECONDS / 60} мин`;
     return {
       card: `quiz:${t.id}`, until: Date.parse(t.until), pic: () => this.draw(t.peer_id, { ...s, o: [...s.o] }),
+      short: `❓ ${quizOf(s.i).q}\n\n${wait}`, // тема, буквы, цена и награда - на картинке
       text: [
         ...pre, `❓ Викторина · ${topicOf(s.i).e} ${topicOf(s.i).n} · 💎 ${priceOf(s.i)}`, "", quizOf(s.i).q, "",
         `🔤 ${mask(s)}   (${letters(s.i)})`, "",
-        `🎁 ${priceOf(s.i)} 💎 · ⭐ +1 · 🪙 ${QUIZ_GOLD * priceOf(s.i) / 100} · ${more ? "буква" : "ответ"} через ${QUIZ_SECONDS / 60} мин`,
+wait,
       ].join("\n"),
       kb: inline([[...(more ? [this.b("💡 Подсказка", "hint", t.id, "primary")] : []), this.b("🏳 Сдаёмся", "give", t.id)]]),
     };

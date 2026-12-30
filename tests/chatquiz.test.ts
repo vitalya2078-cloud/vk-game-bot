@@ -176,7 +176,7 @@ Deno.test("викторина: темы и цена на выбор, награ�
   await t.press(A, prices[2], C);
   let r = await row(t);
   assertEquals([topicOf(r.state.i).k, priceOf(r.state.i)], ["geo", 300]);
-  assertMatch(t.vk.last().message, /🌍 География · 💎 300[\s\S]*🎁 300 💎 · ⭐ \+1 · 🪙 150/);
+  assertMatch(t.vk.last().message, /🌍 География · 💎 300[\s\S]*⏱ Следующая буква/);
   await say(t, HERO, quizOf(r.state.i).a[0]);
   assertMatch(t.vk.last().message, /\+300 💎 очков \(сегодня 300\), \+1 к репутации[\s\S]*\+150 🪙 герою/);
   // текстом: тема и цена

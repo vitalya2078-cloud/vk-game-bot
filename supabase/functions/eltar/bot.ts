@@ -197,6 +197,8 @@ export interface View {
   note?: boolean;
   /** картинка к общему ответу беседы, которую долго готовить: текст уходит сразу, она добавляется в то же сообщение */
   pic?: () => Promise<string>;
+  /** текст, который остаётся рядом с картинкой, когда она пришла: без того, что на ней уже написано */
+  short?: string;
   /** что сделать после показа ответа на кнопку (например, обновить другие беседы) */
   after?: () => Promise<void>;
   /** кто говорит в сцене дороги или решении (ключ WHO в road.ts) */
@@ -1685,7 +1687,7 @@ export class Bot {
   private async slotPic(chat: number, slot: string, v: View): Promise<void> {
     try {
       const cmid = await this.cards.live(chat, slot), photo = cmid ? await v.pic!() : "";
-      if (photo && (await this.cards.live(chat, slot)) === cmid) await this.cards.sync(chat, slot, { ...v, photo });
+      if (photo && (await this.cards.live(chat, slot)) === cmid) await this.cards.sync(chat, slot, { ...v, text: v.short ?? v.text, photo });
     } catch (e) {
       console.error("slot pic", e);
     }

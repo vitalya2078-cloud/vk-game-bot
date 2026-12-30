@@ -84,6 +84,7 @@ Deno.test("викторина: текст сразу, картинка в ту �
   await local(() => t.msg(71, "викторина", { peer_id: CHAT }));
   assert(!t.vk.calls.filter((c) => c.method === "messages.send" && /Викторина ·/.test(String(c.params.message))).at(-1)!.params.attachment);
   assertEquals(photos(), 1);
+  assertMatch(String(t.vk.last("messages.edit").params?.message ?? t.vk.last("messages.edit").message), /^❓ [^\n]+\n\n⏱ Следующая буква через 2 мин$/);
   await local(() => t.msg(71, "подсказка", { peer_id: CHAT }));
   assertEquals(photos(), 2, "после буквы лист новый");
   const ans = async () => quizOf((await t.db.query<any>("select state from eltar.chat_tables where kind = 'quiz' order by id desc limit 1")).rows[0].state.i).a[0];
