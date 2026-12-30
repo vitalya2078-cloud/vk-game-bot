@@ -38,3 +38,14 @@ Deno.test("карточка: узорные буквы превращаются 
     assert(b[0] === 0xff && b[1] === 0xd8 && b.length > 50_000);
   });
 });
+
+Deno.test("имя не пришло из ВК: в топе номер страницы, а не «undefined»", async () => {
+  const t = await makeBot(), call = t.vk.call.bind(t.vk);
+  t.vk.call = ((m: string, p: Record<string, unknown>) => m === "users.get" ? Promise.resolve(String(p.user_ids).split(",").map((id) => ({ id: Number(id) }))) : call(m, p)) as typeof t.vk.call;
+  await t.msg(71, "привет", { peer_id: CHAT });
+  await t.msg(71, "стата", { peer_id: CHAT });
+  const m = t.vk.last("messages.send").message as string;
+  assertMatch(m, /\[id71\|id71\]/);
+  assertEquals(m.includes("undefined"), false);
+  await t.db.close();
+});

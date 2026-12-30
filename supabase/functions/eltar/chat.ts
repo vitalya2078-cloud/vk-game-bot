@@ -224,7 +224,7 @@ export class ChatModule {
       const r = await this.vk.call<{ id: number; first_name: string; last_name?: string }[]>("users.get", {
         user_ids: uniq.join(","), name_case: nameCase,
       });
-      for (const u of r ?? []) out.set(Number(u.id), u.first_name);
+      for (const u of r ?? []) if (u.first_name?.trim()) out.set(Number(u.id), u.first_name); // у несуществующей страницы имени нет
     } catch (e) {
       console.error("users.get", e);
     }
