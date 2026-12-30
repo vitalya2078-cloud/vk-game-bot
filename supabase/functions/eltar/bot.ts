@@ -1288,8 +1288,10 @@ export class Bot {
         // справка в беседе - и без обращения, и тем, у кого нет героя
         const about = !inChat || addressed ? helpOn(text, inChat, inChat && /^\S+\s/.test(text) && (await this.chat.extra.ext(m.peer_id)).rp18 !== false) : null;
         const asked = inChat || m.reply_message || m.fwd_messages?.length ? null : updatesFor(text, this.now()), news = asked && !(await this.busy(m.from_id)) ? asked : null;
-        const boss = !news && text && (!inChat || addressed) ? await this.owner.text(m, text) : null;
-        if (news) view = news;
+        const boss = !news && text && !(!inChat && await this.busy(m.from_id)) && (!inChat || addressed) ? await this.owner.text(m, text) : null;
+        const mail = !inChat && text ? await this.letter(m.from_id, text) : null;
+        if (mail) view = mail;
+        else if (news) view = news;
         else if (boss) view = boss;
         else if (about) view = about;
         else if (tab) view = tab === "help" ? guideChat(await this.dmLink()) : { ...this.chatMenu(tab), fresh: true };
@@ -1331,6 +1333,7 @@ export class Bot {
       await this.leads(m.peer_id, view);
       await this.send(m.peer_id, view);
       await this.newKeyboard(m.from_id, view).catch((e) => console.error("keyboard", e));
+      await view.after?.().catch((e) => console.error("after", e));
       await this.grown(m.from_id).catch((e) => console.error("grown", e));
     }
     else if (!view.photo && !view.tpl && !view.open && (void (view.text.startsWith("🧠") && await this.spoke(m)), view.priv || view.note || (payload?.a ? personalPress(payload) : personalText(said)))) {
@@ -1510,6 +1513,24 @@ export class Bot {
     // без героя и до открытия раздела «досуг» ведёт в «Забавы»: они доступны всем
     if (at) return !p || (at.c === "uy" && !secOpen(p, "uy")) ? null : { at, ...(await this.route(u, u, at)) };
     return care(text)!({ id: p?.num, fight: !!p?.data.battle, low: p ? this.mainKeyboard(p) : undefined });
+  }
+
+  /** Режим письма (кнопка «Ответить»/«Написать»): следующее сообщение в личке - его слова, а не команда и не вопрос боту. */
+  private async letter(u: number, text: string): Promise<View | null> {
+    const me = await this.store.getPlayer(u);
+    if (!me || me.banned || me.data.askName) return null;
+    const why = this.hall.waiting(me);
+    if (why) return this.hall.reason(u, why, text);
+    const bt = this.bottle.waiting(me);
+    if (bt !== null) {
+      // «меню» посреди письма - человек уходит, а не отвечает незнакомцу
+      if (!/^\P{L}*(?:меню|главная|начать|старт|start|помощь)$/iu.test(text.trim())) return this.bottle.text(u, bt, text);
+      await this.bottle.cancel(u);
+      return null;
+    }
+    const to = this.social.replyTarget(me);
+    if (!to) return null;
+    return /^(отмена|отменить|стоп)$/i.test(text.trim()) ? this.social.cancelReply(u) : this.social.write(u, to, text);
   }
 
   /** Герой выбирает имя, пишет письмо или отвечает на него: это его слова, а не просьба. */
@@ -2243,18 +2264,9 @@ export class Bot {
       return { at, ...(await this.open(m, at)) };
     };
 
-    // режим письма (кнопка «Ответить»/«Написать»): следующее сообщение в личке уходит игроку
     if (!isChat(peer) && text) {
-      const me = await this.store.getPlayer(u);
-      const why = me && !me.banned ? this.hall.waiting(me) : null;
-      if (why) return this.hall.reason(u, why, text);
-      const bt = me && !me.banned ? this.bottle.waiting(me) : null;
-      if (bt !== null) return this.bottle.text(u, bt, text);
-      const to = me && !me.banned ? this.social.replyTarget(me) : null;
-      if (to) {
-        if (/^(отмена|отменить|стоп)$/i.test(text.trim())) return this.social.cancelReply(u);
-        return this.social.write(u, to, text);
-      }
+      const v = await this.letter(u, text);
+      if (v) return v;
     }
 
     // кнопки главного меню (их подписи) и синонимы
@@ -2881,6 +2893,7 @@ export class Bot {
       case "btX": return this.bottle.cancel(u);
       case "btO": return this.bottle.open(player);
       case "btA": return this.bottle.ask(u, Number(p.i));
+      case "btR": return this.bottle.ask(u, -Number(p.i));
       case "btN": return this.bottle.pass(u, Number(p.i));
       case "btB": return this.bottle.complain(u, Number(p.i));
       case "btJ":

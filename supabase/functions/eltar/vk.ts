@@ -35,7 +35,12 @@ export function repeatable(method: string, body: URLSearchParams): boolean {
 
 export class VkClient implements VkApi {
   readonly pack = true;
-  constructor(private token: string, private version = "5.199", private base = "https://api.vk.com/method") {}
+  constructor(private token: string, private version = "5.199", base?: string) {
+    this.hosts = base ? [base] : ["https://api.vk.com/method", "https://api.vk.ru/method"];
+  }
+  /** Два входа в один ВК. Замолчал один - идём в другой: повтор по тому же повисшему соединению молчит точно так же. */
+  private hosts: string[];
+  private host = 0;
 
   async call<T = any>(method: string, params: Record<string, unknown>): Promise<T> {
     const body = new URLSearchParams();
@@ -45,11 +50,11 @@ export class VkClient implements VkApi {
     body.set("access_token", this.token);
     body.set("v", this.version);
     const tries = !repeatable(method, body) ? [VK_WAIT.once] : [VK_WAIT.first, VK_WAIT.second, ...(method === "messages.send" ? [VK_WAIT.third] : [])];
-    let silent = 0;
+    let silent = 0, host = this.host;
     for (let attempt = 0; ; attempt++) {
       let json;
       try {
-        const res = await fetch(`${this.base}/${method}`, { method: "POST", body, signal: AbortSignal.timeout(tries[silent]) });
+        const res = await fetch(`${this.hosts[host]}/${method}`, { method: "POST", body, signal: AbortSignal.timeout(tries[silent]) });
         if (!res.ok) throw new VkError(-res.status, `HTTP ${res.status}`);
         json = await res.json();
       } catch (e) {
@@ -57,6 +62,7 @@ export class VkClient implements VkApi {
         if (e instanceof VkError || silent + 1 >= tries.length) throw e;
         console.warn("vk silent, retry", method, (e as Error).name);
         silent++;
+        this.host = host = (host + 1) % this.hosts.length;
         continue;
       }
       // у execute ошибки отдельных вызовов лежат рядом с ответом

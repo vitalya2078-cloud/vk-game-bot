@@ -51,3 +51,19 @@ Deno.test("повтор: сервер молчит один раз, два ра�
     await srv.shutdown();
   }
 });
+
+Deno.test("повтор: один вход ВК повис - следующая попытка идёт в другой, и он запоминается", async () => {
+  const old = globalThis.fetch, seen: string[] = [];
+  globalThis.fetch = ((u: string) => {
+    seen.push(new URL(u).host);
+    return u.includes("api.vk.com") ? Promise.reject(new DOMException("Signal timed out.", "TimeoutError")) : Promise.resolve(Response.json({ response: 5 }));
+  }) as typeof fetch;
+  try {
+    const vk = new VkClient("ключ");
+    assertEquals(await vk.call("messages.send", { random_id: 3, message: "а" }), 5);
+    assertEquals(await vk.call("messages.edit", { message: "а" }), 5);
+    assertEquals(seen, ["api.vk.com", "api.vk.ru", "api.vk.ru"]);
+  } finally {
+    globalThis.fetch = old;
+  }
+});

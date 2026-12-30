@@ -968,9 +968,9 @@ export class Store {
     return ((await this.rpc("g_guild_expire", { p_limit: limit, p_now: iso(now) })) ?? []).map((x: any) => ({ player: Number(x.player), name: x.name }));
   }
   // ---------- письма в бутылке и обмен цветами ----------
-  async bottleInfo(player: number, now: number): Promise<{ sea: number; mine: number; id: number | null }> {
+  async bottleInfo(player: number, now: number): Promise<{ sea: number; mine: number; id: number | null; back: number | null; said: string }> {
     const r = await this.rpc("g_bt_info", { p_player: player, p_now: iso(now) });
-    return { sea: Number(r.sea), mine: Number(r.mine), id: r.id ? Number(r.id) : null };
+    return { sea: Number(r.sea), mine: Number(r.mine), id: r.id ? Number(r.id) : null, back: r.back ? Number(r.back) : null, said: r.said ?? "" };
   }
   bottleSend(player: number, body: string, max: number, now: number): Promise<unknown> {
     return this.rpc("g_bt_send", { p_player: player, p_body: body, p_max: max, p_now: iso(now) });
@@ -985,6 +985,11 @@ export class Store {
   /** Возвращает автора письма: ему нести ответ. */
   async bottleAnswer(player: number, id: number, body: string, now: number): Promise<number> {
     return Number(await this.rpc("g_bt_answer", { p_player: player, p_id: id, p_body: body, p_now: iso(now) }));
+  }
+  /** Ответ автора на ответ: номер нового письма и кому нести. */
+  async bottleReply(player: number, id: number, body: string, now: number): Promise<{ id: number; to: number }> {
+    const r = await this.rpc("g_bt_reply", { p_player: player, p_id: id, p_body: body, p_now: iso(now) });
+    return { id: Number(r.id), to: Number(r.to) };
   }
   async bottleBad(player: number, id: number, now: number): Promise<boolean> {
     return !!(await this.rpc("g_bt_bad", { p_player: player, p_id: id, p_now: iso(now) }));

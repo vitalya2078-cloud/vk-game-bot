@@ -18,7 +18,7 @@ const T0 = Date.UTC(2026, 11, 24, 9), H = 3_600_000, DAY = 24 * H, A = 951, B = 
 type T = Awaited<ReturnType<typeof makeBot>>;
 const said = (t: T) => t.vk.calls.filter((c) => (c.method === "messages.send" || c.method === "messages.edit") && c.params.message).map((c) => c.params);
 const snackOf = (t: T) => String(t.vk.last("messages.sendMessageEventAnswer").event_data?.text ?? "");
-const last = (t: T) => said(t).filter((x) => !/^(🧭 Дело дня|🎯 Контракт)/.test(x.message)).at(-1)!;
+const last = (t: T, u?: number) => said(t).filter((x) => !u || Number(x.peer_ids ?? x.peer_id) === u).filter((x) => !/^(🧭 Дело дня|🎯 Контракт)/.test(x.message)).at(-1)!;
 const hero = (level = 20): any => ({ id: 77, level, xp: 0, gold: 100000, gems: 0, cls: "druid", data: newPlayerData(T0) });
 const put = async (t: T, id: number, name: string, over = {}) => { await t.store.createPlayer(id, name, "warrior", 50000, { ...newPlayerData(t.now()), kbv: KB_VER, pio: 0, sn: 20, ...over } as any); await t.db.query("update eltar.players set level = 20 where id = $1", [id]); };
 const fits = (v: any) => assert((v.keyboard?.buttons ?? []).every((r: any) => rowFits(r)) && (v.keyboard?.buttons ?? []).flat().length <= 10 && (v.keyboard?.buttons ?? []).length <= 6, v.message);
@@ -138,6 +138,30 @@ Deno.test("бутылка: написать, выловить, ответить,
   const back = said(t).find((x) => /Бутылка вернулась/.test(x.message))!;
   assertMatch(JSON.stringify(back.peer_ids ?? back.peer_id ?? back.user_id), /951/);
   assertNotMatch(back.message + JSON.stringify(back.keyboard), /Боря|952/);
+  // автор отвечает на ответ: слова, похожие на команду, и короткие - тоже письмо; второй раз на то же нельзя
+  assertMatch(last(t, B).message, /Ответ уплыл к автору/);
+  const r1 = kbPayloads(back).find((x) => x.a === "btR")!;
+  await go(A, r1);
+  t.vk.reset();
+  await say(A, "Кто ты такой, воин?");
+  const got = said(t).find((x) => /Автор письма отвечает/.test(x.message))!;
+  assertMatch(got.message + JSON.stringify(got.peer_ids ?? got.peer_id), /«Кто ты такой, воин\?»[\s\S]*952/);
+  assertMatch(last(t, A).message, /Ответ уплыл\. /);
+  await go(A, r1);
+  await say(A, "Ау");
+  assertMatch(last(t).message, /унесло волной/);
+  const r2 = kbPayloads(got).find((x) => x.a === "btA")!;
+  await go(B, r2);
+  t.vk.reset();
+  await say(B, "Кто я?");
+  assertMatch(said(t).find((x) => /Незнакомец отвечает/.test(x.message))!.message, /«Кто я\?»/);
+  await say(A, "бутылка");
+  assertMatch(last(t).message, /Незнакомец вам ответил:\n«Кто я\?»/);
+  fits(last(t));
+  await go(A, kbPayloads(last(t)).find((x) => x.a === "btR")!);
+  t.vk.reset();
+  await say(A, "меню");
+  assert(!said(t).some((x) => /«меню»/.test(x.message)), "«меню» незнакомцу не уходит");
   // жалоба на ответ: владельцу приходит письмо с автором, пара больше не встретится
   t.vk.reset();
   await go(A, { a: "btB", i: id });

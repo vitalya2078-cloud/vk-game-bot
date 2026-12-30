@@ -82,7 +82,7 @@ const INSIDE: Partial<Record<Place, string>> = {
   mir: "trk mz mzS mzM wv wvV sq sqH hd hdG ml cu vz vzS vzH bd bdG bdC bdL", ml: "mlA mlG mo npN", cu: "cuF cuG ga",
   rk: "nbr rl rlO rlU fc fcJ fcT fcD wr ra raR raG ep epG", nbr: "nbC", fc: "fcS fcB fcL", wr: "wrL wrS wrB",
   soc: "fr inv mn fam faC guild", guild: "gb gbH gw ghL ghA", ghL: "ghV", ghA: "ghC ghN", wb: "wbL", wbL: "wbD", ach: "ttl ts",
-  uy: "gm uyM uyS rdl rdlH rdlA tl inn fw fd bt zz", zz: "zx qz luk", qz: "qzQ mtQ", tl: "sr tlO tlG", fw: "fwP fwH fwC fwS fwE", fwE: "fwG fwT fwB", fd: "fdV fdR", bt: "btW btO btA btN btB btX", inn: "innS innU innY",
+  uy: "gm uyM uyS rdl rdlH rdlA tl inn fw fd bt zz", zz: "zx qz luk", qz: "qzQ mtQ", tl: "sr tlO tlG", fw: "fwP fwH fwC fwS fwE", fwE: "fwG fwT fwB", fd: "fdV fdR", bt: "btW btO btA btR btN btB btX", inn: "innS innU innY",
   more: "pass hlp help about pio fund brg",
 };
 const PARENT: Record<string, Place> = {};
