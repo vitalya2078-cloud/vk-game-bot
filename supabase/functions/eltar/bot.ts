@@ -936,7 +936,7 @@ export class Bot {
     }
     if (!u || !isChat(peer)) return "не беседа или нет владельца";
     // кнопки под каждой строкой не нужны, а нижнюю клавиатуру отдаём: ради неё команду и пишут
-    const show = (x: string, t: string, kb?: View["kb"]) => this.send(peer, { text: `✍ Эль, ${/^правила\s/i.test(x) && x.length > 80 ? `${x.slice(0, 60).replace(/\s+\S*$/, "")}…` : x}\n\n${t}`, kb: (kb as Keyboard | undefined)?.inline === false ? kb : undefined });
+    const show = (x: string, t: string, kb?: View["kb"], more: Partial<View> = {}) => this.send(peer, { ...more, text: `✍ Эль, ${/^правила\s/i.test(x) && x.length > 80 ? `${x.slice(0, 60).replace(/\s+\S*$/, "")}…` : x}\n\n${t}`, kb: (kb as Keyboard | undefined)?.inline === false ? kb : undefined });
     if (cmd === "!чисто") {
       // номер последнего сообщения узнаём по своему же: «последнее сообщение» беседы ВК сообществу не отдаёт
       const r = await this.vk.call<{ conversation_message_id?: number }[]>("messages.send", { peer_ids: peer, message: "🧹 Навожу порядок: убираю старые сообщения и настраиваю беседу с нуля.", random_id: Math.floor(Math.random() * 2 ** 31) });
@@ -1033,7 +1033,7 @@ export class Bot {
       const m = { from_id: u, peer_id: peer, text: cmd } as IncomingMessage;
       const v = (await this.chatNet(m, cmd, true)) ?? (await this.chat.command(m, cmd));
       if (!v?.text) return "бот не понял";
-      await show(cmd, v.text, v.kb);
+      await show(cmd, v.text, v.kb, { photo: v.photo, fwd: v.fwd });
       return "ок";
     } catch (e) {
       if (!(e instanceof GameError)) throw e;
