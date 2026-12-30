@@ -20,7 +20,7 @@ const edits = (t: T) => t.vk.calls.filter((c) => c.method === "messages.edit").l
 Deno.test("викторина: раз в две минуты новое сообщение с ещё одной буквой, потом ответ новым сообщением", async () => {
   const t = await makeBot({ named: true });
   await say(t, A, "викторина");
-  assertMatch(t.vk.last().message, /❓ Викторина Летописца[\s\S]*Новая буква через 2 минуты/);
+  assertMatch(t.vk.last().message, /❓ Викторина · [\s\S]*🔤 ▪[▪ ]*\(\d+ букв[аы]?\)[\s\S]*буква через 2 мин/);
   assertEquals(btns(t), ["hint", "give"]);
   await fix(t, "канберра");
   t.vk.reset();
@@ -32,7 +32,7 @@ Deno.test("викторина: раз в две минуты новое сооб
     t.vk.reset();
     await Promise.all([t.bot.remindSweep(), t.bot.remindSweep()]);
     assertEquals([sends(t), edits(t)], [1, 0], `подсказка ${h}`);
-    const m = t.vk.last().message, mask = m.match(/💡 ([▪А-Я ]+)\n/)![1];
+    const m = t.vk.last().message, mask = m.match(/🔤 ([▪А-Я ]+?)   \(/)![1];
     assertMatch(m, new RegExp(`Подсказка ${h}: открываю букву`));
     assertEquals(mask.replace(/[▪ ]/g, "").length, h, mask);
     assert(t.vk.calls.some((c) => c.method === "messages.delete"), "прежний вопрос не копится");
@@ -50,7 +50,7 @@ Deno.test("викторина: раз в две минуты новое сооб
   await say(t, B, "канберра");
   assertEquals(sends(t), 0, "поздний ответ - тишина");
   await t.press(B, kbPayloads(e)[0], C);
-  assertMatch(t.vk.last().message, /❓ Викторина Летописца/);
+  assertMatch(t.vk.last().message, /❓ Викторина · /);
   await t.db.close();
 });
 
@@ -90,7 +90,7 @@ Deno.test("викторина: подсказку можно взять рань
     assertMatch(t.vk.last().message, new RegExp(`Подсказка ${h}:`));
   }
   assertEquals(btns(t), ["give"]);
-  assertMatch(t.vk.last().message, /ответ откроется сам/);
+  assertMatch(t.vk.last().message, /ответ через 2 мин/);
   await t.press(B, give, C);
   assertMatch(JSON.stringify(t.vk.last("messages.sendMessageEventAnswer")), /подумать ещё/);
   assertEquals((await row(t)).status, "active");
@@ -175,7 +175,7 @@ Deno.test("викторина: темы и цена на выбор, награ�
   await t.press(A, prices[2], C);
   let r = await row(t);
   assertEquals([topicOf(r.state.i).k, priceOf(r.state.i)], ["geo", 300]);
-  assertMatch(t.vk.last().message, /🌍 География · 💎 300[\s\S]*300 💎 очков[\s\S]*150 🪙 герою/);
+  assertMatch(t.vk.last().message, /🌍 География · 💎 300[\s\S]*🎁 300 💎 · ⭐ \+1 · 🪙 150/);
   await say(t, HERO, quizOf(r.state.i).a[0]);
   assertMatch(t.vk.last().message, /\+300 💎 очков \(сегодня 300\), \+1 к репутации[\s\S]*\+150 🪙 герою/);
   // текстом: тема и цена

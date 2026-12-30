@@ -51,6 +51,11 @@ const SIGN = /[\p{L}\p{N}]/u;
 const word = (i: number) => quizOf(i).a[0].toUpperCase();
 const hidden = (s: QuizState) => [...word(s.i)].flatMap((c, j) => (SIGN.test(c) && !s.o.includes(j) ? [j] : []));
 const mask = (s: QuizState) => [...word(s.i)].map((c, j) => (!SIGN.test(c) ? (c === " " ? "  " : c) : s.o.includes(j) ? c : "▪")).join(" ");
+/** «5 букв»: сколько букв и цифр в ответе. */
+const letters = (i: number) => {
+  const n = [...word(i)].filter((c) => SIGN.test(c)).length, d = n % 10, h = n % 100;
+  return `${n} ${d === 1 && h !== 11 ? "буква" : d >= 2 && d <= 4 && (h < 12 || h > 14) ? "буквы" : "букв"}`;
+};
 const HINT = /^(?:подсказка|подскажи|подскажите)$/, GIVE = /^(?:сдаюсь|сдаемся|сдаёмся|викторина стоп|стоп викторина)$/;
 
 export class ChatQuiz implements Pack {
@@ -196,8 +201,9 @@ export class ChatQuiz implements Pack {
     return {
       card: `quiz:${t.id}`, until: Date.parse(t.until),
       text: [
-        ...pre, "❓ Викторина Летописца", `${topicOf(s.i).e} ${topicOf(s.i).n} · 💎 ${priceOf(s.i)}`, "", quizOf(s.i).q, "", ...(s.h ? [`💡 ${mask(s)}`, ""] : []),
-        `Первому верному: ${priceOf(s.i)} 💎 очков, +1 к репутации, искры и ${QUIZ_GOLD * priceOf(s.i) / 100} 🪙 герою.`, more ? `Новая буква через ${QUIZ_SECONDS / 60} минуты.` : `Через ${QUIZ_SECONDS / 60} минуты ответ откроется сам.`,
+        ...pre, `❓ Викторина · ${topicOf(s.i).e} ${topicOf(s.i).n} · 💎 ${priceOf(s.i)}`, "", quizOf(s.i).q, "",
+        `🔤 ${mask(s)}   (${letters(s.i)})`, "",
+        `🎁 ${priceOf(s.i)} 💎 · ⭐ +1 · 🪙 ${QUIZ_GOLD * priceOf(s.i) / 100} · ${more ? "буква" : "ответ"} через ${QUIZ_SECONDS / 60} мин`,
       ].join("\n"),
       kb: inline([[...(more ? [this.b("💡 Подсказка", "hint", t.id, "primary")] : []), this.b("🏳 Сдаёмся", "give", t.id)]]),
     };

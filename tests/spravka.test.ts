@@ -87,7 +87,7 @@ Deno.test("чего не хватило: копим только слово, в 
   t.advance(2 * 60_000);
   t.vk.reset();
   await say(B, "Эль, викторино");
-  assertMatch(t.vk.sent().join("\n"), /Викторина Летописца/);
+  assertMatch(t.vk.sent().join("\n"), /❓ Викторина · /);
   await t.db.close();
 });
 
