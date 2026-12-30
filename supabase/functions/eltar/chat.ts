@@ -494,13 +494,28 @@ export class ChatModule {
     return r.link;
   }
   async say(peer: number, text: string, mention = false, keyboard?: Keyboard): Promise<boolean> {
-    return await this.vk.call("messages.send", {
-      peer_id: peer, random_id: Math.floor(Math.random() * 2e9), message: isChat(peer) ? callText(text, peer) : text, disable_mentions: mention ? 0 : 1, ...(mention ? {} : rich(isChat(peer) ? callText(text, peer) : text, false)), ...(keyboard ? { keyboard } : {}),
+    // с упоминаниями нужен номер сообщения: ВК отдаёт его только для peer_ids, а отказ кладёт внутрь ответа
+    const ping = mention && isChat(peer);
+    return await this.vk.call<unknown>("messages.send", {
+      ...(ping ? { peer_ids: String(peer) } : { peer_id: peer }), random_id: Math.floor(Math.random() * 2e9), message: isChat(peer) ? callText(text, peer) : text, disable_mentions: mention ? 0 : 1, ...(mention ? {} : rich(isChat(peer) ? callText(text, peer) : text, false)), ...(keyboard ? { keyboard } : {}),
+    }).then(async (r) => {
+      const x = ping && Array.isArray(r) ? r[0] : null;
+      if (x?.error) throw new Error(`VK ${x.error.code}: ${x.error.description ?? "отказ"}`);
+      if (x?.conversation_message_id) await this.mend(peer, Number(x.conversation_message_id)).catch((e) => console.error("mend", e));
     }).then(async () => (await this.sticks?.event(peer, text).catch((e) => console.error("sticker", e)), true)).catch((e) => {
       console.error("say", e);
       this.lost(peer, e);
       return false;
     });
+  }
+
+  /** Кого-то ВК упомянуть не даёт и оставляет в тексте голое «@id5 (Аня)». Тогда правим своё сообщение: имя становится обычной ссылкой. */
+  async mend(peer: number, cmid: number): Promise<boolean> {
+    const r = await this.vk.call<{ items?: { from_id: number; text?: string }[] }>("messages.getByConversationMessageId", { peer_id: peer, conversation_message_ids: String(cmid) });
+    const m = r?.items?.[0], text = m?.text?.replace(/[@*]((?:id|club)\d+) \(([^()\n]+)\)/g, "[$1|$2]");
+    if (!m || !text || text === m.text || m.from_id >= 0) return false;
+    await this.vk.call("messages.edit", { peer_id: peer, conversation_message_id: cmid, cmid, message: text, ...rich(text, false), disable_mentions: 1, dont_parse_links: 1 });
+    return true;
   }
 
   /** Подсказка админу в личку: сначала тому, кто добавил бота. Кому ВК не даёт писать, пропускаем. */

@@ -15,7 +15,8 @@ const sends = (t: T) => t.vk.calls.filter((c) => c.method === "messages.send").l
 const btns = (t: T) => kbPayloads(t.vk.last()).map((p) => p.k);
 
 const fix = (t: T, a: string) => t.db.query(`update eltar.chat_tables set state = jsonb_set(state, '{i}', '${BANK.findIndex((x) => x.a[0] === a)}')`);
-const edits = (t: T) => t.vk.calls.filter((c) => c.method === "messages.edit").length;
+// картинка к вопросу приходит правкой той же карточки: её не считаем
+const edits = (t: T) => t.vk.calls.filter((c) => c.method === "messages.edit" && !c.params.attachment).length;
 
 Deno.test("викторина: раз в две минуты новое сообщение с ещё одной буквой, потом ответ новым сообщением", async () => {
   const t = await makeBot({ named: true });

@@ -98,3 +98,19 @@ Deno.test("викторина: текст сразу, картинка в ту �
   assertMatch(String(t.vk.last("messages.send").message), /ещё никто не набрал/);
   await t.db.close();
 });
+
+Deno.test("упоминание не вышло: голое «@id5 (Аня)» бот сам меняет на ссылку, нормальное не трогает", async () => {
+  const t = await makeBot(), call = t.vk.call.bind(t.vk);
+  let kept = "⏳ @id71 (Аня), [id72|Боря], напишите хоть слово";
+  t.vk.call = ((m: string, p: Record<string, unknown>) => m === "messages.getByConversationMessageId" ? Promise.resolve({ items: [{ from_id: -1, text: kept }] }) : call(m, p)) as typeof t.vk.call;
+  const edits = () => t.vk.calls.filter((c) => c.method === "messages.edit");
+  assert(await t.bot.chat.say(CHAT, "⏳ [id71|Аня], [id72|Боря], напишите хоть слово", true));
+  assertEquals(edits().length, 1);
+  assertEquals(edits()[0].params.message, "⏳ [id71|Аня], [id72|Боря], напишите хоть слово"); // стенд возвращает оформление к разметке
+  kept = "⏳ [id71|Аня], напишите хоть слово";
+  await t.bot.chat.say(CHAT, kept, true);
+  assertEquals(edits().length, 1);
+  t.vk.blocked.add(CHAT);
+  assertEquals(await t.bot.chat.say(CHAT, kept, true), false, "отказ внутри ответа - не отправлено");
+  await t.db.close();
+});

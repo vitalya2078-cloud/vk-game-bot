@@ -972,6 +972,7 @@ export class Bot {
       const l = r.items ?? [];
       return `всего ${l.length}, последний ${l.at(-1)?.conversation_message_id ?? 0}; ` + l.filter((x) => x.from_id < 0 && /\[id\d|@id\d/.test(x.text ?? "")).map((x) => `${x.conversation_message_id} ${JSON.stringify(x.text).slice(0, 160)}${x.format_data ? " +оформление" : ""}`).join(" || ");
     }
+    if (/^!имя \d+$/.test(cmd)) return (await this.chat.mend(peer, Number(cmd.slice(5)))) ? "поправлено" : "поправлять нечего";
     if (cmd === "!ссылка") return (await this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 })).link;
     if (cmd.startsWith("!коротко ")) return await this.chat.shortLink(cmd.slice(9).trim());
     if (cmd.startsWith("!фото ")) {
