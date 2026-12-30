@@ -81,7 +81,7 @@
 
 ## Замены старых картинок (`zameny/`)
 
-Рисунок пером вместо картинок от нейросети в `assets/media`. Имя и размер как у старого файла (650×400),
+Рисунок пером вместо картинок от нейросети в `assets/media`. Имя и размер как у старого файла (650×400, у земель 11–15 и части боссов 1000 в ширину),
 поэтому замена один в один: положить `zameny/<имя>.jpg` на место `assets/media/<имя>.jpg`. На картинках нет текста,
 имён и цифр. Люди собраны из `src/figures.js`: у каждого своя одежда, шапка, борода и предмет.
 
@@ -112,13 +112,29 @@
 | `media/wb_lich.jpg` | `zameny/wb_lich.jpg` | королева-лич в короне в мёртвом зале, ряды черепов |
 | `media/wb_blizzard.jpg` | `zameny/wb_blizzard.jpg` | ледяной лик с бородой дует метелью на звёздную ель |
 | `media/wb_midnight.jpg` | `zameny/wb_midnight.jpg` | чудище с часами на брюхе хватает стрелки башни |
+| `media/loc_1.jpg` | `zameny/loc_1.jpg` | Шепчущий лес: ели, тропа, мухоморы |
+| `media/loc_2.jpg` | `zameny/loc_2.jpg` | Пещеры Кривого Клыка: сталактиты, факелы, кристаллы, крепь |
+| `media/loc_3.jpg` | `zameny/loc_3.jpg` | Руины Эльтара: колонны, арка, далёкая башня |
+| `media/loc_4.jpg` | `zameny/loc_4.jpg` | Пепельные пустоши: вулкан, лава, мёртвые деревья |
+| `media/loc_5.jpg` | `zameny/loc_5.jpg` | Чертог Бездны: лестница в пустоту, парящие глыбы, глаза |
+| `media/loc_6.jpg` | `zameny/loc_6.jpg` | Хребет Ледяных Клыков: острые снежные пики, ели |
+| `media/loc_7.jpg` | `zameny/loc_7.jpg` | Затонувший Аркан: руины под водой, рыбы, пузыри |
+| `media/loc_8.jpg` | `zameny/loc_8.jpg` | Небесная цитадель: замок на облаке |
+| `media/loc_9.jpg` | `zameny/loc_9.jpg` | Пределы Времени: летящие песочные часы, разбитые часы, дюны |
+| `media/loc_10.jpg` | `zameny/loc_10.jpg` | Изнанка мира: перевёрнутые ели, водоворот |
+| `media/loc_11.jpg` | `zameny/loc_11.jpg` | Стеклянный берег: стеклянный песок, корабль под стеклом |
+| `media/loc_12.jpg` | `zameny/loc_12.jpg` | Медный лес: медные деревья, шестерня |
+| `media/loc_13.jpg` | `zameny/loc_13.jpg` | Плавучие поля: летящие пашни с урожаем |
+| `media/loc_14.jpg` | `zameny/loc_14.jpg` | Город Эха: улица, фонари, прозрачные прохожие |
+| `media/loc_15.jpg` | `zameny/loc_15.jpg` | Сердце Раскола: трещина между светом и ночью |
+| `media/loc_99.jpg` | `zameny/loc_99.jpg` | Башня Испытаний: башня с окнами-этажами |
 
 ## Как пересобрать
 
 ```
 cd assets/letopis
 npm install @resvg/resvg-js
-node src/boss.js && node src/frames.js && node src/chat.js && node src/scenes.js && node src/zaglushki.js && node src/zameny1.js && node src/zameny2.js && node src/zameny3.js
+node src/boss.js && node src/frames.js && node src/chat.js && node src/scenes.js && node src/zaglushki.js && node src/zameny1.js && node src/zameny2.js && node src/zameny3.js && node src/zameny4.js
 ```
 
 Картинки появятся в `build/` (папка в .gitignore). `chat.js` берёт `eskiz-boss.png` из `build/`, поэтому `boss.js` запускается первым.
