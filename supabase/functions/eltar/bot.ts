@@ -966,6 +966,12 @@ export class Bot {
       }
       return `убрано ${gone}, осталось ${left}, последний номер ${last}${why ? `, ВК: ${why}` : ""}`;
     }
+    // «!свои 5400»: что ВК хранит в наших сообщениях с упоминаниями (сто номеров вверх от заданного). Чужие не показываем
+    if (/^!свои \d+$/.test(cmd)) {
+      const from = Number(cmd.slice(6)), r = await this.vk.call<{ items?: { from_id: number; conversation_message_id: number; text?: string; format_data?: unknown }[] }>("messages.getByConversationMessageId", { peer_id: peer, conversation_message_ids: Array.from({ length: 100 }, (_, i) => from + i).join(",") });
+      const l = r.items ?? [];
+      return `всего ${l.length}, последний ${l.at(-1)?.conversation_message_id ?? 0}; ` + l.filter((x) => x.from_id < 0 && /\[id\d|@id\d/.test(x.text ?? "")).map((x) => `${x.conversation_message_id} ${JSON.stringify(x.text).slice(0, 160)}${x.format_data ? " +оформление" : ""}`).join(" || ");
+    }
     if (cmd === "!ссылка") return (await this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 })).link;
     if (cmd.startsWith("!коротко ")) return await this.chat.shortLink(cmd.slice(9).trim());
     if (cmd.startsWith("!фото ")) {
