@@ -2,6 +2,8 @@
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { makeBot } from "./harness.ts";
 import { legible, repCard, repGoal, stataCard } from "../supabase/functions/eltar/letopis.ts";
+import { addXp, xpToNext } from "../supabase/functions/eltar/engine.ts";
+import { KB_VER } from "../supabase/functions/eltar/nav.ts";
 import { quizOf } from "../supabase/functions/eltar/chatquiz.ts";
 
 const CHAT = 2_000_000_077;
@@ -127,5 +129,28 @@ Deno.test("«стат» и другие короткие формы - то же,
   t.vk.reset();
   await t.msg(71, "стат данные у них так себе", { peer_id: CHAT });
   assertEquals(t.vk.sent().length, 0);
+  await t.db.close();
+});
+
+Deno.test("новый уровень: на круглом уровне в личку одна карточка, на обычном ничего", async () => {
+  const t = await makeBot({ grow: true }), pics = () => t.vk.calls.filter((c) => c.method === "messages.send" && /уже \d+ уровень/.test(String(c.params.message)));
+  await t.press(71, { a: "cls", c: "warrior" });
+  const up = async (from: number, to: number) => {
+    const p = (await t.store.getPlayer(71))!;
+    p.level = from; p.xp = 0; p.data.sn = to; p.data.battle = null; p.data.kbv = KB_VER; delete p.data.askName; delete p.data.lc;
+    while (p.level < to) addXp(p, xpToNext(p.level));
+    await t.db.query("update eltar.players set level = $1, xp = 0, data = $2 where id = 71", [p.level, JSON.stringify(p.data)]);
+    t.advance(60_000); // одинаковые слова подряд бот пропускает
+    await local(() => t.msg(71, "меню"));
+  };
+  await t.msg(71, "меню");
+  await up(11, 12);
+  assertEquals(pics().length, 0);
+  await up(19, 20);
+  assertEquals(pics().length, 1);
+  assertMatch(String(pics()[0].params.attachment), /^photo/);
+  t.advance(60_000);
+  await local(() => t.msg(71, "меню"));
+  assertEquals(pics().length, 1, "второй раз не приходит");
   await t.db.close();
 });

@@ -2,6 +2,7 @@
 // Нажатия callback-кнопок (message_event) правят то же сообщение на месте - бой, сумка, лавка
 // не засоряют чат. Payload кнопок проверяется: пользователь может подменить его вручную.
 
+import { legible, levelCard } from "./letopis.ts";
 import { Exchange } from "./exchange.ts";
 import { within } from "./callname.ts";
 import { accept, hide, TIDY } from "./tidyrules.ts";
@@ -2062,12 +2063,26 @@ export class Bot {
     if (!p || p.banned || p.data.askName || p.data.battle || p.data.kbv !== KB_VER) return;
     // кто играл до появления уроков, всё уже видел
     const from = p.data.sn, x = from === undefined ? null : p.level > from ? growNews(p, from) : null;
-    if (from !== undefined && !x) return;
-    await this.mutate(u, (q) => {
-      q.data.sn = p.level;
+    const news = from === undefined || !!x;
+    if (!news && !p.data.lc) return;
+    const { r: round } = await this.mutate(u, (q) => {
+      if (news) q.data.sn = p.level;
       if (x?.low) q.data.kbs = lowMark(lowList(p));
+      const had = !!q.data.lc;
+      delete q.data.lc;
+      return had;
     });
     if (x) await this.send(u, { text: x.text, kb: x.kb ?? this.mainKeyboard(p) });
+    if (round) await this.levelPic(p).catch((e) => console.error("level pic", e));
+  }
+
+  /** Круглый уровень (10, 20, 30…): карточка в личку. Сама новость уже была в ответе, поэтому не вышла картинка - молчим. */
+  private async levelPic(p: Player): Promise<void> {
+    const photo = await this.upload(p.id, await levelCard({
+      name: legible(p.name, "Герой"), level: p.level,
+      rows: [["Класс", CLASSES[p.cls].name], ["Побед в боях", fmt(p.data.wins)], ["Боссов повержено", fmt(p.data.bosses)]],
+    }));
+    await this.send(p.id, { text: `🎉 ${p.name}: уже ${p.level} уровень!`, photo });
   }
 
   /** Все дела героя по важности. */

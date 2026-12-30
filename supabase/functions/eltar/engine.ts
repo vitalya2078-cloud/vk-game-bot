@@ -298,6 +298,8 @@ export interface PlayerData {
   /** сколько раз открывал уроки (для сводки) */
   lsn?: number;
   sn?: number;
+  /** круглый уровень взят: в личке ждёт карточка «Новый уровень» */
+  lc?: number;
   /** разделы открываются по новой таблице (levels.ts); нет отметки - герой создан раньше и живёт по прежней */
   ot?: 1;
   /** полученные ступени наград за приглашения (число друзей) */
@@ -723,6 +725,7 @@ export function addXp(p: Player, xp: number): number {
     ups++;
   }
   if (ups > 0) p.data.hp = stats(p).maxHp;
+  if (Math.floor(p.level / 10) > Math.floor((p.level - ups) / 10)) p.data.lc = 1;
   return ups;
 }
 
