@@ -14,18 +14,20 @@ async function local<R>(fn: () => Promise<R>, fail = false): Promise<R> {
   try { return await fn(); } finally { globalThis.fetch = old; }
 }
 
-Deno.test("стата: без склада картинок остаётся полный текст, с картинкой итоги на ней", async () => {
+Deno.test("стата: без склада картинок остаётся полный текст, картинка добавляется в то же сообщение", async () => {
   const t = await makeBot();
   for (const u of [71, 72, 73]) await t.msg(u, "привет", { peer_id: CHAT });
   await local(() => t.msg(71, "стата", { peer_id: CHAT }), true);
-  let m = t.vk.last().message as string;
+  let m = t.vk.last("messages.send").message as string;
   assertMatch(m, /🔥 АКТИВНОСТЬ[\s\S]*Писали сегодня: 3[\s\S]*Всего сообщений: 4/);
-  assert(!t.vk.last().attachment);
+  assertEquals(t.vk.calls.filter((c) => c.method === "messages.edit").length, 0);
   await local(() => t.msg(71, "стата", { peer_id: CHAT }));
-  m = t.vk.last().message as string;
+  assert(!t.vk.last("messages.send").attachment, "текст не ждёт картинку");
+  m = t.vk.last("messages.edit").message as string;
   assertMatch(m, /🔥 АКТИВНОСТЬ[\s\S]*\[id72\|/);
-  assertMatch(String(t.vk.last().attachment), /^photo/);
-  assertEquals(/Всего сообщений/.test(m), false);
+  assertMatch(String(t.vk.last("messages.edit").attachment), /^photo/);
+  await t.msg(72, "стата за неделю", { peer_id: CHAT });
+  assertMatch(t.vk.last("messages.send").message as string, /ЗА НЕДЕЛЮ/);
   await t.db.close();
 });
 

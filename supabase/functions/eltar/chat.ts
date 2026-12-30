@@ -700,6 +700,7 @@ export class ChatModule {
     if (w01 === "кто я") return this.hub.brief(peer, target ?? u);
     // «стата» - рейтинг беседы за сегодня; ответом на сообщение или «моя стата» - профиль человека
     if (/^(?:стата|статистика)(?: (?:беседы|дня|день|сегодня))?$/.test(lower) && !target) return this.topPeriod(peer, 1);
+    if (/^(?:стата|статистика) (?:беседы )?(?:за )?недел[яюи]$/.test(lower) && !target) return this.topPeriod(peer, 7);
     if (w0 === "стата" || w0 === "статистика" || w01 === "моя стата") return this.stats(peer, target ?? u, u);
 
     // --- браки ---
@@ -1361,23 +1362,17 @@ export class ChatModule {
     const n = await this.names(rows.map((r) => r.user_id));
     const medal = (i: number) => ["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`;
     const total = all.reduce((a, r) => a + r.msgs, 0), day = (t: number) => new Date(t).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long" });
-    // картинка с настоящими числами; не вышла или ВК медлит - хватит и текста
+    // Картинка с настоящими числами рисуется уже после ответа: текст ждать её не должен.
     const draw = async () => this.upload(peer, await stataCard({
       chat: await this.titleOf(peer), when: days === 1 ? `Кто сколько написал сегодня, ${day(this.clock())}` : `Кто сколько написал с ${day(this.clock() - (days - 1) * 86_400_000)} по ${day(this.clock())}`,
       rows: rows.slice(0, 6).map((r) => ({ name: n.get(r.user_id) ?? "", n: r.msgs })), people: all.length, total,
     }));
-    let bell: ReturnType<typeof setTimeout> | undefined;
-    // писали один или двое - лист вышел бы пустым
-    const photo = rows.length < 3 ? undefined : await Promise.race([
-      draw().catch((e) => (console.error("stata card", e), undefined)),
-      new Promise<undefined>((ok) => { bell = setTimeout(() => (console.warn("stata card: долго"), ok(undefined)), 9_000); }),
-    ]).finally(() => clearTimeout(bell));
     return {
-      ...(photo ? { photo } : {}),
+      ...(rows.length >= 3 ? { pic: draw } : {}), // писали один или двое - лист вышел бы пустым
       text: [
         `🔥 АКТИВНОСТЬ БЕСЕДЫ ${days === 1 ? "ЗА СЕГОДНЯ" : "ЗА НЕДЕЛЮ"}:`, "",
         ...rows.map((r, i) => `${medal(i)} [id${r.user_id}|${n.get(r.user_id)}] - ${fmt(r.msgs)} 💬`),
-        ...(photo ? [] : ["", `👥 Писали ${days === 1 ? "сегодня" : "за неделю"}: ${fmt(all.length)}`, `💬 Всего сообщений: ${fmt(total)}`]), // на картинке итоги уже есть
+"", `👥 Писали ${days === 1 ? "сегодня" : "за неделю"}: ${fmt(all.length)}`, `💬 Всего сообщений: ${fmt(total)}`,
       ].join("\n"),
     };
   }

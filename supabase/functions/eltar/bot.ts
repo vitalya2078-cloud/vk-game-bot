@@ -195,6 +195,8 @@ export interface View {
   open?: boolean;
   /** короткая пометка вызвавшему в беседе: у каждого участника только одна, новая сменяет старую */
   note?: boolean;
+  /** картинка к общему ответу беседы, которую долго готовить: текст уходит сразу, она добавляется в то же сообщение */
+  pic?: () => Promise<string>;
   /** что сделать после показа ответа на кнопку (например, обновить другие беседы) */
   after?: () => Promise<void>;
   /** кто говорит в сцене дороги или решении (ключ WHO в road.ts) */
@@ -994,6 +996,11 @@ export class Bot {
       const m = { from_id: u, peer_id: peer, text: cmd } as IncomingMessage;
       const v = (await this.chatNet(m, cmd, true)) ?? (await this.chat.command(m, cmd));
       if (!v?.text) return "бот не понял";
+      if (v.pic) {
+        const t0 = Date.now();
+        await this.withPic(peer, v);
+        return `ок, с картинкой ${Date.now() - t0} мс`;
+      }
       await show(cmd, v.text, v.kb, { photo: v.photo, fwd: v.fwd });
       return "ок";
     } catch (e) {
@@ -1340,7 +1347,7 @@ export class Bot {
       await view.after?.().catch((e) => console.error("after", e));
       await this.grown(m.from_id).catch((e) => console.error("grown", e));
     }
-    else if (!view.photo && !view.tpl && !view.open && (void (view.text.startsWith("🧠") && await this.spoke(m)), view.priv || view.note || (payload?.a ? personalPress(payload) : personalText(said)))) {
+    else if (!view.photo && !view.pic && !view.tpl && !view.open && (void (view.text.startsWith("🧠") && await this.spoke(m)), view.priv || view.note || (payload?.a ? personalPress(payload) : personalText(said)))) {
       await this.personal(m.from_id, m.peer_id, view);
     } else await this.publish(m.peer_id, { ...view, fresh: true }, undefined, m.from_id);
     if (inChat && !payload && addressed) await this.sticks.after(m.peer_id, text).catch((e) => console.error("sticker", e));
@@ -1649,6 +1656,7 @@ export class Bot {
     v = await this.owned(v, pagesOnly(v) ? u : 0);
     // начали общее из личного меню: меню остаётся хозяину, общее приходит своим сообщением
     if (u && !v.fresh && ev?.cmid && ev.payload.o !== undefined && (await this.cards.live(chat, `u:${u}`).catch(lost)) === ev.cmid) v = { ...v, fresh: true };
+    if (v.pic && v.fresh) return this.withPic(chat, v);
     const pressed = slotOf(ev?.payload), slot = v.tpl || (v.photo && !v.until) ? null : viewSlot(v);
     if (slot) {
       const live = !v.fresh && pressed === slot ? (await this.cards.update(chat, slot, v).catch(lost)) || ev?.cmid : 0;
@@ -1661,6 +1669,22 @@ export class Bot {
     if (!v.fresh && !v.tpl && (old || ev?.cmid)) return this.edit(chat, old || ev!.cmid!, v);
     await this.send(chat, v);
     if (old) await this.cards.remove(chat, [old]);
+  }
+
+  /** Сначала текст, потом картинка в то же сообщение. Не вышла - остаётся текст. */
+  private async withPic(chat: number, v: View): Promise<void> {
+    const cmid = await this.cards.post(chat, v).catch(async (e) => {
+      if (!REFUSED.test(String((e as Error)?.message))) throw e;
+      console.error("pic post", e);
+      await this.send(chat, { ...v, raw: true });
+      return 0;
+    });
+    if (!cmid) return;
+    try {
+      await this.vk.call("messages.edit", this.editing(chat, cmid, { ...v, photo: await v.pic!() }));
+    } catch (e) {
+      console.error("pic", e);
+    }
   }
 
   onEvent(ev: IncomingEvent): Promise<void> {
