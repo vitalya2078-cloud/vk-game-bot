@@ -48,6 +48,22 @@ Deno.test("ВК не принял программу: всё уходит по-�
   }
 });
 
+Deno.test("ВК закрыл отправку (ошибка 9): не добиваем правками и новыми сообщениями, кнопки минуту только отвечают", async () => {
+  const t = await hero(), call = t.vk.call.bind(t.vk);
+  let shut = true;
+  t.vk.call = ((m: string, p: any) => shut && (m === "messages.edit" || m === "messages.send") ? Promise.reject(new VkError(9, "Flood control: too much messages sent to user")) : call(m, p)) as any;
+  t.vk.reset();
+  await t.press(A, { a: "map" }).catch(() => {});
+  assertEquals(did(t).filter((m) => m === "edit" || m === "send").length, 0, did(t).join());
+  assert(did(t).includes("sendMessageEventAnswer"), "кнопка не крутится");
+  t.vk.reset();
+  await t.press(A, { a: "map" }).catch(() => {});
+  assertEquals(did(t), ["sendMessageEventAnswer"], "во время запрета экран не трогаем");
+  assertMatch(String(t.vk.last("messages.sendMessageEventAnswer").event_data.text), /ВК просит паузу/);
+  shut = false;
+  await t.db.close();
+});
+
 Deno.test("отказы: значок причины впереди, свой значок и подсказки не трогаем", () => {
   for (const [s, e] of [["Не хватает золота.", "🪙"], ["Откроется на 5 уровне.", "🔒"], ["мало энергии", "⚡"], ["Не хватает кристаллов.", "💎"], ["Сегодня уже было. Завтра можно снова.", "⏳"]]) assertEquals(signed(s), `${e} ${s}`);
   for (const s of ["🎣 Клюёт через минуту", "Сколько кристаллов? Пример: «подарить 12 50».", "Энергия и так полная.", "Герой заблокирован.", "x".repeat(90)]) assertEquals(signed(s), s);

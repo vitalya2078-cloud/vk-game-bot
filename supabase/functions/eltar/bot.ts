@@ -410,6 +410,8 @@ const lost = (e: unknown): null => (console.error("card", e), null);
 const REFUSED = /VK \d|^card:/;
 /** Не чаще раза в столько мс на беседу: извинения при сбое и ответ «не понял». */
 const HUSH_MS = 2 * 60_000;
+/** Сколько молчим в диалоге после ошибки 9 от ВК. */
+const FLOOD_MS = 60_000;
 /** Команды модерации работают и без имени: о сбое в них админ должен узнать. */
 const MOD_TEXT = /^(?:мут|размут|варн|пред|разварн|снять варн|кик|бан|разбан)(?=\s|$)/i;
 /** Человек не разрешал сообществу писать ему. */
@@ -440,6 +442,8 @@ export class Bot {
   private pics = new Map<string, string>();
   private rateLimit: number;
   private hits = new Map<number, number[]>();
+  /** ВК закрыл отправку в диалог (ошибка 9, «Flood control»): до этого времени не пишем туда и не правим, кнопки только отвечают. */
+  private flood = new Map<number, number>();
   readonly features: Features;
   readonly extra: Extra;
   private hunt: Hunt;
@@ -1088,6 +1092,15 @@ export class Bot {
     if (await this.store.visit(u, d, dm).catch((e) => (console.error("visit", e), false))) this.visited.ids.add(u);
   }
 
+  /** Ошибка 9 от ВК: диалог закрыт на минуту. Повторы и новые сообщения только продлевают запрет, поэтому молчим. */
+  private flooded(peer: number, e: unknown): boolean {
+    const code = e instanceof VkError ? e.code : Number(String((e as Error)?.message ?? "").match(/^VK (\d+):/)?.[1] ?? 0);
+    if (code !== 9) return false;
+    if (this.flood.size > 1000) this.flood.clear();
+    this.flood.set(peer, Date.now() + FLOOD_MS);
+    return true;
+  }
+
   /** Защита от накрутки кнопками: true - слишком часто. Окно 5 секунд, реальное время. */
   tooFast(u: number): boolean {
     if (!this.rateLimit) return false;
@@ -1591,6 +1604,7 @@ export class Bot {
    */
   private async stumble(peer: number, e: unknown, waits: boolean): Promise<void> {
     const text = this.errorText(e), now = this.now();
+    this.flooded(peer, e);
     if (!waits || /^VK -?\d/.test(String((e as Error)?.message))) return;
     if (isChat(peer)) {
       if (now - (this.sorryAt.get(peer) ?? -HUSH_MS) < HUSH_MS) return;
@@ -1681,6 +1695,8 @@ export class Bot {
     const last = !this.vk.pack && !isChat(ev.peer_id) && ev.conversation_message_id ? this.lastCmid(ev.peer_id) : null;
     if (this.tooFast(ev.user_id)) {
       snack = "⏳ Не так быстро 🙂";
+    } else if ((this.flood.get(ev.peer_id) ?? 0) > Date.now()) {
+      snack = "⏳ ВК просит паузу. Нажми снова через минуту";
     } else if (payload.o !== undefined && Number(payload.o) !== ev.user_id) {
       snack = "Это не ваша кнопка. Вызовите такое же сообщение сами 🙂";
     } else if (typeof payload.a !== "string") {
@@ -1730,7 +1746,8 @@ export class Bot {
           if (moves) await this.cards.remove(ev.peer_id, [now]);
         } else await this.refresh(ev.peer_id, cmid, await this.lastCmid(ev.peer_id), plain);
       } else if (!r.ok) {
-        console.error(`tap ${r.how}`, r.error);
+        console.error(`tap ${r.how} ${String(payload.a ?? "")}`, r.error);
+        if (this.flooded(ev.peer_id, r.error)) return;
         if (plain.fresh) await this.send(ev.peer_id, { ...plain, plain: true });
         else await this.edit(ev.peer_id, now, { ...plain, plain: true });
       } else if (r.how === "send" && cmid) this.relocate(ev.peer_id, [cmid, now], r.cmid, plain.fresh && !moves);
@@ -5808,6 +5825,7 @@ export class Bot {
       fresh = Number(x?.conversation_message_id ?? 0);
     } catch (e) {
       console.error("move failed, editing", e);
+      if (this.flooded(peer, e)) return;
       return this.edit(peer, now, v);
     }
     this.relocate(peer, [cmid, now], fresh);
@@ -5819,6 +5837,7 @@ export class Bot {
       await this.vk.call("messages.edit", this.editing(peer, cmid, v));
     } catch (e) {
       console.error("edit failed, sending new", e);
+      if (this.flooded(peer, e)) return;
       await this.send(peer, { ...v, plain: true });
     }
   }

@@ -15,7 +15,8 @@ export class VkError extends Error {
   }
 }
 
-const RETRY = new Set([6, 9, 10]);
+// 9 (Flood control) не повторяем: ВК закрывает диалог на минуты, повтор через секунду только продлевает запрет
+const RETRY = new Set([6, 10]);
 
 /** Сколько ждать ответа ВК, мс: первый раз, повтор, третий раз (только сообщения) и если повторять нельзя. */
 export const VK_WAIT = { first: 8_000, second: 12_000, third: 20_000, once: 25_000 };
