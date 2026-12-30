@@ -1,4 +1,4 @@
-// Таверна и пруд: кружка раз в час, уточка раз в два часа. Счёт у каждой беседы свой, герой не нужен.
+// Паб и пруд: каждому своя кружка раз в час и своя уточка раз в два часа. Счёт у каждой беседы свой, герой не нужен.
 import type { View } from "./bot.ts";
 import type { ChatModule } from "./chat.ts";
 import { GameError, type Rng } from "./engine.ts";
@@ -16,7 +16,7 @@ const MUG = [
   "🍺 {а} берёт кружку и воблу. Вобла подозрительно смотрит. Выпито {л}.", "🍺 {а} рассказывает байку и между делом осушает {л}.", "🍺 «За тех, кто в чате!» {а}: {л}.",
   "🍺 {а} пробует тёмное, светлое и то, что без вывески: {л}.", "🍺 {а} спорит с бочкой, кто кого. Пока счёт {л}.", "🍺 Менестрель фальшивит, но с кружкой терпимо. {а}: {л}.",
 ];
-const KEG = ["🛢 Хозяин таверны сегодня добрый и выкатывает бочонок! {а}: сразу {л}.", "🛢 {а} угадывает вес тролля на ярмарке. Приз: бочонок, {л}."];
+const KEG = ["🛢 Хозяин паба сегодня добрый и выкатывает бочонок! {а}: сразу {л}.", "🛢 {а} угадывает вес тролля на ярмарке. Приз: бочонок, {л}."];
 const SPILL = ["💦 Кот запрыгивает на стол, и кружка летит на пол. {а} остаётся с воблой.", "💦 {а} чокается слишком душевно. Всё на скатерти, ни глотка.", "💦 Кружка с дыркой! {а} мрачно смотрит на сапоги."];
 
 /** k - ключ в базе, менять нельзя; w - как часто встречается. */
@@ -45,7 +45,7 @@ export class Pub implements Pack {
 
   async command(x: Ask): Promise<View | null> {
     if (!x.inChat) return null;
-    if (/^(?:топ (?:пива|по пиву|пивных|любителей пива)|пиво топ|таверна топ)$/.test(x.t)) return this.top(x.peer, x.u, "beer");
+    if (/^(?:топ (?:пива|по пиву|пивных|любителей пива)|пиво топ|паб|топ паба)$/.test(x.t)) return this.top(x.peer, x.u, "beer");
     if (/^(?:топ (?:уточек|уток|утят)|(?:уточки|утки) топ)$/.test(x.t)) return this.top(x.peer, x.u, "duck");
     if (/^(?:мое пиво|пиво стата|сколько (?:я )?выпито?|сколько я выпила?)$/.test(x.t)) return this.mine(x.peer, x.u);
     // «пиво» ответом - это РП: угостить человека
@@ -70,10 +70,10 @@ export class Pub implements Pack {
   private async beer(peer: number, u: number, tap = false): Promise<View> {
     const luck = this.rng(), n = luck < 0.06 ? PUB.keg : luck < 0.13 ? 0 : 3 + Math.floor(this.rng() * 18);
     const r = await this.st.funGo(peer, u, "beer", n, null, PUB.beerMin, this.now());
-    if (r.wait) return this.later(`🍺 Кружку ещё моют. Следующая через ${left(r.wait)}.`, tap);
+    if (r.wait) return this.later(`🍺 Вы свою уже выпили. Вам следующая через ${left(r.wait)}.`, tap);
     const t = await this.st.funTop(peer, u, "beer", 1), text = this.one(n === PUB.keg ? KEG : n ? MUG : SPILL).replace("{а}", await this.c.link(u)).replace("{л}", litres(n));
     return {
-      text: [text, "", `📊 Всего в этой беседе: ${litres(r.n)}${t.place ? `, место ${t.place}` : ""}`, "⏳ Следующая кружка через час"].join("\n"),
+      text: [text, "", `📊 Всего в этой беседе: ${litres(r.n)}${t.place ? `, место ${t.place}` : ""}`, "⏳ Вам следующая через час, остальные могут пить сейчас"].join("\n"),
       open: true,
       kb: inline([[this.b("🍻 И мне!", "beer", true), this.b("🏆 Топ", "tb")]]),
     };
@@ -83,12 +83,12 @@ export class Pub implements Pack {
     let w = this.rng() * DUCKS.reduce((a, d) => a + d.w, 0);
     const d = DUCKS.find((x) => (w -= x.w) < 0) ?? DUCKS[0], n = d.w >= 18 ? 1 + Math.floor(this.rng() * 3) : 1;
     const r = await this.st.funGo(peer, u, "duck", n, d.k, PUB.duckMin, this.now());
-    if (r.wait) return this.later(`🦆 Пруд отдыхает. Приходите через ${left(r.wait)}.`, tap);
+    if (r.wait) return this.later(`🦆 Вы уже кормили уток. Вам снова через ${left(r.wait)}.`, tap);
     const kinds = DUCKS.filter((q) => r.x[q.k]).length, isNew = r.x[d.k] === n;
     return {
       text: [
         `${d.e} ${await this.c.link(u)} бросает хлеб в пруд, и приплывает ${n > 1 ? `стайка: ${n}` : "гостья"}.`, "", `${d.n}: ${d.t}.${isNew ? " Новый вид!" : ""}`, "",
-        `📊 У вас ${ducks(r.n)}, видов ${kinds} из ${DUCKS.length}`, "⏳ К пруду можно через 2 часа",
+        `📊 У вас ${ducks(r.n)}, видов ${kinds} из ${DUCKS.length}`, "⏳ Вам к пруду через 2 часа, остальные могут идти сейчас",
       ].join("\n"),
       open: true,
       kb: inline([[this.b("🦆 И мне!", "duck", true), this.b("🏆 Топ", "td")]]),
@@ -120,12 +120,14 @@ export class Pub implements Pack {
 
   private async top(peer: number, u: number, k: Kind): Promise<View> {
     const t = await this.st.funTop(peer, u, k, 10), beer = k === "beer", say = beer ? litres : ducks;
-    if (!t.list.length) return { text: beer ? "🍺 В таверне пока пусто. Первая кружка: «пиво»" : "🦆 На пруду пока тихо. Первая гостья: «уточка»" };
+    // кто скрыт из топов, видит хотя бы свой счёт, чтобы не казалось, что кружка пропала
+    const own = !t.place && t.n > 0 ? [`👤 У вас: ${say(t.n)}`] : [];
+    if (!t.list.length) return { text: [beer ? "🍺 В топе паба пока никого. Первая кружка: «пиво»" : "🦆 В топе пруда пока никого. Первая гостья: «уточка»", ...own].join("\n") };
     const n = await this.c.names(t.list.map((x) => x.u));
     return {
       text: [
-        beer ? "🍺 ТАВЕРНА БЕСЕДЫ" : "🦆 ПРУД БЕСЕДЫ", "", ...t.list.map((x, i) => `${MEDALS(i)} [id${x.u}|${n.get(x.u)}]: ${say(x.n)}`), "",
-        `📊 Вместе: ${say(t.all)}`, ...(t.place && t.place > 10 ? [`📍 Вы на месте ${t.place}`] : []),
+        beer ? "🍺 ПАБ БЕСЕДЫ" : "🦆 ПРУД БЕСЕДЫ", "", ...t.list.map((x, i) => `${MEDALS(i)} [id${x.u}|${n.get(x.u)}]: ${say(x.n)}`), "",
+        `📊 Вместе: ${say(t.all)}`, ...own, ...(t.place && t.place > 10 ? [`📍 Вы на месте ${t.place}`] : []),
       ].join("\n"),
       open: true,
       kb: inline([[beer ? this.b("🍺 Кружку!", "beer", true) : this.b("🍞 К пруду", "duck", true)]]),

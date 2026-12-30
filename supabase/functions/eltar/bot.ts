@@ -1224,12 +1224,13 @@ export class Bot {
     // рядом другой чат-менеджер: отвечаем только на кнопки и когда зовут по имени
     if (inChat && !payload && !read.named && (await this.chat.extra.ext(m.peer_id).catch(() => ({} as ChatExt))).quiet) return;
     // команда целым сообщением работает и без «Эль»; ответом человеку - по прежним правилам
+    let known = false;
     // «топ чатов», «мешок», «кинь кубик»: то же самое другими словами; своё слово беседы важнее
     if (inChat && !payload && !m.reply_message && !m.fwd_messages?.length) {
       const w = solo(text);
       if (w && (await this.chat.extra.prepare(m.peer_id, text).catch(() => null))?.text === text) {
         text = w;
-        if ((await this.chat.extra.ext(m.peer_id).catch(() => ({} as ChatExt))).loose !== false) addressed = true; // фраза длинная и ясная, имя не нужно
+        if ((await this.chat.extra.ext(m.peer_id).catch(() => ({} as ChatExt))).loose !== false) addressed = known = true; // фраза длинная и ясная, имя не нужно
       }
     }
     if (inChat && !payload && !addressed && this.strict && lone(text) && !this.chat.target(m, text) && (await this.chat.extra.ext(m.peer_id).catch(() => ({} as ChatExt))).loose !== false) addressed = true;
@@ -1276,7 +1277,7 @@ export class Bot {
           if (wait) return this.personal(m.from_id, m.peer_id, { text: wait, note: true });
           if (read.addressed) this.talking(m.peer_id, m.from_id);
           // своё слово беседы (алиас) имени не требует
-          else if (this.strict && habit(text) === pr.text && !sharp(text) && await this.unasked(m, pr.text)) return;
+          else if (!known && this.strict && habit(text) === pr.text && !sharp(text) && await this.unasked(m, pr.text)) return;
           text = said = await this.chat.shield.byName(m, pr.text);
         }
         // «кто ты» ответом на сообщение спрашивают о человеке, а не о боте
