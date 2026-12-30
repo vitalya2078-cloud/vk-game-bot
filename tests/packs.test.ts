@@ -420,6 +420,9 @@ Deno.test("музыка: сами треки по пять на страницу
   assertEquals([m.attachment, m.forward], ["audio-2001_2,audio-2001_1", undefined]);
   const found: Record<string, string> = { "музыка кино": "audio-2001_3,audio-2001_2", "музыка мияги": "audio-2001_1", "найди песню линкин парк": "audio-2001_4", "музыка група крови": "audio-2001_2", "музыка лещенк": "audio-2001_5", "музыка живерт лайф": "" };
   for (const [q, a] of Object.entries(found)) if (a) { await say(t, B, q); assertEquals(t.vk.last().attachment, a, q); }
+  await t.db.exec("delete from eltar.chat_songs where cmid <> 77");
+  await say(t, B, "случайная песня");
+  assertEquals([t.vk.last().attachment, JSON.parse(t.vk.last().forward).conversation_message_ids], [undefined, [77]]);
   await say(t, B, "музыка Моцарт");
   assertMatch(last(t), /не нашлось/);
   tidy(t);

@@ -16,6 +16,12 @@ returns jsonb language sql stable set search_path = eltar as $$
     select jsonb_agg(jsonb_build_object('id', x.id, 'att', x.att, 'title', x.title, 'cmid', x.cmid) order by x.id desc)
     from (select * from chat_songs where peer_id = p_peer order by id desc offset greatest(0, p_off) limit p_limit) x), '[]'::jsonb));
 $$;
+create or replace function c_song_get(p_peer bigint, p_skip bigint)
+returns jsonb language sql volatile set search_path = eltar as $$
+  select jsonb_build_object('id', id, 'peer', peer_id, 'att', att, 'title', title, 'cmid', cmid,
+    'n', (select count(*) from chat_songs where peer_id = p_peer and p_peer <> 0), 'all', (select count(*) from chat_songs where peer_id = 0))
+  from chat_songs where peer_id in (0, p_peer) order by (id = coalesce(p_skip, 0)), random() limit 1;
+$$;
 do $$
 declare f record;
 begin
