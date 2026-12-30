@@ -270,6 +270,8 @@ export interface ChatRatingRow {
   msgs: number; active: number; heroes: number; score: number; place: number;
 }
 export interface ChatRating { total: number; list: ChatRatingRow[]; me: ChatRatingRow | null; hidden: boolean }
+export interface ChatTodayRow { peer_id: number; title: string | null; title_ts: string | null; msgs: number; sparks: number; place: number }
+export interface ChatToday { chats: number; msgs: number; list: ChatTodayRow[] }
 export interface Duel { id: number; peer_id: number; challenger: number; target: number; stake: number; status: string }
 
 function toPoll(r: any): ChatPoll {
@@ -1456,6 +1458,14 @@ export class Store {
   async ttt(op: "new" | "accept" | "move" | "quit", peer: number, id: number, user: number, other = 0, cell = 0): Promise<Ttt> {
     const r = await this.rpc("c_ttt", { p_op: op, p_peer: peer, p_id: id, p_user: user, p_other: other, p_cell: cell });
     return { ...r, id: Number(r.id), peer_id: Number(r.peer_id), x: Number(r.x), o: Number(r.o), turn: Number(r.turn), winner: r.winner == null ? null : Number(r.winner) };
+  }
+  /** Беседы за сегодня по Москве: по сообщениям, с искрами беседы за сегодня и итогами по всем. */
+  async chatToday(limit: number): Promise<ChatToday> {
+    const r = (await this.rpc("c_chat_today", { p_limit: limit })) ?? {};
+    return {
+      chats: Number(r.chats ?? 0), msgs: Number(r.msgs ?? 0),
+      list: (r.list ?? []).map((x: any) => ({ ...x, peer_id: Number(x.peer_id), msgs: Number(x.msgs), sparks: Number(x.sparks), place: Number(x.place) })),
+    };
   }
   async chatRating(limit: number, peer: number | null, days = 7): Promise<ChatRating> {
     const r = await this.rpc("c_chat_rating", { p_limit: limit, p_peer: peer ?? 0, p_days: days });

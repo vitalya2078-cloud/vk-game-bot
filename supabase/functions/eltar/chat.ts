@@ -634,8 +634,9 @@ export class ChatModule {
     const tool = await this.tools.command(m, text);
     if (tool) return tool;
     if (w01 === "рейтинг бесед" || w01 === "топ бесед" || w01 === "рейтинг беседы") {
-      const days = /^(?:день|сегодня|сутки)$/.test(words[2] ?? "") ? 1 : /^(?:месяц|30)$/.test(words[2] ?? "") ? 30 : 7;
-      return { text: [...(await this.ratingLines(inChat ? m.peer_id : null, 10, days)), "", "Ещё: «топ бесед день», «топ бесед месяц»."].join("\n") };
+      const days = /^(?:неделя|неделю|7)$/.test(words[2] ?? "") ? 7 : /^(?:месяц|30)$/.test(words[2] ?? "") ? 30 : 1;
+      if (days === 1) return { text: await this.todayLines(10) };
+      return { text: [...(await this.ratingLines(inChat ? m.peer_id : null, 10, days)), "", "Ещё: «топ бесед» за сегодня, «топ бесед месяц»."].join("\n") };
     }
     const rp = await this.rp.command(m, text, inChat);
     if (rp) return rp;
@@ -1264,6 +1265,21 @@ export class ChatModule {
     }
     for (const r of need) if (got.has(r.peer_id)) r.title = got.get(r.peer_id)!;
     await this.store.chatTitles(need.map((r) => ({ peer_id: r.peer_id, title: got.get(r.peer_id) ?? "" }))).catch((e) => console.error("chatTitles", e));
+  }
+
+  /** «Топ бесед»: за сегодня по Москве, место по сообщениям; искры беседы за сегодня место не меняют. */
+  async todayLines(limit = 10): Promise<string> {
+    const r = await this.store.chatToday(limit);
+    await this.freshTitles(r.list);
+    // Публикуемых ссылок на беседы пока нет: приглашения vk.me/join закрытые, их не показываем, название - обычный текст.
+    return [
+      "📊 РЕЙТИНГ ВСЕХ БЕСЕД ПО КОЛ-ВУ СООБЩЕНИЙ ЗА СЕГОДНЯ:", "",
+      ...(r.list.length
+        ? r.list.flatMap((x) => [`${x.place}. ${ChatModule.safeTitle(x.title)} - ${fmt(x.msgs)}`, `   ✨ Искры беседы: ${fmt(x.sparks)}`, ""])
+        : ["Сегодня в беседах пока тихо.", ""]),
+      `🌍 Всего бесед: ${fmt(r.chats)}`,
+      `💬 Всего сообщений: ${fmt(r.msgs)}`,
+    ].join("\n");
   }
 
   /** Рейтинг бесед за 7 дней; peer - беседа, из которой смотрят (её место внизу). */

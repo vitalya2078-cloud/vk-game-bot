@@ -162,7 +162,7 @@ Deno.test("символы, график человека, график онла�
   await t.db.query("update eltar.chat_online set n = 2 where n < 0");
   await say(t, B, "график онлайна");
   assertMatch(out(t).message, /Больше всего: \d+ в \d\d:00/);
-  for (const [w, r] of [["день", /за сегодня/], ["месяц", /за месяц/]] as const) {
+  for (const [w, r] of [["день", /ЗА СЕГОДНЯ/], ["месяц", /за месяц/]] as const) {
     await say(t, B, `топ бесед ${w}`);
     assertMatch(out(t).message, r);
   }

@@ -19,13 +19,20 @@ Deno.test("рейтинг бесед: очки, места, названия б�
   for (const u of [104, 105]) await t.msg(u, "йо", { peer_id: C2 });
   await t.msg(106, "я один", { peer_id: C3 });
 
-  await t.msg(102, "/рейтинг бесед", { peer_id: C2 });
+  // по умолчанию - за сегодня: место по сообщениям, искры беседы, итоги по всем беседам
+  await t.msg(102, "/топ бесед", { peer_id: C2 });
   let m = t.vk.last("messages.send");
+  assertMatch(m.message, /^📊 РЕЙТИНГ ВСЕХ БЕСЕД ПО КОЛ-ВУ СООБЩЕНИЙ ЗА СЕГОДНЯ:\n\n1\. Клан Волков all - 9\n   ✨ Искры беседы: \d+\n\n2\. Таверна - 3\n/);
+  assertMatch(m.message, /\n🌍 Всего бесед: 3\n💬 Всего сообщений: 13$/);
+  assert(!/\[id|@all|https|vk\.me/.test(m.message), "без разметки, упоминаний и закрытых ссылок");
+
+  await t.msg(102, "/рейтинг бесед неделя", { peer_id: C2 });
+  m = t.vk.last("messages.send");
   assertEquals(m.peer_id, C2);
   assertMatch(m.message, /Рейтинг бесед за 7 дней/);
   // C1: 9 сообщений + 3×50 + 1×100 = 259; C2: 3 (с самой командой) + 3×50 = 153
   assertMatch(m.message, /🥇 Клан Волков all\n\s+⭐ 259 очк\.\s+💬 9\s+👥 3\s+⚔ 1/);
-  assertMatch(m.message, /🥈 Таверна ⬅\n\s+⭐ 153 очк\.\s+💬 3\s+👥 3\s+⚔ 0/);
+  assertMatch(m.message, /🥈 Таверна ⬅\n\s+⭐ 154 очк\.\s+💬 4\s+👥 3\s+⚔ 0/);
   assert(!/\[id|@all|https/.test(m.message), "без разметки, упоминаний и ссылок");
   assertMatch(m.message, /Эта беседа: 2 место из 2/);
 
@@ -38,10 +45,12 @@ Deno.test("рейтинг бесед: очки, места, названия б�
   assertMatch(t.vk.last().message, /Рейтинг бесед: участвует/);
   await t.press(104, { a: "ck", k: "o:rating", c: C2 });
   assertMatch(t.vk.last().message, /Рейтинг бесед: скрыта/);
-  await t.msg(105, "/топ бесед", { peer_id: C2 });
+  await t.msg(105, "/топ бесед неделя", { peer_id: C2 });
   m = t.vk.last("messages.send");
   assert(!/Таверна/.test(m.message));
   assertMatch(m.message, /скрыта из рейтинга/);
+  await t.msg(105, "/топ бесед", { peer_id: C2 });
+  assert(!/Таверна/.test(t.vk.last("messages.send").message), "скрытая беседа и за сегодня не видна");
 
   // в личке: вкладка общего топа
   await t.press(101, { a: "top", t: "chats" });
