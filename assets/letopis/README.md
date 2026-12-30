@@ -79,12 +79,31 @@
 | Браки | `bonds.ts` | `braki` | две фигурки и кольцо |
 | Итоги автобоя | `auto.ts` | `avtoboj` | герой у костра, свиток итогов |
 
+## Замены старых картинок (`zameny/`)
+
+Рисунок пером вместо картинок от нейросети в `assets/media`. Имя и размер как у старого файла (650×400),
+поэтому замена один в один: положить `zameny/<имя>.jpg` на место `assets/media/<имя>.jpg`. На картинках нет текста,
+имён и цифр. Люди собраны из `src/figures.js`: у каждого своя одежда, шапка, борода и предмет.
+
+| Старый файл | Новый | Что на картинке |
+| --- | --- | --- |
+| `media/shop.jpg` | `zameny/shop.jpg` | лавочник с весами за прилавком, полки со склянками |
+| `media/forge.jpg` | `zameny/forge.jpg` | горн, наковальня, кузнец с молотом, стойка мечей |
+| `media/alch.jpg` | `zameny/alch.jpg` | котёл с зельем, алхимик в колпаке, травы, кот |
+| `media/market.jpg` | `zameny/market.jpg` | ряды с навесами: оружие, плоды, кристаллы, покупатели |
+| `media/guard.jpg` | `zameny/guard.jpg` | дракон-змей на груде золота |
+| `media/gather.jpg` | `zameny/gather.jpg` | вход в рудник, кристаллы, кирка, травница с корзиной |
+| `media/treasure.jpg` | `zameny/treasure.jpg` | сундук с золотом и камнями, свечи, книга |
+| `media/quests.jpg` | `zameny/quests.jpg` | доска с листами заданий, кинжал, путник |
+| `media/fair.jpg` | `zameny/fair.jpg` | зимняя ярмарка: ель со звездой, подарки, лавки |
+| `media/tavern.jpg` | `zameny/tavern.jpg` | очаг, стол с кружками, гости, бочки |
+
 ## Как пересобрать
 
 ```
 cd assets/letopis
 npm install @resvg/resvg-js
-node src/boss.js && node src/frames.js && node src/chat.js && node src/scenes.js && node src/zaglushki.js
+node src/boss.js && node src/frames.js && node src/chat.js && node src/scenes.js && node src/zaglushki.js && node src/zameny1.js
 ```
 
 Картинки появятся в `build/` (папка в .gitignore). `chat.js` берёт `eskiz-boss.png` из `build/`, поэтому `boss.js` запускается первым.
