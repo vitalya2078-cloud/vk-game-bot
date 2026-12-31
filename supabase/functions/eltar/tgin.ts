@@ -4,6 +4,15 @@ import type { Bot, IncomingMessage } from "./bot.ts";
 import { person, type Tg } from "./tg.ts";
 import type { Store } from "./store.ts";
 
+/** Лицо бота в Телеграме: имя, текст до «Начать», строка в профиле и ссылках. Поменяли - поднять v и открыть /eltar/tg?face=1. */
+export const FACE = {
+  v: "1",
+  name: "Хроники Эльтара",
+  about: "Эль, летописец Эльтара: ведёт группы, игры и викторины. А в личке ждёт целый мир: герои, битвы и питомцы.",
+  text: "Привет! Я Эль, летописец мира Эльтар.\n\n💬 В группе: правила и порядок, топы, викторины, игры и тёплые действия. Герой для этого не нужен.\n\n⚔ В личке: создайте героя, ходите в походы, бейте боссов, растите питомцев.\n\nНажмите «Начать» или добавьте меня в свою группу.",
+  photo: "https://raw.githubusercontent.com/vitalya2078-cloud/vk-game-bot/main/assets/tg/bot.jpg",
+};
+
 /** Команды с косой чертой: Телеграм разрешает в них только латиницу. */
 export const COMMANDS: { c: string; to: string; about: string; chat?: boolean }[] = [
   { c: "menu", to: "меню", about: "Главное меню", chat: true },

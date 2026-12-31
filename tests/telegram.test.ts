@@ -41,7 +41,7 @@ class FakeTg {
     if (m === "getMe") return Promise.resolve({ id: ME.id, username: ME.login });
     if (m === "getChatAdministrators") return Promise.resolve(this.admins);
     if (m === "getChat") return Promise.resolve({ invite_link: "https://t.me/+TEST" });
-    if (/^(editMessageText|deleteMessages?|answerCallbackQuery|sendChatAction|banChatMember|unbanChatMember|leaveChat|(un)?pinChatMessage|setChatTitle|setWebhook|setMyCommands|forwardMessages)$/.test(m)) return Promise.resolve(true);
+    if (/^(editMessageText|deleteMessages?|answerCallbackQuery|sendChatAction|banChatMember|unbanChatMember|leaveChat|(un)?pinChatMessage|setChatTitle|setWebhook|setMyCommands|setMyName|setMyDescription|setMyShortDescription|setMyProfilePhoto|forwardMessages)$/.test(m)) return Promise.resolve(true);
     return Promise.reject(new Error(`Телеграм не знает ${m}`));
   };
   said = () => this.calls.filter((c) => /^(sendMessage|sendPhoto|editMessage(Text|Media))$/.test(c.m));
@@ -219,6 +219,26 @@ Deno.test("телеграм: вход только с секретом, повт
   await send(hook.secret_token);
   assertEquals(f.said().length, n, "повтор события");
   await off.close(); await app.close(); await db.close();
+});
+
+Deno.test("телеграм: лицо бота ставится один раз и влезает в пределы Телеграма", async () => {
+  const { db, store } = await makeDb(), f = new FakeTg(), real = globalThis.fetch;
+  const app = createApp({ token: "t", dbUrl: "", selfUrl: "https://x/eltar", pool: 1, store, vk: new FakeVk(), tg: f.call });
+  globalThis.fetch = () => Promise.resolve(new Response(new Uint8Array([255, 216])));
+  const go = async () => await (await app.handle(new Request("https://x/eltar/tg?face=1"))).text();
+  try {
+    f.fail.setMyName = new TgError(429, "Too Many Requests", 60);
+    assertMatch(await go(), /ошибка/);
+    assertMatch(await go(), /поставлено/);
+    const p = (m: string) => f.calls.findLast((c) => c.m === m)!;
+    assertEquals(p("setMyName").p.name, "Хроники Эльтара");
+    assert(p("setMyDescription").p.description.length <= 512 && p("setMyShortDescription").p.short_description.length <= 120);
+    assert(p("setMyProfilePhoto").files?.pic.length);
+    f.reset();
+    assertMatch(await go(), /уже стоит/);
+    assertEquals(f.calls.length, 0);
+  } finally { globalThis.fetch = real; }
+  await app.close(); await db.close();
 });
 
 Deno.test("телеграм: ключ не попадает в текст ошибки", async () => {

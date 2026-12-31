@@ -14,7 +14,7 @@ import { GROUP_EVENTS } from "./mir.ts";
 import { sqlRpc, Store } from "./store.ts";
 import { VkApi, VkClient } from "./vk.ts";
 import { Net, Tg, tgCall, type TgCall } from "./tg.ts";
-import { COMMANDS, TgIn } from "./tgin.ts";
+import { COMMANDS, FACE, TgIn } from "./tgin.ts";
 import { uploadCover, uploadMedia } from "./media.ts";
 import { refreshLiveCover } from "./livecover.ts";
 import { exportTable, moveKey, MOVED } from "./move.ts";
@@ -128,9 +128,26 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
   const tgin = net ? new TgIn({ bot, tg: net.tg, store, me, gid: () => myGroupId() }) : null;
   /** Секрет, с которым Телеграм приходит к нам: из ключа, хранить не нужно. */
   const tgSecret = async () => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`eltar-tg:${typeof o.tg === "string" ? o.tg : "test"}`))), (b) => b.toString(16).padStart(2, "0")).join("");
+  /** Имя, описания и аватар бота. Телеграм разрешает менять их редко, поэтому каждый вид ставим один раз. */
+  async function face(tg: TgCall): Promise<Response> {
+    try {
+      if (await store.kvGet("tg_face") === FACE.v) return text("Телеграм: оформление уже стоит");
+      const pic = await fetch(FACE.photo, { signal: AbortSignal.timeout(15_000) });
+      if (!pic.ok) return text(`Телеграм: нет картинки (${pic.status})`, 500);
+      await tg("setMyDescription", { description: FACE.text });
+      await tg("setMyShortDescription", { short_description: FACE.about });
+      await tg("setMyProfilePhoto", { photo: { type: "static", photo: "attach://pic" } }, { pic: new Uint8Array(await pic.arrayBuffer()) });
+      await tg("setMyName", { name: FACE.name });
+      await store.kvSet("tg_face", FACE.v);
+      return text("Телеграм: оформление поставлено");
+    } catch (e) {
+      return text(`Телеграм: ошибка - ${(e as Error).message}`, 500);
+    }
+  }
   async function telegram(req: Request): Promise<Response> {
     if (!tgin || !tgApi) return text("Телеграм не подключён");
     if (req.method === "GET") {
+      if (new URL(req.url).searchParams.get("face") === "1") return await face(tgApi);
       if (new URL(req.url).searchParams.get("setup") !== "1") return text("Телеграм: бот работает");
       try {
         const x = await me(), l = (chat: boolean) => COMMANDS.filter((c) => !chat || c.chat).map((c) => ({ command: c.c, description: c.about }));
