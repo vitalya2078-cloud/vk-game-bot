@@ -4,7 +4,7 @@
 import { quizOf } from "../supabase/functions/eltar/chatquiz.ts";
 import { priceOf } from "../supabase/functions/eltar/quizcat.ts";
 import { QUIZ_GOLD } from "../supabase/functions/eltar/meta.ts";
-import { assert, assertEquals, assertMatch, assertRejects } from "jsr:@std/assert@1";
+import { assert, assertEquals, assertMatch, assertNotMatch, assertRejects } from "jsr:@std/assert@1";
 import { kbPayloads, makeBot } from "./harness.ts";
 import { bump, newPlayerData, Player, stats, tick } from "../supabase/functions/eltar/engine.ts";
 import { ClassId } from "../supabase/functions/eltar/content.ts";
@@ -413,7 +413,16 @@ Deno.test("админ: поиск героя, ошибки, расширенна
   assertMatch(lastMsg(t), /Активность[\s\S]*за день/);
   await t.store.logError("test", "boom");
   await t.msg(U, "adm-errors");
-  assertMatch(lastMsg(t), /boom/);
+  assertMatch(lastMsg(t), /Ошибок за сутки: 1[\s\S]*boom/);
+  // старая ошибка видна только по кнопке «Все»
+  await t.db.query("update eltar.errors set at = now() - interval '25 hours'");
+  await t.msg(U, "adm-errors");
+  assertMatch(lastMsg(t), /За сутки ошибок нет/);
+  await t.press(U, { a: "hp", k: "era" });
+  assertMatch(lastMsg(t), /за всё время[\s\S]*boom/);
+  t.vk.reset();
+  await t.press(V, { a: "hp", k: "era" });
+  assertNotMatch(JSON.stringify(t.vk.calls), /boom/, "чужому не открывается");
   await t.msg(V, "adm-find арвен");
   assert(!/Арвенталь/.test(lastMsg(t)), "не админу - нет");
   await t.db.close();

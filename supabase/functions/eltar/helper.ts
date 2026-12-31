@@ -115,7 +115,7 @@ export class Helpers {
     await this.staff(u);
     if (p.k === "list") return { ...(await this.open(u)), fresh: true };
     if (p.k === "st") return { ...(await admin("adm")), fresh: true };
-    if (p.k === "er") return { ...(await admin("adm-errors")), fresh: true };
+    if (p.k === "er" || p.k === "era") return { ...(await admin(p.k === "er" ? "adm-errors" : "adm-errors все")), fresh: true };
     const id = Number(p.i), x = await this.d.store.askGet(id) as Ask | null;
     if (!x) throw new GameError("Такого вопроса нет.");
     if (x.state !== "open") return { text: "", snack: "Этот вопрос уже закрыт" };

@@ -5358,7 +5358,7 @@ export class Bot {
         "• adm-ссылка indi - ссылка для рекламы с меткой поста",
         "• adm-источники - сколько людей пришло с каждой метки",
         "• adm-find имя - найти героя",
-        "• adm-errors - последние ошибки бота",
+        "• adm-errors - ошибки бота за сутки, adm-errors все - за всё время",
         "• adm-комменты выкл - не отвечать в комментариях группы",
         "• adm-виджет - виджет в шапке группы",
         "• adm-снять 12 - убрать действие, картинку или беседу с витрины",
@@ -5647,9 +5647,12 @@ export class Bot {
       return id ? this.helpers.toggle(id) : this.helpers.all();
     }
     if (op === "adm-errors") {
-      const rows = await this.store.errors(10);
-      if (!rows.length) return { text: "Ошибок нет 🙂" };
-      return { text: ["⚠ Последние ошибки:", ...rows.map((r) => `🕒 ${new Date(r.at).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })}\n📍 ${r.place}\n${r.msg.slice(0, 300)}`)].join("\n\n").slice(0, 4000) };
+      // обычно нужны только свежие: давно исправленное пугает зря. Старые - кнопкой «Все» или «adm-errors все»
+      const all = parts[1] === "все", n = all ? 10 : await this.store.errorsSince(24 * 60);
+      const kb = all ? undefined : inline([[btn.cb("🗂 Все", { a: "hp", k: "era" })]]);
+      const rows = n ? await this.store.errors(Math.min(n, 10)) : [];
+      if (!rows.length) return { text: all ? "Ошибок нет 🙂" : "✅ За сутки ошибок нет", kb };
+      return { kb, text: [all ? "⚠ Последние ошибки за всё время:" : `⚠ Ошибок за сутки: ${n}${n > 10 ? ", вот последние 10" : ""}`, ...rows.map((r) => `🕒 ${new Date(r.at).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })}\n📍 ${r.place}\n${r.msg.slice(0, 300)}`)].join("\n\n").slice(0, 4000) };
     }
     if (op === "adm-boss") {
       const r = await maybeSpawn({ store: this.store, vk: this.vk, rng: this.rng, now: this.now }, true);
