@@ -5000,11 +5000,12 @@ export class Bot {
     if (!th) return undefined;
     const top = rows.slice(0, 3).map((r) => ({ name: r.name, n: r.sp ?? 0 })), k = JSON.stringify([sid, top]);
     if (this.seasonShot.k === k) return this.seasonShot.id;
-    const shared = !this.vk.other; // в Телеграме картинка живёт только в памяти этого запуска
+    const shared = !this.vk.other?.(peer); // в Телеграме картинка живёт только в памяти этого запуска
     const was = shared ? JSON.parse((await this.store.kvGet("season_pic")) || "null") as { k: string; id: string } | null : null;
     if (was?.k === k) return (this.seasonShot = was).id;
     const g = SEASON_GIFTS[th.gift];
-    const id = await this.upload(peer, await seasonCard({ month: sid % 12, name: seasonName(sid), title: th.first, gift: `Кристаллы, ${g.n} ${g.name.replace("за каждый", "за")}`, top }));
+    // адрес 0 - картинка группы, её видят все; загруженная в чью-то личку другим может не показаться
+    const id = await this.upload(shared ? 0 : peer, await seasonCard({ month: sid % 12, name: seasonName(sid), title: th.first, gift: `Кристаллы, ${g.n} ${g.name.replace("за каждый", "за")}`, top }));
     this.seasonShot = { k, id };
     if (shared) await this.store.kvSet("season_pic", JSON.stringify(this.seasonShot));
     return id;

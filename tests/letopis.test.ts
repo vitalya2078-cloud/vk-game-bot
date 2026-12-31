@@ -164,6 +164,7 @@ Deno.test("сезон: в личке топ с картинкой месяца, 
   await local(async () => {
     const one = await pic(A);
     assertMatch(one, /^photo/);
+    assertEquals(t.uploads.at(-1), 0, "общую картинку грузим от группы");
     assertEquals(await pic(B), one); // та же картинка, второй раз не рисуем
     await t.db.query(`update eltar.players set data = data || '{"sid": 24324, "sp": 90}'::jsonb, version = version + 1 where id = $1`, [B]);
     assert(await pic(B) !== one);
