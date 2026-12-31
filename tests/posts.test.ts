@@ -67,3 +67,13 @@ Deno.test("посты: гифка уходит документом", async () =
   assertMatch(await queuePosts(vk, store, 5, now, 10, get), /отложено 1, осталось 0/);
   assertEquals(sent[0].attachments, "doc9_7");
 });
+
+Deno.test("посты: правка вышедшей записи, новую не создаёт", async () => {
+  const kv = new Map<string, string>(), did: [string, any][] = [], now = 1_800_000_000_000;
+  const store = { kvGet: async (k: string) => kv.get(k), kvSet: async (k: string, v: string) => void kv.set(k, v) };
+  const vk = { call: async (m: string, p: any) => { did.push([m, p]); return 1 as any; } };
+  kv.set("post_queue", JSON.stringify([{ n: 1, at: 0, edit: 121, text: "раз", pics: ["doc9_7"] }]));
+  assertMatch(await queuePosts(vk, store, 5, now, 10), /отложено 1, осталось 0/);
+  assertEquals(did.map((x) => x[0]), ["wall.edit"]);
+  assertEquals([did[0][1].post_id, did[0][1].attachments], [121, "doc9_7"]);
+});

@@ -2,12 +2,12 @@
 import { ASSETS } from "./assets.ts";
 interface Vk { call<T>(method: string, params: Record<string, unknown>): Promise<T> }
 interface Kv { kvGet(k: string): Promise<string | null | undefined>; kvSet(k: string, v: string): Promise<unknown> }
-export interface QueuedPost { n: number; at: number; text: string; /** картинки и гифки: имена файлов из assets/wall, до 10 */ pics?: string[] }
+export interface QueuedPost { n: number; at: number; text: string; /** картинки и гифки: имена файлов из assets/wall, до 10 */ pics?: string[]; /** номер уже вышедшей записи: не новая, а правка этой */ edit?: number }
 
 const BASE = `${ASSETS}/wall`;
 
-/** Ключу сообщества загрузка на стену закрыта (ошибка 27), поэтому берём картинку, загруженную для сообщений. */
-async function photo(vk: Vk, name: string, get: typeof fetch): Promise<string> {
+/** Ключу сообщества загрузка на стену закрыта (ошибка 27), поэтому берём картинку, загруженную для сообщений. Внимание: ВК такую запись принимает, а фото молча выбрасывает (31.12, запись 121). На стену ставить .gif. */
+export async function photo(vk: Vk, name: string, get: typeof fetch = fetch): Promise<string> {
   if (!/^[a-z0-9_-]+\.jpg$/.test(name)) throw new Error(`странное имя файла ${name}`);
   const img = await get(`${BASE}/${name}`);
   if (!img.ok) throw new Error(`файл ${name}: HTTP ${img.status}`);
@@ -44,7 +44,7 @@ export async function queuePosts(vk: Vk, kv: Kv, gid: number, now: number, limit
   let done = 0;
   while (done < limit && list.length) {
     const p = list[0];
-    if (!p.text?.trim() || p.at * 1000 < now + 120_000) return `посты: отложено ${done}, №${p.n} пропущен по времени или пустой, осталось ${list.length}`;
+    if (!p.text?.trim() || (!p.edit && p.at * 1000 < now + 120_000)) return `посты: отложено ${done}, №${p.n} пропущен по времени или пустой, осталось ${list.length}`;
     let id: number;
     try {
       // ВК через раз отвечает пустотой: пробуем каждую картинку до 4 раз, загруженные сразу запоминаем в очереди
@@ -61,7 +61,8 @@ export async function queuePosts(vk: Vk, kv: Kv, gid: number, now: number, limit
         await kv.kvSet("post_queue", JSON.stringify(list));
       }
       // guid не даёт ВК создать вторую такую же запись при повторе
-      id = (await vk.call<{ post_id: number }>("wall.post", { owner_id: -gid, from_group: 1, message: p.text, publish_date: p.at, attachments: pics.join(",") || undefined, guid: `eltar-post-${p.n}` })).post_id;
+      if (p.edit) await vk.call("wall.edit", { owner_id: -gid, post_id: p.edit, message: p.text, attachments: pics.join(",") || undefined });
+      id = p.edit ?? (await vk.call<{ post_id: number }>("wall.post", { owner_id: -gid, from_group: 1, message: p.text, publish_date: p.at, attachments: pics.join(",") || undefined, guid: `eltar-post-${p.n}` })).post_id;
     } catch (e) {
       return `посты: отложено ${done}, на №${p.n} ошибка: ${(e as Error).message}, осталось ${list.length}`;
     }

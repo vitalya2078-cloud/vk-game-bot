@@ -67,6 +67,7 @@ import { UnionEvents } from "./uevents.ts";
 import { BRAG_RARITY, bragBtn, bragView } from "./brag.ts";
 import { COLLECT, gained, isPrize, prizes } from "./collect.ts";
 import { chatAvatar, chatPhoto } from "./media.ts";
+import { photo as wallPhoto } from "./posts.ts";
 import { OPTS } from "./options.ts";
 import { helpOn, Missed } from "./missed.ts";
 import { almost, restOk, said as spoken, sureName, tidy } from "./speech.ts";
@@ -990,8 +991,12 @@ export class Bot {
       if (!id) return "правила отправлены, номера нет";
       return await this.vk.call("messages.pin", { peer_id: peer, conversation_message_id: id }).then(() => "правила закреплены", (e) => `закрепить не вышло: ${(e as Error).message}`);
     }
-    const share = cmd.match(/^!пост (\d+)\s+([\s\S]+)$/); // «!пост 123 текст»: сообщение от бота с записью группы внизу
-    if (share) return (await this.union.post(peer, share[2], { attachment: `wall-${await this.chat.groupId()}_${share[1]}` })) ? "отправлено" : "не ушло";
+    // «!пост 123 noviy-god.jpg текст»: сообщение от бота с картинкой из assets/wall (необязательно) и записью группы внизу
+    const share = cmd.match(/^!пост (\d+)\s+(?:([a-z0-9_-]+\.jpg)\s+)?([\s\S]+)$/);
+    if (share) {
+      const pic = share[2] ? `${await wallPhoto(this.vk, share[2])},` : "";
+      return (await this.union.post(peer, share[3], { attachment: `${pic}wall-${await this.chat.groupId()}_${share[1]}` })) ? "отправлено" : "не ушло";
+    }
     if (cmd === "!итог") {
       await this.send(peer, { text: await this.chat.panel.all(peer) });
       return "итог отправлен";

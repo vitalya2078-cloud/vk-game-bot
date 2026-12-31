@@ -65,6 +65,9 @@ Deno.test("оформление беседы: аватарка и закрепл
     assertEquals(await t.bot.lesson(CHAT, "!правила tartar-shapka"), "правила закреплены");
     assertEquals(did.find((x) => x[0] === "messages.send")![1].attachment, "photo-5_7_k");
     assertEquals(did.at(-1)![1].conversation_message_id, 9);
+    assertEquals(await t.bot.lesson(CHAT, "!пост 77 noviy-god.jpg С наступающим!"), "отправлено");
+    assert(/^photo-5_7_k,wall-\d+_77$/.test(String(did.at(-1)![1].attachment)));
+    assertEquals(did.at(-1)![1].message, "С наступающим!");
   } finally {
     globalThis.fetch = net;
   }
