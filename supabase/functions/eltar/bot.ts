@@ -983,6 +983,13 @@ export class Bot {
       return `всего ${l.length}, последний ${l.at(-1)?.conversation_message_id ?? 0}; ` + l.filter((x) => x.from_id < 0 && /\[id\d|@id\d/.test(x.text ?? "")).map((x) => `${x.conversation_message_id} ${JSON.stringify(x.text).slice(0, 160)}${x.format_data ? " +оформление" : ""}`).join(" || ");
     }
     if (/^!имя \d+$/.test(cmd)) return (await this.chat.mend(peer, Number(cmd.slice(5)))) ? "поправлено" : "поправлять нечего";
+    // «!состав 1 2 3»: здесь ли эти люди и даёт ли ВК боту их исключить. В беседу ничего не пишем
+    if (/^!состав( -?\d+)*$/.test(cmd)) {
+      const r = await this.vk.call<{ count?: number; items?: { member_id: number; is_admin?: boolean; is_owner?: boolean; can_kick?: boolean }[] }>("messages.getConversationMembers", { peer_id: peer, count: 200 });
+      const l = r.items ?? [], gid = await this.chat.groupId(), me = l.find((x) => x.member_id === -gid);
+      const one = (id: number) => { const x = l.find((y) => y.member_id === id); return `${id}: ${x ? `здесь${x.is_admin ? ", админ" : ""}, исключить ${x.can_kick ? "можно" : "нельзя"}` : "нет в беседе"}`; };
+      return `всего ${r.count ?? l.length}, в ответе ${l.length}, бот ${me?.is_admin ? "админ" : "не админ"}, исключить можно ${l.filter((x) => x.can_kick).length}; ${cmd.split(" ").slice(1).map((x) => one(Number(x))).join("; ")}`;
+    }
     if (cmd === "!ссылка") return (await this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 })).link;
     if (cmd.startsWith("!коротко ")) return await this.chat.shortLink(cmd.slice(9).trim());
     if (cmd.startsWith("!фото ")) {

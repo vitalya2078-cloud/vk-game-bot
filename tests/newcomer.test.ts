@@ -243,3 +243,20 @@ Deno.test("автокик тихих: предупреждение не дошл
   assertMatch(last(t), /напишите хоть слово/);
   await t.db.close();
 });
+
+Deno.test("автокик тихих: убрал другой - отсчёт снят; отказ ВК в журнале с причиной", async () => {
+  const t = await makeBot(), call = t.vk.call.bind(t.vk);
+  t.vk.chatAdmins = [ADMIN];
+  await say(t, ADMIN, "Эль, автокик новичков 7");
+  for (const id of [A, B, C]) await join(t, id);
+  await t.db.query(`update eltar.chats set ext = jsonb_set(ext, '{nk,at}', to_jsonb(now() - interval '60 days'))`);
+  await t.msg(ADMIN, "", { peer_id: CHAT, action: { type: "chat_kick_user", member_id: A } });
+  assertEquals((await ext(t, A)).jn, undefined);
+  for (const id of [B, C]) { await age(t, id, "jn", 24 * 9); await t.db.query("update eltar.chat_members set ext = ext || jsonb_build_object('jw', now() - interval '30 hours') where user_id = $1", [id]); }
+  t.vk.call = ((m: string, p: Record<string, unknown>) => m === "messages.removeChatUser" ? Promise.reject(new Error(Number(p.member_id) === B ? "VK 935: User not found in chat" : "VK 15: Access denied")) : call(m, p)) as typeof t.vk.call;
+  assertEquals(await t.bot.chat.news.sweep(), 0);
+  const l = (await t.db.query<{ target: string; detail: string }>("select target, detail from eltar.chat_modlog where action = 'quiet' order by target")).rows;
+  assertEquals(l.map((x) => [Number(x.target), x.detail]), [[B, "уже нет в беседе"], [C, "не удалось исключить, ответ ВК 15"]]);
+  assertEquals((await ext(t, C)).jn, undefined);
+  await t.db.close();
+});

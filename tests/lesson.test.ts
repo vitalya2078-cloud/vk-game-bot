@@ -84,3 +84,14 @@ Deno.test("«!пост»: сообщение в беседу с записью �
   assert(/^wall-\d+_77$/.test(m.attachment));
   await t.db.close();
 });
+
+Deno.test("служебное: «!состав» говорит, кто в беседе, и ничего туда не пишет", async () => {
+  const t = await makeBot({ owner: OWNER } as any);
+  t.vk.chatAdmins = [OWNER];
+  t.vk.members = [{ id: 71 }];
+  t.vk.reset();
+  const r = await t.bot.lesson(CHAT, "!состав 71 72");
+  assert(/бот админ/.test(r) && /71: здесь/.test(r) && /72: нет в беседе/.test(r), r);
+  assertEquals(t.vk.out().length, 0);
+  await t.db.close();
+});

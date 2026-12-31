@@ -540,7 +540,10 @@ export class ChatModule {
   }
 
   async kick(peer: number, user: number) {
-    await this.vk.call("messages.removeChatUser", { chat_id: peer - CHAT_PEER, member_id: user });
+    await this.vk.call("messages.removeChatUser", { chat_id: peer - CHAT_PEER, member_id: user }).catch((e) => {
+      console.error("kick", peer, user, (e as Error).message); // зовущие отказ глотают, а причину знать надо
+      throw e;
+    });
   }
 
   /** Служебные события беседы: вход участника, добавление бота. */
@@ -555,6 +558,8 @@ export class ChatModule {
         await this.extra.setExt(m.peer_id, { su: { s: "out" } }).catch((e) => console.error("su", e));
         return null;
       }
+      // убрал кто-то другой: молчуна больше не ждём, иначе предупредим и станем исключать того, кого нет
+      if (member > 0 && member !== m.from_id) await this.store.memberExt(m.peer_id, member, { jn: null, jw: null }).catch((e) => console.error("jn", e));
       if (member > 0 && member !== m.from_id && (await this.store.chat(m.peer_id)).ext?.aq) await this.store.memberExt(m.peer_id, member, { aq: null }).catch((e) => console.error("aq", e));
       if (member <= 0 || member !== m.from_id) return null;
       await this.store.memberExt(m.peer_id, member, { left_at: new Date().toISOString(), ag: null, av: null, aq: null }).catch((e) => console.error("left_at", e));

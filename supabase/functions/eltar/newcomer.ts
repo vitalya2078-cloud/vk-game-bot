@@ -313,9 +313,9 @@ export class Newcomers {
             warn.push(x.user_id);
             continue;
           }
-          const ok = await this.c.kick(peer, x.user_id).then(() => true).catch(() => false);
+          const no = await this.c.kick(peer, x.user_id).then(() => "", (e) => String((e as Error)?.message ?? e)), ok = !no;
           await this.store.memberExt(peer, x.user_id, { jn: null, jw: null });
-          this.c.log(peer, 0, x.user_id, "quiet", ok ? "исключён" : "не удалось исключить");
+          this.c.log(peer, 0, x.user_id, "quiet", ok ? "исключён" : /VK 935\b/.test(no) ? "уже нет в беседе" : `не удалось исключить${/VK (\d+)/.test(no) ? `, ответ ВК ${/VK (\d+)/.exec(no)![1]}` : ""}`);
           if (ok) out.push(x.user_id);
         }
         const names = async (ids: number[]) => (await Promise.all(ids.map((id) => this.c.link(id)))).join(", ");
