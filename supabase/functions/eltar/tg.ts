@@ -436,3 +436,11 @@ export class Net implements VkApi {
     return this.vk.call<T>(method, vkClean(p));
   }
 }
+
+/** ВК для мира Телеграма: людей ВК здесь нет, поэтому наружу можно только спросить номер сообщества (он стоит в ссылках на бота). */
+export class NoVk implements VkApi {
+  constructor(private vk: VkApi) {}
+  call<T = any>(method: string, p: P): Promise<T> {
+    return method === "groups.getById" ? this.vk.call<T>(method, p) : Promise.reject(new VkError(100, `${method}: в Телеграме этого нет`));
+  }
+}

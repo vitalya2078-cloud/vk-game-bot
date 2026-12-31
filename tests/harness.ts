@@ -2,7 +2,7 @@
 
 import { PGlite } from "npm:@electric-sql/pglite@0.3";
 import { Bot } from "../supabase/functions/eltar/bot.ts";
-import { sqlRpc, Store } from "../supabase/functions/eltar/store.ts";
+import { sqlRpc, Store, type World } from "../supabase/functions/eltar/store.ts";
 import type { VkApi } from "../supabase/functions/eltar/vk.ts";
 
 /** Ссылки из format_data - обратно в «[id5|Имя]»: так их проще сверять. Как текст ушёл в ВК - в поле shown. */
@@ -167,9 +167,9 @@ async function migrated(): Promise<File | Blob> {
   return x;
 }
 
-export async function makeDb() {
+export async function makeDb(world: World = "eltar") {
   const db = new PGlite({ loadDataDir: await (image ??= migrated()) });
-  const rpc = sqlRpc(async (q) => (await db.query<{ r: unknown }>(q)).rows);
+  const rpc = sqlRpc(async (q) => (await db.query<{ r: unknown }>(q)).rows, world);
   return { db, store: new Store(rpc) };
 }
 
@@ -186,7 +186,7 @@ export function seeded(seed = 42): () => number {
 }
 
 export async function makeBot(opts: { tg?: (store: Store, vk: VkApi) => VkApi; seed?: number; admins?: number[]; userVk?: () => Promise<VkApi | null>; rateLimit?: number; start?: number; owner?: number; aiKey?: string; webFetch?: typeof fetch; aiFetch?: typeof fetch; npc?: boolean; grow?: boolean; named?: boolean } = {}) {
-  const { db, store } = await makeDb();
+  const { db, store } = await makeDb(opts.tg ? "eltar_tg" : "eltar");
   const vk = new FakeVk();
   let clock = opts.start ?? Date.UTC(2026, 11, 18, 12, 0, 0);
   const uploads: number[] = [];

@@ -28,17 +28,20 @@ P
 sborka)
   D=$(mktemp -d); trap 'git worktree remove --force "$D/w" 2>/dev/null || true; rm -rf "$D"' EXIT
   SHA=$(git rev-parse HEAD); git worktree add -q --detach "$D/w" HEAD
-  (cd "$D/w" && deno run -A npm:esbuild@0.25.5 supabase/functions/eltar/index.ts --bundle --format=esm --target=esnext --charset=utf8 --log-level=warning \
-    '--external:https://*' '--external:npm:*' '--external:node:*' --outfile="$D/eltar.js")
-  # запускается ли файл сам по себе: Deno.serve стоит последней строкой, до неё должны загрузиться все модули
-  (cd "$D" && ELTAR_VK_TOKEN=x SUPABASE_DB_URL=postgres://a:a@127.0.0.1:1/a SUPABASE_URL=https://x.supabase.co DENO_SERVE_ADDRESS=tcp:127.0.0.1:8791 timeout 6 deno run --no-lock -A eltar.js >"$D/log" 2>&1 || true) &
-  for _ in $(seq 20); do sleep 0.5; grep -qi "listening on" "$D/log" && OK=1 && break; done
-  [ "${OK:-}" ] || { echo "сборка не запускается"; cat "$D/log"; exit 1; }
-  B1=$(git hash-object -w "$D/eltar.js"); T1=$(printf '100644 blob %s\teltar.js\n' "$B1" | git mktree)
+  build() { # имя файла сборки, вход, порт проверки
+    (cd "$D/w" && deno run -A npm:esbuild@0.25.5 "supabase/functions/eltar/$2" --bundle --format=esm --target=esnext --charset=utf8 --log-level=warning \
+      '--external:https://*' '--external:npm:*' '--external:node:*' --outfile="$D/$1")
+    # запускается ли файл сам по себе: Deno.serve стоит последней строкой, до неё должны загрузиться все модули
+    (cd "$D" && ELTAR_VK_TOKEN=x ELTAR_TG_TOKEN=x SUPABASE_DB_URL=postgres://a:a@127.0.0.1:1/a SUPABASE_URL=https://x.supabase.co DENO_SERVE_ADDRESS=tcp:127.0.0.1:$3 timeout 6 deno run --no-lock -A "$1" >"$D/$1.log" 2>&1 || true) &
+    OK=; for _ in $(seq 20); do sleep 0.5; grep -qi "listening on" "$D/$1.log" && OK=1 && break; done
+    [ "$OK" ] || { echo "сборка $1 не запускается"; cat "$D/$1.log"; exit 1; }
+  }
+  build eltar.js index.ts 8791; build eltar-tg.js indextg.ts 8792
+  T1=$(for f in eltar.js eltar-tg.js; do printf '100644 blob %s\t%s\n' "$(git hash-object -w "$D/$f")" $f; done | git mktree)
   C1=$(git commit-tree "$T1" -m "Сборка $SHA"); git push -q -f origin "$C1:refs/heads/vypusk"
   R=$(git remote get-url origin | sed -E 's#.*[/:]([^/]+/[^/]+)$#\1#; s#\.git$##')
   ls -la "$D/eltar.js" | awk '{print "сборка, байт:", $5}'
-  gh api "repos/$R/contents/eltar.js?ref=$C1" --jq .download_url ;;
+  for f in eltar-tg.js eltar.js; do gh api "repos/$R/contents/$f?ref=$C1" --jq .download_url; done ;;
 media)
   export F B H
   find assets -type f -printf '%P\n' | sort | xargs -P 6 -I{} bash -c '

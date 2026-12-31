@@ -21,7 +21,6 @@ export const chatLevel = (all: number): { lvl: number; left: number } => { const
 export class Offers implements Pack {
   readonly id = "off";
   owner: () => Promise<number> = () => Promise.resolve(0);
-  isOwner: (u: number) => Promise<boolean> = () => Promise.resolve(false);
   send: (peer: number, v: View) => Promise<unknown> = () => Promise.resolve();
   link: (peer: number) => Promise<string> = () => Promise.reject(new Error("нет ссылки"));
   constructor(private c: ChatModule, private st: Store, private rng: Rng, private upload: (peer: number, jpg: Uint8Array) => Promise<string>) {}
@@ -157,7 +156,7 @@ export class Offers implements Pack {
       if (!(await this.st.use(0, u, `жалоба:${i}`, 1, 0, "2020-01-01", Date.now()))) await this.c.rp.report(`🚩 Жалоба на беседу с витрины, номер ${i}, от id${u}.\n\nСнять: adm-снять ${i}`);
       return { text: "", snack: "Спасибо, проверим." };
     }
-    if (!(await this.isOwner(u)) || peer !== u) throw new GameError("Эта кнопка только для владельца бота.");
+    if (u !== await this.owner() || peer !== u) throw new GameError("Эта кнопка только для владельца бота.");
     if (p.k !== "y" && p.k !== "n") throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");
     return { text: await this.judge(i, p.k === "y") };
   }

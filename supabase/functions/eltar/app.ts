@@ -13,7 +13,7 @@ import { DONUT_EVENTS } from "./donut.ts";
 import { GROUP_EVENTS } from "./mir.ts";
 import { sqlRpc, Store } from "./store.ts";
 import { VkApi, VkClient } from "./vk.ts";
-import { Net, Tg, tgCall, type TgCall } from "./tg.ts";
+import { Net, NoVk, Tg, tgCall, type TgCall } from "./tg.ts";
 import { COMMANDS, FACE, TgIn } from "./tgin.ts";
 import { uploadCover, uploadMedia } from "./media.ts";
 import { refreshLiveCover } from "./livecover.ts";
@@ -30,7 +30,7 @@ export interface AppOptions {
   /** соединений с базой */
   pool: number;
   vk?: VkApi;
-  /** бот Телеграма: ключ или готовый клиент (тесты). Нет - зеркало выключено, бот работает только в ВК */
+  /** бот Телеграма: ключ или готовый клиент (тесты). Задан - это отдельный бот со своим миром (схема eltar_tg), людей и групп ВК он не видит */
   tg?: string | TgCall;
   /** своя база (тесты) */
   store?: Store;
@@ -54,13 +54,14 @@ export function slowName(body: any): string {
 
 export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Response>; process: (body: any) => Promise<void>; bot: Bot; store: Store; vk: VkApi; groupId: () => Promise<number>; close: () => Promise<void> } {
   const VK_TOKEN = o.token;
-  const ADMIN_IDS = env("ELTAR_ADMIN_IDS").split(",").map((s) => parseInt(s.trim(), 10)).filter((n) => n > 0);
+  // хозяин и админы из секретов - люди ВК; в Телеграме они записаны в его базе: kv owner_id и bot_admins
+  const ADMIN_IDS = o.tg ? [] : env("ELTAR_ADMIN_IDS").split(",").map((s) => parseInt(s.trim(), 10)).filter((n) => n > 0);
   // владелец бота (фонд комиссий): секрет ELTAR_OWNER_ID, иначе запись owner_id в eltar.kv, иначе первый админ
-  const OWNER_ID = parseInt(env("ELTAR_OWNER_ID"), 10) || 0;
+  const OWNER_ID = o.tg ? 0 : parseInt(env("ELTAR_OWNER_ID"), 10) || 0;
   const SELF_URL = o.selfUrl;
   const WEB_URL = o.webUrl ?? (env("ELTAR_WEB_URL") || undefined);
   /** мини-приложение ВК: ELTAR_MINI_APP - номер, ELTAR_MINI_SECRET - защищённый ключ */
-  const mini = { app: parseInt(env("ELTAR_MINI_APP"), 10) || 0, secret: env("ELTAR_MINI_SECRET").trim() };
+  const mini = { app: o.tg ? 0 : parseInt(env("ELTAR_MINI_APP"), 10) || 0, secret: env("ELTAR_MINI_SECRET").trim() };
   const VKID_APP = env("ELTAR_VKID_APP") || DEFAULT_APP_ID;
   const AUTH_REDIRECT = `${SELF_URL}/auth`;
 
@@ -77,12 +78,12 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
       }
     }
   };
-  const store = o.store ?? new Store(sqlRpc(run));
+  const store = o.store ?? new Store(sqlRpc(run, o.tg ? "eltar_tg" : "eltar"));
   const vkOnly = o.vk ?? new VkClient(VK_TOKEN);
   const tgApi = !o.tg ? null : typeof o.tg === "string" ? tgCall(o.tg) : o.tg;
   let tgMe: Promise<{ id: number; login: string }> | null = null;
   const me = () => tgMe ??= tgApi!("getMe", {}).then((r) => ({ id: Number(r.id), login: String(r.username) })).catch((e) => { tgMe = null; throw e; });
-  const net = tgApi ? new Net(vkOnly, new Tg(tgApi, store, me, () => myGroupId())) : null;
+  const net = tgApi ? new Net(new NoVk(vkOnly), new Tg(tgApi, store, me, () => myGroupId())) : null;
   const vk: VkApi = net ?? vkOnly;
 
   /** Бот переехал: старая копия молчит, чтобы игроки не получали сообщения дважды. */
@@ -122,7 +123,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
 
   const isGameAdmin = async (id: number) => ADMIN_IDS.includes(id) || (await store.isAdmin(id).catch(() => false));
   const widget: WidgetCtx = { store, now: Date.now, groupId: () => myGroupId(), api: (t) => new VkClient(t) };
-  const adminVk = () => userVk(store, VKID_APP);
+  const adminVk = () => o.tg ? Promise.resolve(null) : userVk(store, VKID_APP);
   const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, ownerId: OWNER_ID, groupId: () => myGroupId().catch(() => 0), userVk: adminVk, rateLimit: 12, webUrl: WEB_URL, miniApp: mini.secret ? mini.app : 0, npc: !!o.dbUrl, aiKey: env("ELTAR_AI_KEY").trim(), aiSeal: VK_TOKEN });
   bot.setup.auto = true;
   const tgin = net ? new TgIn({ bot, tg: net.tg, store, me, gid: () => myGroupId() }) : null;
@@ -267,8 +268,10 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
   async function handle(req: Request): Promise<Response> {
     if (!VK_TOKEN) return text("ELTAR_VK_TOKEN не задан в секретах функции", 500);
     const url = new URL(req.url);
+    if (url.pathname.endsWith("/tg")) return telegram(req); // события Телеграма
+    // в мире Телеграма нет группы ВК, её обложки, постов, сайта и VK ID: только расписания самого бота
+    if (net && (req.method !== "GET" || url.pathname.endsWith("/auth") || [...url.searchParams.keys()].some((k) => !["tick", "autobattle", "outbox", "captcha", "remind", "notice", "lesson", "kb"].includes(k)))) return text("в Телеграме этого нет", 404);
     if (url.pathname.endsWith("/api")) return api(req); // игра в браузере
-    if (url.pathname.endsWith("/tg")) return telegram(req); // зеркало в Телеграме
     if (url.pathname.endsWith("/widget")) return widgetConnect(req, widget); // ключ виджета из мини-приложения
     if (url.pathname.endsWith("/sila")) return sila(req); // энергия за костёр и фонарь на сайте
     if (url.pathname.endsWith("/blog")) return blog(req, store, await vkSecret()); // счётчики новостей на сайте
@@ -354,7 +357,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
         await bot.tuned();
         // расписание (pg_cron раз в 10 минут): мировой босс, сезон, напоминания
         try {
-          const st = await sendStory(new VkClient(VK_TOKEN), store, await myGroupId(), Date.now()).catch((e) => (console.error("story", e), "история: ошибка"));
+          const st = net ? "" : await sendStory(new VkClient(VK_TOKEN), store, await myGroupId(), Date.now()).catch((e) => (console.error("story", e), "история: ошибка"));
           return text([st, await bot.tick()].filter(Boolean).join("\n"));
         } catch (e) {
           console.error("tick", e);

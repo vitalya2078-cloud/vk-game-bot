@@ -53,26 +53,28 @@ function literal(v: unknown): string {
  * (у параметров драйвера тип иногда «text», и тогда вызов не находит функцию с bigint).
  * Имена функций и аргументов проверяются по шаблону, строки экранируются.
  */
-export function buildCall(fn: string, args: Record<string, unknown>): string {
-  return `select ${callOf(fn, args)} as r`;
+/** Мир бота: eltar - ВКонтакте, eltar_tg - Телеграм. Устройство одно, люди и данные разные. */
+export type World = "eltar" | "eltar_tg";
+export function buildCall(fn: string, args: Record<string, unknown>, world: World = "eltar"): string {
+  return `select ${callOf(fn, args, world)} as r`;
 }
-function callOf(fn: string, args: Record<string, unknown>): string {
+function callOf(fn: string, args: Record<string, unknown>, world: World): string {
   if (!FN_RE.test(fn)) throw new Error(`bad function name ${fn}`);
   const list = Object.entries(args).map(([k, v]) => {
     if (!ARG_RE.test(k)) throw new Error(`bad arg ${k}`);
     return `${k} => ${literal(v)}`;
   });
-  return `eltar.${fn}(${list.join(", ")})`;
+  return `${world}.${fn}(${list.join(", ")})`;
 }
 
 /** Rpc поверх любого исполнителя SQL, возвращающего строки. */
-export function sqlRpc(exec: (sql: string) => Promise<{ r: unknown }[]>): Rpc {
+export function sqlRpc(exec: (sql: string) => Promise<{ r: unknown }[]>, world: World = "eltar"): Rpc {
   const one: Rpc = async (fn, args) => {
-    const rows = await exec(buildCall(fn, args));
+    const rows = await exec(buildCall(fn, args, world));
     return rows[0]?.r ?? null;
   };
   // jsonb_build_array сохраняет место каждого ответа; пустой ответ - null
-  one.many = async (calls) => ((await exec(`select jsonb_build_array(${calls.map(([fn, args]) => callOf(fn, args)).join(", ")}) as r`))[0]?.r ?? []) as unknown[];
+  one.many = async (calls) => ((await exec(`select jsonb_build_array(${calls.map(([fn, args]) => callOf(fn, args, world)).join(", ")}) as r`))[0]?.r ?? []) as unknown[];
   return one;
 }
 
