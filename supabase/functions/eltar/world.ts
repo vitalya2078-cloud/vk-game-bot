@@ -162,6 +162,8 @@ export interface TickDeps {
   npc?: boolean;
   /** админы игры (тревога об ошибках) */
   admins?: number[];
+  /** именная карточка первой тройке сезона; не вышла - уходит один текст */
+  seasonCard?: (w: { id: number; rank: number; sp: number; gems: number; gift: number }, sid: number) => Promise<string>;
   /** исключить не прошедших капчу (беседы) */
   captcha?: () => Promise<number>;
   /** сверка подписок VK Доната (раз в сутки) */

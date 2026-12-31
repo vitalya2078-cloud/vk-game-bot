@@ -12,9 +12,9 @@ const rid = () => Math.floor(Math.random() * 2e9);
 const codeOf = (e: unknown) => Number(String((e as Error)?.message ?? "").match(/VK (-?\d+)/)?.[1] ?? 0);
 
 /** Одно сообщение сразу многим (до 100). Возвращает, скольким дошло; закрывших личку помечает. */
-export async function sendChunk(vk: VkApi, store: Store, ids: number[], text: string, kb?: unknown): Promise<number> {
+export async function sendChunk(vk: VkApi, store: Store, ids: number[], text: string, kb?: unknown, photo?: string): Promise<number> {
   if (!ids.length) return 0;
-  const base = { random_id: rid(), message: text, dont_parse_links: 1, ...(kb ? { keyboard: JSON.stringify(kb) } : {}) };
+  const base = { random_id: rid(), message: text, dont_parse_links: 1, ...(kb ? { keyboard: JSON.stringify(kb) } : {}), ...(photo ? { attachment: photo } : {}) };
   if (ids.length === 1) {
     try {
       await vk.call("messages.send", { peer_id: ids[0], ...base });
@@ -35,13 +35,13 @@ export async function sendChunk(vk: VkApi, store: Store, ids: number[], text: st
 const uniq = (ids: number[]) => [...new Set(ids.map(Number))].filter((x) => x > 0);
 
 /** Небольшому кругу - сразу, большому - через очередь (первые части уходят тут же). */
-export async function sendTo(vk: VkApi, store: Store, ids: number[], text: string): Promise<number> {
+export async function sendTo(vk: VkApi, store: Store, ids: number[], text: string, photo?: string): Promise<number> {
   ids = uniq(ids);
   if (ids.length > OUT.chunk) {
     await store.outAdd(text, ids, OUT.chunk);
     return (await drain(vk, store, OUT.ms / 2)).sent;
   }
-  return sendChunk(vk, store, ids, text).catch((e) => (console.error("sendTo", ids.length, e), 0));
+  return sendChunk(vk, store, ids, text, undefined, photo).catch((e) => (console.error("sendTo", ids.length, e), 0));
 }
 
 /** Разослать очередь, пока есть время. */

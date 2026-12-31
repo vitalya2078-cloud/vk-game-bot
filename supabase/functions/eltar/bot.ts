@@ -2,7 +2,7 @@
 // Нажатия callback-кнопок (message_event) правят то же сообщение на месте - бой, сумка, лавка
 // не засоряют чат. Payload кнопок проверяется: пользователь может подменить его вручную.
 
-import { legible, levelCard } from "./letopis.ts";
+import { legible, levelCard, seasonCard, seasonWinCard } from "./letopis.ts";
 import { Exchange } from "./exchange.ts";
 import { within } from "./callname.ts";
 import { accept, hide, TIDY } from "./tidyrules.ts";
@@ -1062,6 +1062,13 @@ export class Bot {
     const out = await runTick({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
       news: () => this.mir.news(), npc: !!this.npc,
+      seasonCard: async (w, sid) => {
+        const p = await this.store.getPlayer(w.id), th = seasonTheme(sid)!, g = SEASON_GIFTS[th.gift];
+        return await this.upload(w.id, await seasonWinCard({
+          month: sid % 12, season: seasonName(sid), name: p?.name ?? "", rank: w.rank, sp: w.sp, title: w.rank === 1 ? th.first : th.next,
+          prize: `${w.gems} кристаллов${w.gift ? ` и ${fmt(w.gift)} ${g.name.split(" за ")[0]}` : ""}`,
+        }));
+      },
       admins: [...this.admins], captcha: () => this.chat.captchaSweep(),
       donut: this.vk.other ? undefined : () => this.donut.reconcile(), // VK Donut в Телеграме нет
       report: async () => {
@@ -4951,7 +4958,7 @@ export class Bot {
       btn.cb("💬 Беседы", this.pl({ a: "top", t: "chats" }, o), t === "chats" ? "primary" : "secondary"),
     ];
     const medal = (i: number) => ["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`;
-    let lines: string[];
+    let lines: string[], photo: string | undefined;
     if (t === "chats") {
       lines = await this.chat.ratingLines(isChat(peer) ? peer : null);
     } else if (t === "guild") {
@@ -4970,9 +4977,30 @@ export class Bot {
         const tt = r.title ? titleText(r.title) : null;
         return `${medal(i)} ${CLASSES[r.cls]?.emoji ?? ""} ${mention(r.id, r.name)} #${r.num ?? "?"}${tt ? ` «${tt}»` : ""} - ${v}`;
       }) : ["Пока пусто."])];
-      if (by === "season") lines.push("", ...this.seasonPrize(), "Очки: победы, боссы, задания, арена, мировой босс.");
+      if (by === "season") {
+        lines.push("", ...this.seasonPrize(), "Очки: победы, боссы, задания, арена, мировой босс.");
+        // в беседе личный экран с картинкой ушёл бы всем, поэтому рисуем только в личке
+        if (peer && !isChat(peer)) photo = await this.seasonPic(peer, rows).catch((e) => (console.error("season pic", e), undefined));
+      }
     }
-    return { text: lines.join("\n"), kb: inline([tabs, tabs2, tabs3, tabs4]) };
+    return { text: lines.join("\n"), kb: inline([tabs, tabs2, tabs3, tabs4]), ...(photo ? { photo } : {}) };
+  }
+
+  /** Картинка топа одна на всех: рисуем заново, только когда у первой тройки что-то сменилось. */
+  private seasonShot = { k: "", id: "" };
+  private async seasonPic(peer: number, rows: { name: string; sp?: number }[]): Promise<string | undefined> {
+    const sid = seasonId(this.now()), th = seasonTheme(sid);
+    if (!th) return undefined;
+    const top = rows.slice(0, 3).map((r) => ({ name: r.name, n: r.sp ?? 0 })), k = JSON.stringify([sid, top]);
+    if (this.seasonShot.k === k) return this.seasonShot.id;
+    const shared = !this.vk.other; // в Телеграме картинка живёт только в памяти этого запуска
+    const was = shared ? JSON.parse((await this.store.kvGet("season_pic")) || "null") as { k: string; id: string } | null : null;
+    if (was?.k === k) return (this.seasonShot = was).id;
+    const g = SEASON_GIFTS[th.gift];
+    const id = await this.upload(peer, await seasonCard({ month: sid % 12, name: seasonName(sid), title: th.first, gift: `Кристаллы, ${g.n} ${g.name.replace("за каждый", "за")}`, top }));
+    this.seasonShot = { k, id };
+    if (shared) await this.store.kvSet("season_pic", JSON.stringify(this.seasonShot));
+    return id;
   }
 
   /** За что борются в этом месяце. */

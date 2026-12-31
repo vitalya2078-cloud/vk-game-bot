@@ -40,7 +40,7 @@ async function sheet(name: string): Promise<{ img: Image; put: Put }> {
       drop = Math.round((size - less) * 0.8);
       i = Image.renderText(o.sc ? caps : bold, less, s, o.col ?? INK);
     }
-    img.composite(i, Math.round(o.mid ? x - i.width / 2 : o.right ? x - i.width : x), y + (o.max && i.width <= o.max ? drop : 0));
+    img.composite(i, Math.round(o.mid ? x - i.width / 2 : o.right ? x - i.width : x), y + drop);
     return i.width;
   };
   return { img, put };
@@ -109,6 +109,35 @@ export async function levelCard(c: LevelCard): Promise<Uint8Array> {
     if (v > 0) put(String(v), 36, sx + (216 + i * 132) * k, Math.round(sy + (925 - (i + 1) * 57 + 4) * k), { sc: true, mid: true, col: i === 5 ? RED : INK });
   }
   column(put, c.name, "Новый уровень", String(c.level), c.rows);
+  return await img.encodeJPEG(88);
+}
+
+const MONTH_BG = (month: number) => `sezon-${String(month + 1).padStart(2, "0")}.jpg`;
+export interface SeasonCard { month: number; name: string; title: string; gift: string; top: { name: string; n: number }[] }
+/** Топ «Сезон»: рисунок месяца, что разыгрывают и первая тройка с очками. */
+export async function seasonCard(c: SeasonCard): Promise<Uint8Array> {
+  const { img, put } = await sheet(MONTH_BG(c.month)), x = 820, max = 390;
+  put(c.name, 52, x, 66, { sc: true, col: RED, max });
+  put("Титул за первое место", 27, x, 142, { col: GREY, max });
+  put(c.title, 44, x, 172, { max });
+  put("Десятке лучших", 27, x, 246, { col: GREY, max });
+  put(c.gift, 36, x, 276, { max });
+  put("Впереди", 34, x, 356, { sc: true, col: RED, max });
+  if (!c.top.length) put("Пока никого, место свободно", 34, x, 410, { max });
+  c.top.slice(0, 3).forEach((r, i) => {
+    const y = 402 + i * 84, col = i ? INK : RED;
+    put(`${i + 1}.`, 46, x, y + 8, { col });
+    const w = put(fmt(r.n), 46, x + max, y + 8, { col, right: true });
+    put(plain(legible(r.name, "Герой"), 16), 46, x + 50, y + 8, { col, max: max - 70 - w });
+  });
+  return await img.encodeJPEG(88);
+}
+
+export interface SeasonWinCard { month: number; season: string; name: string; rank: number; title: string; sp: number; prize: string }
+/** Именная карточка первой тройке, когда месяц закончился. */
+export async function seasonWinCard(c: SeasonWinCard): Promise<Uint8Array> {
+  const { img, put } = await sheet(MONTH_BG(c.month));
+  column(put, legible(c.name, "Герой"), `${c.season}, место в сезоне`, String(c.rank), [["Титул", c.title], ["Очков за месяц", fmt(c.sp)], ["Награда", c.prize]]);
   return await img.encodeJPEG(88);
 }
 

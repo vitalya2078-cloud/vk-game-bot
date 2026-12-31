@@ -45,6 +45,7 @@ export async function runTick(d: TickDeps): Promise<string> {
     if (!winners) return;
     log.push(`сезон ${seasonName(prev)} закрыт, наград: ${winners.length}`);
     for (const w of winners) {
+      const photo = w.rank <= 3 && kind ? await d.seasonCard?.(w, prev).catch((e) => (console.error("season card", e), "")) : "";
       await sendTo(d.vk, d.store, [w.id], [
         `🏆 Сезон «${seasonName(prev)}» завершён!`,
         `Ваше место: ${w.rank}, очков: ${w.sp}`,
@@ -52,7 +53,7 @@ export async function runTick(d: TickDeps): Promise<string> {
         `Титул: «${seasonTitle(`${w.rank === 1 ? "c" : w.rank <= 3 ? "p" : "t"}:${prev}`)}»`,
         "",
         "Надеть титул: «титулы». Новый сезон уже начался!",
-      ].join("\n"));
+      ].join("\n"), photo || undefined);
     }
   });
 

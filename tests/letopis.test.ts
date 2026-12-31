@@ -154,3 +154,40 @@ Deno.test("новый уровень: на круглом уровне в лич
   assertEquals(pics().length, 1, "второй раз не приходит");
   await t.db.close();
 });
+
+Deno.test("сезон: в личке топ с картинкой месяца, она одна на всех до смены тройки; в беседе текст; первой тройке именная карточка", async () => {
+  const t = await makeBot(), A = 71, B = 72;
+  t.advance(Date.parse("2027-01-31T12:00:00+03:00") - t.now());
+  for (const u of [A, B]) await t.press(u, { a: "cls", c: "warrior" });
+  await t.db.query(`update eltar.players set data = data || '{"sid": 24324, "sp": 80}'::jsonb, version = version + 1 where id = $1`, [A]);
+  const pic = async (u: number, peer?: number) => { t.vk.reset(); await t.press(u, { a: "top", t: "season" }, peer); return String((t.vk.calls.filter((c) => /messages\.(send|edit)$/.test(c.method)).at(-1)!.params as any).attachment ?? ""); };
+  await local(async () => {
+    const one = await pic(A);
+    assertMatch(one, /^photo/);
+    assertEquals(await pic(B), one); // та же картинка, второй раз не рисуем
+    await t.db.query(`update eltar.players set data = data || '{"sid": 24324, "sp": 90}'::jsonb, version = version + 1 where id = $1`, [B]);
+    assert(await pic(B) !== one);
+    assertEquals(await pic(A, CHAT), "");
+    t.advance(12 * 3_600_000 + 60_000);
+    t.vk.reset();
+    await t.bot.tick();
+  });
+  const l = t.vk.out().filter((x) => /Сезон «Январь 2027» завершён/.test(x.message));
+  assertEquals(l.map((x) => [/место: (\d)/.exec(x.message)![1], /^photo/.test(x.attachment ?? "")]), [["1", true], ["2", true]]);
+  await t.db.close();
+});
+
+Deno.test("сезон: склад картинок молчит - топ и письмо приходят текстом", async () => {
+  const t = await makeBot(), A = 71;
+  t.advance(Date.parse("2027-02-28T23:50:00+03:00") - t.now());
+  await t.press(A, { a: "cls", c: "warrior" });
+  await t.db.query(`update eltar.players set data = data || '{"sid": 24325, "sp": 80}'::jsonb, version = version + 1 where id = $1`, [A]);
+  t.vk.reset();
+  await local(() => t.press(A, { a: "top", t: "season" }), true);
+  assertMatch(String((t.vk.calls.filter((c) => /messages\.(send|edit)$/.test(c.method)).at(-1)!.params as any).message), /Страж костра/);
+  t.advance(12 * 60_000);
+  t.vk.reset();
+  await local(() => t.bot.tick(), true);
+  assertEquals(t.vk.out().filter((x) => /Сезон «Февраль 2027» завершён/.test(x.message)).length, 1);
+  await t.db.close();
+});
