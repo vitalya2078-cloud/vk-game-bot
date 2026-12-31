@@ -70,3 +70,14 @@ Deno.test("оформление беседы: аватарка и закрепл
   }
   await t.db.close();
 });
+
+Deno.test("«!пост»: сообщение в беседу с записью группы, без пометки команды", async () => {
+  const t = await makeBot({ seed: 3, owner: OWNER });
+  await t.msg(OWNER, "привет", { peer_id: CHAT });
+  t.vk.reset();
+  assertEquals(await t.bot.lesson(CHAT, "!пост 77 С наступающим!\n\nВторая строка"), "отправлено");
+  const m = t.vk.out().at(-1);
+  assertEquals([Number(m.peer_ids), m.message], [CHAT, "С наступающим!\n\nВторая строка"]);
+  assert(/^wall-\d+_77$/.test(m.attachment));
+  await t.db.close();
+});

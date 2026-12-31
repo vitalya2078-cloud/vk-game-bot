@@ -908,7 +908,7 @@ export class Bot {
   /**
    * Показательная настройка беседы: команды из eltar.kv «cmd_queue» по одной, на глазах у беседы.
    * Очередь ставится только из базы, а выполняется только от имени владельца бота и с его правами в этой беседе.
-   * Служебное: «!чисто» убирает сообщения, «!правила» присылает и закрепляет правила, «!фото tartar» ставит аватарку из assets/chats, «!итог» - полный список, «=quick 200» - пункт пульта.
+   * Служебное: «!чисто» убирает сообщения, «!правила» присылает и закрепляет правила, «!пост 123 текст» присылает текст с записью группы, «!фото tartar» ставит аватарку из assets/chats, «!итог» - полный список, «=quick 200» - пункт пульта.
    */
   async lesson(peer: number, cmd: string): Promise<string> {
     // «!нейро фраза» - проба нейросети: ответ в отчёт, никому не пишем и ничего не выполняем
@@ -990,6 +990,8 @@ export class Bot {
       if (!id) return "правила отправлены, номера нет";
       return await this.vk.call("messages.pin", { peer_id: peer, conversation_message_id: id }).then(() => "правила закреплены", (e) => `закрепить не вышло: ${(e as Error).message}`);
     }
+    const share = cmd.match(/^!пост (\d+)\s+([\s\S]+)$/); // «!пост 123 текст»: сообщение от бота с записью группы внизу
+    if (share) return (await this.union.post(peer, share[2], { attachment: `wall-${await this.chat.groupId()}_${share[1]}` })) ? "отправлено" : "не ушло";
     if (cmd === "!итог") {
       await this.send(peer, { text: await this.chat.panel.all(peer) });
       return "итог отправлен";
