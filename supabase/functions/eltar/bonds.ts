@@ -32,7 +32,7 @@ export const duoLeft = (p: Player, now: number) => free(p) ? DUO.daily : DUO.dai
 export const duoCalls = (p: Player, now: number) => Object.entries(p.data.duoIn ?? {}).filter(([, t]) => now - t < DUO.hours * HOUR).map(([u]) => Number(u));
 
 /** Ученик дошёл до новой ступени и ещё не забрал награду. */
-export const mentorReady = (p: Player) => !!p.data.men && p.data.men.g < MENTOR.marks.length && p.level >= MENTOR.marks[p.data.men.g];
+export const mentorReady = (p: Player) => !!p.data.men && !p.data.men.own && p.data.men.g < MENTOR.marks.length && p.level >= MENTOR.marks[p.data.men.g];
 
 export const famLevel = (fx: number) => Math.min(FAMILY.max, 1 + Math.floor(Math.sqrt(fx / FAMILY.per)));
 export const famNeed = (lvl: number) => FAMILY.per * (lvl - 1) ** 2;
@@ -61,7 +61,10 @@ export function weekLines(d: { l: number; c: Partial<Record<CounterKey, number>>
 export interface Family { peer_id: number; a: number; b: number; since: string; fx: number; da: string | null; db: string | null; kid: { n: string; at: string } | null; done?: boolean; both?: boolean }
 
 export class Bonds {
-  constructor(private c: SocialCtx) {}
+  constructor(private c: SocialCtx & { owner?: () => Promise<number> }) {}
+
+  /** Хозяин берёт себе наставника на любом уровне: без ступеней и наград, уйти и выбрать другого можно всегда. */
+  private async own(u: number): Promise<boolean> { return !!this.c.owner && (await this.c.owner()) === u; }
 
   async route(u: number, p: Player, a: string, x: Record<string, unknown>): Promise<View | null> {
     const t = Number(x.t);
@@ -215,8 +218,18 @@ export class Bonds {
 
   private async mentor(p: Player, pre: string[] = []): Promise<View> {
     const lines = [...pre, ...(pre.length ? ["", "━━━━━━━━━━━━"] : []), "🎓 Наставник и ученик", ""], rows: Button[][] = [];
-    const men = p.data.men;
-    if (men && men.g < MENTOR.marks.length) {
+    const men = p.data.men, own = await this.own(p.id);
+    if (own && men?.own) {
+      const [m] = await this.load([men.id]);
+      lines.push(`👨‍🏫 Ваш наставник: ${m ? who(m) : "покинул мир"}`, "");
+      if (m) rows.push([btn.cb("✉ Спросить совета", { a: "pmR", t: m.id }, "primary")]);
+      rows.push([btn.cb("🚪 Уйти от наставника", { a: "mnX" })]);
+    } else if (own) {
+      const can = (await this.load(p.data.fr ?? [])).filter((f) => f.level >= MENTOR.from).slice(0, 4);
+      lines.push("👨‍🏫 Выберите себе наставника: «наставник 12», где 12 - его ID.", "");
+      rows.push(...this.grid(can.map((f) => btn.cb(f.name.slice(0, 13), { a: "mnQ", t: f.id }, "primary"))));
+    }
+    if (men && !men.own && men.g < MENTOR.marks.length) {
       const [m] = await this.load([men.id]);
       lines.push(`👨‍🏫 Ваш наставник: ${m ? who(m) : "покинул мир"}`, `✨ Пока вы ученик: +${MENTOR.xp}% опыта`, "", "Ступени:", ...this.marks(p));
       if (mentorReady(p)) rows.push([btn.cb("🎁 Забрать награду", { a: "mnG" }, "positive")]);
@@ -245,8 +258,11 @@ export class Bonds {
     const [me, he] = await Promise.all([this.c.store.getPlayer(u), this.c.store.getPlayer(to)]);
     if (!me) throw new GameError("Сначала нужен герой: напишите мне «начать», это минута.");
     if (!he || he.banned) throw new GameError("У этого игрока нет героя.");
-    if (me.data.men) throw new GameError("Наставник у вас уже был.");
-    if (me.level >= MENTOR.below || me.data.rb) throw new GameError(`В ученики берут до ${MENTOR.below} уровня.`);
+    const own = await this.own(u);
+    if (own && me.data.men?.own) throw new GameError("Наставник у вас уже есть. Сначала уйдите от него: «наставник».");
+    if (me.data.men && !own) throw new GameError("Наставник у вас уже был.");
+    if (own && me.data.stu?.includes(to)) throw new GameError("Это ваш ученик.");
+    if (!own && (me.level >= MENTOR.below || me.data.rb)) throw new GameError(`В ученики берут до ${MENTOR.below} уровня.`);
     if (he.level < MENTOR.from && !he.data.rb) throw new GameError(`Наставником становятся с ${MENTOR.from} уровня.`);
     const { r } = await this.c.mutate(to, (p) => {
       if (p.data.blk?.includes(u)) throw new GameError("Этот игрок не принимает от вас просьбы.");
@@ -255,11 +271,12 @@ export class Bonds {
       p.data.menIn = [...(p.data.menIn ?? []), u].slice(-MENTOR.maxIn);
       return true;
     }, true);
-    if (r) await this.tell(to, `🎓 ${who(me)} просится к вам в ученики!\n\nНаграды на 10, 20 и 30 уровне получите вы оба.`, [[btn.cb("✅ Взять", { a: "mnA", t: u }, "positive"), btn.cb("❌ Отказать", { a: "mnD", t: u })]]);
+    if (r) await this.tell(to, `🎓 ${who(me)} просится к вам в ученики!${own ? "" : "\n\nНаграды на 10, 20 и 30 уровне получите вы оба."}`, [[btn.cb("✅ Взять", { a: "mnA", t: u }, "positive"), btn.cb("❌ Отказать", { a: "mnD", t: u })]]);
     return { text: `📨 Просьба ${r ? "отправлена" : "уже ждёт ответа"}: ${who(he)}`, kb: inline([[btn.cb("🧭 Что дальше", { a: "nx" }, "primary")]]), snack: "Ждём ответа" };
   }
 
   private async adopt(u: number, stu: number): Promise<View> {
+    const own = await this.own(stu);
     const { p: me } = await this.c.mutate(u, (p) => {
       if (!p.data.menIn?.includes(stu)) throw new GameError("Просьба уже не действует.");
       if ((p.data.stu?.length ?? 0) >= MENTOR.max) throw new GameError(`Больше ${MENTOR.max} учеников не взять.`);
@@ -268,6 +285,7 @@ export class Bonds {
     });
     try {
       await this.c.mutate(stu, (p) => {
+        if (own && !p.data.men?.own) return void (p.data.men = { id: u, g: 0, own: true });
         if (p.data.men) throw new GameError("У этого игрока уже есть наставник.");
         if (p.level >= MENTOR.marks[MENTOR.marks.length - 1]) throw new GameError("Этот герой уже вырос, наставник ему не нужен.");
         p.data.men = { id: u, g: MENTOR.marks.filter((l) => p.level >= l).length };
@@ -276,7 +294,7 @@ export class Bonds {
       await this.c.mutate(u, (p) => { p.data.stu = (p.data.stu ?? []).filter((i) => i !== stu); });
       throw e;
     }
-    await this.tell(stu, `🎓 ${who(me)} теперь ваш наставник!\n\n✨ +${MENTOR.xp}% опыта\n🎁 Награды обоим на 10, 20 и 30 уровне`, [[btn.cb("🎓 Наставник", { a: "mn" }, "primary")]]);
+    await this.tell(stu, `🎓 ${who(me)} теперь ваш наставник!${own ? "" : `\n\n✨ +${MENTOR.xp}% опыта\n🎁 Награды обоим на 10, 20 и 30 уровне`}`, [[btn.cb("🎓 Наставник", { a: "mn" }, "primary")]]);
     return { ...(await this.mentor(me, ["✅ У вас новый ученик!"])), snack: "Ученик принят" };
   }
 
@@ -301,11 +319,13 @@ export class Bonds {
   }
 
   private async leave(u: number, yes: number): Promise<View> {
-    if (yes !== 1) return { text: "🚪 Уйти от наставника?\n\nДругого взять уже не получится, прибавка к опыту пропадёт.", kb: inline([[btn.cb("🚪 Уйти", { a: "mnX", y: 1 }, "negative"), btn.cb("◀ Остаться", { a: "mn" }, "positive")]]) };
+    const own = await this.own(u);
+    if (yes !== 1) return { text: own ? "🚪 Уйти от наставника?\n\nПотом сможете выбрать другого." : "🚪 Уйти от наставника?\n\nДругого взять уже не получится, прибавка к опыту пропадёт.", kb: inline([[btn.cb("🚪 Уйти", { a: "mnX", y: 1 }, "negative"), btn.cb("◀ Остаться", { a: "mn" }, "positive")]]) };
     const { p: me, r } = await this.c.mutate(u, (p) => {
       const id = p.data.men?.id;
       if (!id || p.data.men!.g >= MENTOR.marks.length) throw new GameError("Наставника у вас нет.");
-      p.data.men!.g = MENTOR.marks.length;
+      if (p.data.men!.own) delete p.data.men;
+      else p.data.men!.g = MENTOR.marks.length;
       return id;
     });
     await this.c.mutate(r, (p) => { p.data.stu = (p.data.stu ?? []).filter((i) => i !== u); }, true).catch(() => {});

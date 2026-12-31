@@ -325,7 +325,7 @@ export interface PlayerData {
   duoIn?: Record<string, number>;
   bond?: Record<string, number>;
   /** наставник (g - забрано ступеней), просьбы в ученики, ученики */
-  men?: { id: number; g: number };
+  men?: { id: number; g: number; /** наставник хозяина: без ступеней и наград */ own?: boolean };
   menIn?: number[];
   stu?: number[];
   /** день последней заботы о семье */

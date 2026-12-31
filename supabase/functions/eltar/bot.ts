@@ -629,7 +629,7 @@ export class Bot {
       sendView: (peer, v) => this.send(peer, v),
     };
     this.social = new Social(pals);
-    this.bonds = new Bonds(pals);
+    this.bonds = new Bonds({ ...pals, owner: () => this.ownerIdFn() });
     this.sad = new Sad(pals);
     const social = { ...pals, name: async (u: number) => (await this.store.getPlayer(u))?.name ?? (await this.chat.names([u])).get(u) ?? "Друг" };
     this.quizzes = new Quizzes(social);

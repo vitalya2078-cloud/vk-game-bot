@@ -17,8 +17,9 @@ const set = async (t: T, u: number, fn: (p: Player) => void) => {
   assert(await t.store.savePlayer(p));
 };
 const sent = (t: T, to: number, re: RegExp) => t.vk.calls.filter((c) => c.method === "messages.send" && c.params.peer_id === to && re.test(c.params.message ?? "")).length;
-async function world(...ids: number[]) {
-  const t = await makeBot();
+async function world(...ids: number[]) { return await worldOf({}, ...ids); }
+async function worldOf(o: Parameters<typeof makeBot>[0], ...ids: number[]) {
+  const t = await makeBot(o);
   for (const u of ids) await t.press(u, { a: "cls", c: "warrior" });
   for (const u of ids) await set(t, u, (p) => { p.level = 20; p.gold = 100_000; p.data.kbv = KB_VER; delete p.data.askName; delete p.data.tut; p.data.fr = ids.filter((x) => x !== u); });
   t.vk.reset();
@@ -82,6 +83,35 @@ Deno.test("наставник: просьба, прибавка опыта, ст
   assertEquals((await get(t, A)).data.stu, []);
   await t.press(B, { a: "mnQ", t: A });
   assertMatch(snack(t), /уже был/);
+});
+
+Deno.test("наставник хозяина: любой уровень, без наград, можно сменить; другим правило прежнее", async () => {
+  const t = await worldOf({ owner: A }, A, B, C);
+  await set(t, A, (p) => { p.level = 1000; p.data.rb = 10; });
+  await set(t, B, (p) => { p.level = 40; });
+  await set(t, C, (p) => { p.level = 48; });
+  await t.press(C, { a: "mnQ", t: B });
+  assertMatch(snack(t), /до 15 уровня/, "остальным выше 15 нельзя");
+  await t.press(A, { a: "mn" });
+  assertMatch(t.vk.last("messages.edit").message, /Выберите себе наставника[\s\S]*Ученики: 0/);
+  assert(kbPayloads(t.vk.last("messages.edit")).some((p) => p.a === "mnQ" && p.t === B));
+  await t.msg(A, `наставник ${(await get(t, B)).num}`);
+  assertEquals([sent(t, B, /просится/), sent(t, B, /Награды/)], [1, 0]);
+  await t.press(B, { a: "mnA", t: A });
+  assertEquals([(await get(t, A)).data.men, (await get(t, B)).data.stu], [{ id: B, g: 0, own: true }, [A]]);
+  const gems = (await get(t, A)).gems;
+  await t.press(A, { a: "mnG" });
+  assertMatch(snack(t), /не достигнута/);
+  assertEquals((await get(t, A)).gems, gems);
+  await t.press(A, { a: "mnQ", t: C });
+  assertMatch(snack(t), /Сначала уйдите/);
+  await t.press(A, { a: "mn" });
+  assertMatch(t.vk.last("messages.edit").message, /Ваш наставник/);
+  await t.press(A, { a: "mnX", y: 1 });
+  assertEquals([(await get(t, A)).data.men, (await get(t, B)).data.stu], [undefined, []]);
+  await t.press(A, { a: "mnQ", t: C });
+  await t.press(C, { a: "mnA", t: A });
+  assertEquals((await get(t, A)).data.men?.id, C);
 });
 
 Deno.test("семья: забота раз в день, награда обоим, ребёнок, беседа и личка", async () => {
