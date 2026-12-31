@@ -1,10 +1,10 @@
 // Расписание (GET ?tick=1 из pg_cron раз в 10 минут):
 // мировой босс (уход по времени, награды, появление), закрытие сезона, напоминания игрокам.
 
-import { CHAT_ALIVE, CHAT_INVITE, SEASON_GEMS, seasonName } from "./meta.ts";
+import { CHAT_ALIVE, CHAT_INVITE, SEASON_GEMS, SEASON_GIFT_MIN, SEASON_GIFTS, seasonName, seasonTheme } from "./meta.ts";
 import { GUILD_WAR } from "./meta2.ts";
 import { weekId } from "./event.ts";
-import { dueNotices, markNotices, NOTICE_GO, mskDay, mskHour, noticeText, quietHours, seasonId } from "./progress.ts";
+import { dueNotices, markNotices, NOTICE_GO, mskDay, mskHour, noticeText, quietHours, seasonId, seasonTitle } from "./progress.ts";
 import { weekLines, weekRoll } from "./bonds.ts";
 import type { Player } from "./engine.ts";
 import { btn, inline } from "./vk.ts";
@@ -40,14 +40,18 @@ export async function runTick(d: TickDeps): Promise<string> {
 
   await step("сезон", async () => {
     const prev = seasonId(d.now()) - 1;
-    const winners = await d.store.seasonClose(prev, SEASON_GEMS);
+    const kind = seasonTheme(prev)?.gift, gift = kind ? SEASON_GIFTS[kind] : null;
+    const winners = await d.store.seasonClose(prev, SEASON_GEMS, kind ? { min: SEASON_GIFT_MIN, kind, n: gift!.n } : null);
     if (!winners) return;
     log.push(`сезон ${seasonName(prev)} закрыт, наград: ${winners.length}`);
     for (const w of winners) {
       await sendTo(d.vk, d.store, [w.id], [
         `🏆 Сезон «${seasonName(prev)}» завершён!`,
-        `Ваше место: ${w.rank} (${w.sp} очков). Награда: +${w.gems} 💎 и сезонный титул.`,
-        "Выбрать титул: «титулы». Новый сезон уже начался!",
+        `Ваше место: ${w.rank}, очков: ${w.sp}`,
+        `Награда: +${w.gems} 💎${w.gift && gift ? ` и +${w.gift} ${gift.icon}` : ""}`,
+        `Титул: «${seasonTitle(`${w.rank === 1 ? "c" : w.rank <= 3 ? "p" : "t"}:${prev}`)}»`,
+        "",
+        "Надеть титул: «титулы». Новый сезон уже начался!",
       ].join("\n"));
     }
   });

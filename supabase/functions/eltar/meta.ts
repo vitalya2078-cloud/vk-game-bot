@@ -374,6 +374,31 @@ export function seasonName(sid: number): string {
   return `${MONTHS[sid % 12]} ${Math.floor(sid / 12)}`;
 }
 
+/** С января 2027 у каждого месяца своя тема: титул чемпиона, титул 2-3 места и подарок десятке. */
+export const SEASON_THEME_FROM = 2027 * 12;
+export const SEASON_GIFT_MIN = 50;
+export type SeasonGift = "potions" | "energy" | "herb" | "ore" | "gold";
+export const SEASON_THEMES: { first: string; next: string; gift: SeasonGift }[] = [
+  { first: "Повелитель вьюг", next: "Спутник метели", gift: "potions" },
+  { first: "Страж костра", next: "Хранитель искры", gift: "energy" },
+  { first: "Будящий реки", next: "Слышащий капель", gift: "herb" },
+  { first: "Ловец первых гроз", next: "Вестник дождя", gift: "ore" },
+  { first: "Хозяин цветущих троп", next: "Гость весеннего леса", gift: "gold" },
+  { first: "Хранитель белых ночей", next: "Полуночный странник", gift: "energy" },
+  { first: "Укротитель зноя", next: "Идущий по жаре", gift: "potions" },
+  { first: "Собиратель звёзд", next: "Глядящий в небо", gift: "gold" },
+  { first: "Владыка урожая", next: "Мастер жатвы", gift: "herb" },
+  { first: "Ходок туманов", next: "Тень в тумане", gift: "ore" },
+  { first: "Говорящий с ветром", next: "Попутчик ветра", gift: "potions" },
+  { first: "Последний огонь года", next: "Отблеск костра", gift: "gold" },
+];
+/** Размер подарка; золото - за каждый уровень героя. */
+export const SEASON_GIFTS: Record<SeasonGift, { n: number; icon: string; name: string }> = {
+  potions: { n: 15, icon: "🧪", name: "малых зелий" }, energy: { n: 30, icon: "⚡", name: "энергии" },
+  herb: { n: 40, icon: "🌿", name: "трав" }, ore: { n: 40, icon: "⛏", name: "руды" }, gold: { n: 200, icon: "🪙", name: "золота за каждый уровень" },
+};
+export const seasonTheme = (sid: number) => sid >= SEASON_THEME_FROM ? SEASON_THEMES[sid % 12] : null;
+
 // ---------------- рынок ----------------
 export const MARKET = { fee: 0.05, maxLots: 5, minPrice: 10, maxPrice: 10_000_000, page: 5 };
 

@@ -10,9 +10,9 @@ import { bump, newPlayerData, Player, stats, tick } from "../supabase/functions/
 import { ClassId } from "../supabase/functions/eltar/content.ts";
 import {
   afterAction, checkAchievements, chooseTalent, claimQuest, dueNotices, eloDelta, ensureQuests, markNotices, openTalentTier,
-  questProgress, quietHours, resetTalents, seasonId, selectPet, snapshot,
+  questProgress, quietHours, resetTalents, seasonId, seasonTitle, selectPet, snapshot,
 } from "../supabase/functions/eltar/progress.ts";
-import { SWEAR_RE } from "../supabase/functions/eltar/meta.ts";
+import { SEASON_GIFTS, SEASON_THEMES, SWEAR_RE } from "../supabase/functions/eltar/meta.ts";
 import { normAnswer } from "../supabase/functions/eltar/chat.ts";
 import { wbRewards } from "../supabase/functions/eltar/world.ts";
 
@@ -406,6 +406,43 @@ Deno.test("сезон: кто сыграл сразу после полуноч�
   assertEquals([p.data.sid, p.data.sl], [sid + 1, { i: sid, n: 90 }]);
   const w = (await t.store.seasonClose(sid, [50, 35]))!;
   assertEquals(w.map((x) => [x.id, x.rank, x.sp]), [[U, 1, 90], [V, 2, 70]]);
+  await t.db.close();
+});
+
+Deno.test("сезон: у каждого месяца свои титулы и подарок от 50 очков", async () => {
+  assertEquals([SEASON_THEMES.length, new Set(SEASON_THEMES.flatMap((x) => [x.first, x.next])).size], [12, 24]);
+  assertEquals(seasonTitle("c:24323"), "Чемпион сезона Декабрь 2026"); // прежние титулы не меняются
+  assertEquals([seasonTitle("c:24324"), seasonTitle("p:24325"), seasonTitle("t:24324")], ["Повелитель вьюг 2027", "Хранитель искры 2027", "Десятка сезона Январь 2027"]);
+  const t = await makeBot();
+  await t.press(U, { a: "cls", c: "warrior" });
+  await t.press(V, { a: "cls", c: "mage" });
+  let sid = 24324;
+  for (const [kind, way] of [["potions", ["potions", "small"]], ["energy", ["energy"]], ["herb", ["mats", "herb"]], ["ore", ["mats", "ore"]], ["gold", null]] as const) {
+    await t.db.query(`update eltar.players set level = 7, data = data || jsonb_build_object('sid', $1::int, 'sp', case when id = $2 then 50 else 49 end), version = version + 1 where id in ($2, $3)`, [sid, U, V]);
+    const val = async (id: number) => { const p = (await t.store.getPlayer(id))!; return way ? way.reduce((o: any, k) => o[k], p.data) : p.gold; };
+    const was = [await val(U), await val(V)];
+    const g = SEASON_GIFTS[kind], got = kind === "gold" ? g.n * 7 : g.n;
+    const w = (await t.store.seasonClose(sid++, [50, 35], { min: 50, kind, n: g.n }))!;
+    assertEquals(w.map((x) => [x.id, x.gift]), [[U, got], [V, 0]], kind);
+    assertEquals([await val(U), await val(V)], [was[0] + got, was[1]], kind);
+  }
+  await t.db.close();
+});
+
+Deno.test("сезон: топ показывает награду месяца, письмо приходит с титулом и подарком", async () => {
+  const t = await makeBot();
+  t.advance(Date.parse("2027-01-31T12:00:00+03:00") - t.now());
+  await t.press(U, { a: "cls", c: "warrior" });
+  t.vk.reset();
+  await t.msg(U, "топ");
+  await t.press(U, { a: "top", t: "season" });
+  assertMatch(String((t.vk.calls.filter((c) => /messages\.(send|edit)$/.test(c.method)).at(-1)!.params as any).message), /титул «Повелитель вьюг»[\s\S]*Спутник метели[\s\S]*15 🧪/);
+  await t.db.query(`update eltar.players set data = data || '{"sid": 24324, "sp": 80}'::jsonb, version = version + 1 where id = $1`, [U]);
+  t.advance(12 * 3_600_000 + 60_000);
+  t.vk.reset();
+  await t.bot.tick();
+  const m = t.vk.out().map((x) => String(x.message)).join("\n");
+  assertMatch(m, /Сезон «Январь 2027» завершён!\nВаше место: 1, очков: 80\nНаграда: \+50 💎 и \+15 🧪\nТитул: «Повелитель вьюг 2027»/);
   await t.db.close();
 });
 

@@ -1115,8 +1115,9 @@ export class Store {
   async seasonNow(): Promise<number> {
     return Number(await this.rpc("g_season_now", {}));
   }
-  seasonClose(sid: number, gems: number[]): Promise<{ id: number; rank: number; gems: number; sp: number }[] | null> {
-    return this.rpc("g_season_close", { p_sid: sid, p_gems: gems });
+  /** gift - сколько подарка месяца досталось (0 - не хватило очков или подарка в этом сезоне нет) */
+  seasonClose(sid: number, gems: number[], gift: { min: number; kind: string; n: number } | null = null): Promise<{ id: number; rank: number; gems: number; sp: number; gift: number }[] | null> {
+    return this.rpc("g_season_close", { p_sid: sid, p_gems: gems, p_gift: gift });
   }
 
   async buildState(player: number): Promise<BuildState> {

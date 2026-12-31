@@ -23,7 +23,7 @@ import {
   startGather, craftCost, kindsFor, stats, tick, TurnResult, upMult, xpToNext, Affix, buyCons, buyStock, findItem, itemStats, shopStock, kindOf, ownKind, rerollCost, rerollItem, Stats, skillEl, skillName, canFight,
 } from "./engine.ts";
 import { ChatExt, DbError, Store, TopBy } from "./store.ts";
-import { AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, PETS, REFERRAL, seasonName, TALENT_RESET_GEMS, WB } from "./meta.ts";
+import { AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, PETS, REFERRAL, SEASON_GIFT_MIN, SEASON_GIFTS, seasonName, seasonTheme, TALENT_RESET_GEMS, WB } from "./meta.ts";
 import {
   afterAction, ensureQuests, arenaRating, mskDay, openTalentTier, selectPet, seasonId, seasonTitle, snapshot, titleOf, trialLeft, trialStart,
   mskHour,
@@ -4970,9 +4970,17 @@ export class Bot {
         const tt = r.title ? titleText(r.title) : null;
         return `${medal(i)} ${CLASSES[r.cls]?.emoji ?? ""} ${mention(r.id, r.name)} #${r.num ?? "?"}${tt ? ` «${tt}»` : ""} - ${v}`;
       }) : ["Пока пусто."])];
-      if (by === "season") lines.push("", "Сезон - календарный месяц. Десятка лучших получает 💎 и сезонный титул.", "Очки: победы, боссы, задания, арена, мировой босс.");
+      if (by === "season") lines.push("", ...this.seasonPrize(), "Очки: победы, боссы, задания, арена, мировой босс.");
     }
     return { text: lines.join("\n"), kb: inline([tabs, tabs2, tabs3, tabs4]) };
+  }
+
+  /** За что борются в этом месяце. */
+  private seasonPrize(): string[] {
+    const th = seasonTheme(seasonId(this.now()));
+    if (!th) return ["Сезон - календарный месяц. Десятка лучших получает 💎 и сезонный титул."];
+    const g = SEASON_GIFTS[th.gift];
+    return [`👑 1 место: титул «${th.first}»`, `🎖 2 и 3 место: титул «${th.next}»`, `🎁 Десятке: 💎, а от ${SEASON_GIFT_MIN} очков ещё ${g.n} ${g.icon} ${g.name}`, "", "Итоги в последний день месяца, в полночь."];
   }
 
   // ================= гильдии =================

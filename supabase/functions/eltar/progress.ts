@@ -8,7 +8,7 @@ import { isOpen } from "./levels.ts";
 import { addXp, Battle, bump, counter, GameError, landsStudied, Player, Rng, stats, trialBegin } from "./engine.ts";
 import { EXTRA_TITLES } from "./meta2.ts";
 import {
-  AchDef, ACHIEVEMENTS, ARENA, CounterKey, PETS, QUEST_COUNT, QUESTS, SEASON_POINTS, seasonName, TALENT_RESET_GEMS,
+  AchDef, ACHIEVEMENTS, ARENA, CounterKey, PETS, QUEST_COUNT, QUESTS, SEASON_POINTS, seasonName, seasonTheme, TALENT_RESET_GEMS,
   TALENT_TIERS,
 } from "./meta.ts";
 
@@ -170,7 +170,8 @@ export function checkAchievements(p: Player): AchDef[] {
 export function seasonTitle(code: string): string | null {
   const m = code.match(/^([cpt]):(\d+)$/);
   if (!m) return null;
-  const n = seasonName(Number(m[2]));
+  const sid = Number(m[2]), n = seasonName(sid), th = seasonTheme(sid);
+  if (th && m[1] !== "t") return `${m[1] === "c" ? th.first : th.next} ${Math.floor(sid / 12)}`;
   return m[1] === "c" ? `Чемпион сезона ${n}` : m[1] === "p" ? `Призёр сезона ${n}` : `Десятка сезона ${n}`;
 }
 
