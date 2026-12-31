@@ -1310,15 +1310,15 @@ export class ChatModule {
 
   /** «Что тут»: беседа на одном экране. Чего бот не знает (нет прав, правил, места), того в ответе нет. */
   async about(peer: number): Promise<View> {
-    const [c, today, day, week, staff, people] = await this.store.together(() => Promise.all([
-      this.store.chat(peer), this.store.chatToday(100_000), this.store.chatTopPeriod(peer, 1, 5000), this.store.chatTopPeriod(peer, 7, 5000),
+    const [c, today, days, staff, people] = await this.store.together(() => Promise.all([
+      this.store.chat(peer), this.store.chatToday(100_000), this.store.activityDays(peer, 7), // весь счёт беседы, как в рейтинге и графике
       this.store.chatList(peer, "staff", 0, 100), this.tools.members(peer).catch(() => null),
     ]));
     const x = c.hidden ? undefined : today.list.find((r) => r.peer_id === peer), row = x ?? { peer_id: peer, title: c.title ?? null, title_ts: c.title_ts ?? null };
     await this.freshTitles([row]);
     // скрытого из топов человека создателем не называем
     const [own] = await this.store.openIds(headOf(c) ? [headOf(c)] : []), name = own ? (await this.names([own])).get(own) : "";
-    const sum = (l: { msgs: number }[]) => l.reduce((a, r) => a + r.msgs, 0), on = people?.filter((p) => p.id > 0 && p.online).length ?? 0;
+    const week = days.reduce((a, d) => a + d.msgs, 0), on = people?.filter((p) => p.id > 0 && p.online).length ?? 0;
     const mods = new Set([...c.admins, ...staff.map((r) => r.user_id)]).size;
     const since = c.created_at ? new Date(c.created_at).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric" }).replace(/\s*г\.?$/, "") : "";
     const b = (label: string, k: string) => btn.cb(label, { a: "cmA", t: "-", k });
@@ -1327,7 +1327,7 @@ export class ChatModule {
         `🏠 ${row.title ? ChatModule.safeTitle(row.title) : "Наша беседа"}`, "",
         ...(people ? [`👥 Участников: ${fmt(people.filter((p) => p.id > 0).length)}`] : []), ...(on ? [`🟢 Сейчас в сети: ${fmt(on)}`] : []),
         ...(own ? [`👑 Создатель: [id${own}|${name}]`] : []), ...(mods ? [`🛡 Следят за порядком: ${fmt(mods)}`] : []), "",
-        `💬 Сообщений сегодня: ${fmt(sum(day))}`, `📅 За неделю: ${fmt(sum(week))}`,
+        `💬 Сообщений сегодня: ${fmt(x?.msgs ?? days.at(-1)?.msgs ?? 0)}`, `📅 За неделю: ${fmt(week)}`,
         ...(x ? [`🏆 Место среди бесед: ${fmt(x.place)} из ${fmt(today.chats)}`, `🎇 Искр за сегодня: ${fmt(x.sparks)}`] : []),
         ...(since ? ["", `🪶 Летописец здесь с ${since}`] : []),
       ].join("\n"),

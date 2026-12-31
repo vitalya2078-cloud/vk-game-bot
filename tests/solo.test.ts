@@ -59,6 +59,10 @@ Deno.test("что тут: беседа на одном экране, кнопк�
   assertMatch(await say(t, C, "что тут"), /👑 Создатель: /);
   await t.db.query("insert into eltar.ghosts values ($1)", [A]);
   t.advance(MIN);
-  assertNotMatch(await say(t, C, "что тут"), /👑/);
+  const hid = await say(t, C, "что тут"), place = await say(t, C, "рейтинг беседы");
+  assertNotMatch(hid, /👑/);
+  // счёт беседы тот же, что в рейтинге: сообщения скрытого тоже её
+  assertEquals(Number(hid.match(/сегодня: (\d+)/)![1]) + 1, Number(place.match(/Сообщений: (\d+)/)![1]), "сам вопрос «рейтинг беседы» - ещё одно сообщение");
+  assert(Number(hid.match(/За неделю: (\d+)/)![1]) >= Number(hid.match(/сегодня: (\d+)/)![1]));
   await t.db.close();
 });
