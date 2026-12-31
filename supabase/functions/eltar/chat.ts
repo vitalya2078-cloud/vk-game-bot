@@ -657,6 +657,7 @@ export class ChatModule {
     if (ex) return ex;
     const tool = await this.tools.command(m, text);
     if (tool) return tool;
+    if (/^что тут\??$/.test(lower) && inChat) return this.about(m.peer_id);
     if (w01 === "рейтинг беседы" && words.length === 2 && inChat) return { text: await this.placeToday(m.peer_id) };
     if (w01 === "рейтинг бесед" || w01 === "топ бесед" || w01 === "рейтинг беседы") {
       const days = /^(?:неделя|неделю|7)$/.test(words[2] ?? "") ? 7 : /^(?:месяц|30)$/.test(words[2] ?? "") ? 30 : 1;
@@ -1307,6 +1308,33 @@ export class ChatModule {
     return [head, "", `📍 Место: ${fmt(x.place)} из ${fmt(r.chats)}`, `💬 Сообщений: ${fmt(x.msgs)}`, `🎇 Искр: ${fmt(x.sparks)}`, "", "Все беседы: «топ бесед»."].join("\n");
   }
 
+  /** «Что тут»: беседа на одном экране. Чего бот не знает (нет прав, правил, места), того в ответе нет. */
+  async about(peer: number): Promise<View> {
+    const [c, today, day, week, staff, people] = await this.store.together(() => Promise.all([
+      this.store.chat(peer), this.store.chatToday(100_000), this.store.chatTopPeriod(peer, 1, 5000), this.store.chatTopPeriod(peer, 7, 5000),
+      this.store.chatList(peer, "staff", 0, 100), this.tools.members(peer).catch(() => null),
+    ]));
+    const x = c.hidden ? undefined : today.list.find((r) => r.peer_id === peer), row = x ?? { peer_id: peer, title: c.title ?? null, title_ts: c.title_ts ?? null };
+    await this.freshTitles([row]);
+    // скрытого из топов человека создателем не называем
+    const [own] = await this.store.openIds(headOf(c) ? [headOf(c)] : []), name = own ? (await this.names([own])).get(own) : "";
+    const sum = (l: { msgs: number }[]) => l.reduce((a, r) => a + r.msgs, 0), on = people?.filter((p) => p.id > 0 && p.online).length ?? 0;
+    const mods = new Set([...c.admins, ...staff.map((r) => r.user_id)]).size;
+    const since = c.created_at ? new Date(c.created_at).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric" }).replace(/\s*г\.?$/, "") : "";
+    const b = (label: string, k: string) => btn.cb(label, { a: "cmA", t: "-", k });
+    return {
+      text: [
+        `🏠 ${row.title ? ChatModule.safeTitle(row.title) : "Наша беседа"}`, "",
+        ...(people ? [`👥 Участников: ${fmt(people.filter((p) => p.id > 0).length)}`] : []), ...(on ? [`🟢 Сейчас в сети: ${fmt(on)}`] : []),
+        ...(own ? [`👑 Создатель: [id${own}|${name}]`] : []), ...(mods ? [`🛡 Следят за порядком: ${fmt(mods)}`] : []), "",
+        `💬 Сообщений сегодня: ${fmt(sum(day))}`, `📅 За неделю: ${fmt(sum(week))}`,
+        ...(x ? [`🏆 Место среди бесед: ${fmt(x.place)} из ${fmt(today.chats)}`, `🎇 Искр за сегодня: ${fmt(x.sparks)}`] : []),
+        ...(since ? ["", `🪶 Летописец здесь с ${since}`] : []),
+      ].join("\n"),
+      kb: inline([[...(c.rules ? [b("📜 Правила", "rules")] : []), b("🛡 Модеры", "mods")], [b("🟢 Онлайн", "online"), b("💬 Актив", "week")]]),
+    };
+  }
+
   /** «Топ бесед»: за сегодня по Москве, место по сообщениям; искры беседы за сегодня место не меняют. */
   async todayLines(limit = 10): Promise<string> {
     const r = await this.store.chatToday(limit);
@@ -1421,7 +1449,7 @@ export class ChatModule {
 }
 
 export const CHAT_WORDS = new Set([
-  "рп", "реп", "репутация", "топ реп", "топ репутации", "топ актив", "актив", "топ активности", "стата", "моя стата", "статистика", "кто я", "я", "моя карточка", "дом беседы",
+  "что тут", "рп", "реп", "репутация", "топ реп", "топ репутации", "топ актив", "актив", "топ активности", "стата", "моя стата", "статистика", "кто я", "я", "моя карточка", "дом беседы",
   "брак", "пожениться", "сделать предложение", "развод", "развестись", "браки",
   "кто", "шанс", "вероятность", "выбери", "ролл", "roll",
   "викторина", "пара дня", "герой дня", "рулетка",

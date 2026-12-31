@@ -264,7 +264,7 @@ export interface ChatRow {
   antimat?: boolean; antiflood?: boolean; captcha?: boolean;
   admins: number[]; admins_fresh: boolean; bot_admin: boolean;
   /** название из ВК, когда обновлено; скрыта ли беседа из рейтинга */
-  title?: string | null; title_ts?: string | null; hidden?: boolean;
+  title?: string | null; title_ts?: string | null; hidden?: boolean; /** когда бот появился в беседе */ created_at?: string;
   /** минимальный ранг для команд, антиботы, автокик вышедших, есть ли триггеры */
   access?: Record<string, number>; antibots?: boolean; leave_kick?: boolean; trig_n?: number;
   ext?: ChatExt;

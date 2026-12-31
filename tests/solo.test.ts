@@ -38,3 +38,27 @@ Deno.test("другие названия: разговор, ответ чело�
   assertNotMatch(await say(t, C, "мешок"), /Баланс/);
   await t.db.close();
 });
+
+Deno.test("что тут: беседа на одном экране, кнопки живые, скрытого создателя не называем", async () => {
+  const t = await makeBot({ named: true, seed: 3 }), C = 2_000_002_900;
+  t.vk.chatAdmins = [A];
+  for (const x of ["всем привет", "как дела", "что нового"]) await t.msg(B, x, { peer_id: C });
+  await t.msg(A, "Эль, правила Не шумим", { peer_id: C });
+  const v = await say(t, C, "что тут");
+  for (const re of [/^🏠 /, /💬 Сообщений сегодня: \d/, /📅 За неделю: \d/, /🪶 Летописец здесь с \d+ [а-я]+ \d{4}$/m]) assertMatch(v, re);
+  assertNotMatch(v, /undefined|null|NaN|\[id\d+\|\]/);
+  const kb = JSON.stringify(t.vk.out().at(-1)?.keyboard ?? "");
+  for (const l of ["Правила", "Модеры", "Онлайн", "Актив"]) assertMatch(kb, new RegExp(l));
+  for (const w of ["Что тут?", "инфо беседы", "о чате", "Эль, что за беседа?", "паспорт беседы"]) { t.advance(MIN); assertMatch(await say(t, C, w), /🪶 Летописец здесь/, w); }
+  t.advance(MIN);
+  for (const w of ["что тут происходит вообще", "а что тут", "что тут смешного?"]) assertNotMatch(await say(t, C, w), /🪶 Летописец здесь/, w);
+  for (const k of ["rules", "mods", "online", "week"]) { t.vk.reset(); await t.press(A, { a: "cmA", t: "-", k }, C); assert(t.vk.calls.length, k); assert(!/уже не работает/.test(JSON.stringify(t.vk.calls)), k); }
+  // создатель: виден, пока не скрыт из топов
+  await t.db.query("update eltar.chats set admins = $1, ext = coalesce(ext, '{}'::jsonb) || $2 where peer_id = $3", [[A], JSON.stringify({ own: A }), C]);
+  t.advance(MIN);
+  assertMatch(await say(t, C, "что тут"), /👑 Создатель: /);
+  await t.db.query("insert into eltar.ghosts values ($1)", [A]);
+  t.advance(MIN);
+  assertNotMatch(await say(t, C, "что тут"), /👑/);
+  await t.db.close();
+});
