@@ -83,6 +83,7 @@ import { parseRef, sourceLines, sourceLink } from "./sources.ts";
 import { Sparks } from "./sparks.ts";
 import { Whispers } from "./whisper.ts";
 import { Stickers } from "./stickers.ts";
+import { NewYear } from "./newyear.ts";
 import { Babble } from "./babble.ts";
 import { Guests } from "./guests.ts";
 import { Halls } from "./halls.ts";
@@ -509,6 +510,7 @@ export class Bot {
 
   private seal: string;
   sticks!: Stickers;
+  newyear!: NewYear;
   watch!: Watch;
   constructor(deps: BotDeps) {
     this.seal = deps.aiSeal ?? "";
@@ -694,6 +696,10 @@ export class Bot {
     this.chat.scene.send = (peer, v) => this.publish(peer, v);
     this.chat.scene.note = (u, peer, text) => this.personal(u, peer, { text, note: true });
     this.chat.wed = new Weddings(this.chat, this.store, this.now);
+    this.newyear = new NewYear({
+      store: this.store, now: this.now, link: (u) => this.chat.link(u), post: (peer, text) => this.union.post(peer, text),
+      edit: (peer, c, text) => this.vk.call("messages.edit", { peer_id: peer, conversation_message_id: c, message: text, ...rich(text), disable_mentions: 1, dont_parse_links: 1 }),
+    });
     this.chat.sticks = this.sticks = new Stickers({ store: this.store, now: this.now, ext: (p) => this.chat.extra.ext(p), call: (m, p) => this.vk.call(m, p) });
     this.chat.babble = new Babble(this.chat, this.store, this.rng, this.now, memes);
     this.chat.snow = new Snow(this.chat, this.store, this.rng, this.now);
@@ -1249,6 +1255,8 @@ export class Bot {
 
     // рядом другой чат-менеджер: отвечаем только на кнопки и когда зовут по имени
     if (inChat && !payload && !read.named && (await this.chat.extra.ext(m.peer_id).catch(() => ({} as ChatExt))).quiet) return;
+    // «с наступающим»: подарок раз за праздник; РП «с новым годом» ответом человеку идёт следом, как обычно
+    if (inChat && !payload && raw && await this.newyear.hear(m.peer_id, m.from_id, raw).catch((e) => (console.error("newyear", e), false)) && !m.reply_message) return;
     // команда целым сообщением работает и без «Эль»; ответом человеку - по прежним правилам
     let known = false;
     // «топ чатов», «мешок», «кинь кубик»: то же самое другими словами; своё слово беседы важнее
