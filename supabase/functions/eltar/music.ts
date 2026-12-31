@@ -62,6 +62,7 @@ export function fits(title: string, query: string): number {
 export class Music implements Pack {
   readonly id = "mus";
   owner: () => Promise<number> = () => Promise.resolve(0);
+  isOwner: (u: number) => Promise<boolean> = () => Promise.resolve(false);
   constructor(private c: ChatModule, private st: Store, private now: () => number) {}
 
   async command(x: Ask): Promise<View | null> {
@@ -87,7 +88,7 @@ export class Music implements Pack {
     }
     if (p.k === "del") {
       const adm = !!chat && (await this.c.need(peer, u, "clean").then(() => true).catch(() => false));
-      if (!(await this.st.songDel(Number(p.i), chat, u, adm, u === await this.owner()))) throw new GameError("Убрать может тот, кто принёс песню. Песни беседы убирает ещё и модератор.");
+      if (!(await this.st.songDel(Number(p.i), chat, u, adm, await this.isOwner(u)))) throw new GameError("Убрать может тот, кто принёс песню. Песни беседы убирает ещё и модератор.");
       return { text: "🗑 Песня снята с полки.", kb: inline([[btn.cb("🎵 Другая", { a: "pk", m: this.id, k: "n" }, "primary")]]) };
     }
     throw new GameError("Эта кнопка уже не работает. Откройте экран заново.");

@@ -6,6 +6,7 @@ import { TgIn } from "../supabase/functions/eltar/tgin.ts";
 import { isChat, isTgChat, isTgUser } from "../supabase/functions/eltar/peers.ts";
 import { createApp } from "../supabase/functions/eltar/app.ts";
 import { FakeVk } from "./harness.ts";
+import { newPlayerData } from "../supabase/functions/eltar/engine.ts";
 
 const ME = { id: 7_000_000_001, login: "eltar_test_bot" }, G = -1_001_234_567_890;
 // номер Вани нарочно совпадает со страницей ВК, номер Ани залезает в номера бесед
@@ -239,6 +240,33 @@ Deno.test("телеграм: лицо бота ставится один раз 
     assertEquals(f.calls.length, 0);
   } finally { globalThis.fetch = real; }
   await app.close(); await db.close();
+});
+
+Deno.test("телеграм: аккаунт хозяина в Телеграме управляет ботом, а письма бота идут в ВК", async () => {
+  const t = await world(), me = (await t.tgc.in([person(VANYA)])).get(VANYA.id)!;
+  await t.store.kvSet("owner_id", "5001"); await t.store.kvSet("owner_too", String(me));
+  assertEquals([await t.bot.isOwner(5001), await t.bot.isOwner(me), await t.bot.isOwner(me + 1), await t.bot.isOwner(5002), await t.bot.isOwner(-1)], [true, true, false, false, false]);
+  assertEquals(await t.bot.ownerIdFn(), 5001);
+  await t.post(ANYA, { text: "/start" }); await t.post(VANYA, { text: "/start" });
+  t.f.reset(); await t.post(VANYA, { text: "пульт" });
+  assertMatch(t.f.texts(), /Пульт/);
+  const b = t.button(/./);
+  t.f.reset(); await t.click(VANYA, b); assertNotMatch(t.f.texts(), /только у хозяина/);
+  t.f.reset(); await t.click(ANYA, { callback_data: b.callback_data });
+  assert(t.f.calls.some((c) => /хозяина|владельца/i.test(JSON.stringify(c.p))), "чужому пульт не открылся");
+  t.f.reset(); await t.post(ANYA, { text: "пульт" });
+  assertNotMatch(t.f.texts(), /🎛|Пульт хозяина/);
+  await t.db.close();
+});
+
+Deno.test("первопроходцы: скрытого героя в списке нет, места остальных и остаток прежние", async () => {
+  const t = await makeBot({ named: true });
+  for (const [id, name] of [[1, "Первый"], [2, "Второй"]] as const) { await t.store.createPlayer(id, name, "mage", 100, newPlayerData(t.now()) as any); await t.db.query("insert into eltar.pioneers (player_id, rank) values ($1, $2)", [id, id]); }
+  await t.db.query("insert into eltar.ghosts values (1)");
+  t.vk.reset(); await t.msg(2, "конкурс");
+  const x = t.vk.sent().join("\n");
+  assertMatch(x, /2\. .*Второй/); assertNotMatch(x, /Первый(?!х)/); assertMatch(x, /Осталось мест: \d*8\b/);
+  await t.db.close();
 });
 
 Deno.test("телеграм: ключ не попадает в текст ошибки", async () => {

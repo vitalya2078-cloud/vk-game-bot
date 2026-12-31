@@ -156,7 +156,7 @@ export class Extra {
 
   async pioneers(o?: number): Promise<View> {
     const list = await this.c.store.pioneers();
-    const left = PIONEER.places - list.length;
+    const left = PIONEER.places - Math.max(0, ...list.map((x) => x.rank)); // места скрытых героев заняты, хоть их и не видно
     const lines = [
       "🏁 Конкурс «Первопроходец»",
       `Первые ${PIONEER.places} героев, дошедшие до ${PIONEER.level} уровня, получают титул «Первопроходец» и ${PIONEER.gems} 💎. Награда выдаётся сама.`,

@@ -11,7 +11,7 @@ import type { View } from "./bot.ts";
 
 export interface TreasuryCtx extends Ctx {
   /** id ВК владельца бота (0 - не задан) */
-  owner: () => Promise<number>;
+  isOwner(u: number): Promise<boolean>;
   send(peer: number, text: string): Promise<void>;
 }
 
@@ -25,9 +25,8 @@ const KIND: Record<string, string> = { fee: "комиссия", withdraw: "вы�
 export class Treasury {
   constructor(private c: TreasuryCtx) {}
 
-  async isOwner(u: number): Promise<boolean> {
-    const o = await this.c.owner().catch(() => 0);
-    return o > 0 && u === o;
+  isOwner(u: number): Promise<boolean> {
+    return this.c.isOwner(u).catch(() => false);
   }
 
   private async check(u: number, to: number, amount: number): Promise<{ me: Player; friend: Player; fee: number; limit: number; left: number }> {

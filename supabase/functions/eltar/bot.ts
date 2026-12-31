@@ -6,7 +6,7 @@ import { legible, levelCard } from "./letopis.ts";
 import { Exchange } from "./exchange.ts";
 import { within } from "./callname.ts";
 import { accept, hide, TIDY } from "./tidyrules.ts";
-import { isChat } from "./peers.ts";
+import { isChat, isTgUser } from "./peers.ts";
 import { jobOk } from "./order.ts";
 import { Durak } from "./durak.ts";
 import { Hub } from "./hub.ts";
@@ -613,7 +613,7 @@ export class Bot {
       attachment: (k) => this.attachment(k),
       groupId: () => this.groupIdFn(),
       // владелец: ELTAR_OWNER_ID → запись owner_id в eltar.kv → первый из админов
-      owner: () => this.ownerIdFn(),
+      isOwner: (u) => this.isOwner(u),
       send: async (peer, text) => {
         await sendTo(this.vk, this.store, [peer], text);
       },
@@ -671,6 +671,7 @@ export class Bot {
     this.chat.music = new Music(this.chat, this.store, this.now);
     this.chat.rp.pool = this.chat.offers = new Offers(this.chat, this.store, this.rng, this.upload);
     this.chat.music.owner = this.chat.offers.owner = () => this.ownerIdFn();
+    this.chat.music.isOwner = this.chat.offers.isOwner = (u) => this.isOwner(u);
     this.chat.offers.send = (peer, v) => this.send(peer, v);
     this.chat.offers.link = (peer) => this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 }).then((r) => String(r.link));
     const memes = this.memes = new Memes(this.chat, this.store, this.vk, this.now);
@@ -833,6 +834,16 @@ export class Bot {
     if (id > 0) this.ownerSeen = { id, at: Date.now() }; // спрашиваем на каждое сообщение: минуту помним
     return id || [...this.admins][0] || 0;
   }
+
+  /** Права хозяина: сам владелец и его же аккаунты в другой сети (kv owner_too, номера через запятую). Письма бота идут только первому. */
+  async isOwner(u: number): Promise<boolean> {
+    if (!(u > 0)) return false;
+    if (u === await this.ownerIdFn()) return true;
+    if (!isTgUser(u)) return false;
+    if (!this.twins || Date.now() - this.twins.at >= 60_000) this.twins = { ids: String((await this.store.kvGet("owner_too").catch(() => "")) ?? "").split(",").map(Number), at: Date.now() };
+    return this.twins.ids.includes(u);
+  }
+  private twins?: { ids: number[]; at: number };
 
   /** Утренняя сводка владельцу за последние сутки. */
   async dailyReport(): Promise<string> {
@@ -2551,7 +2562,7 @@ export class Bot {
     if (/^(?:anV|awV|bk[OV])$/.test(String(a)) && inChat) return this.chat.person.press(peer, u, p);
     if ((a === "pd" || /^cr[jlm]$/.test(String(a))) && inChat) return this.chat.circles.press(peer, u, p);
     if (a === "ms") {
-      if (inChat || u !== await this.ownerIdFn()) throw new GameError("Эта кнопка только для владельца бота.");
+      if (inChat || !(await this.isOwner(u))) throw new GameError("Эта кнопка только для владельца бота.");
       return this.missed.press(p);
     }
     if (a === "aiY" && !inChat) {
@@ -5328,7 +5339,7 @@ export class Bot {
   }
 
   private async isAdminUser(u: number): Promise<boolean> {
-    return this.admins.has(u) || (await this.store.isAdmin(u).catch(() => false));
+    return this.admins.has(u) || (isTgUser(u) && (await this.isOwner(u))) || (await this.store.isAdmin(u).catch(() => false));
   }
 
   /** Справка с вкладками: игра, беседы, админ (только для админов игры). */
