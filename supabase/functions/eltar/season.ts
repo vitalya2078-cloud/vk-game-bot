@@ -12,6 +12,8 @@ import { mskDay } from "./progress.ts";
 import type { Store } from "./store.ts";
 import { btn, fmt, inline, tag } from "./vk.ts";
 
+const msgs = (n: number) => `${fmt(n)} ${plural(n, "сообщение", "сообщения", "сообщений")}`;
+
 const DAY = 86_400_000, MSK = 3 * 3_600_000;
 export const TREE = { gift: 50, perToy: 10, candy: 10, stages: [0, 10, 30, 60, 100], names: ["Ёлочка из леса", "Первые огоньки", "Нарядная ёлка", "Пышная ёлка", "Ёлка всем на зависть"] };
 const TOYS: [string, string][] = [
@@ -177,10 +179,10 @@ export class Season {
     const nm = (id: number) => tag(n, id);
     const to = mskDay(Date.parse(w.to) - DAY), dates = `с ${dmy(w.from).slice(0, 5)} по ${dmy(to).slice(0, 5)}`;
     const top = r.top[0], heads: { h: string; t: string }[] = [
-      ...(top ? [{ h: "Голос недели", t: `${nm(top.u)}: ${fmt(top.n)} сообщений. Редакция пробовала вставить слово, но не успела.` }] : []),
+      ...(top ? [{ h: "Голос недели", t: `${nm(top.u)}: ${msgs(top.n)}. Редакция пробовала вставить слово, но не успела.` }] : []),
       ...(p && Number(p.xp) > 0 ? [{ h: "Самые близкие", t: `${nm(Number(p.a))} и ${nm(Number(p.b))}. ${STAGES[stageOf(Number(p.xp))][p.love ? 2 : 1]}. Соседи не удивлены.` }] : []),
       ...(q ? [{ h: "Сказано в беседе", t: `«${q.body.slice(0, 140)}» ${nm(q.who)}` }] : []),
-      ...(s.loud && s.loud.n >= 20 ? [{ h: "Горячий день", t: `${dmy(s.loud.day).slice(0, 5)} беседа написала ${fmt(s.loud.n)} сообщений. О чём спорили, уже никто не помнит.` }] : []),
+      ...(s.loud && s.loud.n >= 20 ? [{ h: "Горячий день", t: `${dmy(s.loud.day).slice(0, 5)} беседа написала ${msgs(s.loud.n)}. О чём спорили, уже никто не помнит.` }] : []),
       ...(r.raids ? [{ h: "С заставы", t: `Отбито набегов: ${r.raids}. Чудища просят перерыв.` }] : []),
       ...(r.digs ? [{ h: "Находки", t: `Выкопано кладов: ${r.digs}. Ямы просим закапывать.` }] : []),
       ...(top ? [] : [{ h: "Тихая неделя", t: "Новостей мало. Зато все выспались." }]),
@@ -205,12 +207,12 @@ export class Season {
     const p = pair[0], best = rep[0], n = await this.d.chat.names([...new Set([...r.top.map((t) => t.u), ...(p ? [Number(p.a), Number(p.b)] : []), ...(q ? [q.who] : []), ...(best ? [best.user_id] : [])])]);
     const nm = (id: number) => tag(n, id), top = r.top[0];
     const heads: { h: string; t: string }[] = [
-      { h: "Голос года", t: `${nm(top.u)}: ${fmt(top.n)} сообщений.${r.top[1] ? ` Следом ${r.top.slice(1).map((t) => `${nm(t.u)} (${fmt(t.n)})`).join(" и ")}.` : ""}` },
+      { h: "Голос года", t: `${nm(top.u)}: ${msgs(top.n)}.${r.top[1] ? ` Следом ${r.top.slice(1).map((t) => `${nm(t.u)} (${fmt(t.n)})`).join(" и ")}.` : ""}` },
       ...(p && Number(p.xp) > 0 ? [{ h: p.love ? "Пара года" : "Дружба года", t: `${nm(Number(p.a))} и ${nm(Number(p.b))}. ${STAGES[stageOf(Number(p.xp))][p.love ? 2 : 1]}.` }] : []),
       ...(aw ? [{ h: "Награда года", t: `«${aw.n}»: вручили ${aw.c} ${plural(aw.c, "раз", "раза", "раз")}.` }] : []),
       ...(best && best.rep > 0 ? [{ h: "Больше всех уважения", t: `${nm(best.user_id)}: репутация ${fmt(best.rep)}.` }] : []),
       ...(q ? [{ h: "Цитата года", t: `«${q.body.slice(0, 140)}» ${nm(q.who)}` }] : []),
-      ...(s.loud ? [{ h: "Самый шумный день", t: `${dmy(s.loud.day)}: ${fmt(s.loud.n)} сообщений.` }] : []),
+      ...(s.loud ? [{ h: "Самый шумный день", t: `${dmy(s.loud.day)}: ${msgs(s.loud.n)}.` }] : []),
       ...(r.raids ? [{ h: "На заставе", t: `Отбито набегов: ${fmt(r.raids)}.` }] : []),
     ].slice(0, 7);
     const foot = `Сообщений: ${fmt(r.msgs)}, участников: ${r.users}`, text = [`🎆 ${y} год в нашей беседе`, "", "Считаю с того дня, как пришёл к вам."];

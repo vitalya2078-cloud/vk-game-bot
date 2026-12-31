@@ -25,9 +25,9 @@ export const font = (name: string) => bytes(`${RAW}/fonts/${name}`);
 /** Картинка игры из assets/media. */
 export const art = (name: string) => bytes(`${RAW}/media/${name}.jpg`);
 
-/** Только то, что есть в шрифте: буквы, цифры, пробелы и простая пунктуация. */
+/** Только то, что есть в шрифте: буквы, цифры, пробелы и простая пунктуация. От ссылки на человека остаётся имя. */
 export function plain(s: string, max = 40): string {
-  const t = s.replace(/[^\p{L}\p{N} .,:;!?+%«»()'\-]/gu, "").replace(/\s+/g, " ").trim();
+  const t = s.replace(/\[(?:id|club|public)\d+\|([^\]]*)\]/g, "$1").replace(/[^\p{L}\p{N} .,:;!?+%«»()'\-]/gu, "").replace(/\s+/g, " ").trim();
   return t.length > max ? t.slice(0, max - 1) + "…" : t;
 }
 
@@ -217,10 +217,14 @@ export interface Paper { title: string; dates: string; year?: boolean; heads: { 
 export async function renderPaper(p: Paper): Promise<Uint8Array> {
   const W = 1000, INK = 0x2a2018ff, RED = 0x8c2f22ff, GREY = 0x6b5a48ff;
   const [bold, regular] = await Promise.all([font("Philosopher-Bold.ttf"), font("Philosopher-Regular.ttf")]);
-  const [first, ...rest] = p.heads, half = Math.ceil(rest.length / 2), cols = [rest.slice(0, half), rest.slice(half)];
+  const [first, ...rest] = p.heads;
   const wide = first ? wrapText(plain(first.t, 200), 56, 3) : [];
   const note = (x: { t: string }) => wrapText(plain(x.t, 200), 31, 6);
-  const colH = Math.max(0, ...cols.map((c) => c.reduce((a, x) => a + 62 + note(x).length * 34 + 26, 0)));
+  // делим заметки так, чтобы столбцы вышли как можно ровнее: меньше пустого места
+  const high = (c: { t: string }[]) => c.reduce((a, x) => a + 62 + note(x).length * 34 + 26, 0);
+  let cols = [rest, [] as typeof rest];
+  for (let i = 1; i < rest.length; i++) { const c = [rest.slice(0, i), rest.slice(i)]; if (Math.max(...c.map(high)) < Math.max(...cols.map(high))) cols = c; }
+  const colH = Math.max(...cols.map(high));
   const top = 250 + (first ? 66 + wide.length * 38 + 30 : 0), H = top + colH + 90;
   const img = new Image(W, H).fill(0xf3e7cdff);
   const line = (y: number, h = 3) => img.composite(new Image(W - 80, h).fill(INK), 40, y);
