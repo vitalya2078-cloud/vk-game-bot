@@ -328,6 +328,8 @@ export function snapshot(p: Player): Snapshot {
 export function afterAction(p: Player, before: Snapshot, now: number): { ach: AchDef[]; refTrigger: boolean; pts: number } {
   const sid = seasonId(now);
   if (p.data.sid !== sid) {
+    // сезон закрывается по расписанию чуть позже полуночи: прежние очки храним до подсчёта
+    if (p.data.sid && p.data.sp) p.data.sl = { i: p.data.sid, n: p.data.sp };
     p.data.sid = sid;
     p.data.sp = 0;
   }

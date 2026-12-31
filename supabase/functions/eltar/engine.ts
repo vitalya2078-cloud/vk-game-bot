@@ -382,6 +382,8 @@ export interface PlayerData {
   /** очки и номер сезона */
   sp?: number;
   sid?: number;
+  /** очки прошлого сезона до подсчёта итогов: i - сезон, n - очки */
+  sl?: { i: number; n: number };
   /** рейтинг арены и попытки за день */
   ar?: number;
   arD?: { day: string; n: number };

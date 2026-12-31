@@ -395,6 +395,20 @@ Deno.test("сезон: закрытие раздаёт кристаллы и т�
   await t.db.close();
 });
 
+Deno.test("сезон: кто сыграл сразу после полуночи, место и награду не теряет", async () => {
+  const t = await makeBot();
+  await t.press(U, { a: "cls", c: "warrior" });
+  await t.press(V, { a: "cls", c: "mage" });
+  const sid = seasonId(t.now()) - 1;
+  await t.db.query(`update eltar.players set data = data || jsonb_build_object('sid', $1::int, 'sp', id - id + case when id = $2 then 90 else 70 end), version = version + 1 where id in ($2, $3)`, [sid, U, V]);
+  await t.press(U, { a: "daily" }); // сыграл раньше подсчёта: сезон у героя уже новый
+  const p = (await t.store.getPlayer(U))!;
+  assertEquals([p.data.sid, p.data.sl], [sid + 1, { i: sid, n: 90 }]);
+  const w = (await t.store.seasonClose(sid, [50, 35]))!;
+  assertEquals(w.map((x) => [x.id, x.rank, x.sp]), [[U, 1, 90], [V, 2, 70]]);
+  await t.db.close();
+});
+
 Deno.test("защита от накрутки кнопками", async () => {
   const t = await makeBot({ rateLimit: 3 });
   await t.press(U, { a: "cls", c: "warrior" });
