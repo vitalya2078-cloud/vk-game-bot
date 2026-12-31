@@ -17,7 +17,7 @@ create table if not exists eltar.tg_members (
   chat bigint not null, user_id bigint not null, joined timestamptz not null default now(), primary key (chat, user_id)
 );
 -- данные кнопок длиннее 64 байт
-create table if not exists eltar.tg_buttons (k text primary key, p text not null, at date not null default current_date);
+create table if not exists eltar.tg_buttons (k text primary key, p text not null, at date not null default eltar.msk_today());
 alter table eltar.tg_ids enable row level security;
 alter table eltar.tg_members enable row level security;
 alter table eltar.tg_buttons enable row level security;
@@ -89,7 +89,7 @@ create or replace function eltar.t_btn_put(p_list jsonb) returns jsonb
 language sql set search_path = eltar as $$
   with x as (
     insert into tg_buttons (k, p) select distinct on (b->>'k') b->>'k', b->>'p' from jsonb_array_elements(p_list) b
-    on conflict (k) do update set at = current_date where tg_buttons.at < current_date returning 1)
+    on conflict (k) do update set at = eltar.msk_today() where tg_buttons.at < eltar.msk_today() returning 1)
   select to_jsonb(count(*)) from x;
 $$;
 create or replace function eltar.t_btn_get(p_k text) returns jsonb
