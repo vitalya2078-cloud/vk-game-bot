@@ -264,7 +264,7 @@ Deno.test("телеграм: свой мир - герои, топы, конку�
   assert(t.f.calls.some((c) => /хозяина|владельца/i.test(JSON.stringify(c.p))), "чужому пульт не открылся");
   // расписание проходит целиком и ВК не касается
   t.vk.reset(); t.advance(86_400_000);
-  await t.bot.tick();
+  assert(!/ошибка/.test(await t.bot.tick()), "расписание без ошибок");
   assertEquals(t.vk.calls.map((c) => c.method).filter((m) => m !== "groups.getById"), []);
   assertEquals((await t.db.query<{ n: number }>("select count(*)::int n from eltar.players")).rows[0].n, 1, "в мир ВК ничего не добавилось");
   await t.db.close();

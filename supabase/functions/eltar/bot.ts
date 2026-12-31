@@ -1050,7 +1050,7 @@ export class Bot {
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
       news: () => this.mir.news(), npc: !!this.npc,
       admins: [...this.admins], captcha: () => this.chat.captchaSweep(),
-      donut: () => this.donut.reconcile(),
+      donut: this.vk.other ? undefined : () => this.donut.reconcile(), // VK Donut в Телеграме нет
       report: async () => {
         const owner = await this.ownerIdFn();
         if (!owner) return "сводка: владелец не задан";
