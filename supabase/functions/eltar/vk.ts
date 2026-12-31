@@ -6,6 +6,12 @@ import { CHAT_PEER } from "./peers.ts";
 export interface VkApi {
   /** умеет execute: несколько действий одним запросом (tap.ts) */
   readonly pack?: boolean;
+  /** получатель живёт в другой сети (tg.ts): программы execute ему не подходят */
+  other?(peer: number): boolean;
+  /** убрать из сообщения ссылки, которых в ВК нет */
+  clean?(p: Record<string, unknown>): Record<string, unknown>;
+  /** картинка для другой сети: вложение без загрузки в ВК */
+  photo?(peer: number, jpg: Uint8Array): string | null;
   call<T = any>(method: string, params: Record<string, unknown>): Promise<T>;
 }
 

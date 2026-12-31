@@ -261,6 +261,8 @@ export type PhotoUploader = (peer: number, jpg: Uint8Array) => Promise<string>;
 /** Загрузить фото для сообщения: вернёт «photo<owner>_<id>[_<key>]». */
 export function vkUploader(vk: VkApi): PhotoUploader {
   return async (peer, jpg) => {
+    const own = vk.photo?.(peer, jpg);
+    if (own) return own;
     // сервер картинок ВК иногда отвечает страницей ошибки: берём новый адрес и пробуем ещё раз
     let up: any = null;
     for (let i = 0; i < 3; i++) {

@@ -2,6 +2,7 @@
 // Секреты функции (Supabase → Edge Functions → Secrets), с префиксом ELTAR_, чтобы не путаться
 // с секретами других функций проекта:
 //   ELTAR_VK_TOKEN  - ключ доступа сообщества (права: сообщения, управление сообществом)
+//   ELTAR_TG_TOKEN  - необязательно: ключ бота Телеграма от @BotFather; после него один раз открыть /eltar/tg?setup=1
 //   ELTAR_OWNER_ID - необязательно: id ВК владельца бота (фонд комиссий); иначе eltar.kv owner_id, иначе первый админ
 //   ELTAR_ADMIN_IDS - необязательно: id ВК админов игры через запятую (ещё можно в таблицу eltar.bot_admins)
 // SUPABASE_DB_URL и SUPABASE_URL Supabase подставляет сам. База - схема eltar, прямое подключение.
@@ -17,7 +18,7 @@ import { createApp } from "./app.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const app = createApp({
-  token: env("ELTAR_VK_TOKEN"), dbUrl: env("SUPABASE_DB_URL"), pool: 1, // копий бота много, а мест в базе 60: одно соединение на копию, запросы в нём идут подряд
+  token: env("ELTAR_VK_TOKEN"), tg: env("ELTAR_TG_TOKEN").trim() || undefined, dbUrl: env("SUPABASE_DB_URL"), pool: 1, // копий бота много, а мест в базе 60: одно соединение на копию, запросы в нём идут подряд
   selfUrl: `${env("SUPABASE_URL").replace(/\/$/, "")}/functions/v1/eltar`,
 });
 

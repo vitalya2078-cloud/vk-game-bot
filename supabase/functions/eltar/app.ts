@@ -13,6 +13,8 @@ import { DONUT_EVENTS } from "./donut.ts";
 import { GROUP_EVENTS } from "./mir.ts";
 import { sqlRpc, Store } from "./store.ts";
 import { VkApi, VkClient } from "./vk.ts";
+import { Net, Tg, tgCall, type TgCall } from "./tg.ts";
+import { COMMANDS, TgIn } from "./tgin.ts";
 import { uploadCover, uploadMedia } from "./media.ts";
 import { refreshLiveCover } from "./livecover.ts";
 import { exportTable, moveKey, MOVED } from "./move.ts";
@@ -28,6 +30,8 @@ export interface AppOptions {
   /** соединений с базой */
   pool: number;
   vk?: VkApi;
+  /** бот Телеграма: ключ или готовый клиент (тесты). Нет - зеркало выключено, бот работает только в ВК */
+  tg?: string | TgCall;
   /** своя база (тесты) */
   store?: Store;
   /** адрес сайта игры; пустой - вход через браузер закрыт. Нет - ELTAR_WEB_URL или обычный адрес */
@@ -74,7 +78,12 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
     }
   };
   const store = o.store ?? new Store(sqlRpc(run));
-  const vk = o.vk ?? new VkClient(VK_TOKEN);
+  const vkOnly = o.vk ?? new VkClient(VK_TOKEN);
+  const tgApi = !o.tg ? null : typeof o.tg === "string" ? tgCall(o.tg) : o.tg;
+  let tgMe: Promise<{ id: number; login: string }> | null = null;
+  const me = () => tgMe ??= tgApi!("getMe", {}).then((r) => ({ id: Number(r.id), login: String(r.username) })).catch((e) => { tgMe = null; throw e; });
+  const net = tgApi ? new Net(vkOnly, new Tg(tgApi, store, me, () => myGroupId())) : null;
+  const vk: VkApi = net ?? vkOnly;
 
   /** Бот переехал: старая копия молчит, чтобы игроки не получали сообщения дважды. */
   let movedAt = 0, isMoved = false;
@@ -116,6 +125,32 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
   const adminVk = () => userVk(store, VKID_APP);
   const bot = new Bot({ store, vk, adminIds: ADMIN_IDS, ownerId: OWNER_ID, groupId: () => myGroupId().catch(() => 0), userVk: adminVk, rateLimit: 12, webUrl: WEB_URL, miniApp: mini.secret ? mini.app : 0, npc: !!o.dbUrl, aiKey: env("ELTAR_AI_KEY").trim(), aiSeal: VK_TOKEN });
   bot.setup.auto = true;
+  const tgin = net ? new TgIn({ bot, tg: net.tg, store, me, gid: () => myGroupId() }) : null;
+  /** Секрет, с которым Телеграм приходит к нам: из ключа, хранить не нужно. */
+  const tgSecret = async () => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`eltar-tg:${typeof o.tg === "string" ? o.tg : "test"}`))), (b) => b.toString(16).padStart(2, "0")).join("");
+  async function telegram(req: Request): Promise<Response> {
+    if (!tgin || !tgApi) return text("Телеграм не подключён");
+    if (req.method === "GET") {
+      if (new URL(req.url).searchParams.get("setup") !== "1") return text("Телеграм: бот работает");
+      try {
+        const x = await me(), l = (chat: boolean) => COMMANDS.filter((c) => !chat || c.chat).map((c) => ({ command: c.c, description: c.about }));
+        await tgApi("setWebhook", { url: `${SELF_URL}/tg`, secret_token: await tgSecret(), allowed_updates: ["message", "callback_query", "my_chat_member"], max_connections: 20 });
+        await tgApi("setMyCommands", { commands: l(false), scope: { type: "all_private_chats" } });
+        await tgApi("setMyCommands", { commands: l(true), scope: { type: "all_group_chats" } });
+        return text(`Телеграм подключён: @${x.login}`);
+      } catch (e) {
+        return text(`Телеграм: ошибка - ${(e as Error).message}`, 500);
+      }
+    }
+    if (!safeEqual(req.headers.get("x-telegram-bot-api-secret-token") ?? "", await tgSecret())) return text("forbidden", 403);
+    const body = await req.json().catch(() => null);
+    if (!body || await moved()) return text("ok");
+    const job = tgin.on(body).catch((e) => (console.error("tg", e), store.logError("tg", String((e as Error)?.message ?? e)).catch(() => {})));
+    // deno-lint-ignore no-explicit-any
+    const rt = (globalThis as any).EdgeRuntime;
+    if (rt?.waitUntil) rt.waitUntil(job); else await job;
+    return text("ok");
+  }
   const sila = silaApi({ seal: VK_TOKEN, now: Date.now, busy: moved, find: (n) => store.playerByNum(n), give: (u, k) => bot.sila(u, k) });
   const api = webApi({ bot, store, webUrl: WEB_URL, mini, busy: moved });
 
@@ -216,6 +251,7 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
     if (!VK_TOKEN) return text("ELTAR_VK_TOKEN не задан в секретах функции", 500);
     const url = new URL(req.url);
     if (url.pathname.endsWith("/api")) return api(req); // игра в браузере
+    if (url.pathname.endsWith("/tg")) return telegram(req); // зеркало в Телеграме
     if (url.pathname.endsWith("/widget")) return widgetConnect(req, widget); // ключ виджета из мини-приложения
     if (url.pathname.endsWith("/sila")) return sila(req); // энергия за костёр и фонарь на сайте
     if (url.pathname.endsWith("/blog")) return blog(req, store, await vkSecret()); // счётчики новостей на сайте

@@ -29,7 +29,7 @@ export type Rpc = ((fn: string, args: Record<string, unknown>) => Promise<any>) 
   many?: (calls: [fn: string, args: Record<string, unknown>][]) => Promise<any[]>;
 };
 
-const FN_RE = /^[gc]_[a-z_]+$/;
+const FN_RE = /^[gct]_[a-z_]+$/;
 const ARG_RE = /^p_[a-z_]+$/;
 
 function literal(v: unknown): string {
@@ -327,6 +327,7 @@ export interface ExBook { s: { p: number; n: number }[]; b: { p: number; n: numb
 export interface ExMine { o: { id: number; s: "s" | "b"; p: number; n: number; mk: number }[]; t: { s: "s" | "b"; p: number; n: number; at: string }[]; sold: number; got: number }
 
 export const KEEPS: ReadonlySet<string> = new Set([
+  "t_in", "t_out", "t_find", "t_move", "t_kb", "t_key", "t_seen", "t_members", "t_btn_put", "t_btn_get", // Телеграм
   "g_player_get", "g_kv_get", "g_kv_set", "g_me_get", "g_bz_get", "g_ex_book", "g_ex_mine", "g_rank", "g_top", "g_wb_state", "g_wb_pending", "g_build_state", "g_media_list", "g_visit", "g_war_add", "g_log_error",
   "c_on_message", "c_chat", "c_member", "c_person", "c_callnames", "c_tpl", "c_tpl_state", "c_spark_get", "c_bond_list", "c_circle_of", "c_user_counts", "c_newcomer",
   "c_card_set", "c_card_get", "c_card_body", "c_card_drop", "c_card_due", "c_card_move",
@@ -404,6 +405,10 @@ export class Store {
 
   /** Шаблоны настроек: template.ts. */
   tpl<T>(fn: "c_tpl" | "c_tpl_state" | "c_tpl_apply" | "c_tpl_undo", args: Record<string, unknown>): Promise<T> {
+    return this.rpc(fn, args);
+  }
+  /** Телеграм: номера, кнопки, участники групп (tg.ts). */
+  tg<T>(fn: "t_in" | "t_out" | "t_find" | "t_move" | "t_kb" | "t_key" | "t_seen" | "t_members" | "t_btn_put" | "t_btn_get", args: Record<string, unknown>): Promise<T> {
     return this.rpc(fn, args);
   }
   private async rpc(fn: string, args: Record<string, unknown>): Promise<any> {

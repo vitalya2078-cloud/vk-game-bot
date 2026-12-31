@@ -1,6 +1,7 @@
 // Новые страницы на входе. Дату регистрации ВК не отдаёт, но номера выдаются по порядку, а часть страниц
 // бросают в первый же день. Поэтому у ровесников самые старые «последние заходы» стоят стеной в день создания.
 import type { IncomingMessage, View } from "./bot.ts";
+import { isTgUser } from "./peers.ts";
 import { type ChatModule, humanMinutes } from "./chat.ts";
 import { GameError } from "./engine.ts";
 import { plural } from "./foes.ts";
@@ -43,7 +44,7 @@ export class NewPage {
   constructor(private c: ChatModule, private st: Store, private vk: VkApi, private now: () => number) {}
   /** Сколько дней странице, примерно. null - не понять. Отдельным полем, чтобы подменить в тестах. */
   days = async (id: number): Promise<number | null> => {
-    if (id > NP.max) return null;
+    if (id > NP.max || isTgUser(id)) return null; // у Телеграма номера свои
     const now = this.now() / 1000, age = (at: number) => (now - at) / 86_400;
     if (id < LINE.id - 120 * PER_DAY) return Math.floor(age(byLine(id, []))); // давние: незачем спрашивать ВК
     const l = await nearSeen(this.vk, id);

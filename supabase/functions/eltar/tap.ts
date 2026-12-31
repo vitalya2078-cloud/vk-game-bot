@@ -46,6 +46,8 @@ export function tapCode(t: Tap): string {
 
 /** null - ВК не принял программу и ничего не сделал: действуем по-старому, отдельными запросами. */
 export async function tap(vk: VkApi, t: Tap): Promise<TapResult | null> {
+  if (vk.other?.(t.peer)) return null;
+  if (vk.clean) t = { ...t, leads: t.leads.map(vk.clean), send: vk.clean(t.send), edit: t.edit && vk.clean(t.edit) };
   const code = tapCode(t);
   if (code.length > 60_000) return null;
   try {
