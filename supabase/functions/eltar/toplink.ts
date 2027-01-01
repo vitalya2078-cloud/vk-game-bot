@@ -1,7 +1,7 @@
 // Ссылка на вход в «топе бесед» по умолчанию (решение владельца 1.01.2027): бот один раз предупреждает беседу,
 // что через сутки в топе появится ссылка-приглашение, и админ может её выключить («ссылка для топа выкл»).
 // Через сутки, если не выключили, бот сам берёт ссылку (нужны его права админа беседы) и ставит её в ext.pl.
-// Не вышло взять ссылку - ставим ext.plx и больше не пробуем: админ может включить сам («ссылка для топа вкл»).
+// Не ушло предупреждение или не вышло взять ссылку - ставим ext.plx и больше не пробуем: админ может включить сам («ссылка для топа вкл»).
 import { publicLink } from "./chat.ts";
 import type { Store } from "./store.ts";
 import type { VkApi } from "./vk.ts";
@@ -18,9 +18,13 @@ export async function topLinkTick(st: Store, vk: VkApi, now: number, say: (peer:
   const r = { warned: 0, set: 0, failed: 0 };
   for (const x of await st.plDue(TOPLINK.perTick)) {
     if (!x.pla) {
+      // не дошло предупреждение (бота исключили, нет прав) - без него ссылку не ставим и больше не пробуем
       if (await say(x.peer, TOPLINK_WARN).catch(() => false)) {
         await st.chatExt(x.peer, { pla: now });
         r.warned++;
+      } else {
+        await st.chatExt(x.peer, { plx: true });
+        r.failed++;
       }
       continue;
     }
