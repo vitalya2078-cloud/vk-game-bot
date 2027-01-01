@@ -48,6 +48,9 @@ export async function runTick(d: TickDeps): Promise<string> {
     const winners = await d.store.seasonClose(prev, SEASON_GEMS, kind ? { min: SEASON_GIFT_MIN, kind, n: gift!.n } : null);
     if (!winners) return;
     log.push(`сезон ${seasonName(prev)} закрыт, наград: ${winners.length}`);
+    // имена лучших для итогов на стене группы (autopost.ts)
+    const best = await Promise.all(winners.filter((w) => w.rank <= 3).sort((a, b) => a.rank - b.rank).map((w) => d.store.getPlayer(w.id).then((p) => p?.name ?? "")));
+    await d.store.kvSet("season_last", JSON.stringify({ sid: prev, at: d.now(), l: best.filter(Boolean) })).catch((e) => console.error("season_last", e));
     for (const w of winners) {
       const photo = w.rank <= 3 && kind ? await d.seasonCard?.(w, prev).catch((e) => (console.error("season card", e), "")) : "";
       await sendTo(d.vk, d.store, [w.id], [

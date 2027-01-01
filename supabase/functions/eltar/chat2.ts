@@ -655,7 +655,12 @@ export class ChatTools {
     if (k === "left") for (const x of list) await this.store.memberExt(peer, x.id, { left_at: null }).catch(() => {});
     const what: Record<string, string> = { left: "вышедшие", few: `меньше ${days} сообщений`, dogs: "удалённые", silent: `молчуны ${daysN(days)}`, new: `новички за ${humanMinutes(days)}`, inv: `приглашённые id${days}` };
     this.c.log(peer, u, 0, "masskick", `${what[k]}: ${n}`);
-    return { text: `👢 Исключено: ${n}${n < list.length ? ` из ${list.length}` : ""}.`, snack: `Исключено: ${n}` };
+    // в беседе видно только «бот исключил такого-то»: говорим, за что
+    const why: Record<string, string> = {
+      left: "вышли из беседы сами. Вернуться можно по приглашению", few: `написали меньше ${days} сообщений`, dogs: "страницы удалены или заблокированы",
+      silent: `молчали дольше ${daysG(days)}`, new: `вошли за последние ${humanMinutes(days)}`, inv: k === "inv" ? `пригласил(а) ${await this.c.link(days, "nom")}` : "",
+    };
+    return { text: `👢 Исключено: ${n}${n < list.length ? ` из ${list.length}` : ""}${n ? `\n📝 Причина: ${why[k]}` : "\nВК не дал никого исключить: проверьте мои права администратора."}`, snack: `Исключено: ${n}` };
   }
 
   // ---------- напоминания ----------

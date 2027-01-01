@@ -5,7 +5,7 @@ import { makeBot } from "./harness.ts";
 
 const msk = (s: string) => Date.parse(`${s}:00+03:00`);
 function stand() {
-  const kv = new Map<string, string>(), posts: any[] = [], errs: string[] = [], files: string[] = [];
+  const kv = new Map<string, string>(), posts: any[] = [], errs: string[] = [], told: string[] = [], files: string[] = [];
   const store = { kvGet: async (k: string) => kv.get(k), kvSet: async (k: string, v: string) => void kv.set(k, v), logError: async (_: string, m: string) => void errs.push(m) };
   const bad = { up: 0, post: null as null | Error };
   const get = (async (u: string) => (files.push(u), u === "https://up" ? Response.json(bad.up-- > 0 ? {} : { file: "f" }) : new Response("GIF89a"))) as unknown as typeof fetch;
@@ -16,7 +16,7 @@ function stand() {
     posts.push(p);
     return { post_id: 200 + posts.length } as any;
   } };
-  return { kv, posts, errs, files, bad, run: (s: string) => festPost(vk, store, async () => 5, msk(s), async () => 1, get) };
+  return { kv, posts, errs, told, files, bad, run: (s: string) => festPost(vk, store, async () => 5, msk(s), async () => 1, async (x) => void told.push(x), get) };
 }
 
 Deno.test("посты к праздникам: в свой день, один раз, с гифкой, и на следующий год снова", async () => {
@@ -76,7 +76,7 @@ Deno.test("посты к праздникам: хозяин видит граф�
   const t = await makeBot({ start: msk("2027-01-02T12:00"), owner: 1 } as any);
   await t.press(1, { a: "cls", c: "warrior" }); await t.press(1, { a: "nmK" });
   await t.msg(1, "посты праздников");
-  assertMatch(t.vk.sent().at(-1)!, /выходят сами[\s\S]*07\.01 Рождество\n13\.01 Старый/);
+  assertMatch(t.vk.sent().at(-1)!, /выходят сами[\s\S]*Обычные[\s\S]*07\.01 Рождество\n13\.01 Старый/);
   await t.msg(1, "посты праздников выкл");
   assertMatch(t.vk.sent().at(-1)!, /выключены/);
   assertEquals(await t.store.kvGet(FEST_OFF), "1");

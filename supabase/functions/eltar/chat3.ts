@@ -702,8 +702,9 @@ export class ChatExtra {
       if (them.vkAdmin || Math.max(them.rank, them.immune) >= me.rank) { skip.push(id); continue; }
       if (await this.c.kick(peer, id).then(() => true).catch(() => false)) ok++;
     }
-    this.c.log(peer, u, 0, "masskick", `по списку: ${ok}`);
-    return { text: `👢 Исключено: ${ok} из ${ids.length}.${skip.length ? `\n🛡 Под защитой: ${skip.length}.` : ""}` };
+    const why = plain(text.replace(/^\s*\S+/, "").replace(/\[(?:id|club)\d+\|[^\]]*\]|[@*][\w.]+(?:\s*\([^)]*\))?|(?:https?:\/\/)?vk\.(?:com|ru)\/\S+|https?:\/\/\S+/g, " ").replace(/\s+/g, " ").trim(), 200);
+    this.c.log(peer, u, 0, "masskick", `по списку: ${ok}${why ? `, ${why}` : ""}`);
+    return { text: `👢 Исключено: ${ok} из ${ids.length}.\n📝 Причина: ${why || "решение админа"}${skip.length ? `\n🛡 Под защитой: ${skip.length}.` : ""}` };
   }
 
   // ---------- крестики-нолики ----------

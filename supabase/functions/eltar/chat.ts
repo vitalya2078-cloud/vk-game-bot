@@ -396,7 +396,8 @@ export class ChatModule {
     this.extra.remember(m.peer_id, st.cext);
     if (st.cext?.shut) return true; // добавил человек из чёрного списка (blacklist.ts)
     if (st.banned) {
-      await this.kick(m.peer_id, m.from_id).catch(() => {});
+      const out = await this.kick(m.peer_id, m.from_id).then(() => true).catch(() => false);
+      if (out) await this.say(m.peer_id, `⛔ ${await this.link(m.from_id)} в бане этой беседы, поэтому исключён.`, true);
       return true;
     }
     await this.watch(m.peer_id, st.cext ?? {}).catch((e) => console.error("watch", e));

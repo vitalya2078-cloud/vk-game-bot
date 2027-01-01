@@ -283,7 +283,7 @@ Deno.test("участники из ВК: онлайн, созыв, массов�
   t.vk.reset();
   await t.press(ADMIN, kbPayloads(m).find((p) => p.a === "mk")!);
   assertEquals(t.vk.calls.filter((c) => c.method === "messages.removeChatUser").map((c) => c.params.member_id), [C]);
-  assert(t.vk.out().some((x) => x.peer_id === CHAT && /Исключено: 1/.test(x.message)), "итог видит беседа");
+  assert(t.vk.out().some((x) => x.peer_id === CHAT && /Исключено: 1\n📝 Причина: страницы удалены или заблокированы/.test(x.message)), "итог видит беседа");
   // молчуны: B не писал, D только вошёл, A писал, модерация не трогается
   await say(t, ADMIN, "ранг 1", reply(C));
   await say(t, ADMIN, "кик молчунов 30");

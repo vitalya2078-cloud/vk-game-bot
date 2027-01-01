@@ -139,7 +139,7 @@ Deno.test("рандом-наказания, масскик, кик новых и
   await say(t, ADMIN, "мут рандом 5м");
   assertMatch(lastText(t), /Жребий брошен[\s\S]*\[id601[\s\S]*молчит 5 мин/);
   await say(t, ADMIN, "масскик [id602|Б] [id603|В]");
-  assertMatch(lastText(t), /Исключено: 2 из 2/);
+  assertMatch(lastText(t), /Исключено: 2 из 2\.\n📝 Причина: решение админа/);
   // кик новых
   const now = Math.floor(Date.now() / 1000);
   t.vk.members = [{ id: B, join: now - 600 }, { id: C, join: now - 86_400 * 5 }];

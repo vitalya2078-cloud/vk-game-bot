@@ -1,16 +1,13 @@
 // Праздничные посты группы: бот сам знает дату, сам пишет на стену и прикладывает гифку. Каждый год, без очереди и без человека.
 // Гифки: assets/wall/prazdnik-*.gif (рисует assets/letopis/src/prazdniki.js). Годов на них нет.
 import { easter, maslenitsa, mothersDay } from "./fest.ts";
-import { gif } from "./posts.ts";
 import { mskDay } from "./progress.ts";
+import { type WallKv, type WallVk, wallOnce } from "./wallonce.ts";
 
-interface Vk { call<T>(method: string, params: Record<string, unknown>): Promise<T> }
-interface Kv { kvGet(k: string): Promise<string | null | undefined>; kvSet(k: string, v: string): Promise<unknown>; logError(place: string, msg: string): Promise<unknown> }
 export interface FestPost { id: string; name: string; /** имя гифки */ pic: string; /** «ММ-ДД» или расчёт даты на год */ on: string | ((y: number) => string); /** по очереди, каждый год следующий; {год} - наступающий */ text: string[] }
 
 /** С какого часа по Москве. Совпали два праздника: второй выходит вечером. */
 const HOURS = [10, 17];
-const TRIES = 12;
 export const FEST_OFF = "fest_posts_off";
 
 export const FEST_POSTS: FestPost[] = [
@@ -124,31 +121,12 @@ export function festNext(now: number, n: number): { f: FestPost; day: string; ho
 export const festKey = (f: FestPost, day: string) => `fest_post:${day.slice(0, 4)}:${f.id}`;
 
 /** Зовётся раз в 10 минут. Пустая строка - сейчас писать нечего. */
-export async function festPost(vk: Vk, kv: Kv, gid: () => Promise<number>, now: number, peer: () => Promise<number>, get: typeof fetch = fetch): Promise<string> {
+export async function festPost(vk: WallVk, kv: WallKv, gid: () => Promise<number>, now: number, peer: () => Promise<number>, tell: (t: string) => Promise<unknown>, get: typeof fetch = fetch): Promise<string> {
   const day = mskDay(now), hour = new Date(now + 3 * 3_600_000).getUTCHours();
   for (const x of festNext(now, 4)) {
-    if (x.day !== day || hour < x.hour) continue;
-    const key = festKey(x.f, day), was = (await kv.kvGet(key)) ?? "";
-    // «id N» - вышел, «send» - ушёл в ВК, а ответа нет: мог и выйти, второй раз не пишем
-    const tries = was.startsWith("try ") ? Number(was.slice(4)) : 0;
-    if ((was && !tries) || tries >= TRIES || (await kv.kvGet(FEST_OFF))) continue;
-    await kv.kvSet(key, `try ${tries + 1}`);
-    let sent = false;
-    try {
-      const [id, who] = [await gid(), await peer()];
-      const doc = await gif(vk, `prazdnik-${x.f.pic}.gif`, who, get);
-      await kv.kvSet(key, "send");
-      sent = true;
-      const r = await vk.call<{ post_id: number }>("wall.post", { owner_id: -id, from_group: 1, message: festText(x.f, Number(day.slice(0, 4))), attachments: doc, guid: `eltar-${key}` });
-      await kv.kvSet(key, `id ${r.post_id}`);
-      return `праздник «${x.f.name}»: vk.com/wall-${id}_${r.post_id}`;
-    } catch (e) {
-      const msg = (e as Error).message;
-      // ВК прямо отказал (есть код ошибки): записи точно нет, можно пробовать снова
-      if (sent && (e as { code?: number }).code) await kv.kvSet(key, `try ${tries + 1}`);
-      if (sent || !tries || tries + 1 >= TRIES) await kv.logError("пост к празднику", `«${x.f.name}», попытка ${tries + 1}: ${msg}`);
-      return `праздник «${x.f.name}»: ошибка - ${msg}`;
-    }
+    if (x.day !== day || hour < x.hour || (await kv.kvGet(FEST_OFF))) continue;
+    const r = await wallOnce({ vk, kv, gid, peer, tell, get }, festKey(x.f, day), x.f.name, () => Promise.resolve({ text: festText(x.f, Number(day.slice(0, 4))), pic: `prazdnik-${x.f.pic}` }));
+    if (r) return r;
   }
   return "";
 }

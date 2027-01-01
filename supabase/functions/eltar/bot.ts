@@ -2,6 +2,7 @@
 // Нажатия callback-кнопок (message_event) правят то же сообщение на месте - бой, сумка, лавка
 // не засоряют чат. Payload кнопок проверяется: пользователь может подменить его вручную.
 
+import { wallName } from "./autopost.ts";
 import { Chest, chestGive } from "./chest.ts";
 import { ChatRoad } from "./chatroad.ts";
 import { Secret } from "./secret.ts";
@@ -2547,6 +2548,7 @@ export class Bot {
       return this.promo.command(u, restRaw.split(/\s+/).filter(Boolean), !m.web);
     }
     if (!inChat && (clean === "найти" || clean === "поиск") && rest.length) return this.findView(restRaw, [], await this.store.getPlayer(u));
+    if (!inChat && /^имя в группе(?: (?:вкл|выкл)\S*)?$/.test(text.trim().toLowerCase())) return { text: await wallName(this.store, u, rest[2] ?? "") };
     if (clean === "ник") return this.rename(u, restRaw);
     if (clean === "гильдия" || clean === "ги") return this.guildText(u, peer, rest[0] ?? "", text.split(/\s+/).slice(2).join(" ").trim());
     if (clean === "дуэль") return this.duelText(m, rest);
@@ -3703,7 +3705,7 @@ export class Bot {
       send: ["💰 Перевод золота", "", "Напишите боту:", `«перевести ${n} 500»`, "", "• с 10 уровня", "• комиссия 5%", "• в день: ваш уровень × 200 🪙", "", `${n} - ID игрока.`],
       find: ["🔎 Найти героя", "", "Напишите боту:", `«профиль ${n}»`, "", `${n} - ID игрока.`, `Ваш ID: ${p.num ?? "?"}`],
       promo: ["🎟 Промокод", "", "Напишите боту:", "«промокод КОД»", "", "Коды появляются в постах сообщества."],
-      nick: ["✏ Сменить ник", "", "Напишите боту:", "«ник Новое имя»", "", "• 3-20 символов: буквы, цифры, пробел, дефис", `• первый раз бесплатно, потом ${fmt(BALANCE.renameCost)} 🪙`],
+      nick: ["✏ Сменить ник", "", "Напишите боту:", "«ник Новое имя»", "", "• 3-20 символов: буквы, цифры, пробел, дефис", `• первый раз бесплатно, потом ${fmt(BALANCE.renameCost)} 🪙`, "• Не называть героя в записях группы: «имя в группе выкл»"],
     };
     const back = k === "nick" || k === "promo" ? "more" : "soc";
     return {

@@ -5,6 +5,7 @@ import { blog } from "./blog.ts";
 import { silaApi } from "./energy.ts";
 import { refreshWidget, widgetConnect, type WidgetCtx } from "./widget.ts";
 import postgres from "npm:postgres@3.4.5";
+import { autoPost } from "./autopost.ts";
 import { festPost } from "./festpost.ts";
 import { sendStory } from "./stories.ts";
 import { channelPost, keyOk, loadPosts, queuePosts } from "./posts.ts";
@@ -361,7 +362,9 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
         // расписание (pg_cron раз в 10 минут): мировой босс, сезон, напоминания
         try {
           const st = net ? "" : await sendStory(new VkClient(VK_TOKEN), store, await myGroupId(), Date.now()).catch((e) => (console.error("story", e), "история: ошибка"));
-          const fp = net ? "" : await festPost(new VkClient(VK_TOKEN), store, myGroupId, Date.now(), () => bot.ownerIdFn()).catch((e) => (console.error("fest", e), "праздник: ошибка"));
+          // стена группы: праздники и обычные посты, оба сами
+          const own = () => bot.ownerIdFn(), tell = async (t: string) => void await bot.notice(await own(), t), wall = (f: typeof festPost | typeof autoPost) => net ? "" : f(new VkClient(VK_TOKEN), store, myGroupId, Date.now(), own, tell).catch((e) => (console.error("wall", e), "стена: ошибка"));
+          const fp = [await wall(festPost), await wall(autoPost)].filter(Boolean).join("\n");
           return text([st, fp, await bot.tick()].filter(Boolean).join("\n"));
         } catch (e) {
           console.error("tick", e);
