@@ -1532,9 +1532,9 @@ export class Store {
 
   // беседы, часть 3
   /** Беседы без ссылки в «топе бесед», где админ её не выключал (toplink.ts). pla - когда бот предупредил, мс. */
-  async plDue(limit: number): Promise<{ peer: number; pla: number | null }[]> {
+  async plDue(limit: number): Promise<{ peer: number; pla: number | null; plf: number }[]> {
     const r = (await this.rpc("c_pl_due", { p_limit: limit })) ?? [];
-    return r.map((x: any) => ({ peer: Number(x.peer), pla: x.pla == null ? null : Number(x.pla) }));
+    return r.map((x: any) => ({ peer: Number(x.peer), pla: x.pla == null ? null : Number(x.pla), plf: Number(x.plf ?? 0) }));
   }
   async chatExt(peer: number, patch: Record<string, unknown>): Promise<ChatExt> {
     return (await this.rpc("c_chat_ext", { p_peer: peer, p_patch: patch })) ?? {};

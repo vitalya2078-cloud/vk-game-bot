@@ -178,8 +178,10 @@ Deno.test("ссылка в топе бесед по умолчанию: пред
   // не дошло предупреждение - ссылку не ставим никогда
   const E = 2_000_000_083;
   await talk(t, U[2], 1, E);
-  r = await topLinkTick(t.store, t.vk, t.now(), async () => false);
-  assertEquals([r.warned, r.failed], [0, 1]);
+  for (let i = 0; i < TOPLINK.tries; i++) {
+    r = await topLinkTick(t.store, t.vk, t.now(), async () => false);
+    assertEquals([r.warned, r.failed], [0, 1]);
+  }
   r = await topLinkTick(t.store, t.vk, t.now() + 2 * TOPLINK.wait, tell);
   assertEquals([r.warned, r.set], [0, 0]);
 });

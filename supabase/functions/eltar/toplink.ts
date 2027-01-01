@@ -6,7 +6,7 @@ import { publicLink } from "./chat.ts";
 import type { Store } from "./store.ts";
 import type { VkApi } from "./vk.ts";
 
-export const TOPLINK = { wait: 24 * 3_600_000, perTick: 30 };
+export const TOPLINK = { wait: 24 * 3_600_000, perTick: 30, tries: 3 };
 
 export const TOPLINK_WARN = [
   "🔗 Через сутки в «топе бесед» у этой беседы появится ссылка на вход: название станет ссылкой, ниже будет «Перейти к беседе».",
@@ -23,7 +23,9 @@ export async function topLinkTick(st: Store, vk: VkApi, now: number, say: (peer:
         await st.chatExt(x.peer, { pla: now });
         r.warned++;
       } else {
-        await st.chatExt(x.peer, { plx: true });
+        // связь могла пропасть на минуту: три попытки, потом больше не пробуем
+        const n = (x.plf ?? 0) + 1;
+        await st.chatExt(x.peer, n >= TOPLINK.tries ? { plx: true, plf: n } : { plf: n });
         r.failed++;
       }
       continue;

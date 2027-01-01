@@ -4,7 +4,7 @@ set search_path = eltar;
 -- Беседы, где ссылки нет и админ её не выключал: скрытые из рейтинга и покинутые не берём.
 create or replace function c_pl_due(p_limit integer)
 returns jsonb language sql stable set search_path = eltar as $$
-  select coalesce(jsonb_agg(jsonb_build_object('peer', peer_id, 'pla', ext->'pla') order by peer_id), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('peer', peer_id, 'pla', ext->'pla', 'plf', ext->'plf') order by peer_id), '[]'::jsonb)
   from (
     select peer_id, ext from chats
     where coalesce(ext->>'pl', '') = '' and coalesce(ext->>'plo', '') <> 'true' and coalesce(ext->>'plx', '') <> 'true'
