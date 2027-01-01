@@ -41,8 +41,8 @@ export async function wallName(st: Pick<Store, "kvGet" | "kvSet">, u: number, op
 /** Следующий из n: сначала всё, чего не было, потом новый круг. Порядок случайный, но при повторной попытке тот же. */
 function take(used: number[], ids: number[], seed: number): { id: number; used: number[] } {
   let left = ids.filter((i) => !used.includes(i)), u = used;
-  if (!left.length) { // круг закончен: забываем эти, кроме пяти последних
-    const last = used.filter((i) => ids.includes(i)).slice(-Math.min(5, ids.length - 1));
+  if (!left.length) { // круг закончен: забываем эти, кроме последней трети
+    const last = used.filter((i) => ids.includes(i)).slice(-Math.floor(ids.length / 3));
     u = used.filter((i) => !ids.includes(i) || last.includes(i));
     left = ids.filter((i) => !last.includes(i));
   }
@@ -60,7 +60,7 @@ function riddle(st: State, seed: number): Made {
     const { id, used } = take(st.q, [...BANK.keys()], seed), q = BANK[id];
     return { text: `${ASK_HEAD[Math.floor(n / 3) % 4]}\n\n${q.q}${/[?.!…]$/.test(q.q) ? "" : "?"}\n\n${end}`, pic: "avto-vopros", next: { ...st, q: used, r: n + 1, a: `${q.a[0][0].toUpperCase()}${q.a[0].slice(1)}.` } };
   }
-  const p = puzzle(Math.floor(n * 2 / 3));
+  const p = puzzle(n - Math.floor(n / 3));
   return { text: `${p.text}\n\n${end}`, pic: "avto-zagadka", next: { ...st, r: n + 1, a: `${p.answer[0].toUpperCase()}${p.answer.slice(1)}` } };
 }
 /** Ответ на загадку едет в хвосте первой же записи после неё. */

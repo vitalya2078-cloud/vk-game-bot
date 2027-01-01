@@ -43,7 +43,7 @@ Deno.test("посты сами: шесть лет без пропусков, в 
   }
   t.posts.forEach((p, i) => {
     assert(!BAD.test(p.message) && p.message.length < 1500 && !/[@\[\]|*]/.test(p.message), p.message);
-    const body = p.message.split("\n\nИ ответ на")[0], was = last.get(body);
+    const body = p.message.split(/\n\n(?:И ответ на|Ответ скажем|Пишите свои версии|Кто первый)/)[0], was = last.get(body);
     assert(was === undefined || i - was > 60 || body.includes("Самая живая беседа"), `${i} и ${was}: ${body}`);
     last.set(body, i);
   });
