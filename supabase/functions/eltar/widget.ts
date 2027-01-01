@@ -2,7 +2,7 @@
 // Ключ с правом app_widget выдаёт мини-приложение (страница vidzhet.html) кнопкой админа. Обновление - вместе с живой обложкой, раз в 15 минут.
 import { ASSETS } from "./assets.ts";
 import { cors } from "./blog.ts";
-import { eventActive, weekId } from "./event.ts";
+import { eventActive, fair, weekId } from "./event.ts";
 import { isNpc } from "./npc.ts";
 import type { Store } from "./store.ts";
 import type { VkApi } from "./vk.ts";
@@ -27,7 +27,7 @@ export async function weekTable(c: WidgetCtx): Promise<WidgetView> {
   return {
     type: "table",
     body: {
-      title: week.length ? "Топ недели" : eventActive(now) ? "Герои Эльтара этой зимой" : "Герои Эльтара", ...foot,
+      title: week.length ? "Топ недели" : eventActive(now) && fair(now).key === "winter" ? "Герои Эльтара этой зимой" : "Герои Эльтара", ...foot,
       head: [{ text: "Герой" }, { text: "Уровень" }, ...(week.length ? [{ text: "Победы" }] : [])],
       body: cells.length ? cells : [[{ text: "Место первого героя свободно", url: URL_BOT }, { text: "1" }]],
     },

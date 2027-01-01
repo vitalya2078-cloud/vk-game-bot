@@ -9,8 +9,9 @@ import {
 } from "./engine.ts";
 import { WB, WB_PET_CHANCE, WORLD_BOSSES, WorldBossDef } from "./meta.ts";
 import { givePet, mskHour } from "./progress.ts";
-import { addToys, eventActive } from "./event.ts";
-import { EVENT, EXTRA_TITLES } from "./meta2.ts";
+import { addToys, eventActive, fair } from "./event.ts";
+import { tokens } from "./fest.ts";
+import { EXTRA_TITLES } from "./meta2.ts";
 import type { Store, WbReward } from "./store.ts";
 import { fmt } from "./vk.ts";
 import type { VkApi } from "./vk.ts";
@@ -18,6 +19,9 @@ import type { VkApi } from "./vk.ts";
 export function bossDef(key: string): WorldBossDef {
   return WORLD_BOSSES.find((b) => b.key === key) ?? WORLD_BOSSES[0];
 }
+
+/** Чем занят босс: у праздничного в дни ярмарки свой повод. */
+export const bossAbout = (key: string, now: number): string => (eventActive(now) && fair(now).boss === key ? fair(now).bossAbout : bossDef(key).about);
 
 /** Новогодний босс: один на игру и на все беседы, с 10 утра 30 декабря до 22 часов 3 января (МСК). */
 export const NY_BOSS = "midnight";
@@ -110,7 +114,7 @@ export function wbRewards(
 }
 
 /** Применить награду к герою (внутри mutate). Возвращает строки для экрана. */
-export function applyWbReward(p: Player, bossId: number, r: WbReward, rng: Rng, note: Record<string, unknown> = {}): string[] {
+export function applyWbReward(p: Player, bossId: number, r: WbReward, rng: Rng, note: Record<string, unknown> = {}, now = Date.now()): string[] {
   p.data.wbc = [...(p.data.wbc ?? []), bossId].slice(-30);
   const lines = [
     `🏅 Место: ${r.rank}`,
@@ -141,7 +145,7 @@ export function applyWbReward(p: Player, bossId: number, r: WbReward, rng: Rng, 
     note.petGot = true;
     lines.push("• 🐉 питомец: Пеплокрылый дракончик");
   }
-  if (r.toys) lines.push(`• ${EVENT.token.emoji} +${addToys(p, r.toys)} ёлочных игрушек`);
+  if (r.toys && eventActive(now)) { const e = fair(now), n = addToys(p, r.toys, now); lines.push(`• ${e.token.emoji} +${n} ${tokens(e, n)}`); }
   if (r.title && EXTRA_TITLES[r.title]) {
     p.data.xt = [...new Set([...(p.data.xt ?? []), r.title])];
     lines.push(`• 🎖 титул «${EXTRA_TITLES[r.title]}»`);
@@ -181,7 +185,7 @@ export async function finalizeBosses(d: TickDeps): Promise<string[]> {
   const log: string[] = [];
   for (const b of await d.store.wbUnrewarded()) {
     const rewards = wbRewards(b.hitters, b.killed, b.killer, d.rng);
-    if (b.key === EVENT.boss || b.key === NY_BOSS) for (const x of rewards) x.reward.toys = b.killed ? (x.reward.rank <= 3 ? 15 : 10) : 3;
+    if ((eventActive(d.now()) && b.key === fair(d.now()).boss) || b.key === NY_BOSS) for (const x of rewards) x.reward.toys = b.killed ? (x.reward.rank <= 3 ? 15 : 10) : 3;
     if (b.key === NY_BOSS && b.killed) for (const x of rewards) { x.reward.title = "noon"; x.reward.gems += 10; }
     if (!(await d.store.wbSetRewards(b.id, rewards))) continue;
     log.push(`босс «${b.name}»: ${b.killed ? "повержен" : "ушёл"}, участников ${b.hitters.length}`);
@@ -214,7 +218,7 @@ export async function maybeSpawn(d: TickDeps, force = false): Promise<string | n
   const regular = WORLD_BOSSES.filter((b) => !b.event);
   const idx = st ? (regular.findIndex((b) => b.key === st.key) + 1) % regular.length : randInt(d.rng, 0, regular.length - 1);
   // во время события приходит его босс
-  const def = big ? bossDef(NY_BOSS) : eventActive(now) ? bossDef(EVENT.boss) : regular[idx];
+  const def = big ? bossDef(NY_BOSS) : eventActive(now) ? bossDef(fair(now).boss) : regular[idx];
   const hp = bossHp(active, Math.max(1, crowd.n / Math.max(1, all.length)), hitsOf(def.key), big ? 0.75 : 1); // времени много, а в праздники играют реже
   const b = await d.store.wbSpawn(def.key, def.name, hp, Math.max(1, hours), force || big ? 0 : WB.pause);
   if (!b) return null;
@@ -222,7 +226,7 @@ export async function maybeSpawn(d: TickDeps, force = false): Promise<string | n
   const ids = crowd.ids;
   await sendTo(d.vk, d.store, ids, [
     `${def.emoji} МИРОВОЙ БОСС: ${def.name}!`,
-    def.about,
+    bossAbout(def.key, now),
     "",
     `Здоровье: ${hp.toLocaleString("ru-RU")}. Бить его можно вместе со всеми ${Math.max(1, hours)} ч, у каждого героя ${hitsOf(def.key)} атак.`,
     "В одиночку его не одолеть: зовите друзей.",

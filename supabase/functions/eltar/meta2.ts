@@ -1,48 +1,36 @@
-// Данные второй волны: зимнее событие, конкурс «Первопроходец», пробуждение классов, бестиарий,
+// Данные второй волны: праздничные ярмарки, конкурс «Первопроходец», пробуждение классов, бестиарий,
 // подземелья и турниры в беседах, войны и страж гильдий. Только данные - правила в extra.ts / party.ts.
 // Все тексты свои, без длинных тире.
 
 import type { ClassId } from "./content.ts";
 import type { TalentMod } from "./meta.ts";
 
-// ---------------- зимнее событие ----------------
+// ---------------- праздничные ярмарки: каждый год сами ----------------
 
 export interface EventDef {
   id: string;
+  key: "winter" | "masl" | "hal";
+  year: number;
   name: string;
   emoji: string;
   /** начало и конец по Москве, включительно: «ГГГГ-ММ-ДД» */
   from: string;
   to: string;
-  /** валюта события */
-  token: { name: string; gen: string; emoji: string };
-  /** шанс игрушки за победу в походе и сколько с босса */
+  /** валюта: имя и формы «1 игрушка, 2 игрушки, 5 игрушек» */
+  token: { name: string; forms: [string, string, string]; emoji: string };
+  /** шанс за победу в походе и сколько с босса земли */
   dropChance: number;
   bossDrop: number;
-  /** игрушек за ежедневный дар */
+  /** сколько за ежедневный дар */
   dailyDrop: number;
-  /** мировой босс события */
+  /** мировой босс события и чем он занят в этот праздник */
   boss: string;
+  bossAbout: string;
+  /** строка на обложке группы */
+  cover: string;
   about: string[];
+  prizes: EventPrize[];
 }
-
-export const EVENT: EventDef = {
-  id: "winter27",
-  name: "Зимняя ночь Эльтара",
-  emoji: "🎄",
-  from: "2026-12-19",
-  to: "2027-01-10",
-  token: { name: "Ёлочные игрушки", gen: "игрушек", emoji: "🔔" },
-  dropChance: 0.3,
-  bossDrop: 3,
-  dailyDrop: 3,
-  boss: "blizzard",
-  about: [
-    "В самую длинную ночь года над Эльтаром зажигают Звёздную ель.",
-    "Говорят, пока на ней горят игрушки, Тьма не смеет подойти к городу.",
-    "Собирайте игрушки в походах, у босса и в ежедневном даре, меняйте их на ярмарке.",
-  ],
-};
 
 export interface EventPrize {
   id: string;
@@ -55,14 +43,48 @@ export interface EventPrize {
   limit: number;
 }
 
-export const EVENT_PRIZES: EventPrize[] = [
-  { id: "fox", name: "🦊 Снежный лис (питомец: +6% здоровья и защиты)", cost: 60, kind: "pet", value: "fox", limit: 1 },
-  { id: "keeper", name: "🎖 Титул «Хранитель зимы»", cost: 40, kind: "title", value: "winter", limit: 1 },
-  { id: "gem", name: "💎 Кристалл", cost: 12, kind: "gems", value: 1, limit: 10 },
+const prizes = (k: number, gems: number): EventPrize[] => [
+  { id: "gem", name: "💎 Кристалл", cost: 12 - k, kind: "gems", value: 1, limit: gems },
   { id: "pot", name: "🧪 5 зелий", cost: 5, kind: "potions", value: 5, limit: 0 },
-  { id: "en", name: "⚡ Полная энергия", cost: 8, kind: "energy", value: 1, limit: 0 },
+  { id: "en", name: "⚡ Полная энергия", cost: 8, kind: "energy", value: 1, limit: 20 },
   { id: "gold", name: "🪙 Мешочек золота (200 × уровень)", cost: 6, kind: "gold", value: 200, limit: 0 },
 ];
+/** Горсть кристаллов: главный приз рядом с титулом, раз за ярмарку. */
+export const HANDFUL: EventPrize = { id: "hand", name: "💎 Горсть: 5 кристаллов", cost: 45, kind: "gems", value: 5, limit: 1 };
+
+type FairDef = Omit<EventDef, "id" | "year" | "from" | "to" | "prizes"> & { title: [name: string, cost: number]; rest: EventPrize[] };
+export const FAIRS: FairDef[] = [
+  {
+    key: "winter", name: "Зимняя ночь Эльтара", emoji: "🎄",
+    token: { name: "Ёлочные игрушки", forms: ["ёлочная игрушка", "ёлочные игрушки", "ёлочных игрушек"], emoji: "🔔" },
+    dropChance: 0.3, bossDrop: 3, dailyDrop: 3, boss: "blizzard", bossAbout: "Хочет задуть огни Звёздной ели и заморозить праздник.", cover: "Зимняя ночь!",
+    about: [
+      "В самую длинную ночь года над Эльтаром зажигают Звёздную ель.",
+      "Говорят, пока на ней горят игрушки, Тьма не смеет подойти к городу.",
+      "Собирайте игрушки в походах, у босса и в ежедневном даре, меняйте их на ярмарке.",
+    ],
+    title: ["Хранитель зимы", 40],
+    rest: [{ id: "fox", name: "🦊 Снежный лис (питомец: +6% здоровья и защиты)", cost: 60, kind: "pet", value: "fox", limit: 1 }, ...prizes(0, 10)],
+  },
+  {
+    key: "masl", name: "Масленица в Эльтаре", emoji: "🥞",
+    token: { name: "Блины", forms: ["блин", "блина", "блинов"], emoji: "🥞" },
+    dropChance: 0.5, bossDrop: 5, dailyDrop: 5, boss: "blizzard", bossAbout: "Зиму провожают, а он уходить не хочет. Требует блинов и ещё месяц метелей.", cover: "Масленица!",
+    about: ["Неделю на площади пекут блины и провожают зиму.", "Зима упирается. Помогите ей найти дверь.", "Собирайте блины в походах и меняйте их на ярмарке."],
+    title: ["Мастер блинов", 30], rest: [{ ...HANDFUL, cost: 35 }, ...prizes(2, 5)],
+  },
+  {
+    key: "hal", name: "Ночь тыквенных огней", emoji: "🎃",
+    token: { name: "Тыквы", forms: ["тыква", "тыквы", "тыкв"], emoji: "🎃" },
+    dropChance: 0.45, bossDrop: 4, dailyDrop: 4, boss: "lich", bossAbout: "В эту ночь мёртвые гуляют по её приказу. Говорят, сама она вышла за конфетами.", cover: "Хэллоуин!",
+    about: ["Раз в году духи стучатся в двери и просят сладкого.", "На окнах зажигают тыквы: так гости видят, где им рады.", "Собирайте тыквы в походах и меняйте их на ярмарке."],
+    title: ["Гроза привидений", 35], rest: [{ ...HANDFUL, cost: 40 }, ...prizes(1, 5)],
+  },
+];
+/** Правка владельца для идущей ярмарки: последний день и шанс находки. Пусто и 0 - как обычно. */
+export const FAIR = { to: "", dropChance: 0 };
+/** Титул ярмарки: каждый год новый. Самый первый остаётся без года. */
+export const fairTitle = (key: string, year: number): string => (key === "winter" && year === 2027 ? "winter" : `${key}${year}`);
 
 // ---------------- особые титулы (не из достижений) ----------------
 
@@ -100,6 +122,8 @@ export const EXTRA_TITLES: Record<string, string> = {
   w10: "Хранитель костра",
   w11: "Зимняя звезда",
 };
+
+for (const f of FAIRS) for (let y = 2027; y < 2050; y++) if (fairTitle(f.key, y) !== "winter") EXTRA_TITLES[fairTitle(f.key, y)] = `${f.title[0]} ${y}`;
 
 // ---------------- конкурс «Первопроходец» ----------------
 

@@ -1,6 +1,7 @@
 // Герой и хозяйство на пределе: для владельца игры (пульт, «прокачай игрока 1 до максимума»).
 import { ACHIEVEMENTS, PETS, TALENT_TIERS } from "./meta.ts";
-import { AWAKEN, EVENT, PASS } from "./meta2.ts";
+import { fair } from "./fest.ts";
+import { AWAKEN, PASS } from "./meta2.ts";
 import { BALANCE, GEAR, KINDS, LOCATIONS, NAMED_SETS, RARITIES, SLOTS, STAT_KEYS, TIER_WORDS } from "./content.ts";
 import type { Kind, Slot, StatKey } from "./content.ts";
 import { type Affix, type Item, kindsFor, makeItem, named, type Player, power, statBudget, stats } from "./engine.ts";
@@ -70,7 +71,8 @@ export function maxHero(p: Player, now: number): void {
   d.mats = { ore: RICH.mats, herb: RICH.mats, stone: RICH.potions };
   d.potions = { small: RICH.potions, big: RICH.potions };
   d.bagX = BAG_UP.length;
-  d.ev = { ...(d.ev ?? {}), id: EVENT.id, toys: Math.max(d.ev?.toys ?? 0, RICH.toys) };
+  const ev = fair(Date.now()).id;
+  d.ev = { ...(d.ev?.id === ev ? d.ev : {}), id: ev, toys: Math.max(d.ev?.toys ?? 0, RICH.toys) };
   d.xt = [...new Set([...(d.xt ?? []), ...LUXURY.map((x) => x.t)])];
   d.ach = ACHIEVEMENTS.map((x) => x.id);
   if (d.fc) d.fc.p = Math.max(d.fc.p, RANKS[RANKS.length - 1].at);

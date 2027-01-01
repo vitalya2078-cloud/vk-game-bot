@@ -11,7 +11,8 @@ import { goodUrl, REPO, scrub, Web } from "./aitools.ts";
 import { AiKeys } from "./aikeys.ts";
 import { noKeys } from "./aihelp.ts";
 import { type Ai, grow, jsonOf, live, type Talk, waits } from "./ai.ts";
-import { AWAKEN, EVENT, EXTRA_TITLES } from "./meta2.ts";
+import { fair } from "./fest.ts";
+import { AWAKEN, EXTRA_TITLES } from "./meta2.ts";
 import { PETS } from "./meta.ts";
 import { BREEDS } from "./stable.ts";
 import { type RelicId, relicIds, RELICS, RL } from "./shore.ts";
@@ -100,7 +101,7 @@ function put(p: Player, path: string, v: unknown): void {
   else o[a[a.length - 1]] = v;
 }
 const initOf = (path: string): Record<string, unknown> | undefined =>
-  path.startsWith("data.ev.") ? { ev: { id: EVENT.id, toys: 0 } } : path.startsWith("data.bnk.") ? { bnk: { g: 0, t: Date.now() } } : undefined;
+  path.startsWith("data.ev.") ? { ev: { id: fair(Date.now()).id, toys: 0 } } : path.startsWith("data.bnk.") ? { bnk: { g: 0, t: Date.now() } } : undefined;
 /** Герой после правки должен остаться целым: сила считается, числа - числа. */
 function sound(p: Player): void {
   let ok = false;

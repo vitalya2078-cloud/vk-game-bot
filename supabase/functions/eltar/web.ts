@@ -13,7 +13,6 @@ import { boonOf } from "./boons.ts";
 import { eventActive } from "./event.ts";
 import { riftHint, WIND_HINT } from "./foes.ts";
 import { PETS } from "./meta.ts";
-import { EVENT } from "./meta2.ts";
 import { petLevel } from "./meta3.ts";
 import { lockOf, nextTips, step, stepReward, STEPS, tipCtx, tips } from "./nav.ts";
 import { titleOf, trialLeft } from "./progress.ts";
@@ -126,7 +125,7 @@ const PLACES: [string, string, string, string?][] = [
   ["shop", "🏪", "Лавка"], ["shP", "🧪", "Зелья"], ["bgV", "🎽", "Снаряжение"], ["stk", "🔥", "Товар дня"], ["elx", "✨", "Эликсиры"], ["chs", "🎁", "Сундуки"], ["res", "🌿", "Ресурсы"],
   ["bnk", "🏦", "Банк"], ["lux", "👑", "Роскошь"],
   ["daily", "🎁", "Дар дня", "daily"], ["q", "📜", "Задания", "q"], ["ct", "🎯", "Контракты", "ct"], ["wk", "📅", "Неделя"], ["fsh", "🎣", "Рыбалка"], ["gather", "⛏", "Промыслы", "gc"],
-  ["ex", "🧭", "Походы питомцев", "exC"], ["hs", "🏡", "Дом", "hsG"], ["bd", "🏗", "Стройка", "bdC"], ["ev", EVENT.emoji, "Ярмарка"],
+  ["ex", "🧭", "Походы питомцев", "exC"], ["hs", "🏡", "Дом", "hsG"], ["bd", "🏗", "Стройка", "bdC"], ["ev", "🎪", "Ярмарка"],
   ["gm", "🎲", "Игры"], ["tavern", "🎲", "Кости"], ["sl0", "🎰", "Руны"], ["bj", "🃏", "Двадцать одно"], ["rc", "🐺", "Гонки"], ["dr", "🚪", "Двери"], ["lk", "🔐", "Замок"], ["mi", "💣", "Копи"], ["mg", "🧙", "Фальк"],
   ["fr", "👥", "Друзья", "fr"], ["inv", "🤝", "Пригласить"], ["guild", "🏰", "Гильдия"], ["mn", "🎓", "Наставник", "mn mnG"], ["fam", "💞", "Семья", "faC"],
   ["pass", "💳", "Пропуск", "pgf"], ["more", "⚙", "Настройки"], ["hlp", "❓", "Помощь"],

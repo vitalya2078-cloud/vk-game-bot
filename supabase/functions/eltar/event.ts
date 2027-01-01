@@ -1,50 +1,56 @@
-// Правила событий и второй волны (чистые функции над игроком): зимнее событие, ярмарка,
+// Правила событий и второй волны (чистые функции над игроком): праздничные ярмарки,
 // пробуждение класса, неделя для войн гильдий.
 
 import { BALANCE } from "./content.ts";
 import { bump, GameError, Player, Rng, stats } from "./engine.ts";
-import { AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, EVENT, EVENT_PRIZES } from "./meta2.ts";
-import { givePet, mskDay } from "./progress.ts";
+import { eventActive, fair, yule } from "./fest.ts";
+import { AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, type EventDef, type EventPrize, HANDFUL } from "./meta2.ts";
+import { givePet } from "./progress.ts";
+
+export { eventActive, fair };
 
 const DAY = 86_400_000;
 const MSK = 3 * 3_600_000;
-
-/** Идёт ли событие (по Москве, включительно). */
-export function eventActive(now: number): boolean {
-  const d = mskDay(now);
-  return d >= EVENT.from && d <= EVENT.to;
-}
 
 /** Номер недели по Москве (понедельник - начало). */
 export function weekId(now: number): number {
   return Math.floor((Math.floor((now + MSK) / DAY) + 3) / 7);
 }
 
-export function toys(p: Player): number {
-  return p.data.ev?.id === EVENT.id ? p.data.ev.toys : 0;
+export function toys(p: Player, now: number): number {
+  return p.data.ev?.id === fair(now).id ? p.data.ev.toys : 0;
 }
 
-export function addToys(p: Player, n: number): number {
-  if (n <= 0) return 0;
-  if (p.data.ev?.id !== EVENT.id) p.data.ev = { id: EVENT.id, toys: 0, got: {} };
-  p.data.ev!.toys += n;
-  bump(p, "toys", n);
-  return n;
+/** Добавить игрушки (блины, тыквы) идущей ярмарки. Ярмарки нет - ничего. */
+export function addToys(p: Player, n: number, now: number): number {
+  if (n <= 0 || !eventActive(now)) return 0;
+  const e = fair(now), k = yule(now) ? n * 2 : n;
+  if (p.data.ev?.id !== e.id) p.data.ev = { id: e.id, toys: 0, got: {} };
+  p.data.ev!.toys += k;
+  if (e.key === "winter") bump(p, "toys", k); // достижение за ёлочные игрушки
+  return k;
 }
 
-/** Игрушки за победу в походе (только пока идёт событие). */
+/** Находка за победу в походе (только пока идёт ярмарка). */
 export function eventWinDrop(p: Player, rng: Rng, boss: boolean, now: number): number {
   if (!eventActive(now)) return 0;
-  return addToys(p, boss ? EVENT.bossDrop : rng() < EVENT.dropChance ? 1 : 0);
+  const e = fair(now);
+  return addToys(p, boss ? e.bossDrop : rng() < e.dropChance ? 1 : 0, now);
 }
 
-/** Обмен игрушек на ярмарке. Возвращает строку о покупке. */
+/** Призы для этого героя: у кого лис уже есть с прошлых лет, тому вместо него горсть кристаллов. */
+export function prizesOf(p: Player, e: EventDef): EventPrize[] {
+  const got = p.data.ev?.id === e.id ? p.data.ev.got ?? {} : {};
+  return e.prizes.map((x) => (x.kind === "pet" && !got[x.id] && p.data.pets?.includes(String(x.value)) ? HANDFUL : x));
+}
+
+/** Обмен на ярмарке. Возвращает строку о покупке. */
 export function buyPrize(p: Player, id: string, now: number): string {
-  if (!eventActive(now)) throw new GameError("Зимняя ярмарка закрыта: событие закончилось.");
-  const pr = EVENT_PRIZES.find((x) => x.id === id);
-  if (!pr) throw new GameError("Такого приза нет.");
-  const have = toys(p);
-  if (have < pr.cost) throw new GameError(`Нужно ${pr.cost} ${EVENT.token.emoji}, у вас ${have}.`);
+  if (!eventActive(now)) throw new GameError("Ярмарка закрыта: праздник закончился.");
+  const e = fair(now), pr = prizesOf(p, e).find((x) => x.id === id);
+  if (!pr) throw new GameError("Такого приза сейчас нет. Откройте ярмарку заново: «ярмарка».");
+  const have = toys(p, now);
+  if (have < pr.cost) throw new GameError(`Нужно ${pr.cost} ${e.token.emoji}, у вас ${have}.`);
   const got = p.data.ev!.got ?? {};
   if (pr.limit && (got[id] ?? 0) >= pr.limit) throw new GameError("Этот приз уже получен.");
   if (pr.kind === "pet" && (p.data.pets ?? []).includes(String(pr.value))) throw new GameError("Этот питомец уже с вами.");

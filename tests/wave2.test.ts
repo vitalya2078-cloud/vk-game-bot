@@ -7,8 +7,8 @@ import {
   duelSim, landsStudied, makeItem, mods, newPlayerData, Player, stats, tick, tierForLevel,
 } from "../supabase/functions/eltar/engine.ts";
 import { CLASSES, ClassId, LOCATIONS } from "../supabase/functions/eltar/content.ts";
-import { AWAKEN, BESTIARY, EVENT } from "../supabase/functions/eltar/meta2.ts";
-import { addToys, buyPrize, chooseAwaken, eventActive, eventWinDrop, toys, weekId } from "../supabase/functions/eltar/event.ts";
+import { AWAKEN, BESTIARY } from "../supabase/functions/eltar/meta2.ts";
+import { addToys, buyPrize, chooseAwaken, eventActive, eventWinDrop, fair, toys, weekId } from "../supabase/functions/eltar/event.ts";
 import { runBracket, simulateDungeon } from "../supabase/functions/eltar/party.ts";
 import { availableTitles } from "../supabase/functions/eltar/progress.ts";
 import { cardLines } from "../supabase/functions/eltar/images.ts";
@@ -18,8 +18,9 @@ const ALL = Object.keys(CLASSES) as ClassId[];
 const U = 1001, V = 1002, W = 1003, X = 1004;
 const CHAT = 2_000_000_030;
 const HOUR = 3_600_000, DAY = 24 * HOUR;
-const EV = Date.UTC(2026, 11, 25, 12, 0, 0); // во время события
+const EV = Date.UTC(2026, 11, 22, 12, 0, 0); // во время события
 const AFTER = Date.UTC(2027, 0, 15, 12, 0, 0);
+const EVENT = fair(EV);
 
 let nid = 1;
 function fake(cls: ClassId = "warrior", level = 1, now = EV): Player {
@@ -52,9 +53,9 @@ Deno.test("событие: даты, игрушки за победы, ярма�
   assertEquals(eventWinDrop(p, () => 0, true, EV), EVENT.bossDrop);
   assertEquals(eventWinDrop(p, () => 0.99, false, EV), 0);
   assertEquals(eventWinDrop(p, () => 0, false, EV), 1);
-  assertEquals(toys(p), EVENT.bossDrop + 1);
+  assertEquals(toys(p, EV), EVENT.bossDrop + 1);
   assertThrows(() => buyPrize(p, "fox", EV), Error, "Нужно 60");
-  addToys(p, 200);
+  addToys(p, 200, EV);
   buyPrize(p, "fox", EV);
   assert(p.data.pets?.includes("fox"));
   assertThrows(() => buyPrize(p, "fox", EV), Error, "уже");
@@ -177,7 +178,7 @@ Deno.test("событие через бота: игрушки в бою и в д
     }
   }
   const p = (await t.store.getPlayer(U))!;
-  assert(toys(p) > EVENT.dailyDrop, "игрушки за победы");
+  assert(toys(p, EV) > EVENT.dailyDrop, "игрушки за победы");
   await t.db.query(`update eltar.players set data = jsonb_set(data, '{ev,toys}', '100'), version = version + 1 where id = $1`, [U]);
   await t.press(U, { a: "ev" });
   assertMatch(t.vk.last("messages.edit").message, /Ярмарка/);
@@ -185,7 +186,7 @@ Deno.test("событие через бота: игрушки в бою и в д
   assertMatch(t.vk.last("messages.edit").message, /Получено: /);
   const after = (await t.store.getPlayer(U))!;
   assert(after.data.pets?.includes("fox"));
-  assertEquals(toys(after), 40);
+  assertEquals(toys(after, EV), 40);
   await t.db.close();
 });
 
@@ -414,6 +415,6 @@ Deno.test("мировой босс события: во время праздн�
   await t.press(U, { a: "wbH" });
   await t.press(U, { a: "wbC" });
   const p = (await t.store.getPlayer(U))!;
-  assert(toys(p) >= 15, `игрушки за Стуженя: ${toys(p)}`);
+  assert(toys(p, EV) >= 15, `игрушки за Стуженя: ${toys(p, EV)}`);
   await t.db.close();
 });

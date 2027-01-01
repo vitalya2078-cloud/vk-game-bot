@@ -18,7 +18,7 @@ import {
 } from "./progress.ts";
 import type { Store, WbRow, WbState } from "./store.ts";
 import { bar, btn, Button, fmt, inline, pager, Keyboard, mention, Payload, VkApi } from "./vk.ts";
-import { applyWbReward, bossDef, finalizeBosses, hitsOf, nyGate, nyGateLine, nyShut, sendTo, wbDamage } from "./world.ts";
+import { applyWbReward, bossAbout, bossDef, finalizeBosses, hitsOf, nyGate, nyGateLine, nyShut, sendTo, wbDamage } from "./world.ts";
 import { EXTRA_TITLES } from "./meta2.ts";
 import type { View } from "./bot.ts";
 
@@ -351,7 +351,7 @@ export class Features {
     if (st?.active) {
       const def = bossDef(st.key);
       photo = this.c.attachment(def.img);
-      lines.push(...this.bossLines(st, def.emoji, def.about, free(p)));
+      lines.push(...this.bossLines(st, def.emoji, bossAbout(st.key, this.c.now()), free(p)));
       const left = free(p) ? 1 : hitsOf(st.key) - st.my_hits;
       if (left > 0 && nyGate(st, this.c.now())?.shut) rows.push([btn.cb("🔒 Часы замерли", this.c.pl({ a: "wb" }, o))]);
       else rows.push([
@@ -458,7 +458,7 @@ export class Features {
       for (const x of pending) {
         if ((p.data.wbc ?? []).includes(x.boss)) continue;
         notes[x.boss] = {};
-        lines.push(`${x.killed ? "🏆" : "🌫"} ${x.name}`, ...applyWbReward(p, x.boss, x.reward, this.c.rng, notes[x.boss]), "");
+        lines.push(`${x.killed ? "🏆" : "🌫"} ${x.name}`, ...applyWbReward(p, x.boss, x.reward, this.c.rng, notes[x.boss], this.c.now()), "");
         ids.push(x.boss);
       }
       return { lines, ids, notes };
@@ -761,7 +761,7 @@ function fighterLines(r: WbRow, total: number, me: boolean): string[] {
   if (w.item) out.push(w.itemName ? `      • трофей: ${w.itemName}` : w.itemSold ? `      • трофей выкуплен за ${fmt(w.itemSold)} 🪙` : "      • трофей (определится при получении)");
   if (w.petGot) out.push("      • 🐉 Пеплокрылый дракончик");
   else if (w.pet && !r.claimed) out.push("      • шанс на питомца");
-  if (w.toys) out.push(`      • 🎄 ${w.toys} игрушек`);
+  if (w.toys) out.push(`      • 🎪 для ярмарки: ${w.toys}`);
   if (w.killer) out.push("      • 🗡 за последний удар");
   out.push(r.claimed ? "   ✅ Награда получена" : "   ⏳ Награда ждёт в «Босс мира»");
   return out;

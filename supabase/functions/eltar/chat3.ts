@@ -4,6 +4,7 @@
 // привязка событий в личку, «не оповещать», позвать, крестики-нолики, дни рождения, значки,
 // погода, курс, праздники, айди, автозаметки и почта между беседами.
 
+import { easter, eventActive, fair, maslenitsa } from "./fest.ts";
 import { rich } from "./rich.ts";
 import { byName } from "./call.ts";
 import { isChat } from "./peers.ts";
@@ -873,16 +874,20 @@ export class ChatExtra {
     const now = Date.now();
     const today = mskDay(now);
     const year = new Date(now + 3 * 3_600_000).getUTCFullYear();
-    const next = Object.keys(HOLIDAYS).map((k) => ({ k, d: daysUntil(today, k, year) })).filter((x) => x.d > 0).sort((a, b) => a.d - b.d).slice(0, 3);
+    // подвижные праздники: у каждого года свои даты
+    const all: Record<string, string[]> = { ...HOLIDAYS }, add = (d: string, n: string) => { const k = d.slice(5); all[k] = [...(all[k] ?? []), n]; };
+    for (const y of [year, year + 1]) for (const [d, n] of [[easter(y), "Пасха"], [maslenitsa(y)[0], "Начало Масленицы"]]) if (d >= `${year}-${today}` && d < `${year + 1}-${today}`) add(d, n);
+    const next = Object.keys(all).map((k) => ({ k, d: daysUntil(today, k, year) })).filter((x) => x.d > 0).sort((a, b) => a.d - b.d).slice(0, 3);
     const fmtDay = (k: string) => `${k.slice(3)}.${k.slice(0, 2)}`;
     return {
       text: [
         "🎉 Праздники",
         "",
-        HOLIDAYS[today] ? `Сегодня: ${HOLIDAYS[today].join(", ")}` : "Сегодня в календаре Летописца праздника нет. Но это повод придумать свой!",
+        all[today] ? `Сегодня: ${all[today].join(", ")}` : "Сегодня в календаре Летописца праздника нет. Но это повод придумать свой!",
         "",
         "Скоро:",
-        ...next.map((x) => `• ${fmtDay(x.k)} - ${HOLIDAYS[x.k].join(", ")} (через ${daysN(x.d)})`),
+        ...next.map((x) => `• ${fmtDay(x.k)} - ${all[x.k].join(", ")} (через ${daysN(x.d)})`),
+        "", eventActive(now) ? `${fair(now).emoji} Идёт ярмарка до ${fmtDay(fair(now).to.slice(5))}: «ярмарка»` : `🎪 Ближайшая ярмарка с ${fmtDay(fair(now).from.slice(5))}: ${fair(now).name}`,
       ].join("\n"),
     };
   }

@@ -121,9 +121,10 @@ import { maybeSpawn } from "./world.ts";
 import { runTick } from "./notify.ts";
 import { CHAT_PEER, CHAT_WORDS, ChatModule } from "./chat.ts";
 import { bar, btn, Button, fmt, HIDE_KB, inline, pager, Keyboard, mention, Payload, persistent, rowFits, VkApi, spaced, VkError } from "./vk.ts";
-import { awakenOpen, addToys, eventActive, eventWinDrop, weekId } from "./event.ts";
+import { awakenOpen, addToys, eventActive, eventWinDrop, fair, weekId } from "./event.ts";
+import { tokens } from "./fest.ts";
 import { care } from "./care.ts";
-import { AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, EVENT, EXTRA_TITLES, PIONEER } from "./meta2.ts";
+import { AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, EXTRA_TITLES, PIONEER } from "./meta2.ts";
 import { awakenLine, EXTRA_WORDS, Extra } from "./extra.ts";
 import { petLevel } from "./meta3.ts";
 import { deed, EN, energyView, silaCode, surge } from "./energy.ts";
@@ -1291,7 +1292,7 @@ export class Bot {
 
     // рядом другой чат-менеджер: отвечаем только на кнопки и когда зовут по имени
     if (inChat && !payload && !read.named && (await this.chat.extra.ext(m.peer_id).catch(() => ({} as ChatExt))).quiet) return;
-    // «с наступающим»: подарок раз за праздник; РП «с новым годом» ответом человеку идёт следом, как обычно
+    // «с наступающим», «с 8 марта», «с хэллоуином»: подарок раз за праздник; РП ответом человеку идёт следом, как обычно
     if (inChat && !payload && raw && await this.newyear.hear(m.peer_id, m.from_id, raw).catch((e) => (console.error("newyear", e), false)) && !m.reply_message) return;
     // команда целым сообщением работает и без «Эль»; ответом человеку - по прежним правилам
     let known = false;
@@ -2166,14 +2167,14 @@ export class Bot {
         ...(d.battle ? [] : st ? [`🚀 Первые шаги: ${st.i + 1} из ${STEPS.length}`, ""] : goal ? [...chapterLines(p, bossProgress(p, goal)), ""] : []),
         ...(first ? ["👉 Сейчас важнее всего:", first.b, `      ${first.why}`] : [calm ? "☕ Все дела сделаны. Можно посидеть у огня." : restText(p, this.now(), true)]),
         ...(talk ? ["", "📯 Молва:", talk.s] : []),
-        ...(eventActive(this.now()) && secOpen(p, "find") ? ["", `${EVENT.emoji} Идёт праздник, загляните на ярмарку`] : []),
+        ...(eventActive(this.now()) && secOpen(p, "find") ? ["", `${fair(this.now()).emoji} Идёт праздник, загляните на ярмарку`] : []),
       ].join("\n"),
       kb: inline([
         ...(first ? [[btn.cb(first.b, first.a, first.c ?? "positive")]] : []),
         ...(got.length ? [[btn.cb(`🎁 Забрать всё: ${got.length}`, { a: "all" }, "positive")]] : []),
         ...(secOpen(p, "life") ? [[btn.cb(todayLabel(p, this.now()), { a: "q" }, readyKeys(p).some((k) => k[0] === "q") ? "positive" : "primary")]] : []),
         // разделы внизу; здесь то, чему внизу нет места
-        ...(secOpen(p, "more") ? [[btn.cb("⚙ Настройки", PLACES.more.a), ...(eventActive(this.now()) ? [btn.cb(`${EVENT.emoji} Ярмарка`, { a: "ev" })] : [])]] : []),
+        ...(secOpen(p, "more") ? [[btn.cb("⚙ Настройки", PLACES.more.a), ...(eventActive(this.now()) ? [btn.cb(`${fair(this.now()).emoji} Ярмарка`, { a: "ev" })] : [])]] : []),
       ]),
       photo: this.attachment(`cls_${p.cls}`),
     };
@@ -4216,7 +4217,7 @@ export class Bot {
       if (opened) lines.push(`🗺 Открыта новая земля: ${opened.emoji} ${opened.name}!`, ...(LAND_TEXT[opened.id] ? [LAND_TEXT[opened.id].arrive] : []));
       if (w.levelUps && openTalentTier(p) !== null) lines.push("🌟 Доступен новый талант: «таланты».");
       if (w.levelUps && awakenOpen(p)) lines.push(`✨ ${AWAKEN_LEVEL} уровень: пробудите силу класса! «пробуждение»`);
-      if (toys) lines.push(`${EVENT.token.emoji} +${toys} ёлочн${toys === 1 ? "ая игрушка" : "ые игрушки"} (ярмарка: «ёлка»)`);
+      if (toys) { const e = fair(this.now()); lines.push(`${e.token.emoji} +${toys} ${tokens(e, toys)} (обменять: «ярмарка»)`); }
       if (w.pet) {
         const pet = PETS.find((x) => x.id === w.pet);
         if (pet) lines.push(`${pet.emoji} За вами увязался питомец: ${pet.name}! (${pet.about})`);
@@ -4897,7 +4898,7 @@ export class Bot {
   private async doDaily(u: number, o?: number): Promise<View> {
     const { p, r } = await this.mutate(u, (p) => {
       const d = claimDaily(p, this.now());
-      const toys = eventActive(this.now()) ? addToys(p, EVENT.dailyDrop) : 0;
+      const toys = addToys(p, fair(this.now()).dailyDrop, this.now());
       return { ...d, toys };
     });
     const days = Array.from({ length: 7 }, (_, i) => (i < r.streak ? "🟩" : "⬜")).join("");
@@ -4910,7 +4911,7 @@ export class Bot {
         `• +${fmt(r.gold)} 🪙`,
         ...(r.gems ? [`• +${r.gems} 💎`] : []),
         ...(r.energy ? ["• ⚡ энергия восполнена!"] : []),
-        ...(r.toys ? [`• ${EVENT.token.emoji} +${r.toys} ёлочных игрушек (для ярмарки)`] : []),
+        ...(r.toys ? [`• ${fair(this.now()).token.emoji} +${r.toys} ${tokens(fair(this.now()), r.toys)} (для ярмарки)`] : []),
         "",
         r.streak < 7 ? "Заходите завтра - награда растёт. На 7-й день - кристаллы!" : "Неделя пройдена! Серия начинается заново.",
         "",
@@ -5585,7 +5586,7 @@ export class Bot {
         "• дар - награда дня, серия 7 дней",
         `• босс - мировой босс для всех (−${WB.energy} ⚡ за атаку)`,
         "• охоты - история мировых боссов: бойцы, урон, награды",
-        ...(eventActive(this.now()) ? [`• ёлка - ${EVENT.name}: игрушки и ярмарка`] : []),
+        ...(eventActive(this.now()) ? [`• ярмарка - ${fair(this.now()).name}: призы`] : []),
         "",
         "⚔ Бои",
         `• арена - бой с отражением игрока, ${ARENA.perDay} в день`,

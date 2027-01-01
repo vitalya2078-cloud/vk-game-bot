@@ -12,8 +12,8 @@ import {
 } from "./engine.ts";
 import { RAID, raidBoss, Role, roleOf, ROLES, teamAdvice } from "./raid.ts";
 import { weekId } from "./event.ts";
-import { DUNGEON, DUNGEONS, EVENT, TOURNAMENT } from "./meta2.ts";
-import { addToys, eventActive } from "./event.ts";
+import { DUNGEON, DUNGEONS, TOURNAMENT } from "./meta2.ts";
+import { addToys, eventActive, fair } from "./event.ts";
 import type { AchDef } from "./meta.ts";
 import type { Party, Store } from "./store.ts";
 import { btn, fmt, inline, mention } from "./vk.ts";
@@ -130,7 +130,7 @@ export function dungeonReward(p: Player, win: boolean, level: number, tier: numb
       p.gems += 1;
       parts.push("+1 💎");
     }
-    if (eventActive(now)) parts.push(`+${addToys(p, 2)} ${EVENT.token.emoji}`);
+    if (eventActive(now)) parts.push(`+${addToys(p, 2, now)} ${fair(now).token.emoji}`);
   }
   const ups = addXp(p, xp);
   if (ups) parts.push(`🎉 ${p.level} ур.!`);

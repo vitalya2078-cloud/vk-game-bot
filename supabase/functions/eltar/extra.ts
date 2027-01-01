@@ -5,10 +5,12 @@ import { CLASSES, LOCATIONS } from "./content.ts";
 import { GameError, landsStudied, Player } from "./engine.ts";
 import { ACHIEVEMENTS, PETS } from "./meta.ts";
 import {
-  AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, BESTIARY, EVENT, EVENT_PRIZES, GUILD_BOSS, GUILD_WAR, PIONEER,
+  AWAKEN, AWAKEN_LEVEL, AWAKEN_SWAP_GEMS, BESTIARY, GUILD_BOSS, GUILD_WAR, PIONEER,
 } from "./meta2.ts";
 import { arenaRating, titleOf } from "./progress.ts";
-import { awakenOpen, awakenPath, buyPrize, chooseAwaken, eventActive, toys, weekId } from "./event.ts";
+import { awakenOpen, awakenPath, buyPrize, chooseAwaken, eventActive, fair, prizesOf, toys, weekId } from "./event.ts";
+import { yule } from "./fest.ts";
+import { bossDef } from "./world.ts";
 import { renderCard, PhotoUploader } from "./images.ts";
 import { passFrame, passOf } from "./donut.ts";
 import { wbDamage } from "./world.ts";
@@ -22,7 +24,7 @@ export interface ExtraCtx extends Ctx {
 
 export const EXTRA_WORDS: Record<string, string> = {
   "ещё": "more", "еще": "more",
-  "елка": "ev", "ёлка": "ev", "ярмарка": "ev", "событие": "ev", "игрушки": "ev",
+  "елка": "ev", "ёлка": "ev", "ярмарка": "ev", "событие": "ev", "игрушки": "ev", "тыквы": "ev",
   "пробуждение": "aw",
   "бестиарий": "bst",
   "карточка": "card",
@@ -33,6 +35,8 @@ export const EXTRA_WORDS: Record<string, string> = {
   "подарок": "pgf",
 };
 
+const ru = (d: string) => d.split("-").reverse().join(".");
+
 export class Extra {
   constructor(private c: ExtraCtx) {}
 
@@ -40,34 +44,35 @@ export class Extra {
     return btn.cb("👤 Герой", this.c.pl({ a: "hero" }, o));
   }
 
-  // ================= зимнее событие =================
+  // ================= праздничная ярмарка =================
 
   event(p: Player, o?: number, prefix: string[] = []): View {
     const now = this.c.now();
-    const t = EVENT.token;
+    const e = fair(now), t = e.token;
     if (!eventActive(now)) {
-      return { text: `${EVENT.emoji} ${EVENT.name} ${now < Date.parse(EVENT.from) ? "скоро начнётся" : "завершилось"}. Следите за новостями сообщества!`, kb: inline([[this.hero(o)]]) };
+      return { text: `🎪 Сейчас ярмарки нет.\n\nСледующая: ${e.emoji} ${e.name}\n📅 С ${ru(e.from)} по ${ru(e.to)}`, kb: inline([[this.hero(o)]]) };
     }
-    const have = toys(p);
-    const got = p.data.ev?.id === EVENT.id ? p.data.ev.got ?? {} : {};
+    const have = toys(p, now);
+    const got = p.data.ev?.id === e.id ? p.data.ev.got ?? {} : {};
     const lines = [
       ...prefix, ...(prefix.length ? ["", "━━━━━━━━━━━━"] : []),
-      `${EVENT.emoji} ${EVENT.name}`,
-      `📅 До ${EVENT.to.split("-").reverse().join(".")}`,
-      ...EVENT.about,
+      `${e.emoji} ${e.name}`,
+      `📅 До ${ru(e.to)}`,
+      ...e.about,
       "",
       `${t.emoji} ${t.name}: ${have}`,
       "Где взять:",
-      `• победа в походе (шанс ${Math.round(EVENT.dropChance * 100)}%)`,
-      `• босс земли: +${EVENT.bossDrop}`,
-      `• дар: +${EVENT.dailyDrop}`,
+      `• победа в походе (шанс ${Math.round(e.dropChance * 100)}%)`,
+      `• босс земли: +${e.bossDrop}`,
+      `• дар: +${e.dailyDrop}`,
       "• подземелье: +2",
-      "• Стужень (мировой босс): больше всех",
+      `• мировой босс ${bossDef(e.boss).name.split(",")[0]}: больше всех`,
+      ...(yule(now) ? ["🌟 Рождество: всего вдвое больше!"] : e.key === "winter" && now < Date.parse(`${e.year}-01-06`) ? [`🌟 ${now < Date.parse(`${e.year - 1}-12-25`) ? "25 декабря, " : ""}6 и 7 января: вдвое больше`] : []),
       "",
       "🎪 Ярмарка:",
     ];
     const rows: Button[] = [];
-    EVENT_PRIZES.forEach((pr, i) => {
+    prizesOf(p, e).forEach((pr, i) => {
       const done = pr.limit > 0 && (got[pr.id] ?? 0) >= pr.limit;
       lines.push(`${i + 1}. ${pr.name}${done ? " ✅" : ""}`, `      цена: ${pr.cost} ${t.emoji}`);
       rows.push(btn.cb(`${i + 1}`, this.c.pl({ a: "evB", i: pr.id }, o), !done && have >= pr.cost ? "positive" : "secondary"));

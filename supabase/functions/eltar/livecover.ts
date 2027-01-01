@@ -6,7 +6,7 @@ import { isNpc } from "./npc.ts";
 import { decode, Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 import type { Store } from "./store.ts";
 import type { VkApi } from "./vk.ts";
-import { eventActive } from "./event.ts";
+import { eventActive, fair } from "./event.ts";
 import { chatName, weekDays } from "./league.ts";
 import { weekIndex } from "./weekfocus.ts";
 
@@ -41,8 +41,10 @@ export interface CoverData {
   time: string; // ЧЧ:ММ по Москве
   /** мировой босс, если сейчас идёт охота */
   boss?: { name: string; pct: number } | null;
-  /** идёт зимнее событие: снег и строка в сводке */
+  /** идёт зимняя ярмарка: снег */
   winter?: boolean;
+  /** строка об идущем празднике */
+  fair?: string;
   /** лидер Лиги бесед этой недели: встаёт на место строки о гильдиях */
   league?: string | null;
 }
@@ -53,7 +55,7 @@ export function coverLines(d: CoverData): { left: string[]; right: string[]; bos
     ? d.top.slice(0, 3).map((t, i) => `${i + 1}. ${coverName(t.name)} · ${t.level} ур.`)
     : ["Пока пусто.", "Стань первым!"];
   const right = [`Героев: ${d.players}`, `Новых за день: ${d.newDay}`, `Играли сегодня: ${d.activeDay}`, d.league ? `Лига: ${coverName(d.league)}` : `Гильдий: ${d.guilds}`];
-  if (d.winter) right.push("Зимняя ночь!");
+  if (d.fair ?? d.winter) right.push(d.fair ?? "Зимняя ночь!");
   const boss = d.boss ? `Мировой босс: ${d.boss.name.replace(/[^\p{L}\p{N} '\-]/gu, "")} · ${d.boss.pct}%` : null;
   return { left, right, boss };
 }
@@ -134,7 +136,8 @@ export async function refreshLiveCover(vk: VkApi, store: Store, gid: number, for
     players: Number(stats.players ?? 0), newDay: Number(stats.new_day ?? 0),
     activeDay: Number(stats.active_day ?? 0), guilds: Number(stats.guilds ?? 0), time,
     boss: wb?.active ? { name: wb.name, pct: Math.max(1, Math.round((wb.hp / wb.max_hp) * 100)) } : null,
-    winter: eventActive(Date.now()),
+    winter: eventActive(Date.now()) && fair(Date.now()).key === "winter",
+    fair: eventActive(Date.now()) ? fair(Date.now()).cover : undefined,
     league: lg[0] ? chatName(lg[0].title) : null,
   };
   const key = await sha(JSON.stringify(coverLines(data)));
