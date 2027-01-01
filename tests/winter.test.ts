@@ -176,6 +176,31 @@ Deno.test("Награда за живую беседу: через неделю,
   await t.db.close();
 });
 
+Deno.test("Первая награда за беседу: пятеро разных людей два дня, героем быть не нужно", async () => {
+  const t = await makeBot({ start: Date.now() });
+  await hero(t, A, "Анна");
+  const g0 = (await t.store.getPlayer(A))!.gems, run = () => t.store.chatStart({ people: 5, days: 2, msgs: 30, gems: 15, max: 5 });
+  await t.db.exec(`insert into eltar.chats (peer_id) values (${CHAT}) on conflict do nothing; insert into eltar.chat_invites (peer_id, by_id, at) values (${CHAT}, ${A}, now() - interval '3 days');
+    insert into eltar.chat_activity (peer_id, user_id, day, msgs) select ${CHAT}, u, current_date - 1, 10 from generate_series(1001, 1005) u on conflict do nothing;`);
+  assertEquals(await run(), []); // писали только один день
+  await t.db.exec(`insert into eltar.chat_activity (peer_id, user_id, day, msgs) select ${CHAT}, u, current_date - 2, 3 from generate_series(1001, 1004) u on conflict do nothing;`);
+  assertEquals(await run(), []); // два дня писали только четверо
+  await t.db.exec(`insert into eltar.chat_activity (peer_id, user_id, day, msgs) values (${CHAT}, 1005, current_date - 2, 3) on conflict do nothing;`);
+  const r = await run();
+  assertEquals([r.length, r[0].by, r[0].people], [1, A, 5]);
+  assertEquals((await t.store.getPlayer(A))!.gems, g0 + 15);
+  assertEquals(await run(), []); // один раз
+  // та же компания во второй беседе не засчитывается, а недельная награда остаётся своей
+  await t.db.exec(`insert into eltar.chats (peer_id) values (${CHAT + 1}); insert into eltar.chat_invites (peer_id, by_id, at) values (${CHAT + 1}, ${A}, now() - interval '3 days');
+    insert into eltar.chat_activity (peer_id, user_id, day, msgs) select ${CHAT + 1}, u, current_date - d, 10 from generate_series(1001, 1005) u, generate_series(1, 2) d;`);
+  assertEquals(await run(), []);
+  // сообщения до добавления бота не считаются
+  await t.db.exec(`insert into eltar.chats (peer_id) values (${CHAT + 2}); insert into eltar.chat_invites (peer_id, by_id, at) values (${CHAT + 2}, ${A}, now());
+    insert into eltar.chat_activity (peer_id, user_id, day, msgs) select ${CHAT + 2}, u, current_date - d, 10 from generate_series(2001, 2005) u, generate_series(1, 2) d;`);
+  assertEquals(await run(), []);
+  await t.db.close();
+});
+
 Deno.test("Интересы: слова анкеты, список для себя, раз в неделю беседе, отказ", async () => {
   const n = (s: string) => likesOf(s).length;
   assertEquals([n("Люблю котов и настолки"), n("который год живу тут, скот и компот"), n("не люблю футбол, зато читаю книги")], [2, 0, 1]);

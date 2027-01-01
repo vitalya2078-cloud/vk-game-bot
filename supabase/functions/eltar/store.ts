@@ -1097,6 +1097,10 @@ export class Store {
   async chatRewards(x: { need: number; level: number; days: number; gems: number; max: number }): Promise<{ peer: number; by: number; heroes: number; title: string | null }[]> {
     return (await this.rpc("g_chat_rewards", { p_need: x.need, p_level: x.level, p_active: x.days, p_gems: x.gems, p_max: x.max })) ?? [];
   }
+  /** Первая награда за новую беседу (CHAT_START): кому заплатить. */
+  async chatStart(x: { people: number; days: number; msgs: number; gems: number; max: number }): Promise<{ peer: number; by: number; people: number; title: string | null }[]> {
+    return (await this.rpc("g_chat_start", { p_people: x.people, p_days: x.days, p_msgs: x.msgs, p_gems: x.gems, p_max: x.max })) ?? [];
+  }
   async chatInvitesOf(by: number): Promise<{ all: number; paid: number }> {
     const r = await this.rpc("g_chat_invites_of", { p_by: by });
     return { all: Number(r?.all ?? 0), paid: Number(r?.paid ?? 0) };

@@ -1,7 +1,7 @@
 // Расписание (GET ?tick=1 из pg_cron раз в 10 минут):
 // мировой босс (уход по времени, награды, появление), закрытие сезона, напоминания игрокам.
 
-import { CHAT_ALIVE, CHAT_INVITE, SEASON_GEMS, SEASON_GIFT_MIN, SEASON_GIFTS, seasonName, seasonTheme } from "./meta.ts";
+import { CHAT_ALIVE, CHAT_INVITE, CHAT_START, SEASON_GEMS, SEASON_GIFT_MIN, SEASON_GIFTS, seasonName, seasonTheme } from "./meta.ts";
 import { GUILD_WAR } from "./meta2.ts";
 import { weekId } from "./event.ts";
 import { dueNotices, markNotices, NOTICE_GO, mskDay, mskHour, noticeText, quietHours, seasonId, seasonTitle } from "./progress.ts";
@@ -142,6 +142,10 @@ export async function runTick(d: TickDeps): Promise<string> {
   });
 
   await step("беседы", async () => {
+    for (const x of await d.store.chatStart(CHAT_START)) {
+      log.push(`беседа пошла: ${x.by}`);
+      await sendTo(d.vk, d.store, [x.by], `🏛 В беседе${x.title ? ` «${x.title.replace(/[\[\]|@*]/g, "")}»` : ""} уже общаются ${x.people} человек с Летописцем.\nСпасибо, что позвали! Вам +${CHAT_START.gems} 💎.\nЧерез неделю живого общения будет ещё +${CHAT_ALIVE.gems} 💎, а когда там заведутся герои, ещё +${CHAT_INVITE.gems} 💎.`);
+    }
     for (const x of await d.store.chatAlive(CHAT_ALIVE)) {
       log.push(`живая беседа: ${x.by}`);
       // Вестник: титул тому, кто привёл Летописца в живую беседу (один раз, дальше только кристаллы)

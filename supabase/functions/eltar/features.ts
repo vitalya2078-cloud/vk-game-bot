@@ -10,7 +10,7 @@ import { byName, plural, RIFT, RIFTS } from "./foes.ts";
 import { BALANCE, CLASSES, LOCATIONS, RARITIES, SLOT_INFO, Slot } from "./content.ts";
 import { duelSim, STANCE, STANCES, stanceEdge, stanceHabit, stancePick, free, GameError, invMax, Item, paidToday, Player, power, Rng, sellPrice, upMult } from "./engine.ts";
 import {
-  AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, MARKET, QUESTS, CHAT_ALIVE, CHAT_INVITE, REFERRAL, TALENT_RESET_GEMS, TALENT_TIERS, WB, WORLD_BOSSES,
+  AchDef, ACHIEVEMENTS, ARENA, CHAPTERS, MARKET, QUESTS, CHAT_ALIVE, CHAT_INVITE, CHAT_START, REFERRAL, TALENT_RESET_GEMS, TALENT_TIERS, WB, WORLD_BOSSES,
 } from "./meta.ts";
 import {
   arenaLeft, arenaRating, arenaReward, arenaUse, availableTitles, chooseTalent, claimQuest, eloDelta, ensureQuests,
@@ -693,8 +693,10 @@ export class Features {
         "🏅 Ступени (друзья 1-го уровня):",
         ...steps,
         "",
-        `🏛 Позовите бота в беседу: +${CHAT_ALIVE.gems} 💎`,
-        "      назначьте администратором, и если через неделю",
+        `🏛 Позовите бота в беседу: +${CHAT_START.gems} 💎 уже через пару дней`,
+        `      когда там напишут ${CHAT_START.people} разных человек, героем быть не нужно`,
+        `🏛 Ещё +${CHAT_ALIVE.gems} 💎`,
+        "      назначьте бота администратором, и если через неделю",
         `      там общаются хотя бы ${CHAT_ALIVE.people} человек, награда ваша`,
         `⚔ И ещё +${CHAT_INVITE.gems} 💎`,
         `      когда в ней будут писать ${CHAT_INVITE.need} героев от ${CHAT_INVITE.level} уровня`,
