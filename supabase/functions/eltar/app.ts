@@ -5,6 +5,7 @@ import { blog } from "./blog.ts";
 import { silaApi } from "./energy.ts";
 import { refreshWidget, widgetConnect, type WidgetCtx } from "./widget.ts";
 import postgres from "npm:postgres@3.4.5";
+import { festPost } from "./festpost.ts";
 import { sendStory } from "./stories.ts";
 import { channelPost, keyOk, loadPosts, queuePosts } from "./posts.ts";
 import { BatchVk } from "./batch.ts";
@@ -360,7 +361,8 @@ export function createApp(o: AppOptions): { handle: (req: Request) => Promise<Re
         // расписание (pg_cron раз в 10 минут): мировой босс, сезон, напоминания
         try {
           const st = net ? "" : await sendStory(new VkClient(VK_TOKEN), store, await myGroupId(), Date.now()).catch((e) => (console.error("story", e), "история: ошибка"));
-          return text([st, await bot.tick()].filter(Boolean).join("\n"));
+          const fp = net ? "" : await festPost(new VkClient(VK_TOKEN), store, myGroupId, Date.now(), () => bot.ownerIdFn()).catch((e) => (console.error("fest", e), "праздник: ошибка"));
+          return text([st, fp, await bot.tick()].filter(Boolean).join("\n"));
         } catch (e) {
           console.error("tick", e);
           return text(`расписание: ошибка - ${(e as Error).message}`, 500);

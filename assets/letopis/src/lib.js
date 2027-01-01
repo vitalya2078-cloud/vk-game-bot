@@ -33,4 +33,4 @@ function hero(x,y,s=1,o={}){const tunic=o.tunic||C.RED;let g=`<g transform="tran
  if(o.crown)g+=poly([[-18,-8],[-18,-24],[-9,-14],[0,-28],[9,-14],[18,-24],[18,-8]],C.OCH,C.INK,2.6);
  return g+'</g>';}
 function render(svg,file,w){const r=new Resvg(svg,{fitTo:w?{mode:'width',value:w}:undefined,font:{fontFiles:[`${FONTS}/Alegreya-Bold.ttf`,`${FONTS}/AlegreyaSC-ExtraBold.ttf`],loadSystemFonts:false,defaultFontFamily:'Alegreya'}});fs.writeFileSync(file,r.render().asPng());}
-module.exports={C,j,wob,line,poly,circ,hatch,T,note,page,hero,render,braid};
+module.exports={reseed:(n=11)=>{seed=n;},C,j,wob,line,poly,circ,hatch,T,note,page,hero,render,braid};

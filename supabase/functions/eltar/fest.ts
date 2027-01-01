@@ -13,6 +13,14 @@ export function easter(y: number): string {
 /** Масленица: с понедельника по Прощёное воскресенье. */
 export const maslenitsa = (y: number): [string, string] => [ymd(Date.parse(easter(y)) - 55 * DAY), ymd(Date.parse(easter(y)) - 49 * DAY)];
 
+/** День матери: последнее воскресенье ноября. */
+export function mothersDay(y: number): string {
+  const t = Date.UTC(y, 10, 30);
+  return ymd(t - new Date(t).getUTCDay() * DAY);
+}
+/** День программиста: 256-й день года. */
+export const coderDay = (y: number): string => ymd(Date.UTC(y, 0, 256));
+
 /** Ярмарка года: зимняя носит номер года, в котором кончается. */
 function make(f: (typeof FAIRS)[number], year: number): EventDef {
   const { title, rest, ...d } = f;

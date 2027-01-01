@@ -22,7 +22,7 @@ export async function photo(vk: Vk, name: string, get: typeof fetch = fetch): Pr
 }
 
 /** Гифка уходит документом: на стене она проигрывается сама. Грузим через сообщения (на стену ключу нельзя, ошибка 15), peer - кто уже писал боту, ему ничего не приходит. */
-async function gif(vk: Vk, name: string, peer: number, get: typeof fetch): Promise<string> {
+export async function gif(vk: Vk, name: string, peer: number, get: typeof fetch): Promise<string> {
   if (!/^[a-z0-9_-]+\.gif$/.test(name)) throw new Error(`странное имя файла ${name}`);
   const img = await get(`${BASE}/${name}`);
   if (!img.ok) throw new Error(`файл ${name}: HTTP ${img.status}`);
