@@ -53,7 +53,8 @@ Deno.test("обращения к базе: удар и поход 3, сумка 
   assert(await t.cost(() => t.msg(A, "Эль, стата", { peer_id: C, conversation_message_id: 5 })) <= 6, "стата в беседе");
   assert(await t.cost(() => t.msg(A, "Эль, стата", { peer_id: C, conversation_message_id: 7 })) <= 5, "стата в беседе ещё раз");
   assertEquals(t.log.slice(0, 3), ["c_on_message", "c_top_period", "c_open_days"], "до текста только два обращения");
-  assert(await t.cost(() => t.msg(A, "ну и денёк", { peer_id: C, conversation_message_id: 6 })) <= 2, "болтовня");
+  // третье обращение - сундук из бесед (chest.ts): счёт сообщений за день для находок
+  assert(await t.cost(() => t.msg(A, "ну и денёк", { peer_id: C, conversation_message_id: 6 })) <= 3, "болтовня");
 });
 
 Deno.test("память: живёт только внутри события и отдаёт копии", async () => {

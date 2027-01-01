@@ -1,6 +1,7 @@
 // Экраны мета-игры: задания дня, достижения и титулы, таланты, питомцы, летопись, арена,
 // мировой босс, рынок, приглашения. Правила - в progress.ts / world.ts, хранение - store.ts.
 
+import { focusLine } from "./weekfocus.ts";
 import { arenaLeague, LEAGUES, lgAdd } from "./trakt.ts";
 import { lwKeep } from "./saga.ts";
 import { fateOpen, friendLines } from "./road.ts";
@@ -77,7 +78,7 @@ export class Features {
   questsView(p: Player, o?: number, prefix: string[] = []): View {
     const qs = p.data.q!;
     const rw = dealReward(p.level), day = new Date(`${qs.day}T12:00:00Z`).toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" });
-    const lines = [...prefix, ...(prefix.length ? [""] : []), `🧭 Сегодня, ${day}`, ""];
+    const lines = [...prefix, ...(prefix.length ? [""] : []), `🧭 Сегодня, ${day}`, focusLine(this.c.now()), ""];
     let ready = 0;
     const todo: Button[] = [];
     qs.list.forEach((q) => {

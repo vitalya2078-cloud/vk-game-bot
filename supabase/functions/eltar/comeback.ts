@@ -3,6 +3,7 @@
 import { BALANCE } from "./content.ts";
 import { Player, WELCOME } from "./engine.ts";
 import { questReward } from "./progress.ts";
+import { focusLine } from "./weekfocus.ts";
 import { btn, fmt, inline, Keyboard, daysN } from "./vk.ts";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
@@ -41,7 +42,7 @@ const prizeText = (p: Player, k: 1 | 2) => {
   return [`• +${fmt(x.gold)} 🪙`, `• +${x.potions} 🧪`, ...(x.gems ? [`• +${x.gems} 💎`] : []), "• полная энергия ⚡"];
 };
 
-export function comebackView(p: Player, k: 1 | 2, news: string[] = []): { text: string; kb: Keyboard } {
+export function comebackView(p: Player, k: 1 | 2, news: string[] = [], now?: number): { text: string; kb: Keyboard } {
   const fresh = p.data.wins < 3;
   return {
     text: [
@@ -49,6 +50,9 @@ export function comebackView(p: Player, k: 1 | 2, news: string[] = []): { text: 
       "",
       fresh ? "Первые шаги займут пару минут, за каждый положен подарок." : k === 1 && p.data.tut && p.level < 5 ? `До 5 уровня осталось совсем немного. Там новые земли, первый талант и подарок: 200 🪙 и 5 💎.` : k === 1 ? "Энергия восстановилась, дар дня ждёт." : "Ваши вещи, уровень и друзья на месте.",
       ...(k === 2 && news.length ? ["", "📜 Что было без вас:", "", ...news] : []),
+      // через день - коротко, что нового и что главное на этой неделе: повод вернуться, а не только подарок
+      ...(k === 1 && news.length ? ["", "📜 Новое в Эльтаре:", ...news.slice(0, 2)] : []),
+      ...(k === 1 && now !== undefined ? ["", focusLine(now)] : []),
       "",
       "🎁 Гостинец к возвращению:", ...prizeText(p, k), ...(k === 2 ? [`• ${WELCOME.days} дня усиления`] : []),
       "",

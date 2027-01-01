@@ -65,6 +65,7 @@ Deno.test("события: одного игрока по очереди, раз
 Deno.test("журнал медленных ответов: только вид события и код кнопки, без текста и людей", () => {
   assertEquals(slowName({ type: "message_new", object: { message: { peer_id: 2_000_000_001, from_id: 77, text: "секрет" } } }), "message_new chat");
   assertEquals(slowName({ type: "message_event", object: { peer_id: 77, user_id: 77, payload: { a: "wbH", t: "секрет" } } }), "message_event wbH dm");
+  assertEquals(slowName({ type: "message_event", object: { peer_id: 2_000_000_001, user_id: 77, payload: { a: "pk", m: "vq", k: "n", t: "секрет" } } }), "message_event pk:vq:n chat");
   assertEquals(slowName({ type: "message_event", object: { peer_id: 77, payload: { a: "секретный текст" } } }), "message_event dm");
   assertEquals(slowName(null), "?");
 });

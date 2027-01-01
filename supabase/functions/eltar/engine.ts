@@ -20,6 +20,7 @@ import type { Service } from "./war.ts";
 import { squadAct, squadMod, squadShield } from "./squad.ts";
 import type { Squad } from "./squad.ts";
 import { worldFx } from "./worldvote.ts";
+import { focusK } from "./weekfocus.ts";
 import type { WorldState } from "./worldvote.ts";
 import type { MazeState } from "./maze.ts";
 import type { MailState } from "./letters.ts";
@@ -715,7 +716,8 @@ export const autoTired = (n: number): number => BALANCE.autoTired.find((x) => n 
 export function xpToNext(level: number): number {
   // после 100 уровня кривая положе: дорога до 1000 должна быть проходимой
   if (level > 100) return Math.round(40 * Math.pow(100, 1.65) * Math.pow(level / 100, 1.2));
-  return Math.round(40 * Math.pow(level, 1.65));
+  // первые уровни вдвое короче: 5 уровень берётся в первый же вечер (новички бросали на 4 уровне)
+  return Math.round((level < BALANCE.fastUntil ? 20 : 40) * Math.pow(level, 1.65));
 }
 
 export function addXp(p: Player, xp: number): number {
@@ -2310,7 +2312,7 @@ export function claimGather(p: Player, now: number): { kind: GatherKind; amount:
     throw new GameError(`Ещё ${left} мин. до конца промысла.`);
   }
   const hours = g.h ?? (g.end - g.start) / (60 * MIN);
-  const amount = gatherYield(p, g.kind, hours);
+  const amount = Math.round(gatherYield(p, g.kind, hours) * focusK("gather", now));
   p.data.mats[g.kind] += amount;
   p.data.gather = null;
   bump(p, "gather");

@@ -7,6 +7,8 @@ import { decode, Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
 import type { Store } from "./store.ts";
 import type { VkApi } from "./vk.ts";
 import { eventActive } from "./event.ts";
+import { chatName, weekDays } from "./league.ts";
+import { weekIndex } from "./weekfocus.ts";
 
 const RAW = ASSETS;
 const GOLD = 0xffd15cff, CREAM = 0xfff4d6ff;
@@ -41,6 +43,8 @@ export interface CoverData {
   boss?: { name: string; pct: number } | null;
   /** идёт зимнее событие: снег и строка в сводке */
   winter?: boolean;
+  /** лидер Лиги бесед этой недели: встаёт на место строки о гильдиях */
+  league?: string | null;
 }
 
 /** Строки, которые попадут на обложку (по ним же решаем, перезаливать ли). */
@@ -48,7 +52,7 @@ export function coverLines(d: CoverData): { left: string[]; right: string[]; bos
   const left = d.top.length
     ? d.top.slice(0, 3).map((t, i) => `${i + 1}. ${coverName(t.name)} · ${t.level} ур.`)
     : ["Пока пусто.", "Стань первым!"];
-  const right = [`Героев: ${d.players}`, `Новых за день: ${d.newDay}`, `Играли сегодня: ${d.activeDay}`, `Гильдий: ${d.guilds}`];
+  const right = [`Героев: ${d.players}`, `Новых за день: ${d.newDay}`, `Играли сегодня: ${d.activeDay}`, d.league ? `Лига: ${coverName(d.league)}` : `Гильдий: ${d.guilds}`];
   if (d.winter) right.push("Зимняя ночь!");
   const boss = d.boss ? `Мировой босс: ${d.boss.name.replace(/[^\p{L}\p{N} '\-]/gu, "")} · ${d.boss.pct}%` : null;
   return { left, right, boss };
@@ -119,7 +123,11 @@ async function sha(text: string): Promise<string> {
 }
 
 export async function refreshLiveCover(vk: VkApi, store: Store, gid: number, force = false): Promise<string> {
-  const [top, stats, wb] = await Promise.all([store.top("level", 60).then((l) => l.filter((x) => !isNpc(x.id)).slice(0, 3)), store.stats(), store.wbState(0).catch(() => null)]);
+  const { from, to } = weekDays(weekIndex(Date.now()));
+  const [top, stats, wb, lg] = await Promise.all([
+    store.top("level", 60).then((l) => l.filter((x) => !isNpc(x.id)).slice(0, 3)), store.stats(), store.wbState(0).catch(() => null),
+    store.league(from, to, 1).catch(() => []),
+  ]);
   const time = new Date(Date.now() + 3 * 3600_000).toISOString().slice(11, 16);
   const data: CoverData = {
     top: top.map((t) => ({ name: t.name, level: t.level })),
@@ -127,6 +135,7 @@ export async function refreshLiveCover(vk: VkApi, store: Store, gid: number, for
     activeDay: Number(stats.active_day ?? 0), guilds: Number(stats.guilds ?? 0), time,
     boss: wb?.active ? { name: wb.name, pct: Math.max(1, Math.round((wb.hp / wb.max_hp) * 100)) } : null,
     winter: eventActive(Date.now()),
+    league: lg[0] ? chatName(lg[0].title) : null,
   };
   const key = await sha(JSON.stringify(coverLines(data)));
   const prev = (await store.mediaList())["cover_live"]?.p;

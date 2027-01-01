@@ -458,6 +458,8 @@ export type ConsKind = keyof typeof CONSUMABLES;
 export const BALANCE = {
   startGold: 150,
   startPotions: 3,
+  /** до этого уровня опыта нужно вдвое меньше (первый вечер новичка) */
+  fastUntil: 5,
   energyMax: 30,
   energyRegenMin: 4, // минут на 1 энергию
   hpRegenFullMin: 40, // за сколько минут полностью восстанавливается здоровье

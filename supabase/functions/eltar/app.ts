@@ -48,7 +48,9 @@ export function slowName(body: any): string {
   const o = body?.object ?? {}, m = o.message ?? o;
   let p = o.payload;
   if (typeof p === "string") try { p = JSON.parse(p); } catch { p = null; }
-  const key = typeof p?.a === "string" && /^[\w-]{1,8}$/.test(p.a) ? ` ${p.a}` : "";
+  const word = (x: unknown) => typeof x === "string" && /^[\w-]{1,8}$/.test(x);
+  // у общих кнопок модулей (pk) важно, какой модуль и какое действие: иначе по журналу не понять, что тормозит
+  const key = word(p?.a) ? ` ${p.a}${p.a === "pk" && word(p?.m) ? `:${p.m}${word(p?.k) ? `:${p.k}` : ""}` : ""}` : "";
   return `${String(body?.type ?? "?").slice(0, 30)}${key}${m.peer_id ? isChat(Number(m.peer_id)) ? " chat" : " dm" : ""}`;
 }
 

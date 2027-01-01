@@ -333,6 +333,7 @@ export const KEEPS: ReadonlySet<string> = new Set([
   "g_player_get", "g_kv_get", "g_kv_set", "g_me_get", "g_bz_get", "g_ex_book", "g_ex_mine", "g_rank", "g_top", "g_wb_state", "g_wb_pending", "g_build_state", "g_media_list", "g_visit", "g_war_add", "g_log_error",
   "c_on_message", "c_chat", "c_member", "c_person", "c_callnames", "c_tpl", "c_tpl_state", "c_spark_get", "c_bond_list", "c_circle_of", "c_user_counts", "c_newcomer",
   "c_card_set", "c_card_get", "c_card_body", "c_card_drop", "c_card_due", "c_card_move",
+  "g_dm_use", "c_chest_msg", "c_chest_told", "c_chest_get", "c_league", "c_league_pay", "g_lamp_day", "g_lamp_me",
 ]);
 /** Сколько верим запомненному герою, мс: ответ ВК иногда идёт секунды, а за это время в другой копии бота многое меняется. */
 const TRUST = 3000;
@@ -1098,6 +1099,44 @@ export class Store {
   async chatInvitesOf(by: number): Promise<{ all: number; paid: number }> {
     const r = await this.rpc("g_chat_invites_of", { p_by: by });
     return { all: Number(r?.all ?? 0), paid: Number(r?.paid ?? 0) };
+  }
+  // ---------------- большое обновление 1.01.2027 ----------------
+  /** Счётчик разделов в личке: день и код кнопки, без людей. */
+  dmUses(list: { day: string; a: string; n: number }[]): Promise<unknown> {
+    return list.length ? this.rpc("g_dm_use", { p_list: list }) : Promise.resolve();
+  }
+  /** Сообщение в беседе засчитано: не пора ли находке в сундук. */
+  async chestMsg(user: number, day: string, marks: number[]): Promise<{ drop: boolean; n: number; told: number }> {
+    const r = await this.rpc("c_chest_msg", { p_user: user, p_day: day, p_marks: marks });
+    return { drop: !!r?.drop, n: Number(r?.n ?? 0), told: Number(r?.told ?? 0) };
+  }
+  async chestTake(user: number): Promise<number> {
+    return Number((await this.rpc("c_chest_take", { p_user: user })) ?? 0);
+  }
+  chestTold(user: number, n: number): Promise<unknown> {
+    return this.rpc("c_chest_told", { p_user: user, p_n: n });
+  }
+  async chestGet(user: number): Promise<number> {
+    return Number((await this.rpc("c_chest_get", { p_user: user })) ?? 0);
+  }
+  async league(from: string, to: string, limit: number): Promise<{ peer: number; title: string | null; score: number; people: number }[]> {
+    const r = (await this.rpc("c_league", { p_from: from, p_to: to, p_limit: limit })) ?? [];
+    return r.map((x: any) => ({ peer: Number(x.peer), title: x.title ?? null, score: Number(x.score), people: Number(x.people) }));
+  }
+  leaguePay(peer: number, gold: number): Promise<unknown> {
+    return this.rpc("c_league_pay", { p_peer: peer, p_gold: gold });
+  }
+  async lampDay(day: string, min: number): Promise<number> {
+    return Number((await this.rpc("g_lamp_day", { p_day: day, p_min: min })) ?? 0);
+  }
+  async lampMe(user: number): Promise<number> {
+    return Number((await this.rpc("g_lamp_me", { p_user: user })) ?? 0);
+  }
+  async lampTitles(need: number, code: string): Promise<number[]> {
+    return ((await this.rpc("g_lamp_titles", { p_need: need, p_code: code })) ?? []).map(Number);
+  }
+  async titleAdd(id: number, code: string): Promise<boolean> {
+    return !!(await this.rpc("g_title_add", { p_id: id, p_code: code }));
   }
   async activePlayers(days: number, limit = 1000): Promise<Player[]> {
     return ((await this.rpc("g_active_players", { p_days: days, p_limit: limit })) ?? []).map(toPlayer);

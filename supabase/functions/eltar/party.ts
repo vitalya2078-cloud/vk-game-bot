@@ -2,6 +2,7 @@
 // Лобби хранится в eltar.parties, вступление и старт - атомарные SQL-функции. Бой считается сразу,
 // без ходов: в беседе никто не ждёт друг друга.
 
+import { focusK } from "./weekfocus.ts";
 import { byName } from "./foes.ts";
 import { BALANCE, CLASSES, SLOTS } from "./content.ts";
 import {
@@ -113,7 +114,7 @@ export function simulateDungeon(players: Player[], rng: Rng): DungeonResult {
 /** Награда участнику подземелья (внутри mutate). */
 export function dungeonReward(p: Player, win: boolean, level: number, tier: number, rng: Rng, now: number, paid = true): string {
   bump(p, "dungeon");
-  const k = win ? 1 : 0.3;
+  const k = (win ? 1 : 0.3) * focusK("dungeon", now);
   const xp = Math.round((40 + level * 18) * k);
   const gold = paid ? Math.round((30 + level * 14) * k) : 0; // сверх дневной нормы - только опыт
   p.gold += gold;

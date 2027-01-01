@@ -2,6 +2,9 @@
 // Нажатия callback-кнопок (message_event) правят то же сообщение на месте - бой, сумка, лавка
 // не засоряют чат. Payload кнопок проверяется: пользователь может подменить его вручную.
 
+import { Chest, chestGive } from "./chest.ts";
+import { League } from "./league.ts";
+import { Lamps } from "./lamps.ts";
 import { legible, levelCard, seasonCard, seasonWinCard } from "./letopis.ts";
 import { Exchange } from "./exchange.ts";
 import { within } from "./callname.ts";
@@ -711,6 +714,9 @@ export class Bot {
     this.chat.packs = [new Handy(this.chat, this.store, this.now, memes, (m, s, to) => this.translate(m, s, to)), this.chat.snow, new Pub(this.chat, this.store, this.rng, this.now), this.chat.nyBoss, this.chat.pals, new Guests(this.chat, this.store, this.rng, this.now), new Kin(this.chat, this.store, this.now), this.chat.quick, vq, gun, this.chat.music, this.chat.offers, this.chat.babble, new Quotes(this.chat, this.store, this.vk, this.now), new Exchange(this.store, this.now, (u, x) => this.tell(u, x), async (peer) => (await this.chat.extra.ext(peer)).dl !== false), memes, this.chat.halls, new Jokes(this.chat, this.store, this.now, memes), this.chat.mara, this.chat.newpage, this.chat.scene, this.chat.wed, new Yarns(this.chat, this.store, this.rng, this.now)];
     this.gifts = new Gifts(this.chat, this.store, this.now);
     this.sparks = new Sparks(this.chat, this.store, this.now);
+    const chest = this.chat.chest = new Chest(this.chat, this.store, this.now);
+    chest.d = { mutate: (id, fn) => this.mutate(id, fn) };
+    this.chat.packs.push(chest, new League(this.chat, this.store, this.now), new Lamps(this.store, this.now));
     this.delo = new Delo({ store: this.store, now: this.now, rng: this.rng, names: (l) => this.chat.names(l), link: (id, c) => this.chat.link(id, c), on: async (peer) => (await this.chat.extra.ext(peer)).dl !== false });
     this.chat.hub = new Hub(this.chat, this.store, this.now);
     this.chat.durak = this.durak = new Durak(this.chat, this.store, this.rng, this.now);
@@ -2557,10 +2563,27 @@ export class Bot {
 
   // ================= маршрутизация действий =================
 
+  /** Нажатия разделов в личке копятся в памяти и уходят в базу пачкой: каждое нажатие отдельной записью - лишнее обращение к базе. */
+  private dmUses = new Map<string, number>();
+  private dmUsesAt = 0;
+  private async dmCount(a: string): Promise<void> {
+    const day = mskDay(this.now()), k = `${day}|${a}`;
+    this.dmUses.set(k, (this.dmUses.get(k) ?? 0) + 1);
+    const n = [...this.dmUses.values()].reduce((x, y) => x + y, 0);
+    if (!this.dmUsesAt) this.dmUsesAt = this.now();
+    if (n < 20 && this.now() - this.dmUsesAt < 5 * 60_000) return;
+    const all = [...this.dmUses];
+    this.dmUses.clear();
+    this.dmUsesAt = this.now();
+    await this.store.dmUses(all.map(([key, n]) => ({ day: key.split("|")[0], a: key.split("|")[1], n }))).catch((e) => console.error("dm uses", e));
+  }
+
   async route(u: number, peer: number, p: Payload): Promise<View> {
     const a = String(p.a);
     const inChat = isChat(peer);
     const o = inChat ? u : undefined; // в беседе кнопки привязаны к владельцу
+    // счётчик разделов в личке: только день и код кнопки, без людей (что держать в меню, а что убрать)
+    if (!inChat && /^\w{1,12}$/.test(a)) await this.dmCount(a);
 
     if (inChat && (a === "cls" || a === "clsV" || a === "about")) {
       return this.toDm("🎮 Героя создают в сообщениях сообщества: там вся игра. А в беседе потом можно звать друзей на дуэли, подземелья и турниры.");
@@ -3423,6 +3446,10 @@ export class Bot {
       });
     }
     const shareLine = share ? [`👹 Ваша доля за набег ждала вас: +${share.gold} 🪙, +${share.ore} ⛏`] : [];
+    // сундук из бесед: находки ждали героя
+    const chestN = await this.store.chestTake(u).catch(() => 0);
+    const chestLines = chestN ? (await this.mutate(u, (p) => chestGive(p, chestN))).r : [];
+    shareLine.push(...chestLines);
     if (!inChat) shareLine.push(...(await this.mir.newborn(u).catch((e) => (console.error("newborn", e), [] as string[]))));
     const c = CLASSES[cls as ClassId];
     const don = await this.donut.sync(u).catch((e) => {

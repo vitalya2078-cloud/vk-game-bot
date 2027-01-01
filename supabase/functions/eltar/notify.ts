@@ -7,7 +7,10 @@ import { weekId } from "./event.ts";
 import { dueNotices, markNotices, NOTICE_GO, mskDay, mskHour, noticeText, quietHours, seasonId, seasonTitle } from "./progress.ts";
 import { weekLines, weekRoll } from "./bonds.ts";
 import type { Player } from "./engine.ts";
-import { btn, inline } from "./vk.ts";
+import { btn, fmt, inline } from "./vk.ts";
+import { LEAGUE, leagueClose, weekDays } from "./league.ts";
+import { LAMPS, lampTick, PAGES } from "./lamps.ts";
+import { weekIndex } from "./weekfocus.ts";
 import { comebackDue, comebackMark, comebackView, longGone } from "./comeback.ts";
 import { npcCall } from "./npclife.ts";
 import { drain, pool, sendChunk } from "./outbox.ts";
@@ -71,7 +74,7 @@ export async function runTick(d: TickDeps): Promise<string> {
       if (k) {
         comebackMark(p, k, seen, now);
         if (!(await d.store.playerMark(p))) return;
-        const v = comebackView(p, k, k === 2 ? await (d.news?.() ?? Promise.resolve([])).catch(() => []) : []);
+        const v = comebackView(p, k, await (d.news?.() ?? Promise.resolve([])).catch(() => []), now);
         back += await sendChunk(d.vk, d.store, [p.id], v.text, v.kb);
         return;
       }
@@ -137,12 +140,39 @@ export async function runTick(d: TickDeps): Promise<string> {
   await step("беседы", async () => {
     for (const x of await d.store.chatAlive(CHAT_ALIVE)) {
       log.push(`живая беседа: ${x.by}`);
-      await sendTo(d.vk, d.store, [x.by], `🏛 Прошла неделя, а в беседе${x.title ? ` «${x.title.replace(/[\[\]|@*]/g, "")}»` : ""} по-прежнему общаются.\nСпасибо, что позвали и настроили Летописца. Вам +${CHAT_ALIVE.gems} 💎.`);
+      // Вестник: титул тому, кто привёл Летописца в живую беседу (один раз, дальше только кристаллы)
+      const vest = await d.store.titleAdd(x.by, "vest").catch(() => false);
+      await sendTo(d.vk, d.store, [x.by], `🏛 Прошла неделя, а в беседе${x.title ? ` «${x.title.replace(/[\[\]|@*]/g, "")}»` : ""} по-прежнему общаются.\nСпасибо, что позвали и настроили Летописца. Вам +${CHAT_ALIVE.gems} 💎.${vest ? "\n🎖 И титул «Вестник Эльтара»: он уже в ваших титулах." : ""}`);
     }
     for (const x of await d.store.chatRewards(CHAT_INVITE)) {
       log.push(`награда за беседу: ${x.by}`);
       await sendTo(d.vk, d.store, [x.by], `🏛 Беседа${x.title ? ` «${x.title}»` : ""} ожила: в ней уже ${x.heroes} героев!\nСпасибо, что позвали Летописца. Вам +${CHAT_INVITE.gems} 💎.`);
     }
+  });
+
+  await step("лига", async () => {
+    if (mskHour(d.now()) < 10) return; // итоги недели - утром понедельника, не ночью
+    const w = await leagueClose(d.store, d.now());
+    if (!w) return;
+    log.push(`лига: ${w.peer}`);
+    await sendTo(d.vk, d.store, [w.peer], `🏆 Ваша беседа - победитель Лиги бесед прошлой недели: ${fmt(w.score)} очков!\nВ казну беседы +${fmt(LEAGUE.gold)} 🪙. Новая неделя уже идёт: «лига бесед».`);
+  });
+
+  await step("фонари", async () => {
+    if (mskHour(d.now()) < 10) return; // считаем вчерашний день утром: весть беседам не ночью
+    const r = await lampTick(d.store, d.now());
+    if (!r) return;
+    log.push(`фонари: +${r.add} (${r.lit}), зажигали ${r.people}`);
+    if (r.titles.length) await sendTo(d.vk, d.store, r.titles, "🏮 Все 43 фонаря горят! Вы зажигали их вместе со всеми, и теперь у вас титул «Фонарщик».");
+    if (r.page === null && !r.titles.length) return;
+    // новая страница: весть беседам, где на этой неделе живо общаются (не чаще раза в день)
+    const { from, to } = weekDays(weekIndex(d.now()));
+    const chats = (await d.store.league(from, to, 30)).map((x) => x.peer);
+    const [t] = r.page ? PAGES[r.page - 1] : ["", ""];
+    const text = r.lit >= LAMPS.all
+      ? "🏮 Город снова горит: все 43 фонаря зажжены! Спасибо всем, кто зажигал. Страницы: «фонари»."
+      : `🏮 Ночью зажглось фонарей: ${r.add}, всего ${r.lit} из ${LAMPS.all}.\n📖 Открылась страница ${r.page}: «${t}». Читать: «фонари».`;
+    if (chats.length) await sendTo(d.vk, d.store, chats, text);
   });
 
   if (d.captcha) {
