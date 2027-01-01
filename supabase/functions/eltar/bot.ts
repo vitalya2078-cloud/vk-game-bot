@@ -3,6 +3,8 @@
 // не засоряют чат. Payload кнопок проверяется: пользователь может подменить его вручную.
 
 import { Chest, chestGive } from "./chest.ts";
+import { ChatRoad } from "./chatroad.ts";
+import { Secret } from "./secret.ts";
 import { League } from "./league.ts";
 import { Lamps } from "./lamps.ts";
 import { legible, levelCard, seasonCard, seasonWinCard } from "./letopis.ts";
@@ -716,7 +718,10 @@ export class Bot {
     this.sparks = new Sparks(this.chat, this.store, this.now);
     const chest = this.chat.chest = new Chest(this.chat, this.store, this.now);
     chest.d = { mutate: (id, fn) => this.mutate(id, fn) };
-    this.chat.packs.push(chest, new League(this.chat, this.store, this.now), new Lamps(this.store, this.now));
+    const road = chest.road = new ChatRoad(this.chat, this.store, this.now);
+    road.title = (u, code) => this.store.titleAdd(u, code);
+    const secret = this.chat.secret = new Secret(this.chat, this.store, this.now);
+    this.chat.packs.push(chest, new League(this.chat, this.store, this.now), new Lamps(this.store, this.now), road, secret);
     this.delo = new Delo({ store: this.store, now: this.now, rng: this.rng, names: (l) => this.chat.names(l), link: (id, c) => this.chat.link(id, c), on: async (peer) => (await this.chat.extra.ext(peer)).dl !== false });
     this.chat.hub = new Hub(this.chat, this.store, this.now);
     this.chat.durak = this.durak = new Durak(this.chat, this.store, this.rng, this.now);

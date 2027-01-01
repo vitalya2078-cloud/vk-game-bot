@@ -74,6 +74,7 @@ export const EXTRA_TITLES: Record<string, string> = {
   pio: "Первопроходец",
   vest: "Вестник Эльтара",
   lamp: "Фонарщик",
+  road: "Путеводец",
   noon: "Хранитель Полуночи",
   champ: "Чемпион турнира",
   delver: "Покоритель подземелий",

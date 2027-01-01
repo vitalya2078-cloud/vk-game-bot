@@ -12,6 +12,8 @@ import { mskDay } from "./progress.ts";
 import type { Store } from "./store.ts";
 import { btn, fmt, inline, type Payload } from "./vk.ts";
 import { isChat } from "./peers.ts";
+import { ROAD, type ChatRoad } from "./chatroad.ts";
+import { weekIndex } from "./weekfocus.ts";
 
 export const CHEST = {
   /** на каком по счёту засчитанном сообщении за день падает находка */
@@ -50,12 +52,16 @@ export class Chest implements Pack {
   d?: Deps;
   /** говорить ли в беседе о находках (в тестах молчит: там проверяют, что бот не лезет в разговор) */
   tell = true;
+  /** дорога беседы (chatroad.ts): шаг считается тем же обращением к базе, что и сундук */
+  road?: ChatRoad;
   constructor(private c: ChatModule, private st: Store, private now: () => number) {}
 
-  /** Засчитанное сообщение в беседе. Ничего не отвечает, кроме редкой вести о сундуке. */
+  /** Засчитанное сообщение в беседе. Ничего не отвечает, кроме редкой вести о сундуке и стоянке дороги. */
   async hear(peer: number, u: number): Promise<void> {
     if (u <= 0) return;
-    const r = await this.st.chestMsg(u, mskDay(this.now()), CHEST.marks);
+    const now = this.now();
+    const r = await this.st.pulse(u, this.road && isChat(peer) ? peer : 0, mskDay(now), CHEST.marks, weekIndex(now), ROAD.cap, ROAD.need);
+    if (r.stop && this.road) await this.road.reached(peer, r.stop, r.fork).catch((e) => console.error("road", e));
     if (!r.drop || r.n <= r.told || !this.tell) return;
     const hero = await this.st.getPlayer(u);
     const marks = hero ? CHEST.tellHero : CHEST.tellNew;

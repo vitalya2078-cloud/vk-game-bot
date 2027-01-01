@@ -53,6 +53,7 @@ import { Warden } from "./warden.ts";
 import { RolePlay } from "./rp.ts";
 import { Person, roleKeys, rolesOf, tail } from "./person.ts";
 import type { Chest } from "./chest.ts";
+import type { Secret } from "./secret.ts";
 
 export { CHAT_PEER };
 /** Репутация: сколько голосов в день от одного одному и сколько своих сообщений нужно, чтобы голосовать. */
@@ -206,6 +207,8 @@ export class ChatModule {
   sparks?: Sparks;
   /** сундук из бесед: подключает бот */
   chest?: Chest;
+  /** тайное слово дня: подключает бот */
+  secret?: Secret;
   /** Приветствие беседе (hello.ts); подключает bot.ts, чтобы модули не ходили по кругу. */
   greeting: (again: boolean, rights?: boolean) => View = () => ({ text: "👋 Всем привет! Я Эль, летописец этой беседы." });
   clock: () => number = () => Date.now();
@@ -459,6 +462,7 @@ export class ChatModule {
     if (st.cext?.age) await this.warden.heard(m, text, st.cext.age.v).catch((e) => console.error("voice", e));
     if (st.sp || st.bg) await this.sparks?.news(m.peer_id, m.from_id, st, st.cext ?? {}).catch((e) => console.error("sparks", e));
     if (mk.spark && !st.ignore) await this.chest?.hear(m.peer_id, m.from_id).catch((e) => console.error("chest", e));
+    if (mk.spark && !st.ignore) await this.secret?.hear(m.peer_id, m.from_id, text).catch((e) => console.error("secret", e));
     if (st.ignore) return true; // бот не слушает этого участника
     const about = st.aw ? await this.news.input(m.peer_id, m.from_id, st.aw, text).catch((e) => (console.error("anketa", e), null)) : null;
     if (about) {

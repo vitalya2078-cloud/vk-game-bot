@@ -334,6 +334,7 @@ export const KEEPS: ReadonlySet<string> = new Set([
   "c_on_message", "c_chat", "c_member", "c_person", "c_callnames", "c_tpl", "c_tpl_state", "c_spark_get", "c_bond_list", "c_circle_of", "c_user_counts", "c_newcomer",
   "c_card_set", "c_card_get", "c_card_body", "c_card_drop", "c_card_due", "c_card_move",
   "g_dm_use", "c_chest_msg", "c_chest_told", "c_chest_get", "c_league", "c_league_pay", "g_lamp_day", "g_lamp_me",
+  "c_pulse", "c_road_view", "c_road_me", "c_road_list", "c_road_fork", "c_road_pay", "c_road_finish", "c_chest_add", "c_secret_claim", "c_secret_get",
 ]);
 /** Сколько верим запомненному герою, мс: ответ ВК иногда идёт секунды, а за это время в другой копии бота многое меняется. */
 const TRUST = 3000;
@@ -1109,6 +1110,46 @@ export class Store {
   async chestMsg(user: number, day: string, marks: number[]): Promise<{ drop: boolean; n: number; told: number }> {
     const r = await this.rpc("c_chest_msg", { p_user: user, p_day: day, p_marks: marks });
     return { drop: !!r?.drop, n: Number(r?.n ?? 0), told: Number(r?.told ?? 0) };
+  }
+  /** Засчитанное сообщение в беседе: сундук и шаг дороги беседы одним обращением (c_pulse). stop - до какой стоянки дошли этим сообщением. */
+  async pulse(user: number, peer: number, day: string, marks: number[], week: number, cap: number, need: number[]): Promise<{ drop: boolean; n: number; told: number; stop: number | null; fork: string | null; steps: number }> {
+    const r = await this.rpc("c_pulse", { p_user: user, p_peer: peer, p_day: day, p_marks: marks, p_week: week, p_cap: cap, p_need: need });
+    return { drop: !!r?.drop, n: Number(r?.n ?? 0), told: Number(r?.told ?? 0), stop: r?.stop == null ? null : Number(r.stop), fork: r?.fork ?? null, steps: Number(r?.steps ?? 0) };
+  }
+  async roadView(peer: number, week: number, top: number): Promise<{ stop: number; steps: number; fork: string | null; done: boolean; first: boolean; walkers: number; top: { u: number; n: number }[] }> {
+    const r = await this.rpc("c_road_view", { p_peer: peer, p_week: week, p_top: top });
+    return {
+      stop: Number(r?.stop ?? 0), steps: Number(r?.steps ?? 0), fork: r?.fork ?? null, done: !!r?.done, first: !!r?.first, walkers: Number(r?.walkers ?? 0),
+      top: (r?.top ?? []).map((x: any) => ({ u: Number(x.u), n: Number(x.n) })),
+    };
+  }
+  async roadMe(peer: number, week: number, user: number): Promise<number> {
+    return Number((await this.rpc("c_road_me", { p_peer: peer, p_week: week, p_user: user })) ?? 0);
+  }
+  async roadList(week: number, limit: number): Promise<{ peer: number; title: string | null; stop: number; steps: number; done: boolean }[]> {
+    const r = (await this.rpc("c_road_list", { p_week: week, p_limit: limit })) ?? [];
+    return r.map((x: any) => ({ peer: Number(x.peer), title: x.title ?? null, stop: Number(x.stop), steps: Number(x.steps), done: !!x.done }));
+  }
+  async roadFork(peer: number, week: number, stop: number, fork: string): Promise<boolean> {
+    return !!(await this.rpc("c_road_fork", { p_peer: peer, p_week: week, p_stop: stop, p_fork: fork }));
+  }
+  roadPay(peer: number, gold: number, ore: number, herb: number): Promise<unknown> {
+    return this.rpc("c_road_pay", { p_peer: peer, p_gold: gold, p_ore: ore, p_herb: herb });
+  }
+  async roadFinish(peer: number, week: number, min: number): Promise<{ first: boolean; ids: number[] }> {
+    const r = await this.rpc("c_road_finish", { p_peer: peer, p_week: week, p_min: min });
+    return { first: !!r?.first, ids: (r?.ids ?? []).map(Number) };
+  }
+  chestAdd(users: number[], n: number): Promise<unknown> {
+    return users.length ? this.rpc("c_chest_add", { p_users: users, p_n: n }) : Promise.resolve();
+  }
+  /** 1 - нашёл первым, 0 - уже нашли, -1 - не в счёт. */
+  async secretClaim(peer: number, day: string, user: number, word: string): Promise<number> {
+    return Number((await this.rpc("c_secret_claim", { p_peer: peer, p_day: day, p_user: user, p_word: word })) ?? -1);
+  }
+  async secretGet(peer: number, day: string): Promise<{ u: number; word: string } | null> {
+    const r = await this.rpc("c_secret_get", { p_peer: peer, p_day: day });
+    return r?.u ? { u: Number(r.u), word: String(r.word) } : null;
   }
   async chestTake(user: number): Promise<number> {
     return Number((await this.rpc("c_chest_take", { p_user: user })) ?? 0);
