@@ -136,3 +136,15 @@ Deno.test("тайное слово дня: слово из формы, искр�
   t.advance(DAY);
   assertMatch(await say(t, U[0], "тайное слово"), new RegExp(`Вчера было «${w.word}», находка у`));
 });
+
+Deno.test("служебные «!весть» и «!рассылка» из очереди владельца", async () => {
+  const t = await makeBot({ seed: 7, owner: U[0] });
+  await t.press(U[0], { a: "cls", c: "warrior" });
+  await talk(t, U[1], 1);
+  t.vk.reset();
+  assertEquals(await t.bot.lesson(C, "!весть 📜 Новое в Эльтаре!\nСтрока два"), "отправлено");
+  assertMatch(t.vk.out().map((x) => String(x.message ?? "")).join("\n"), /Новое в Эльтаре!\nСтрока два/);
+  t.vk.reset();
+  assertMatch(await t.bot.lesson(C, "!рассылка Привет героям"), /^отправлено 1 из 1$/);
+  assert(t.vk.calls.some((c) => c.method === "messages.send" && /Привет героям/.test(JSON.stringify(c.params))));
+});
