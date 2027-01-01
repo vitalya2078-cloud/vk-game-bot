@@ -59,6 +59,7 @@ import { rich } from "./rich.ts";
 import { tap } from "./tap.ts";
 import { Promo } from "./promo.ts";
 import { ChatBank } from "./bank.ts";
+import { ChatPaid } from "./paid.ts";
 import { Auction } from "./auction.ts";
 import { BOND_WORDS, Bonds, weekRoll } from "./bonds.ts";
 import { ChatLife } from "./chatlife.ts";
@@ -489,6 +490,7 @@ export class Bot {
   readonly cards: Cards;
   readonly union: UnionModule;
   readonly bank: ChatBank;
+  readonly paid: ChatPaid;
   readonly promo: Promo;
   readonly uevents: UnionEvents;
   readonly chatlife: ChatLife;
@@ -660,6 +662,7 @@ export class Bot {
     });
     this.promo = new Promo({ store: this.store, now: this.now, owner: (u) => this.treasury.isOwner(u) });
     this.bank = new ChatBank({ store: this.store, chat: this.chat, union: this.union, now: this.now });
+    this.paid = new ChatPaid({ store: this.store, chat: this.chat, now: this.now });
     this.moving = new Moving({ store: this.store, chat: this.chat, vk: this.vk, now: () => this.now() });
     this.hello = new Hello({ chat: this.chat, admin: (u, peer) => this.forAdmins(u, peer) });
     this.chat.greeting = (again, rights) => this.hello.greet(again, rights);
@@ -1643,7 +1646,7 @@ export class Bot {
     if (dk) return dk;
     const hi = addressed && !this.chat.target(m, text) ? hail(text, this.now(), this.rng) : null;
     if (hi) return { text: hi, plain: true };
-    return (await this.gifts.command(m, text, addressed)) ?? (await this.sparks.command(m, text, addressed)) ?? (await this.delo.command(m, text, this.chat.target(m, text))) ?? (await this.whispers.command(m, text)) ?? (await this.union.command(m, text, addressed)) ?? (await this.bank.command(m, text, addressed)) ?? (await this.uevents.command(m, text, addressed)) ?? (await this.chatlife.command(m, text, addressed));
+    return (await this.gifts.command(m, text, addressed)) ?? (await this.sparks.command(m, text, addressed)) ?? (await this.delo.command(m, text, this.chat.target(m, text))) ?? (await this.whispers.command(m, text)) ?? (await this.union.command(m, text, addressed)) ?? (await this.bank.command(m, text, addressed)) ?? (await this.paid.command(m, text)) ?? (await this.uevents.command(m, text, addressed)) ?? (await this.chatlife.command(m, text, addressed));
   }
 
   /** Сообщение участника; в беседе заодно держим живые карточки внизу чата. */

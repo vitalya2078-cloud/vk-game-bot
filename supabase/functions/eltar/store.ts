@@ -1569,6 +1569,22 @@ export class Store {
     const r = await this.rpc("c_ttt", { p_op: op, p_peer: peer, p_id: id, p_user: user, p_other: other, p_cell: cell });
     return { ...r, id: Number(r.id), peer_id: Number(r.peer_id), x: Number(r.x), o: Number(r.o), turn: Number(r.turn), winner: r.winner == null ? null : Number(r.winner) };
   }
+  // платные функции бесед (paid.ts)
+  /** Поднять беседу в «топе бесед» на n суток за n*price 💎 героя. */
+  async upBuy(peer: number, user: number, n: number, price: number, slots: number, now: number): Promise<{ ok: boolean; reason?: string; until?: number; cost?: number; left?: number; have?: number; free_at?: number }> {
+    const r = (await this.rpc("c_up_buy", { p_peer: peer, p_user: user, p_days: n, p_price: price, p_slots: slots, p_now: new Date(now).toISOString() })) ?? {};
+    const ms = (x: unknown) => x == null ? undefined : Date.parse(String(x));
+    return { ...r, until: ms(r.until), free_at: ms(r.free_at), cost: r.cost == null ? undefined : Number(r.cost), left: r.left == null ? undefined : Number(r.left), have: r.have == null ? undefined : Number(r.have) };
+  }
+  /** До какого момента беседа поднята (null - не поднималась). */
+  async upGet(peer: number): Promise<number | null> {
+    const r = await this.rpc("c_up_get", { p_peer: peer });
+    return r == null ? null : Date.parse(String(r));
+  }
+  /** Поднятые сейчас беседы. */
+  async upList(now: number): Promise<{ peer_id: number; title: string | null; title_ts: string | null; link: string | null; until: number }[]> {
+    return ((await this.rpc("c_up_list", { p_now: new Date(now).toISOString() })) ?? []).map((x: any) => ({ ...x, peer_id: Number(x.peer_id), until: Date.parse(String(x.until)) }));
+  }
   /** Беседы за сегодня по Москве: по сообщениям, с искрами беседы за сегодня и итогами по всем. */
   async chatToday(limit: number): Promise<ChatToday> {
     const r = (await this.rpc("c_chat_today", { p_limit: limit })) ?? {};

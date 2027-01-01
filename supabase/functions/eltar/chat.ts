@@ -54,6 +54,7 @@ import { RolePlay } from "./rp.ts";
 import { Person, roleKeys, rolesOf, tail } from "./person.ts";
 import type { Chest } from "./chest.ts";
 import type { Secret } from "./secret.ts";
+import { upLines } from "./paid.ts";
 
 export { CHAT_PEER };
 /** Репутация: сколько голосов в день от одного одному и сколько своих сообщений нужно, чтобы голосовать. */
@@ -1356,6 +1357,7 @@ export class ChatModule {
     await this.freshTitles(r.list);
     // Ссылку показываем только ту, что админ беседы сам задал для топа («ссылка для топа …»); без неё название - обычный текст.
     return [
+      ...(await upLines(this.store, this, this.clock())),
       "🏆 РЕЙТИНГ ВСЕХ БЕСЕД ПО КОЛ-ВУ СООБЩЕНИЙ ЗА СЕГОДНЯ:", "",
       ...(r.list.length
         ? r.list.flatMap((x) => {
@@ -1369,6 +1371,7 @@ export class ChatModule {
       `🌍 Всего бесед: ${fmt(r.chats)}`,
       `💬 Всего сообщений: ${fmt(r.msgs)}`,
       ...(r.list.some((x) => !(x.link && publicLink(x.link))) ? ["", "🔗 Чтобы название беседы в топе вело в неё, админ беседы пишет там: «ссылка для топа вкл»."] : []),
+      "⭐ Поднять свою беседу в «Рекомендуем»: «поднять беседу».",
     ].join("\n");
   }
 
