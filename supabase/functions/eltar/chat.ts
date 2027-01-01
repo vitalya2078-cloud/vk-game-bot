@@ -91,7 +91,7 @@ const REP_PLUS = new Set(["+", "++", "+реп", "+rep", "спасибо", "сп�
 const REP_MINUS = new Set(["-", "--", "-реп", "-rep", "👎", "-1"]);
 /** Публичная ссылка беседы для топа: только https на vk.me/join или страницу vk.com, без переходов и параметров. */
 export function publicLink(url: string): boolean {
-  return /^https:\/\/(?:vk\.me\/join\/[A-Za-z0-9_\-=/]{10,120}|vk\.(?:com|ru)\/(?!away\.php)[A-Za-z0-9_.]{2,60})$/.test(url);
+  return /^https:\/\/(?:vk\.me\/join\/[A-Za-z0-9_\-=/]{6,120}|vk\.(?:com|ru)\/(?!away\.php)[A-Za-z0-9_.]{2,60}|t\.me\/(?:\+|joinchat\/)[A-Za-z0-9_-]{6,60}|t\.me\/[A-Za-z][A-Za-z0-9_]{4,31})$/.test(url);
 }
 
 /** Больше голосов за одно сообщение не засчитываем. */
@@ -1367,6 +1367,7 @@ export class ChatModule {
         : ["Сегодня в беседах пока тихо.", ""]),
       `🌍 Всего бесед: ${fmt(r.chats)}`,
       `💬 Всего сообщений: ${fmt(r.msgs)}`,
+      ...(r.list.some((x) => !(x.link && publicLink(x.link))) ? ["", "🔗 Чтобы название беседы в топе вело в неё, админ беседы пишет там: «ссылка для топа вкл»."] : []),
     ].join("\n");
   }
 

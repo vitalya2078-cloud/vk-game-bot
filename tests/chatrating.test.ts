@@ -23,7 +23,7 @@ Deno.test("рейтинг бесед: очки, места, названия б�
   await t.msg(102, "/топ бесед", { peer_id: C2 });
   let m = t.vk.last("messages.send");
   assertMatch(m.message, /^🏆 РЕЙТИНГ ВСЕХ БЕСЕД ПО КОЛ-ВУ СООБЩЕНИЙ ЗА СЕГОДНЯ:\n\n🥇 Клан Волков all\n   💬 Сообщений: 9\n   🎇 Искр: \d+\n\n🥈 Таверна\n   💬 Сообщений: 3\n/);
-  assertMatch(m.message, /\n🌍 Всего бесед: 3\n💬 Всего сообщений: 13$/);
+  assertMatch(m.message, /\n🌍 Всего бесед: 3\n💬 Всего сообщений: 13\n\n🔗 Чтобы название беседы в топе вело в неё/);
   assert(!/\[id|@all|https|vk\.me/.test(m.message), "без разметки, упоминаний и закрытых ссылок");
 
   await t.msg(102, "/рейтинг бесед неделя", { peer_id: C2 });
@@ -87,6 +87,14 @@ Deno.test("рейтинг бесед: очки, места, названия б�
   await t.msg(101, "ссылка для топа удалить", { peer_id: C1 });
   await t.msg(102, "/топ бесед", { peer_id: C2 });
   assert(!/vk\.me/.test(t.vk.last("messages.send").message), "убрали - нет ссылки");
+  assertMatch(t.vk.last("messages.send").message, /админ беседы пишет там: «ссылка для топа вкл»/);
+  // «вкл»: бот берёт ссылку-приглашение сам, только админ
+  await t.msg(102, "ссылка для топа вкл", { peer_id: C1 });
+  assert(!/Готово/.test(t.vk.last("messages.send").message), "не админ - не меняет");
+  await t.msg(101, "ссылка для топа вкл", { peer_id: C1 });
+  assertMatch(t.vk.last("messages.send").message, /Готово: в «топе бесед» название этой беседы ведёт в неё/);
+  await t.msg(102, "/топ бесед", { peer_id: C2 });
+  assertMatch(t.vk.last("messages.send").message, /\[https:\/\/vk\.me\/join\/TESTLINK\|Перейти к беседе\]/);
 
   await t.db.close();
 });

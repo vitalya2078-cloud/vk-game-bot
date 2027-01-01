@@ -268,15 +268,23 @@ export class ChatExtra {
       const arg = raw.slice(3).join(" ").trim();
       if (!arg) {
         const pl = (await this.ext(peer)).pl;
-        return { text: pl ? `🔗 Ссылка беседы в «топе бесед»: ${pl}\nУбрать: «ссылка для топа удалить».` : "🔗 В «топе бесед» эта беседа без ссылки.\nДобавить (админ): «ссылка для топа https://vk.me/join/…»", note: true };
+        return { text: pl ? `🔗 Ссылка беседы в «топе бесед»: ${pl}\nУбрать: «ссылка для топа удалить».` : "🔗 В «топе бесед» эта беседа без ссылки.\nДобавить (админ): «ссылка для топа вкл» - бот возьмёт ссылку-приглашение сам, или «ссылка для топа https://vk.me/join/…»", note: true };
       }
       await this.c.need(peer, u, "settings");
+      // «вкл»: бот сам берёт ссылку-приглашение беседы (нужны его права админа) и ставит её в топ
+      if (/^(?:вкл|включить|создать|сделать|авто|\+)$/i.test(arg)) {
+        const link = await this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 }).then((r) => String(r?.link ?? "")).catch(() => "");
+        if (!publicLink(link)) throw new GameError("Не получилось взять ссылку-приглашение: боту нужны права администратора беседы. Можно вставить ссылку самому: «ссылка для топа https://vk.me/join/…».");
+        await this.setExt(peer, { pl: link });
+        this.c.log(peer, u, 0, "pl", link);
+        return { text: `🔗 Готово: в «топе бесед» название этой беседы ведёт в неё, ниже «Перейти к беседе». Ссылку увидят все, кто смотрит топ.\nУбрать: «ссылка для топа удалить».` };
+      }
       if (/^(?:удалить|убрать|выкл|-)$/i.test(arg)) {
         await this.setExt(peer, { pl: null });
         this.c.log(peer, u, 0, "pl", "удалена");
         return { text: "🔗 Ссылку убрал: в «топе бесед» название беседы будет обычным текстом." };
       }
-      if (!publicLink(arg)) throw new GameError("Подходит только ссылка ВК: https://vk.me/join/… или https://vk.com/… без лишних символов.");
+      if (!publicLink(arg)) throw new GameError("Подходит только ссылка ВК: https://vk.me/join/… или https://vk.com/… без лишних символов. Или «ссылка для топа вкл»: бот возьмёт ссылку сам.");
       await this.setExt(peer, { pl: arg });
       this.c.log(peer, u, 0, "pl", arg);
       return { text: "🔗 Готово: в «топе бесед» название этой беседы станет ссылкой, и под ней будет «Перейти к беседе». Ссылку увидят все, кто смотрит топ." };
