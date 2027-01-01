@@ -67,7 +67,7 @@ Deno.test("сундук из бесед: находки за общение, в�
   await t.db.close();
 });
 
-Deno.test("Лига бесед: в счёт идут только те, кто писал 2 дня, скрытые беседы не участвуют, итог недели раз", async () => {
+Deno.test("Лига бесед: в счёт идут те, кто писал 2 дня, нужно 3 таких человека, скрытые беседы не участвуют", async () => {
   const t = await makeBot({ start: Date.UTC(2026, 11, 28, 9) }); // понедельник, 12:00 МСК
   const D = 2_000_000_072;
   await say(t, A, "привет"); // беседы появились в базе
@@ -81,11 +81,16 @@ Deno.test("Лига бесед: в счёт идут только те, кто �
   await put(D, B, "2026-12-28", 50);
   await put(D, B, "2026-12-29", 1);
   await put(D, H, "2026-12-28", 99); // один день - не в счёт
+  for (const [peer, u] of [[C, 7311], [C, 7312], [D, 7313], [D, 7314]]) { await put(peer, u, "2026-12-30", 1); await put(peer, u, "2026-12-31", 1); }
+  await put(2_000_000_073, 7315, "2026-12-30", 500); // беседа на двоих в Лигу не входит
+  await put(2_000_000_073, 7315, "2026-12-31", 500);
+  await put(2_000_000_073, 7316, "2026-12-30", 500);
+  await put(2_000_000_073, 7316, "2026-12-31", 500);
   await put(C, H, "2026-12-27", 40); // прошлая неделя
   const { from, to } = weekDays(weekIndex(t.now()));
   const l = await t.store.league(from, to, 10);
-  assertEquals(l.map((x) => [x.peer, x.score, x.people]), [[D, 51, 1], [C, 8, 1]]);
-  assertMatch(await say(t, A, "лига бесед"), /Лига бесед[\s\S]*🥇 [^\n]+: 51[\s\S]*🥈 [^\n]+: \d/); // само «лига» тоже сообщение
+  assertEquals(l.map((x) => [x.peer, x.score, x.people]), [[D, 55, 3], [C, 12, 3]]);
+  assertMatch(await say(t, A, "лига бесед"), /Лига бесед[\s\S]*🥇 [^\n]+: 55[\s\S]*🥈 [^\n]+: \d/); // само «лига» тоже сообщение
   await t.db.query("update eltar.chats set hidden = true where peer_id = $1", [D]);
   assertEquals((await t.store.league(from, to, 10)).map((x) => x.peer), [C]);
   await t.db.close();

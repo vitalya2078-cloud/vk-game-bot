@@ -53,7 +53,7 @@ returns integer language sql stable set search_path = eltar as $$
 $$;
 
 -- Лига бесед: очки беседы за дни p_from..p_to = сообщения тех, кто писал в ней хотя бы 2 разных дня (накрутка одним днём не идёт).
--- Скрытые из рейтинга и покинутые беседы не участвуют, создатель не считается.
+-- В Лиге беседы, где таких людей хотя бы 3: вдвоём сообщения не накрутить. Скрытые из рейтинга и покинутые беседы не участвуют, создатель не считается.
 create or replace function c_league(p_from date, p_to date, p_limit integer)
 returns jsonb language sql stable set search_path = eltar as $$
   with w as (
@@ -65,7 +65,7 @@ returns jsonb language sql stable set search_path = eltar as $$
   select coalesce(jsonb_agg(jsonb_build_object('peer', x.peer_id, 'title', x.title, 'score', x.score, 'people', x.people) order by x.score desc, x.peer_id), '[]'::jsonb)
   from (
     select s.peer_id, c.title, s.score, s.people from s join chats c on c.peer_id = s.peer_id
-    where coalesce(s.score, 0) > 0 and not coalesce(c.hidden, false) and coalesce(c.ext->>'gone', '') <> 'true'
+    where coalesce(s.score, 0) > 0 and s.people >= 3 and not coalesce(c.hidden, false) and coalesce(c.ext->>'gone', '') <> 'true'
     order by s.score desc, s.peer_id limit p_limit
   ) x;
 $$;

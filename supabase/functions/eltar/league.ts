@@ -44,9 +44,9 @@ export class League implements Pack {
     const last = await this.st.kvGet("league_last").then((v) => (v ? JSON.parse(v) as { title: string | null } : null)).catch(() => null);
     const lines = [
       "🏆 Лига бесед, эта неделя",
-      "Очки: сообщения тех, кто писал в беседе хотя бы 2 дня за неделю.",
+      "Очки: сообщения тех, кто писал в беседе хотя бы 2 дня за неделю. Таких людей нужно хотя бы трое.",
       "",
-      ...(all.length ? all.slice(0, LEAGUE.show).map((x, i) => `${MEDALS(i)} ${chatName(x.title)}: ${fmt(x.score)} (людей ${x.people})`) : ["Пока никто не набрал очков. Пишите два дня подряд, и беседа войдёт в Лигу."]),
+      ...(all.length ? all.slice(0, LEAGUE.show).map((x, i) => `${MEDALS(i)} ${chatName(x.title)}: ${fmt(x.score)} (людей ${x.people})`) : ["Пока никто не набрал очков. Беседа войдёт в Лигу, когда трое и больше напишут в ней в два разных дня."]),
       ...(mine >= LEAGUE.show ? ["", `📍 Ваша беседа: ${mine + 1} место, ${fmt(all[mine].score)}`] : []),
       ...(peer && mine < 0 && all.length ? ["", "📍 Вашей беседы в Лиге пока нет."] : []),
       "",
