@@ -451,6 +451,8 @@ export class Bot {
   private now: () => number;
   private admins: Set<number>;
   readonly chat: ChatModule;
+  /** ссылка на вход в «топе бесед» по умолчанию (toplink.ts); в тестах выключена */
+  topLink = true;
   readonly wall: Wall;
 
   private userVk: () => Promise<VkApi | null>;
@@ -1088,7 +1090,7 @@ export class Bot {
     const ms = await this.ownerIdFn().then((o) => o ? this.missed.weekly((v) => this.send(o, v)) : "").catch((e) => (console.error("missed", e), ""));
     const out = await runTick({
       store: this.store, vk: this.vk, rng: this.rng, now: this.now,
-      news: () => this.mir.news(), npc: !!this.npc,
+      news: () => this.mir.news(), npc: !!this.npc, topLink: this.topLink,
       seasonCard: async (w, sid) => {
         const p = await this.store.getPlayer(w.id), th = seasonTheme(sid)!, g = SEASON_GIFTS[th.gift];
         return await this.upload(w.id, await seasonWinCard({

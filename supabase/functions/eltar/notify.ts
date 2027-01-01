@@ -11,6 +11,7 @@ import { btn, fmt, inline } from "./vk.ts";
 import { LEAGUE, leagueClose, weekDays } from "./league.ts";
 import { LAMPS, lampTick, PAGES } from "./lamps.ts";
 import { weekIndex } from "./weekfocus.ts";
+import { topLinkTick } from "./toplink.ts";
 import { comebackDue, comebackMark, comebackView, longGone } from "./comeback.ts";
 import { npcCall } from "./npclife.ts";
 import { drain, pool, sendChunk } from "./outbox.ts";
@@ -156,6 +157,12 @@ export async function runTick(d: TickDeps): Promise<string> {
     if (!w) return;
     log.push(`лига: ${w.peer}`);
     await sendTo(d.vk, d.store, [w.peer], `🏆 Ваша беседа - победитель Лиги бесед прошлой недели: ${fmt(w.score)} очков!\nВ казну беседы +${fmt(LEAGUE.gold)} 🪙. Новая неделя уже идёт: «лига бесед».`);
+  });
+
+  await step("ссылки топа", async () => {
+    if (!d.topLink || quietHours(d.now())) return; // предупреждение беседам - днём
+    const r = await topLinkTick(d.store, d.vk, d.now(), async (peer, text) => (await sendTo(d.vk, d.store, [peer], text)) > 0);
+    if (r.warned || r.set || r.failed) log.push(`ссылки топа: предупредил ${r.warned}, поставил ${r.set}, не вышло ${r.failed}`);
   });
 
   await step("фонари", async () => {

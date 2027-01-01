@@ -275,17 +275,18 @@ export class ChatExtra {
       if (/^(?:вкл|включить|создать|сделать|авто|\+)$/i.test(arg)) {
         const link = await this.vk.call<{ link: string }>("messages.getInviteLink", { peer_id: peer, reset: 0 }).then((r) => String(r?.link ?? "")).catch(() => "");
         if (!publicLink(link)) throw new GameError("Не получилось взять ссылку-приглашение: боту нужны права администратора беседы. Можно вставить ссылку самому: «ссылка для топа https://vk.me/join/…».");
-        await this.setExt(peer, { pl: link });
+        await this.setExt(peer, { pl: link, plo: null, plx: null });
         this.c.log(peer, u, 0, "pl", link);
         return { text: `🔗 Готово: в «топе бесед» название этой беседы ведёт в неё, ниже «Перейти к беседе». Ссылку увидят все, кто смотрит топ.\nУбрать: «ссылка для топа удалить».` };
       }
-      if (/^(?:удалить|убрать|выкл|-)$/i.test(arg)) {
-        await this.setExt(peer, { pl: null });
+      if (/^(?:удалить|убрать|выкл|выключить|нет|-)$/i.test(arg)) {
+        // выключено админом: и сама ссылка уходит, и бот больше не поставит её по умолчанию
+        await this.setExt(peer, { pl: null, plo: true });
         this.c.log(peer, u, 0, "pl", "удалена");
-        return { text: "🔗 Ссылку убрал: в «топе бесед» название беседы будет обычным текстом." };
+        return { text: "🔗 Ссылку выключил: в «топе бесед» название беседы будет обычным текстом, сам я её больше не поставлю. Включить: «ссылка для топа вкл»." };
       }
       if (!publicLink(arg)) throw new GameError("Подходит только ссылка ВК: https://vk.me/join/… или https://vk.com/… без лишних символов. Или «ссылка для топа вкл»: бот возьмёт ссылку сам.");
-      await this.setExt(peer, { pl: arg });
+      await this.setExt(peer, { pl: arg, plo: null, plx: null });
       this.c.log(peer, u, 0, "pl", arg);
       return { text: "🔗 Готово: в «топе бесед» название этой беседы станет ссылкой, и под ней будет «Перейти к беседе». Ссылку увидят все, кто смотрит топ." };
     }

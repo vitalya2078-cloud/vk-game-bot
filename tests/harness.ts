@@ -202,6 +202,7 @@ export async function makeBot(opts: { tg?: (store: Store, vk: VkApi) => VkApi; s
   bot.sticks.chance = 0; // стикеры к месту случайны: включает их только свой тест
   bot.chat.chest!.tell = false; // весть о находках в сундуке: включает только её тест (bigupdate)
   bot.chat.chest!.road = undefined; // дорога беседы пополняет казну и шлёт вести о стоянках: включает только её тест (chatroad)
+  bot.topLink = false; // ссылка в «топе бесед» по умолчанию пишет беседам из расписания: проверяет её свой тест (chatroad)
   bot.chat.secret!.tell = false; // тайное слово дня: слово может случайно встретиться в фразах других тестов
   if (!opts.grow) Object.assign(bot, { grown: () => Promise.resolve(), shut: () => null });
   return {

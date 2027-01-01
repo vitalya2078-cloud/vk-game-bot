@@ -334,7 +334,7 @@ export const KEEPS: ReadonlySet<string> = new Set([
   "c_on_message", "c_chat", "c_member", "c_person", "c_callnames", "c_tpl", "c_tpl_state", "c_spark_get", "c_bond_list", "c_circle_of", "c_user_counts", "c_newcomer",
   "c_card_set", "c_card_get", "c_card_body", "c_card_drop", "c_card_due", "c_card_move",
   "g_dm_use", "c_chest_msg", "c_chest_told", "c_chest_get", "c_league", "c_league_pay", "g_lamp_day", "g_lamp_me",
-  "c_pulse", "c_road_view", "c_road_me", "c_road_list", "c_road_fork", "c_road_pay", "c_road_finish", "c_chest_add", "c_secret_claim", "c_secret_get",
+  "c_pulse", "c_road_view", "c_road_me", "c_road_list", "c_road_fork", "c_road_pay", "c_road_finish", "c_chest_add", "c_secret_claim", "c_secret_get", "c_pl_due",
 ]);
 /** Сколько верим запомненному герою, мс: ответ ВК иногда идёт секунды, а за это время в другой копии бота многое меняется. */
 const TRUST = 3000;
@@ -1531,6 +1531,11 @@ export class Store {
   }
 
   // беседы, часть 3
+  /** Беседы без ссылки в «топе бесед», где админ её не выключал (toplink.ts). pla - когда бот предупредил, мс. */
+  async plDue(limit: number): Promise<{ peer: number; pla: number | null }[]> {
+    const r = (await this.rpc("c_pl_due", { p_limit: limit })) ?? [];
+    return r.map((x: any) => ({ peer: Number(x.peer), pla: x.pla == null ? null : Number(x.pla) }));
+  }
   async chatExt(peer: number, patch: Record<string, unknown>): Promise<ChatExt> {
     return (await this.rpc("c_chat_ext", { p_peer: peer, p_patch: patch })) ?? {};
   }

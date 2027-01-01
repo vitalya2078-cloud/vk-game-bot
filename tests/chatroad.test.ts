@@ -148,3 +148,31 @@ Deno.test("служебные «!весть» и «!рассылка» из оч
   assertMatch(await t.bot.lesson(C, "!рассылка Привет героям"), /^отправлено 1 из 1$/);
   assert(t.vk.calls.some((c) => c.method === "messages.send" && /Привет героям/.test(JSON.stringify(c.params))));
 });
+
+Deno.test("ссылка в топе бесед по умолчанию: предупреждение, через сутки ссылка, админ может выключить", async () => {
+  const { topLinkTick, TOPLINK } = await import("../supabase/functions/eltar/toplink.ts");
+  const t = await makeBot({ seed: 8 });
+  t.vk.chatAdmins = [U[0]];
+  await talk(t, U[0], 1);
+  await talk(t, U[1], 1, D);
+  const said: number[] = [];
+  const tell = async (peer: number) => (said.push(peer), true);
+  let r = await topLinkTick(t.store, t.vk, t.now(), tell);
+  assertEquals([r.warned, r.set], [2, 0]);
+  assertEquals(said.sort(), [C, D]);
+  // админ беседы D выключает ещё до срока
+  await t.msg(U[0], "ссылка для топа выкл", { peer_id: D });
+  // повторно никого не предупреждаем
+  r = await topLinkTick(t.store, t.vk, t.now(), tell);
+  assertEquals([r.warned, r.set], [0, 0]);
+  t.advance(TOPLINK.wait + 60_000);
+  r = await topLinkTick(t.store, t.vk, t.now(), tell);
+  assertEquals([r.warned, r.set], [0, 1]);
+  assertEquals((await t.store.chat(C)).ext?.pl, "https://vk.me/join/TESTLINK");
+  assertEquals((await t.store.chat(D)).ext?.pl ?? null, null);
+  // выключили и у C: ссылка уходит и больше не ставится
+  await t.msg(U[0], "ссылка для топа выкл", { peer_id: C });
+  assertEquals((await t.store.chat(C)).ext?.pl ?? null, null);
+  r = await topLinkTick(t.store, t.vk, t.now() + 2 * TOPLINK.wait, tell);
+  assertEquals([r.warned, r.set], [0, 0]);
+});
