@@ -215,6 +215,14 @@ export async function runTick(d: TickDeps): Promise<string> {
     log.push(await d.donut());
   });
 
+  await step("премиум бесед", async () => {
+    if (!d.paidDay) return;
+    const day = mskDay(d.now());
+    if ((await d.store.kvGet("prem_day")) === day) return;
+    await d.store.kvSet("prem_day", day);
+    log.push(await d.paidDay(day));
+  });
+
   await step("сводка", async () => {
     if (!d.report || mskHour(d.now()) < 9) return;
     const day = mskDay(d.now());

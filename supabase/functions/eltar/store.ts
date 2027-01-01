@@ -1581,6 +1581,43 @@ export class Store {
     const r = await this.rpc("c_up_get", { p_peer: peer });
     return r == null ? null : Date.parse(String(r));
   }
+  /** Положить n 💎 героя в копилку беседы. */
+  async potPut(peer: number, user: number, n: number, now: number): Promise<{ ok: boolean; reason?: string; pot?: number; left?: number; have?: number }> {
+    const r = (await this.rpc("c_pot_put", { p_peer: peer, p_user: user, p_n: n, p_now: new Date(now).toISOString() })) ?? {};
+    return { ...r, pot: r.pot == null ? undefined : Number(r.pot), left: r.left == null ? undefined : Number(r.left), have: r.have == null ? undefined : Number(r.have) };
+  }
+  async potView(peer: number): Promise<{ pot: number; log: { user_id: number; kind: string; gems: number; at: number }[] }> {
+    const r = (await this.rpc("c_pot_view", { p_peer: peer })) ?? {};
+    return { pot: Number(r.pot ?? 0), log: (r.log ?? []).map((x: any) => ({ user_id: Number(x.user_id), kind: String(x.kind), gems: Number(x.gems), at: Date.parse(String(x.at)) })) };
+  }
+  /** Поднять беседу за 💎 из её копилки. */
+  async upPot(peer: number, user: number, n: number, price: number, slots: number, now: number): Promise<{ ok: boolean; reason?: string; until?: number; cost?: number; left?: number; have?: number; free_at?: number }> {
+    const r = (await this.rpc("c_up_pot", { p_peer: peer, p_user: user, p_days: n, p_price: price, p_slots: slots, p_now: new Date(now).toISOString() })) ?? {};
+    const ms = (x: unknown) => x == null ? undefined : Date.parse(String(x));
+    return { ...r, until: ms(r.until), free_at: ms(r.free_at), cost: r.cost == null ? undefined : Number(r.cost), left: r.left == null ? undefined : Number(r.left), have: r.have == null ? undefined : Number(r.have) };
+  }
+  /** Купить или продлить Премиум беседы: из копилки или своими 💎 героя. */
+  async premBuy(peer: number, user: number, price: number, days: number, pot: boolean, now: number): Promise<{ ok: boolean; reason?: string; until?: number; left?: number; have?: number }> {
+    const r = (await this.rpc("c_prem_buy", { p_peer: peer, p_user: user, p_price: price, p_days: days, p_pot: pot, p_now: new Date(now).toISOString() })) ?? {};
+    return { ...r, until: r.until == null ? undefined : Date.parse(String(r.until)), left: r.left == null ? undefined : Number(r.left), have: r.have == null ? undefined : Number(r.have) };
+  }
+  async premGet(peer: number): Promise<{ until: number | null; mark: string | null; pot: number }> {
+    const r = (await this.rpc("c_prem_get", { p_peer: peer })) ?? {};
+    return { until: r.until == null ? null : Date.parse(String(r.until)), mark: r.mark ?? null, pot: Number(r.pot ?? 0) };
+  }
+  premMark(peer: number, mark: string | null): Promise<unknown> {
+    return this.rpc("c_prem_mark", { p_peer: peer, p_mark: mark });
+  }
+  /** Беседы с Премиумом сейчас: номер → знак (пустая строка - знака нет). */
+  async premList(now: number): Promise<Map<number, string>> {
+    const r = (await this.rpc("c_prem_list", { p_now: new Date(now).toISOString() })) ?? [];
+    return new Map(r.map((x: any) => [Number(x.peer_id), String(x.mark ?? "")]));
+  }
+  /** Раз в день: продление Премиума из копилки и золото в казну. */
+  async premTick(price: number, days: number, gold: number, day: string, now: number): Promise<{ renewed: number[]; paid: number }> {
+    const r = (await this.rpc("c_prem_tick", { p_price: price, p_days: days, p_gold: gold, p_day: day, p_now: new Date(now).toISOString() })) ?? {};
+    return { renewed: (r.renewed ?? []).map(Number), paid: Number(r.paid ?? 0) };
+  }
   /** Поднятые сейчас беседы. */
   async upList(now: number): Promise<{ peer_id: number; title: string | null; title_ts: string | null; link: string | null; until: number }[]> {
     return ((await this.rpc("c_up_list", { p_now: new Date(now).toISOString() })) ?? []).map((x: any) => ({ ...x, peer_id: Number(x.peer_id), until: Date.parse(String(x.until)) }));

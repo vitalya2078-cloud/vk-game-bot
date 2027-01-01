@@ -1355,6 +1355,7 @@ export class ChatModule {
   async todayLines(limit = 10): Promise<string> {
     const r = await this.store.chatToday(limit);
     await this.freshTitles(r.list);
+    const prem = await this.store.premList(this.clock());
     // Ссылку показываем только ту, что админ беседы сам задал для топа («ссылка для топа …»); без неё название - обычный текст.
     return [
       ...(await upLines(this.store, this, this.clock())),
@@ -1363,7 +1364,7 @@ export class ChatModule {
         ? r.list.flatMap((x) => {
           const link = x.link && publicLink(x.link) ? x.link : null, title = ChatModule.safeTitle(x.title);
           return [
-            `${["🥇", "🥈", "🥉"][x.place - 1] ?? `${x.place}.`} ${link ? `[${link}|${title}]` : title}`,
+            `${prem.get(x.peer_id) || (["🥇", "🥈", "🥉"][x.place - 1] ?? `${x.place}.`)} ${link ? `[${link}|${title}]` : title}${prem.has(x.peer_id) ? ` 💎${prem.get(x.peer_id) ? ` (${x.place} место)` : ""}` : ""}`,
             `   💬 Сообщений: ${fmt(x.msgs)}`, `   🎇 Искр: ${fmt(x.sparks)}`, ...(link ? [`   [${link}|Перейти к беседе]`] : []), "",
           ];
         })

@@ -1105,6 +1105,7 @@ export class Bot {
       },
       admins: [...this.admins], captcha: () => this.chat.captchaSweep(),
       donut: this.vk.other ? undefined : () => this.donut.reconcile(), // VK Donut в Телеграме нет
+      paidDay: (day: string) => this.paid.tick(day),
       report: async () => {
         const owner = await this.ownerIdFn();
         if (!owner) return "сводка: владелец не задан";

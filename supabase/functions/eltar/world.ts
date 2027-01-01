@@ -174,6 +174,8 @@ export interface TickDeps {
   captcha?: () => Promise<number>;
   /** сверка подписок VK Доната (раз в сутки) */
   donut?: () => Promise<string>;
+  /** платные функции бесед: раз в день продление Премиума из копилки и золото в казну (paid.ts) */
+  paidDay?: (day: string) => Promise<string>;
   /** утренняя сводка владельцу (раз в день после 9:00 МСК) */
   report?: () => Promise<string>;
 }
