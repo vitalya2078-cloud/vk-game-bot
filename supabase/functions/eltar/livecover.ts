@@ -9,6 +9,7 @@ import type { VkApi } from "./vk.ts";
 import { eventActive, fair } from "./event.ts";
 import { chatName, weekDays } from "./league.ts";
 import { weekIndex } from "./weekfocus.ts";
+import { COVER_BASE } from "./coverbase.ts";
 
 const RAW = ASSETS;
 const GOLD = 0xffd15cff, CREAM = 0xfff4d6ff;
@@ -68,7 +69,8 @@ async function board(name: string): Promise<Image> {
 }
 
 export async function renderCover(d: CoverData): Promise<Uint8Array> {
-  baseCache ??= await bytes(`${RAW}/cover.jpg`);
+  // основа вшита в код (coverbase.ts, делает scripts/cover3.py): новый вид обложки приходит вместе с выкладкой
+  baseCache ??= Uint8Array.from(atob(COVER_BASE), (c) => c.charCodeAt(0));
   const img = await decode(baseCache) as Image;
   const [head, bold] = await Promise.all([font("AlegreyaSC-ExtraBold.ttf"), font("Alegreya-Bold.ttf")]);
   const { left, right, boss } = coverLines(d);

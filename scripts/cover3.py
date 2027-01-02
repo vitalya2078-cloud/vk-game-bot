@@ -36,3 +36,12 @@ title(c, X, 190, 'Хроники', 104); title(c, X, 284, 'Эльтара', 104)
 text(c, (X, 354), 'игра в сообщениях ВКонтакте', 30, CREAM, 4)
 c.save(ROOT + '/assets/cover.jpg', quality=92)
 print('assets/cover.jpg')
+
+# Основа живой обложки вшита в код (coverbase.ts): из песочницы Claude хранилище eltar-media не залить,
+# а обложке нужна новая основа сразу после выкладки. Меняете cover.jpg - перезапустите этот скрипт.
+import base64
+b64 = base64.b64encode(open(ROOT + '/assets/cover.jpg', 'rb').read()).decode()
+open(ROOT + '/supabase/functions/eltar/coverbase.ts', 'w').write(
+    '// Основа живой обложки (assets/cover.jpg) в base64. Создаёт scripts/cover3.py, руками не править.\n'
+    f'export const COVER_BASE = "{b64}";\n')
+print('supabase/functions/eltar/coverbase.ts')
