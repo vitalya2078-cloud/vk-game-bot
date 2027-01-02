@@ -37,6 +37,7 @@ export const WEB = {
  * забытая строчка закроет лишний экран, а не откроет чужую беседу или казну. Полноту сторожит tests/web.test.ts.
  */
 const ALLOWED = new Set([
+  "rsh", "ccl", // рывок до 5 уровня, смена класса за кристаллы (с подтверждением)
   "cls clsV about nmK start say", // новичок
   "home all trk nx ls tut rtG find cat more how ntf top hlp help upd pio pass pgf inv",
   "hero heroF sk skS skC tal tp tr aw awP bst ach ttl ts story ch rb rbY pets ptc pp pf pE pS pSk pSr ex exG exC exR",

@@ -10,10 +10,14 @@ import type { Store } from "./store.ts";
 import { bar, btn, fmt, inline } from "./vk.ts";
 import type { View } from "./bot.ts";
 
-export const CP = { perDay: 3, good: 4, bad: 1, need: 3, gapMin: 180, win: 12, lose: 5, prize: 0.3, daily: 2, fed: 0.6 };
-/** n - имя, k - кто вылупился, f - кто сколько кормил сегодня, m - чего хочет (подсказка по счёту кормёжек), w и l - победы и поражения, t - когда дрался. */
-export interface PetState { n: string; k: string; f?: { d: string; u: Record<string, number> }; m: number; w: number; l: number; t?: number }
-export interface PetRow { peer_id: number; lvl: number; xp: number; state: PetState; version: number }
+/** msgCap - очков роста за сообщения в день (база считает их сама, c_pulse_pet; за игры +3 в c_spark_win), per - очков на 1 опыта,
+ *  bored и sad - через сколько часов тишины питомец скучает и грустит. */
+export const CP = { perDay: 3, good: 4, bad: 1, need: 3, gapMin: 180, win: 12, lose: 5, prize: 0.3, daily: 2, fed: 0.6, msgCap: 150, per: 10, bored: 6, sad: 24 };
+/** n - имя, k - кто вылупился, f - кто сколько кормил сегодня, m - чего хочет (подсказка по счёту кормёжек), w и l - победы и поражения, t - когда дрался,
+ *  mc - сколько очков роста от разговоров и игр (mx в базе) уже превращено в опыт. */
+export interface PetState { n: string; k: string; f?: { d: string; u: Record<string, number> }; m: number; w: number; l: number; t?: number; mc?: number }
+/** mx - очки роста от разговоров и игр, их пишет только база; seen - последнее засчитанное сообщение беседы. */
+export interface PetRow { peer_id: number; lvl: number; xp: number; state: PetState; version: number; mx?: number; seen?: number | null }
 
 /** Вид зверя по стадиям: яйцо, малыш, взрослый, легенда. */
 export const KINDS: Record<string, { n: string; e: string[] }> = {
@@ -60,6 +64,30 @@ export function petFeed(r: PetRow, u: number, food: number, day: string): { ok: 
   r.lvl = petLvl(r.xp);
   return { ok, up: r.lvl > was, left: CP.perDay - n - 1 };
 }
+/** Очки роста от разговоров и игр - в опыт: по CP.per очков за единицу. Сколько опыта добавилось. */
+export function petAbsorb(r: PetRow): number {
+  const s = r.state, have = Math.max(0, (r.mx ?? 0) - (s.mc ?? 0)), g = Math.floor(have / CP.per);
+  if (g <= 0) return 0;
+  s.mc = (s.mc ?? 0) + g * CP.per;
+  r.xp += g;
+  r.lvl = petLvl(r.xp);
+  return g;
+}
+/** Настроение по тишине в беседе. */
+export function petMood(seen: number | null | undefined, now: number): { e: string; t: string; sad: boolean } {
+  if (!seen) return { e: "🥚", t: "ждёт первых разговоров: растёт от сообщений беседы", sad: false };
+  const h = (now - seen) / 3_600_000;
+  if (h < CP.bored) return { e: "😊", t: "весел: беседа живая", sad: false };
+  if (h < CP.sad) return { e: "🥱", t: "скучает: давно никто не писал", sad: false };
+  const d = Math.floor(h / 24);
+  return { e: "😢", t: `грустит: беседа молчит ${d} ${plural(d, "день", "дня", "дней")}`, sad: true };
+}
+/** Беседа ожила после тишины: одна строка в беседу. */
+export function petBack(x: { gap: number; lvl: number; n: string; k: string }): string {
+  const d = Math.max(1, Math.floor(x.gap / 86_400));
+  return `🐾 ${petPic(x.k, x.lvl)} ${x.n || "Питомец"} ${d > 1 ? `${d} ${plural(d, "день", "дня", "дней")} грустил` : "весь день скучал"}, а теперь снова весел: беседа ожила! Покормить: «питомец».`;
+}
+
 /** Шанс победить: уровень решает, а сытость помогает. */
 export function petChance(a: { lvl: number; fed: number }, b: { lvl: number; fed: number }): number {
   const p = (x: { lvl: number; fed: number }) => 6 + x.lvl + Math.min(10, x.fed) * CP.fed;
@@ -75,7 +103,9 @@ export class ChatPet {
   /** Перечитать, изменить, записать, если никто не опередил. */
   private async change<R>(peer: number, fn: (r: PetRow) => R): Promise<{ r: PetRow; x: R }> {
     for (let i = 0; i < 6; i++) {
-      const r = await this.row(peer), x = fn(r);
+      const r = await this.row(peer);
+      petAbsorb(r);
+      const x = fn(r);
       if (await this.d.store.petSave(r)) return { r, x };
     }
     throw new GameError("Все кормят сразу. Попробуйте ещё раз.");
@@ -83,14 +113,16 @@ export class ChatPet {
 
   async view(peer: number, pre: string[] = [], row?: PetRow): Promise<View> {
     const r = row ?? await this.row(peer), s = r.state, now = this.d.now(), fed = fedToday(s, mskDay(now)), ready = !s.t || now - s.t >= CP.gapMin * 60_000;
-    const a = from(r.lvl), b = from(r.lvl + 1), t = await this.d.store.petTop(peer, 0);
+    if (!row) petAbsorb(r); // показать с опытом от разговоров; запишется при первой кормёжке
+    const a = from(r.lvl), b = from(r.lvl + 1), t = await this.d.store.petTop(peer, 0), mood = petMood(r.seen, now);
     return {
       card: "pet",
       text: [
         ...pre, ...(pre.length ? ["", "━━━━━━━━━━━━"] : []),
         `${petPic(s.k, r.lvl)} ${s.n}, питомец беседы`, `${STAGE_N[petStage(r.lvl)]}, ${r.lvl} уровень`, `${bar(r.xp - a, b - a)} ${r.xp - a}/${b - a}`, "",
+        `${mood.e} ${s.n} ${mood.t}`,
         `🍽 Покормлен сегодня: ${fed} ${plural(fed, "раз", "раза", "раз")}`, `⚔ Победы: ${s.w}, поражения: ${s.l}`, ...(t.rank ? [`🏆 Место среди бесед: ${t.rank} из ${t.total}`] : []), "",
-        `👀 ${s.n} ${craving(peer, s.m).tip}.`, "", `Угадайте угощение: у каждого ${CP.perDay} в день.`,
+        `👀 ${s.n} ${craving(peer, s.m).tip}.`, "", `Угадайте угощение: у каждого ${CP.perDay} в день. Растёт и сам: от разговоров в беседе и игр.`,
         fed < CP.need ? `В бой пойдёт, когда покормят ${CP.need} раза.` : ready ? "Рвётся в бой!" : `Отдыхает после боя ещё ${wait(Math.ceil((s.t! + CP.gapMin * 60_000 - now) / 1000))}.`,
       ].join("\n"),
       kb: inline([FOODS.map((f, i) => btn.cb(f.b, { a: "cpx", x: "f", k: i, m: s.m }, "primary")), [...(fed >= CP.need && ready ? [btn.cb("⚔ В бой!", { a: "cpx", x: "b" }, "negative")] : []), btn.cb("🏆 Лучшие", { a: "cpx", x: "t" })]]),

@@ -5,6 +5,7 @@
 // «полный» - видит все сообщения; «администратор» - ещё и участников беседы, может исключать и удалять сообщения.
 // Мут в ВК для ботов не существует как отдельная функция - бот удаляет сообщения нарушителя, пока идёт мут.
 
+import type { Greet } from "./greet.ts";
 import { rich } from "./rich.ts";
 import { callText } from "./call.ts";
 import { RoleKit } from "./rolekit.ts";
@@ -210,6 +211,7 @@ export class ChatModule {
   chest?: Chest;
   /** тайное слово дня: подключает бот */
   secret?: Secret;
+  greet?: Greet;
   /** Приветствие беседе (hello.ts); подключает bot.ts, чтобы модули не ходили по кругу. */
   greeting: (again: boolean, rights?: boolean) => View = () => ({ text: "👋 Всем привет! Я Эль, летописец этой беседы." });
   clock: () => number = () => Date.now();

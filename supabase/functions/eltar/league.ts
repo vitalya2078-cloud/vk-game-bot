@@ -8,7 +8,8 @@ import type { ChatModule } from "./chat.ts";
 import type { Ask, Pack } from "./packs.ts";
 import { MEDALS } from "./packs.ts";
 import type { Store } from "./store.ts";
-import { fmt, type Payload } from "./vk.ts";
+import { btn, fmt, inline, type Payload } from "./vk.ts";
+import { leagueCard } from "./letopis.ts";
 import { isChat } from "./peers.ts";
 import { weekIndex } from "./weekfocus.ts";
 
@@ -29,12 +30,33 @@ export class League implements Pack {
 
   async command(x: Ask): Promise<View | null> {
     // просто «лига» - это скачки и арена (trakt.ts), здесь только «лига бесед»
+    if (/^(?:карточка лиги|картинка лиги|лига бесед карточка|лига бесед картинка|карточка лиги бесед)$/.test(x.t)) return this.card(x.peer, x.inChat);
     if (!/^(?:лига бесед|лига беседы|лига недели|топ лиги бесед)$/.test(x.t)) return null;
     return this.view(x.inChat ? x.peer : 0);
   }
 
-  async press(_u: number, peer: number, _p: Payload): Promise<View> {
+  async press(_u: number, peer: number, p: Payload): Promise<View> {
+    if (p.k === "c") return { ...(await this.card(peer, isChat(peer))), fresh: true };
     return { ...(await this.view(isChat(peer) ? peer : 0)), fresh: true };
+  }
+
+  /** Карточка недели картинкой: пятёрка лучших бесед, удобно переслать в другие беседы. Без картинки - тот же список текстом. */
+  async card(peer: number, inChat: boolean): Promise<View> {
+    const w = weekIndex(this.now()), { from, to } = weekDays(w), all = await this.st.league(from, to, 200);
+    const dm = (d: string) => `${Number(d.slice(8, 10))}.${d.slice(5, 7)}`, when = `Неделя ${dm(from)} - ${dm(to)}`;
+    const i = inChat ? all.findIndex((x) => x.peer === peer) : -1;
+    const rows = all.slice(0, LEAGUE.show).map((x) => ({ name: chatName(x.title), score: x.score, people: x.people }));
+    const photo = await leagueCard({ when, rows, ...(i >= LEAGUE.show ? { mine: { place: i + 1, name: chatName(all[i].title), score: all[i].score } } : {}) })
+      .then((jpg) => this.c.upload(peer, jpg)).catch((e) => (console.error("league card", e), undefined));
+    return {
+      text: [
+        `🏆 Лига бесед, ${when.toLowerCase()}`, "",
+        ...(rows.length ? rows.map((r, k) => `${MEDALS(k)} ${r.name}: ${fmt(r.score)}`) : ["Пока никто не набрал очков."]),
+        "", "Перешлите карточку в другие беседы: пусть знают, кто ведёт.", "Летописец придёт и в вашу беседу: добавьте сообщество в беседу и напишите «лига бесед».",
+      ].join("\n"),
+      ...(photo ? { photo } : {}), snack: "Карточка готова",
+      kb: inline([[await this.c.dmLink()]]),
+    };
   }
 
   async view(peer: number): Promise<View> {
@@ -53,7 +75,7 @@ export class League implements Pack {
       `Лидер недели попадает на обложку группы, победитель получает ${fmt(LEAGUE.gold)} 🪙 в казну беседы.`,
       ...(last ? [`Прошлая неделя: ${chatName(last.title)}`] : []),
     ];
-    return { text: lines.join("\n") };
+    return { text: lines.join("\n"), kb: inline([[btn.cb("🖼 Карточка недели", { a: "pk", m: this.id, k: "c" }, "primary")]]) };
   }
 }
 

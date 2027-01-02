@@ -97,6 +97,9 @@ import { Halls } from "./halls.ts";
 import { clearSum, figures, Handy, solve } from "./handy.ts";
 import { Jokes } from "./jokes.ts";
 import { hail } from "./hail.ts";
+import { Greet } from "./greet.ts";
+import { SWAP, swapAsk, swapList, swapWord } from "./classswap.ts";
+import { RUSH, rushClaim, rushLines, rushOf, rushStart } from "./rush.ts";
 import { Scene } from "./scene.ts";
 import { Helpers, HELPER_OPS } from "./helper.ts";
 import { Pals } from "./pals.ts";
@@ -728,7 +731,8 @@ export class Bot {
     const road = chest.road = new ChatRoad(this.chat, this.store, this.now);
     road.title = (u, code) => this.store.titleAdd(u, code);
     const secret = this.chat.secret = new Secret(this.chat, this.store, this.now);
-    this.chat.packs.push(chest, new League(this.chat, this.store, this.now), new Lamps(this.store, this.now), road, secret);
+    const greet = this.chat.greet = new Greet(this.chat, this.store, this.now);
+    this.chat.packs.push(chest, new League(this.chat, this.store, this.now), new Lamps(this.store, this.now), road, secret, greet);
     this.delo = new Delo({ store: this.store, now: this.now, rng: this.rng, names: (l) => this.chat.names(l), link: (id, c) => this.chat.link(id, c), on: async (peer) => (await this.chat.extra.ext(peer)).dl !== false });
     this.chat.hub = new Hub(this.chat, this.store, this.now);
     this.chat.durak = this.durak = new Durak(this.chat, this.store, this.rng, this.now);
@@ -2171,6 +2175,7 @@ export class Bot {
         ...(calm ? [`✨ Опыт: ${fmt(p.xp)}/${fmt(xpToNext(p.level))}`] : [`❤ Здоровье: ${fmt(d.hp)}/${fmt(s.maxHp)}`, `⚡ Энергия: ${d.energy}/${BALANCE.energyMax}`]), `🪙 Золото: ${fmt(p.gold)}`, `💎 Кристаллы: ${fmt(p.gems)}`, "",
         ...(d.battle ? [] : st ? [`🚀 Первые шаги: ${st.i + 1} из ${STEPS.length}`, ""] : goal ? [...chapterLines(p, bossProgress(p, goal)), ""] : []),
         ...(first ? ["👉 Сейчас важнее всего:", first.b, `      ${first.why}`] : [calm ? "☕ Все дела сделаны. Можно посидеть у огня." : restText(p, this.now(), true)]),
+        ...(st && rushOf(p) ? ["", `${rushLines(p).lines[0]} Подробнее: «🧭 Что дальше».`] : []),
         ...(talk ? ["", "📯 Молва:", talk.s] : []),
         ...(eventActive(this.now()) && secOpen(p, "find") ? ["", `${fair(this.now()).emoji} Идёт праздник, загляните на ярмарку`] : []),
       ].join("\n"),
@@ -2252,6 +2257,12 @@ export class Bot {
         st.ready ? `✅ ${st.s.t}` : `👉 ${st.s.t}`, st.ready ? "Готово, забирайте подарок!" : st.s.hint, `🎁 ${stepReward(st.s)}`, "");
       rows.push([st.ready ? btn.cb("🎁 Забрать подарок", { a: "tut", i: st.i }, "positive") : btn.cb(st.s.b, st.s.a, "positive")]);
     }
+    // рывок до 5 уровня: задание-подсказка на последнем шаге обучения (rush.ts)
+    const rush = rushLines(p);
+    if (rush.lines.length) {
+      lines.push(...rush.lines, "");
+      if (rush.b) rows.push([btn.cb(rush.b.label, { a: "rsh", k: rush.b.k }, rush.b.k === "c" ? "positive" : "primary")]);
+    }
     const goal = isCalm(p) ? null : chapterNow(p);
     if (!st && goal && !p.data.battle) lines.push(...chapterLines(p, bossProgress(p, goal)), "");
     if (list.length) {
@@ -2273,6 +2284,39 @@ export class Bot {
     const lead = unnamed ? { lead: [{ text: this.startText(p.name, p.cls, isCalm(p)), kb: this.mainKeyboard(p) }] } : {};
     if (!r) return { ...(await this.nextView(p)), ...lead, snack: "Гостинец уже забран или срок вышел" };
     return { ...(await this.nextView(p, ["🎁 С возвращением! Получено:", ...r])), ...lead, snack: "С возвращением!" };
+  }
+
+  /** Рывок до 5 уровня: начать или забрать награду. */
+  private async rushPress(u: number, k: string): Promise<View> {
+    if (k === "c") {
+      const { p, r } = await this.mutate(u, (q) => rushClaim(q));
+      if (!r) return { ...(await this.nextView(p)), snack: "Награда уже забрана или рано" };
+      return { ...(await this.nextView(p, [`🎁 Награда за рывок: +${fmt(r.xp)} ✨, +${fmt(r.gold)} 🪙`, ...(r.ups ? [`🎉 Новый уровень: ${p.level}!`] : [])])), snack: "Рывок засчитан!" };
+    }
+    const { p, r } = await this.mutate(u, (q) => rushStart(q, this.now()));
+    if (!r) return { ...(await this.nextView(p)), snack: "Рывок уже начат" };
+    return { ...(await this.nextView(p, [`🚀 Рывок начат! Эликсир опыта действует ${RUSH.hours} ч.`, `Одержите ${RUSH.wins} победы - и заберите награду здесь же, в «Что дальше».`])), snack: "Вперёд!" };
+  }
+
+  /** Смена класса за кристаллы (classswap.ts): список, подтверждение, оплата одной функцией базы. */
+  private async classSwap(p: Player, k: string, ok: boolean): Promise<View> {
+    const c = k && Object.hasOwn(CLASSES, k) ? k as ClassId : null;
+    if (!c || c === p.cls) return swapList(p, k && c === p.cls ? [`Вы и так ${CLASSES[c].name.toLowerCase()}.`] : []);
+    if (!ok) return swapAsk(p, c);
+    if (p.data.battle) throw new GameError("Сначала закончите бой, класс поменяем после.");
+    const aw = AWAKEN[c]?.[0]?.id ?? "", r = await this.store.classBuy(p.id, c, SWAP.price, aw, this.now());
+    if (!r.ok) {
+      if (r.reason === "gems") return { ...swapAsk({ ...p, gems: r.have ?? 0 }, c), snack: "Не хватает кристаллов" };
+      if (r.reason === "battle") throw new GameError("Сначала закончите бой, класс поменяем после.");
+      if (r.reason === "same") return swapList(p);
+      throw new GameError("Класс сейчас не меняется. Попробуйте чуть позже.");
+    }
+    const q = r.p, d = CLASSES[q.cls];
+    return {
+      text: [`${d.emoji} Теперь вы ${d.name.toLowerCase()}!`, `Списано ${fmt(SWAP.price)} 💎, осталось ${fmt(q.gems)}.`, "", "Загляните в «умения»: там приёмы нового класса. Вещи остались прежние, лучшие наденет «надеть»."].join("\n"),
+      kb: inline([[btn.cb("🔥 Умения", { a: "sk" }, "positive"), btn.cb("⚡ Надеть лучшее", { a: "eqB" })], [btn.cb("🏠 Главная", { a: "home" })]]),
+      snack: "Класс сменён",
+    };
   }
 
   private async stepGift(u: number, i: number): Promise<View> {
@@ -2557,6 +2601,8 @@ export class Bot {
     if (clean === "гильдия" || clean === "ги") return this.guildText(u, peer, rest[0] ?? "", text.split(/\s+/).slice(2).join(" ").trim());
     if (clean === "дуэль") return this.duelText(m, rest);
     if (clean === "энергия") return go("en");
+    const swap = !inChat ? lower.match(/^(?:сменить класс|смена класса|поменять класс|сменить свой класс|другой класс)(?: (.+))?$/) : null;
+    if (swap) return go("ccl", swap[1] ? { k: swapWord(swap[1]) ?? "" } : {});
     if (clean === "уведомления" || clean === "напоминания") return this.setNotify(u, rest[0] ?? "", inChat ? u : undefined);
     if (clean === "титул" && /^\d+$/.test(rest[0] ?? "")) return this.features.titleByNumber(u, Number(rest[0]), inChat ? u : undefined);
     if (lower.startsWith("меня пригласил")) return this.refByCommand(u, text.split(/\s+/).slice(2).join(" "));
@@ -2888,6 +2934,7 @@ export class Bot {
       case "fateX": return this.road.fateGo(u, Number(p.c), Number(p.x), o);
       case "mvU": return p.ok ? this.doMoveUp(u, Number(p.i), o) : this.askMoveUp(player, Number(p.i), o);
       case "tut": return this.stepGift(u, Number(p.i));
+      case "rsh": return this.rushPress(u, String(p.k ?? ""));
       case "rtG": return this.comeback(u);
       case "brg": return bragView(player, String(p.k ?? ""), String(p.x ?? ""), peer, { groupId: () => this.groupIdFn() }, this.upload);
       case "mb": return mbView(player, await this.treasury.isOwner(u), p.s === undefined ? undefined : String(p.s));
@@ -2966,6 +3013,7 @@ export class Bot {
       case "daily": return this.doDaily(u, o);
       case "refill": return this.doRefill(u, o);
       case "en": return this.energy(await this.look(player));
+      case "ccl": return this.classSwap(player, String(p.k ?? ""), !!p.ok);
       case "enS": return this.doSurge(u);
       case "tavern": return this.tavern(player, o);
       case "dice": return this.doDice(u, Number(p.s), o);

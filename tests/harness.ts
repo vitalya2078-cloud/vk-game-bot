@@ -204,6 +204,7 @@ export async function makeBot(opts: { tg?: (store: Store, vk: VkApi) => VkApi; s
   bot.chat.chest!.road = undefined; // дорога беседы пополняет казну и шлёт вести о стоянках: включает только её тест (chatroad)
   bot.topLink = false; // ссылка в «топе бесед» по умолчанию пишет беседам из расписания: проверяет её свой тест (chatroad)
   bot.chat.secret!.tell = false; // тайное слово дня: слово может случайно встретиться в фразах других тестов
+  bot.chat.greet!.on = false; // привет дня с искрами (greet.ts): «привет» в других тестах - обычная реплика, включает только five.test
   if (!opts.grow) Object.assign(bot, { grown: () => Promise.resolve(), shut: () => null });
   return {
     db, store, vk, bot, uploads,

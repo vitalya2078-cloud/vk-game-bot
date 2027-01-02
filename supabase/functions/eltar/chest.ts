@@ -13,6 +13,7 @@ import type { Store } from "./store.ts";
 import { btn, fmt, inline, type Payload } from "./vk.ts";
 import { isChat } from "./peers.ts";
 import { ROAD, type ChatRoad } from "./chatroad.ts";
+import { CP, petBack } from "./chatpet.ts";
 import { weekIndex } from "./weekfocus.ts";
 
 export const CHEST = {
@@ -60,8 +61,10 @@ export class Chest implements Pack {
   async hear(peer: number, u: number): Promise<void> {
     if (u <= 0) return;
     const now = this.now();
-    const r = await this.st.pulse(u, this.road && isChat(peer) ? peer : 0, mskDay(now), CHEST.marks, weekIndex(now), ROAD.cap, ROAD.need);
+    const r = await this.st.pulse(u, isChat(peer) ? peer : 0, mskDay(now), CHEST.marks, weekIndex(now), ROAD.cap, ROAD.need, !!this.road, CP.msgCap, now);
     if (r.stop && this.road) await this.road.reached(peer, r.stop, r.fork).catch((e) => console.error("road", e));
+    // питомец скучал сутки и больше, а беседа ожила: одна строка, дальше он просто растёт
+    if (r.pet && this.tell && r.pet.lvl >= 2) await this.c.say(peer, petBack(r.pet)).catch((e) => console.error("pet back", e));
     if (!r.drop || r.n <= r.told || !this.tell) return;
     const hero = await this.st.getPlayer(u);
     const marks = hero ? CHEST.tellHero : CHEST.tellNew;

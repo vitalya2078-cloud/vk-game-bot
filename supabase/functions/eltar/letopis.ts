@@ -133,6 +133,27 @@ export async function seasonCard(c: SeasonCard): Promise<Uint8Array> {
   return await img.encodeJPEG(88);
 }
 
+export interface LeagueCard { when: string; rows: { name: string; score: number; people: number }[]; mine?: { place: number; name: string; score: number } }
+/** Лига бесед недели: пять лучших бесед на свитке, для пересылки. Своя беседа ниже пятой - строкой снизу. */
+export async function leagueCard(c: LeagueCard): Promise<Uint8Array> {
+  const { img, put } = await sheet("stata.jpg");
+  put("Лига бесед", 52, 640, 46, { sc: true, col: RED, mid: true });
+  put(c.when, 28, 640, 108, { col: GREY, mid: true });
+  const l = c.rows.slice(0, 5);
+  if (!l.length) put("Пока никто не набрал очков. Место свободно!", 40, 640, 350, { mid: true, max: 1000 });
+  const step = 372 / Math.max(4, l.length), top = 190 + (372 - step * l.length) / 2, size = Math.min(50, Math.round(step * 0.5)), mid = (step - size * 1.35) / 2;
+  l.forEach((r, i) => {
+    const y = Math.round(top + i * step + mid), col = i ? INK : RED;
+    put(`${i + 1}.`, size, 130, y, { col });
+    const w = put(fmt(r.score), size, 1150, y, { right: true, col });
+    put(`людей ${fmt(r.people)}`, Math.round(size * 0.55), 1150 - w - 24, y + Math.round(size * 0.35), { right: true, col: GREY });
+    put(legible(r.name, "Беседа"), size, 140 + size, y, { max: 1150 - w - 200 - (140 + size) });
+  });
+  put(c.mine ? `Ваша беседа: ${c.mine.place} место, ${fmt(c.mine.score)}` : "Очки - сообщения тех, кто писал 2 дня недели", 28, 110, 612, { max: 700 });
+  put("Хроники Эльтара", 30, 1170, 612, { right: true, sc: true, col: RED });
+  return await img.encodeJPEG(88);
+}
+
 export interface SeasonWinCard { month: number; season: string; name: string; rank: number; title: string; sp: number; prize: string }
 /** Именная карточка первой тройке, когда месяц закончился. */
 export async function seasonWinCard(c: SeasonWinCard): Promise<Uint8Array> {

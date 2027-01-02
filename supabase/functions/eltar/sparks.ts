@@ -97,7 +97,7 @@ export class Sparks {
     if (low === "моя карточка" || low === "мой профиль" || low === "профиль" || low === "проф" || (w0 === "профиль" && t && !/^профиль \d/.test(low)) || (addressed && low === "карточка")) return this.c.hub.card(peer, t ?? u, u);
     if (addressed && low === "я") return this.c.hub.brief(peer, t ?? u);
     if (low === "дом беседы" || (addressed && (low === "дом" || low === "хозяйство"))) return this.c.hub.house(peer);
-    if (/^(?:искры|мои искры|уровень|мой уровень)$/.test(low) || (["искры", "уровень"].includes(w0) && t)) {
+    if (/^(?:искры|мои искры|уровень|мой уровень|энергия инфо|моя энергия)$/.test(low) || (["искры", "уровень"].includes(w0) && t)) {
       // только искры и уровень, без всего профиля (весь профиль - «моя стата», «профиль»)
       const who = t ?? u, s = await this.db.sparkGet(peer, who, mskDay(this.now()));
       const own = who === u, up = LEVELS[levelOf(s.xp) + 1];

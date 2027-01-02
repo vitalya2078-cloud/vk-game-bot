@@ -233,7 +233,7 @@ export interface ChatExt {
   /** первая настройка: wait - ждём права (at - с какого времени, n - когда проверить), ok - права были, out - бота убрали; back - права уже были раньше */
   su?: { s: "wait" | "ok" | "out"; at?: number; n?: number; back?: 1 };
   /** записки без подписи включены; не сообщать об уровнях и бинго */
-  anon?: boolean; lv?: boolean; bg?: boolean; dl?: boolean; /** нейросеть: выключена админом; предупреждали ли беседу */ ai?: boolean; ait?: boolean;
+  anon?: boolean; lv?: boolean; bg?: boolean; dl?: boolean; /** приветы (greet.ts): false - выключены */ gh?: boolean; /** нейросеть: выключена админом; предупреждали ли беседу */ ai?: boolean; ait?: boolean;
   /** антирейд: входов за минуту; действуют общие баны союза; срок новых варнов в минутах; рядом другой чат-менеджер */
   raid?: number; ub?: string; wmin?: number; quiet?: boolean; /** false - на простые слова отвечать только с «Эль» */ loose?: boolean; /** про обращение по имени уже рассказал */ told?: boolean;
   /** false - новичков не встречаем, с вышедшими не прощаемся; свой текст прощания; админу уже рассказали; что входит в роли */
@@ -334,7 +334,7 @@ export const KEEPS: ReadonlySet<string> = new Set([
   "c_on_message", "c_chat", "c_member", "c_person", "c_callnames", "c_tpl", "c_tpl_state", "c_spark_get", "c_bond_list", "c_circle_of", "c_user_counts", "c_newcomer",
   "c_card_set", "c_card_get", "c_card_body", "c_card_drop", "c_card_due", "c_card_move",
   "g_dm_use", "c_chest_msg", "c_chest_told", "c_chest_get", "c_league", "c_league_pay", "g_lamp_day", "g_lamp_me",
-  "c_pulse", "c_road_view", "c_road_me", "c_road_list", "c_road_fork", "c_road_pay", "c_road_finish", "c_chest_add", "c_secret_claim", "c_secret_get", "c_pl_due",
+  "c_pulse", "c_pulse_pet", "c_road_view", "c_road_me", "c_road_list", "c_road_fork", "c_road_pay", "c_road_finish", "c_chest_add", "c_secret_claim", "c_secret_get", "c_pl_due",
 ]);
 /** Сколько верим запомненному герою, мс: ответ ВК иногда идёт секунды, а за это время в другой копии бота многое меняется. */
 const TRUST = 3000;
@@ -868,7 +868,7 @@ export class Store {
     return { top: r.top.map((x: any) => ({ peer: Number(x.peer_id), lvl: x.lvl, n: x.n, k: x.k, rank: Number(x.rank) })), rank: Number(r.rank), total: Number(r.total) };
   }
   private pet(r: any): PetRow {
-    return { peer_id: Number(r.peer_id), lvl: r.lvl, xp: r.xp, state: r.state, version: r.version };
+    return { peer_id: Number(r.peer_id), lvl: r.lvl, xp: r.xp, state: r.state, version: r.version, mx: Number(r.mx ?? 0), seen: r.seen ? Date.parse(r.seen) : null };
   }
   async weekSaga(peer: number, from: string, to: string): Promise<{ quiet: number[]; loud: { day: string; n: number } | null; races: RaceState[] }> {
     const r = await this.rpc("c_week_saga", { p_peer: peer, p_from: from, p_to: to });
@@ -1116,9 +1116,21 @@ export class Store {
     return { drop: !!r?.drop, n: Number(r?.n ?? 0), told: Number(r?.told ?? 0) };
   }
   /** Засчитанное сообщение в беседе: сундук и шаг дороги беседы одним обращением (c_pulse). stop - до какой стоянки дошли этим сообщением. */
-  async pulse(user: number, peer: number, day: string, marks: number[], week: number, cap: number, need: number[]): Promise<{ drop: boolean; n: number; told: number; stop: number | null; fork: string | null; steps: number }> {
-    const r = await this.rpc("c_pulse", { p_user: user, p_peer: peer, p_day: day, p_marks: marks, p_week: week, p_cap: cap, p_need: need });
-    return { drop: !!r?.drop, n: Number(r?.n ?? 0), told: Number(r?.told ?? 0), stop: r?.stop == null ? null : Number(r.stop), fork: r?.fork ?? null, steps: Number(r?.steps ?? 0) };
+  async pulse(user: number, peer: number, day: string, marks: number[], week: number, cap: number, need: number[], road = true, petCap = 0, now = Date.now()): Promise<{ drop: boolean; n: number; told: number; stop: number | null; fork: string | null; steps: number; pet: { gap: number; lvl: number; n: string; k: string } | null }> {
+    // c_pulse_pet: то же, что c_pulse, и ещё питомец беседы (растёт от сообщений, помнит, когда беседа молчала)
+    const r = await this.rpc("c_pulse_pet", { p_user: user, p_peer: peer, p_day: day, p_marks: marks, p_week: week, p_cap: cap, p_need: need, p_road: road, p_pcap: petCap, p_now: new Date(now).toISOString() });
+    const pet = r?.pet ? { gap: Number(r.pet.gap), lvl: Number(r.pet.lvl), n: String(r.pet.n ?? ""), k: String(r.pet.k ?? "") } : null;
+    return { drop: !!r?.drop, n: Number(r?.n ?? 0), told: Number(r?.told ?? 0), stop: r?.stop == null ? null : Number(r.stop), fork: r?.fork ?? null, steps: Number(r?.steps ?? 0), pet };
+  }
+  /** Первый привет дня человека в беседе (greet.ts): -1 - сегодня уже здоровался, иначе сколько искр дали. */
+  async greet(peer: number, user: number, day: string, n: number, cap: number): Promise<number> {
+    return Number(await this.rpc("c_hello", { p_peer: peer, p_user: user, p_day: day, p_n: n, p_cap: cap }));
+  }
+  /** Смена класса за кристаллы (classswap.ts): всё одной функцией базы, кристаллы и класс меняются вместе. */
+  async classBuy(id: number, cls: string, price: number, aw: string, at: number): Promise<{ ok: true; p: Player } | { ok: false; reason: string; have?: number }> {
+    const r = await this.rpc("g_class_buy", { p_id: id, p_cls: cls, p_price: price, p_aw: aw, p_at: at });
+    if (!r?.ok) return { ok: false, reason: String(r?.reason ?? "error"), ...(r?.have != null ? { have: Number(r.have) } : {}) };
+    return { ok: true, p: toPlayer(r.p)! };
   }
   async roadView(peer: number, week: number, top: number): Promise<{ stop: number; steps: number; fork: string | null; done: boolean; first: boolean; walkers: number; top: { u: number; n: number }[] }> {
     const r = await this.rpc("c_road_view", { p_peer: peer, p_week: week, p_top: top });
