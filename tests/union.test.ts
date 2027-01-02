@@ -136,3 +136,27 @@ Deno.test("выход и исключение: главная передаётс
   assertEquals((await t.db.query("select * from eltar.chat_unions")).rows.length, 0);
   await t.db.close();
 });
+
+Deno.test("союз: название беседы ссылкой, если беседа дала ссылку", async () => {
+  const t = await makeBot();
+  t.vk.chatAdmins = [ADMIN];
+  for (const [c, name] of [[C1, "Таверна"], [C2, "Замок"], [C3, "Порт"]] as const) t.vk.titles.set(c, name);
+  await say(t, ADMIN, "Эль, союз создать Северный ветер", C1);
+  await say(t, ADMIN, "ссылка для топа https://vk.me/join/ZAMOK123", C2);
+  const join = async (c: number) => {
+    t.advance(11_000);
+    await say(t, ADMIN, "Эль, союз код", C1);
+    const code = last(t).match(/вступить (\S+)/)![1];
+    await say(t, ADMIN, `Эль, союз вступить ${code}`, c);
+  };
+  await join(C2);
+  assert(to(t, C1).some((p) => p.message.includes("присоединилась беседа «[https://vk.me/join/ZAMOK123|Замок]»")));
+  await join(C3);
+  assert(to(t, C1).some((p) => p.message.includes("присоединилась беседа «Порт»")));
+  await say(t, U, "Эль, союз", C1);
+  assertMatch(last(t), /82\. \[https:\/\/vk\.me\/join\/ZAMOK123\|Замок\][\s\S]*83\. Порт/);
+  t.advance(11_000);
+  await say(t, ADMIN, "Эль, союз ссылка выкл", C2);
+  assertMatch(last(t), /ссылка для топа выкл/);
+  await t.db.close();
+});

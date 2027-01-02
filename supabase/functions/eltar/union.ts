@@ -4,7 +4,7 @@
 // Модерация, баны и игры у каждой беседы остаются своими.
 
 import { rich } from "./rich.ts";
-import { CHAT_PEER, ChatModule } from "./chat.ts";
+import { CHAT_PEER, ChatModule, publicLink } from "./chat.ts";
 import { plain } from "./chat2.ts";
 import { wordHit } from "./chat3.ts";
 import { GameError } from "./engine.ts";
@@ -66,6 +66,19 @@ export class UnionModule {
     return ChatModule.safeTitle(un.chats.find((c) => c.peer_id === peer)?.title);
   }
 
+  /** Ссылка на вход в беседу, если её дала сама беседа: «союз ссылка вкл» или «ссылка для топа». Иначе null. */
+  private async linkOf(c: UnionChat): Promise<string | null> {
+    if (c.link && publicLink(c.link)) return c.link;
+    const pl = (await this.d.store.chat(c.peer_id)).ext?.pl;
+    return typeof pl === "string" && publicLink(pl) ? pl : null;
+  }
+
+  /** Название беседы ссылкой на неё; ссылки нет - просто название. */
+  private async named(un: Union, peer: number): Promise<string> {
+    const c = un.chats.find((x) => x.peer_id === peer), title = this.title(un, peer), link = c ? await this.linkOf(c) : null;
+    return link ? `[${link}|${title}]` : title;
+  }
+
   // ---------------- союз ----------------
 
   async view(peer: number): Promise<View> {
@@ -88,15 +101,16 @@ export class UnionModule {
       };
     }
     await this.d.chat.freshTitles(un.chats);
+    const links = await Promise.all(un.chats.map((c) => this.linkOf(c)));
     return {
       priv: true,
       text: [
         `🌐 Союз «${un.name}»`,
         "",
-        ...un.chats.flatMap((c) => [
-          `${c.peer_id === un.owner ? "👑" : "•"} ${c.peer_id - CHAT_PEER}. ${ChatModule.safeTitle(c.title)}${c.peer_id === peer ? " ⬅" : ""}${c.air ? "" : " 🔕"}`,
-          ...(c.link ? [`      ${c.link}`] : []),
-        ]),
+        ...un.chats.map((c, i) => {
+          const title = ChatModule.safeTitle(c.title), link = links[i];
+          return `${c.peer_id === un.owner ? "👑" : "•"} ${c.peer_id - CHAT_PEER}. ${link ? `[${link}|${title}]` : title}${c.peer_id === peer ? " ⬅" : ""}${c.air ? "" : " 🔕"}`;
+        }),
         "",
         "Всем:",
         "• эфир текст - во все беседы союза",
@@ -234,7 +248,7 @@ export class UnionModule {
       if (!(await this.d.store.claimEvent(tries))) throw new GameError("Подождите 10 секунд и попробуйте снова.");
       const un = await this.d.store.unionJoin(peer, arg.toUpperCase(), UNION.max, this.d.now());
       await this.d.chat.freshTitles(un.chats);
-      await this.news(un, peer, `🌐 К союзу «${un.name}» присоединилась беседа «${this.title(un, peer)}».`);
+      await this.news(un, peer, `🌐 К союзу «${un.name}» присоединилась беседа «${await this.named(un, peer)}».`);
       return { text: `🌐 Мы в союзе «${un.name}»! Бесед: ${un.chats.length}.\n\nНаписать всем: «Эль, эфир Привет!». Подробнее: «Эль, союз».` };
     }
     const un = await this.info(peer);
@@ -263,7 +277,11 @@ export class UnionModule {
       });
     }
     await this.d.store.unionSet(peer, "link", link);
-    return note(on ? "🔗 Ссылка на беседу видна в списке союза: «союз»." : "🔗 Ссылка на беседу убрана из списка союза.");
+    if (on) return note("🔗 Название беседы в списке союза («союз») теперь ведёт в неё.");
+    const pl = (await this.d.store.chat(peer)).ext?.pl;
+    return note(typeof pl === "string" && publicLink(pl)
+      ? "🔗 Ссылка союза убрана. Но у беседы есть ссылка для топа, и название в союзе по-прежнему ведёт в беседу. Убрать и её: «ссылка для топа выкл»."
+      : "🔗 Ссылка на беседу убрана из списка союза.");
   }
 
   // ---------------- сообщения ----------------
