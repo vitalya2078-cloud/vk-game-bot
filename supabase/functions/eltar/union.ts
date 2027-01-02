@@ -109,7 +109,7 @@ export class UnionModule {
         "",
         ...un.chats.map((c, i) => {
           const title = ChatModule.safeTitle(c.title), link = links[i];
-          return `${c.peer_id === un.owner ? "👑" : "•"} ${c.peer_id - CHAT_PEER}. ${link ? `[${link}|${title}]` : title}${c.peer_id === peer ? " ⬅" : ""}${c.air ? "" : " 🔕"}`;
+          return `${c.peer_id === un.owner ? "👑" : `• ${c.peer_id - CHAT_PEER}.`} ${link ? `[${link}|${title}]` : title}${c.peer_id === peer ? " ⬅" : ""}${c.air ? "" : " 🔕"}`;
         }),
         "",
         "Всем:",

@@ -53,7 +53,7 @@ Deno.test("союз: права, код одноразовый, список", a
   assertMatch(last(t), /только главная/);
   await say(t, ADMIN, "Эль, союз ссылка вкл", C2);
   await say(t, U, "Эль, союз", C1);
-  assertMatch(last(t), /👑 81\.[\s\S]*• 82\.[\s\S]*vk\.me\/join/);
+  assertMatch(last(t), /👑 Беседа без названия ⬅[\s\S]*• 82\. \[https:\/\/vk\.me\/join/);
   await t.press(U, { a: "cmA", t: "more", k: "union" }, C1);
   assert(kbPayloads(t.vk.last()).some((p) => p.a === "cm"));
   await t.db.close();
