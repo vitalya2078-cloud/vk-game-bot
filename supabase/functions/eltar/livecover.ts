@@ -100,13 +100,15 @@ export async function renderCover(d: CoverData): Promise<Uint8Array> {
       row(x, y + 84 + i * 40, a, b);
     });
   };
-  await draw(28, 250, "top", "Топ героев", left, / · /);
-  await draw(1547, 250, right.length > 4 ? "day5" : "day4", "Эльтар сегодня", right, /: /);
+  // 2.01.2027: на ПК ВК прячет верх обложки (~130 px), на телефоне срезает бока: таблички ниже заголовка и дальше от краёв
+  const LX = 70, RX = 1505, TY = 250;
+  await draw(LX, TY, "top", "Топ героев", left, / · /);
+  await draw(RX, TY, right.length > 4 ? "day5" : "day4", "Эльтар сегодня", right, /: /);
   const note = line(bold, 20, `обновлено ${d.time} мск`, 0xb9c6ffff);
-  img.composite(note, 1547 + Math.round((345 - note.width) / 2), 250 + (right.length > 4 ? 344 : 304) - 52);
+  img.composite(note, RX + Math.round((345 - note.width) / 2), TY + (right.length > 4 ? 344 : 304) - 52);
   if (boss && d.boss) {
     // полоса здоровья мирового босса - внизу по центру
-    const x = 560, y = 654, w = 800, pct = Math.max(0, Math.min(100, d.boss.pct)), n = line(head, 28, `${d.boss.pct}%`, CREAM);
+    const x = 560, y = 626, w = 800, pct = Math.max(0, Math.min(100, d.boss.pct)), n = line(head, 28, `${d.boss.pct}%`, CREAM);
     img.composite(await board("boss"), x - PAD, y - PAD);
     img.composite(line(head, 28, boss.replace(/ · \d+%$/, ""), GOLD), x + 34, y + 16);
     img.composite(n, x + w - 34 - n.width, y + 16);
